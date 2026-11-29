@@ -1,0 +1,141 @@
+'use client';
+
+import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Compass, MapPin, Search } from 'lucide-react';
+
+const SEARCH_TABS = [
+  { key: 'buy', label: 'Buy' },
+  { key: 'rent', label: 'Rent' },
+  { key: 'pg', label: 'PG / Co-Living' },
+  { key: 'projects', label: 'Projects' },
+] as const;
+
+const POPULAR_SEARCHES = [
+  'Tapukara',
+  'RIICO',
+  'Neemrana',
+  'Matsya Industrial Area',
+  'Bhiwadi',
+];
+
+export const HeroSearch: React.FC = () => {
+  const router = useRouter();
+  const [activeTab, setActiveTab] = useState<'buy' | 'rent' | 'pg' | 'projects'>('buy');
+  const [query, setQuery] = useState('');
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = query.trim();
+    if (activeTab === 'projects') {
+      router.push(trimmed ? `/projects?search=${encodeURIComponent(trimmed)}` : '/projects');
+      return;
+    }
+    const qs = new URLSearchParams({ type: activeTab });
+    if (trimmed) qs.set('search', trimmed);
+    router.push(`/properties?${qs.toString()}`);
+  };
+
+  return (
+    <section className="relative overflow-hidden bg-gradient-to-br from-[#F7F8FD] via-white to-[#EEF1FB] border-b border-slate-100">
+      {/* Right Heritage Backdrop Image */}
+      <div className="hidden lg:block absolute right-0 top-0 bottom-0 w-[52%] pointer-events-none">
+        <img
+          src="/images/hero-alwar-palace.svg"
+          alt="Alwar City Palace and Heritage Architecture"
+          className="w-full h-full object-cover object-center"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#F7F8FD] via-[#F7F8FD]/55 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-white/70 via-transparent to-transparent" />
+      </div>
+
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-10 lg:pt-12 lg:pb-14">
+        <div className="max-w-2xl">
+          {/* Trust Pill */}
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#291BB0]/15 shadow-sm text-xs font-semibold text-slate-700 mb-4">
+            <Compass className="w-3.5 h-3.5 text-[#291BB0]" />
+            Alwar&apos;s Trusted Property Platform
+          </div>
+
+          {/* Headline */}
+          <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold text-slate-900 leading-[1.15] tracking-tight">
+            Find, Buy, Rent &amp; Invest
+            <br />
+            Properties in <span className="text-[#F04B42]">Alwar</span>
+          </h1>
+          <p className="mt-3 text-sm sm:text-base text-slate-600 max-w-xl">
+            Homes, plots, commercial spaces and verified projects — all in one place.
+          </p>
+
+          {/* Search Widget */}
+          <div className="mt-6 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-[0_14px_40px_rgba(41,27,176,0.08)] p-4">
+            {/* 4 Tabs */}
+            <div className="flex flex-wrap gap-2 mb-3">
+              {SEARCH_TABS.map((t) => {
+                const isActive = activeTab === t.key;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setActiveTab(t.key)}
+                    className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-[#291BB0] text-white shadow-sm'
+                        : 'bg-[#F5F6FB] text-slate-700 hover:bg-slate-200/70'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Search Input */}
+            <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2.5">
+              <div className="flex-1 flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus-within:border-[#291BB0] focus-within:ring-2 focus-within:ring-[#291BB0]/15">
+                <MapPin className="w-4 h-4 text-[#F04B42] shrink-0" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search by location, project or property..."
+                  className="w-full text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-sm font-bold shadow-sm transition-colors cursor-pointer"
+              >
+                <Search className="w-4 h-4" />
+                Search
+              </button>
+            </form>
+
+            {/* Popular Searches */}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-semibold text-slate-500">Popular Searches:</span>
+              {POPULAR_SEARCHES.map((loc) => (
+                <button
+                  key={loc}
+                  type="button"
+                  onClick={() =>
+                    router.push(`/properties?type=${activeTab === 'projects' ? 'buy' : activeTab}&search=${encodeURIComponent(loc)}`)
+                  }
+                  className="px-2.5 py-1 rounded-md bg-[#F5F6FB] hover:bg-[#291BB0]/10 text-[11px] font-semibold text-[#291BB0] transition-colors cursor-pointer"
+                >
+                  {loc}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom-right Location Badge */}
+        <div className="hidden lg:flex items-center gap-2 absolute right-8 bottom-6 px-3.5 py-2 rounded-full bg-white/95 shadow-lg border border-slate-100 text-xs font-bold text-slate-800">
+          <MapPin className="w-3.5 h-3.5 text-[#F04B42]" />
+          Alwar, Rajasthan
+        </div>
+      </div>
+    </section>
+  );
+};

@@ -1,0 +1,238 @@
+'use client';
+
+import React, { useState } from 'react';
+import { CheckCircle2, Loader2, Send } from 'lucide-react';
+import { submitCallback, submitLeadIntake, submitWebsiteInquiry } from '@/lib/api';
+
+interface InquiryFormProps {
+  mode: 'property_lead' | 'list_property' | 'service' | 'contact';
+  title: string;
+  subtitle?: string;
+  propertyId?: number;
+  propertyCode?: string;
+  propertyTitle?: string;
+  defaultInquiryType?: string;
+}
+
+export const InquiryForm: React.FC<InquiryFormProps> = ({
+  mode,
+  title,
+  subtitle,
+  propertyId,
+  propertyCode,
+  propertyTitle,
+  defaultInquiryType = 'CONTACT_US',
+}) => {
+  const [fullName, setFullName] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [email, setEmail] = useState('');
+  const [locality, setLocality] = useState('');
+  const [propertyCategory, setPropertyCategory] = useState('Residential Villa / Flat');
+  const [transactionType, setTransactionType] = useState('Sell');
+  const [expectedPrice, setExpectedPrice] = useState('');
+  const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    try {
+      if (mode === 'property_lead') {
+        await Promise.all([
+          submitLeadIntake({
+            source: 'ALWARMAP_PROPERTY_DETAIL',
+            full_name: fullName.trim(),
+            mobile: mobile.trim(),
+            email: email.trim() || undefined,
+            lead_type: 'BUYER',
+            related_listing_id: propertyCode,
+            preferred_locality: locality.trim() || undefined,
+          }),
+          submitCallback({
+            name: fullName.trim(),
+            mobile_number: mobile.trim(),
+            property_id: propertyId,
+            property_code: propertyCode,
+            message: message.trim() || `Interested in ${propertyTitle || propertyCode || 'property'}`,
+          }),
+        ]);
+        setSuccessMsg('Thank you! Our AlwarMap property expert will call you shortly.');
+      } else if (mode === 'list_property') {
+        await submitWebsiteInquiry({
+          inquiry_type: 'OWNER_LISTING',
+          full_name: fullName.trim(),
+          mobile: mobile.trim(),
+          email: email.trim() || undefined,
+          details: {
+            transaction_type: transactionType,
+            property_category: propertyCategory,
+            locality: locality.trim(),
+            expected_price: expectedPrice.trim(),
+            description: message.trim(),
+          },
+        });
+        setSuccessMsg('Property submitted! Our verification team will contact you within 24 hours.');
+      } else {
+        await submitWebsiteInquiry({
+          inquiry_type: defaultInquiryType,
+          full_name: fullName.trim(),
+          mobile: mobile.trim(),
+          email: email.trim() || undefined,
+          details: {
+            locality: locality.trim() || undefined,
+            message: message.trim(),
+          },
+        });
+        setSuccessMsg('Inquiry received! Our team will get back to you shortly.');
+      }
+
+      setFullName('');
+      setMobile('');
+      setEmail('');
+      setLocality('');
+      setExpectedPrice('');
+      setMessage('');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+      <h2 className="text-lg font-extrabold text-slate-900">{title}</h2>
+      {subtitle && <p className="mt-1 text-xs text-slate-500">{subtitle}</p>}
+
+      {successMsg && (
+        <div className="mt-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-start gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+          <span>{successMsg}</span>
+        </div>
+      )}
+      {errorMsg && (
+        <div className="mt-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#F04B42] text-xs font-medium">
+          {errorMsg}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
+          <input
+            type="text"
+            required
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            placeholder="e.g. Ramesh Sharma"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Mobile Number *</label>
+            <input
+              type="tel"
+              required
+              value={mobile}
+              onChange={(e) => setMobile(e.target.value)}
+              placeholder="10-digit mobile"
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Email (Optional)</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25"
+            />
+          </div>
+        </div>
+
+        {mode === 'list_property' && (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Want to</label>
+                <select
+                  value={transactionType}
+                  onChange={(e) => setTransactionType(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25"
+                >
+                  <option value="Sell">Sell Property</option>
+                  <option value="Rent">Rent Out Property</option>
+                  <option value="PG">List PG / Co-Living</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Property Type</label>
+                <select
+                  value={propertyCategory}
+                  onChange={(e) => setPropertyCategory(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25"
+                >
+                  <option value="Residential Villa / Flat">Residential Villa / Flat</option>
+                  <option value="Residential Plot / Land">Residential Plot / Land</option>
+                  <option value="Commercial Shop / Office">Commercial Shop / Office</option>
+                  <option value="Industrial / Warehouse">Industrial / Warehouse</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Locality in Alwar *</label>
+                <input
+                  type="text"
+                  required
+                  value={locality}
+                  onChange={(e) => setLocality(e.target.value)}
+                  placeholder="e.g. Scheme No. 3, Tapukara"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Expected Price (₹)</label>
+                <input
+                  type="text"
+                  value={expectedPrice}
+                  onChange={(e) => setExpectedPrice(e.target.value)}
+                  placeholder="e.g. 55 Lakh"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25"
+                />
+              </div>
+            </div>
+          </>
+        )}
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">Message / Requirements</label>
+          <textarea
+            rows={3}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="Share your preferred visit time, budget or property details..."
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25 resize-none"
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={submitting}
+          className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-sm font-bold shadow-sm transition-colors disabled:opacity-60 cursor-pointer"
+        >
+          {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+          {submitting ? 'Submitting...' : 'Submit Request'}
+        </button>
+      </form>
+    </div>
+  );
+};

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="100%" stop-color="#93C5FD"/>
+    </linearGradient>
+    <linearGradient id="bldg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#e5e7f3"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#sky)"/>
+  <circle cx="670" cy="95" r="46" fill="#FDE68A" opacity="0.85"/>
+  <path d="M0 370 Q200 320 420 355 T800 340 L800 500 L0 500 Z" fill="#1E293B" opacity="0.12"/>
+  <rect x="0" y="385" width="800" height="115" fill="#10B981" opacity="0.22"/>
+  
+    <path d="M120 360 L120 230 Q180 185 240 230 L240 360 Z" fill="#FDE68A" stroke="#D97706" stroke-width="3"/>
+    <path d="M260 360 L260 190 Q400 120 540 190 L540 360 Z" fill="#FEF3C7" stroke="#D97706" stroke-width="3"/>
+    <path d="M560 360 L560 230 Q620 185 680 230 L680 360 Z" fill="#FDE68A" stroke="#D97706" stroke-width="3"/>
+    <rect x="0" y="360" width="800" height="140" fill="#1D4ED8" opacity="0.35"/>
+    <ellipse cx="400" cy="430" rx="280" ry="30" fill="#93C5FD" opacity="0.45"/>
+  
+  <circle cx="95" cy="370" r="35" fill="#16A34A" opacity="0.85"/>
+  <circle cx="710" cy="365" r="38" fill="#16A34A" opacity="0.85"/>
+  <rect x="24" y="438" width="320" height="38" rx="19" fill="#0F172A" opacity="0.65"/>
+  <text x="44" y="463" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff">Alwar City Palace & Lake</text>
+</svg>

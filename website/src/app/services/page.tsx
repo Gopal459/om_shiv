@@ -1,0 +1,82 @@
+import React from 'react';
+import type { Metadata } from 'next';
+import { Calculator, FileCheck2, Landmark } from 'lucide-react';
+import { Navbar } from '@/components/Navbar';
+import { Footer } from '@/components/Footer';
+import { InquiryForm } from '@/components/InquiryForm';
+
+export const metadata: Metadata = {
+  title: 'Real Estate Services — Home Loan, Legal & Valuation',
+  description:
+    'End-to-end real estate services in Alwar: Home Loan Assistance, Legal & RERA Verification, and Property Valuation.',
+};
+
+const SERVICES = [
+  {
+    id: 'loan',
+    title: 'Home Loan Assistance',
+    desc: 'Fast-track home & plot loan approvals from SBI, HDFC, ICICI, and Axis Bank with minimal paperwork.',
+    icon: Landmark,
+  },
+  {
+    id: 'legal',
+    title: 'Legal & RERA Assistance',
+    desc: 'Complete title search, 90B / UIT patta verification, sale deed drafting, and registry support in Alwar.',
+    icon: FileCheck2,
+  },
+  {
+    id: 'valuation',
+    title: 'Property Valuation',
+    desc: 'Accurate fair-market valuation for residential homes, industrial sheds, and commercial plots.',
+    icon: Calculator,
+  },
+];
+
+export default function ServicesPage() {
+  return (
+    <>
+      <Navbar />
+      <main className="flex-1 bg-[#F5F6FB] py-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
+          <div className="text-center max-w-2xl mx-auto">
+            <h1 className="text-3xl font-extrabold text-slate-900">
+              AlwarMap <span className="text-[#291BB0]">Real Estate Services</span>
+            </h1>
+            <p className="mt-2 text-sm text-slate-600">
+              From loan sanction to final registry, our Alwar specialists support every step.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {SERVICES.map((srv) => {
+              const Icon = srv.icon;
+              return (
+                <div
+                  key={srv.id}
+                  id={srv.id}
+                  className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm"
+                >
+                  <div className="w-12 h-12 rounded-xl bg-[#291BB0]/10 text-[#291BB0] flex items-center justify-center mb-4">
+                    <Icon className="w-6 h-6" />
+                  </div>
+                  <h2 className="text-lg font-extrabold text-slate-900">{srv.title}</h2>
+                  <p className="mt-2 text-xs text-slate-600 leading-relaxed">{srv.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="max-w-2xl mx-auto">
+            <InquiryForm
+              mode="service"
+              defaultInquiryType="SERVICE_LOAN"
+              title="Request a Service Consultation"
+              subtitle="Tell us what you need — Home Loan, Legal Verification, or Property Valuation."
+            />
+          </div>
+        </div>
+      </main>
+      <Footer />
+    </>
+  );
+}
