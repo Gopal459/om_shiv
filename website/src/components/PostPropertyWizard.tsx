@@ -38,9 +38,9 @@ const PROPERTY_TYPES_BY_CATEGORY: Record<
     { id: 'res_plot', subcatId: 3, label: 'Plot/Land', hideOnRent: true },
   ],
   2: [
-    { id: 'com_shop', subcatId: 6, label: 'Shop/Showroom' },
+    { id: 'com_shop', subcatId: 6, label: 'Shops/Showroom' },
     { id: 'com_office', subcatId: 5, label: 'Office/Space' },
-    { id: 'com_plot', subcatId: 7, label: 'Commercial Plot', hideOnRent: true },
+    { id: 'com_plot', subcatId: 7, label: 'Plot/Land', hideOnRent: true },
   ],
   3: [
     { id: 'agr_land', subcatId: 8, label: 'Agricultural Land' },
@@ -58,6 +58,10 @@ const SUBCATEGORIES_BY_PROP_TYPE: Record<string, string[]> = {
   res_apt: ['Flat', 'Apartment', 'Independent Floor', 'Studio', 'Service Apartment', 'Penthouse'],
   res_house: ['Independent House', 'Villa'],
   res_plot: ['Plot', 'Land'],
+  com_shop: ['Shop', 'Showroom'],
+  com_office: ['Office', 'Space'],
+  com_plot: ['Plot', 'Land'],
+  ind_plot: ['Plot', 'Land'],
 };
 
 export const PostPropertyWizard: React.FC<{ onCompleted?: () => void }> = ({ onCompleted }) => {
