@@ -57,6 +57,7 @@ const PROPERTY_TYPES_BY_CATEGORY: Record<
 const SUBCATEGORIES_BY_PROP_TYPE: Record<string, string[]> = {
   res_apt: ['Flat', 'Apartment', 'Independent Floor', 'Studio', 'Service Apartment', 'Penthouse'],
   res_house: ['Independent House', 'Villa'],
+  res_plot: ['Plot', 'Land'],
 };
 
 export const PostPropertyWizard: React.FC<{ onCompleted?: () => void }> = ({ onCompleted }) => {
