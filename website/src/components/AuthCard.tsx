@@ -131,9 +131,9 @@ export const AuthCard: React.FC<AuthCardProps> = ({
   return (
     <div className="bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden w-full max-w-md animate-fade-up">
       {/* Top Royal Indigo Header */}
-      <div className="relative bg-gradient-to-br from-[#150D5E] via-[#291BB0] to-[#4338CA] text-white px-6 py-6">
+      <div className="relative bg-gradient-to-br from-[#150D5E] via-[#291BB0] to-[#3A28CC] text-white px-6 py-6">
         <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-bold">
-          <MessageCircle className="w-3.5 h-3.5 text-[#25D366]" />
+          <MessageCircle className="w-3.5 h-3.5 text-[#F04B42]" />
           Instant WhatsApp OTP {mode === 'login' ? 'Login' : 'Registration'}
         </div>
         <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight">
@@ -224,7 +224,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white text-sm font-extrabold shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all disabled:opacity-60 cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-sm font-extrabold shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all disabled:opacity-60 cursor-pointer"
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -236,14 +236,17 @@ export const AuthCard: React.FC<AuthCardProps> = ({
           </form>
         ) : (
           <form onSubmit={handleVerifyOtp} className="space-y-4 animate-fade-up">
-            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
-              <div className="font-bold flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <div className="p-3.5 rounded-xl bg-[#F5F6FB] border border-[#291BB0]/20 text-xs text-slate-800 space-y-1">
+              <div className="font-bold flex items-center gap-1.5 text-[#291BB0]">
+                <CheckCircle2 className="w-4 h-4 text-[#F04B42]" />
                 OTP Sent on WhatsApp (+91 {mobile})
               </div>
               {devOtpHint && (
-                <div className="text-[11px] font-semibold text-emerald-700">
-                  Demo / Local Test OTP: <span className="font-extrabold tracking-widest bg-white px-2 py-0.5 rounded border border-emerald-200">{devOtpHint}</span>
+                <div className="text-[11px] font-semibold text-slate-600">
+                  Demo / Local Test OTP:{' '}
+                  <span className="font-extrabold tracking-widest text-[#291BB0] bg-white px-2 py-0.5 rounded border border-[#291BB0]/20">
+                    {devOtpHint}
+                  </span>
                 </div>
               )}
             </div>
@@ -301,13 +304,13 @@ export const AuthCard: React.FC<AuthCardProps> = ({
           <div className="flex-1 border-t border-slate-200" />
         </div>
 
-        {/* Google & Facebook Social Buttons */}
+        {/* Google & Facebook Social Buttons (Logo-harmonized) */}
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
             disabled={socialLoading !== null}
             onClick={() => handleSocialLogin('google')}
-            className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 hover:-translate-y-0.5 shadow-sm transition-all text-xs font-bold text-slate-700 cursor-pointer"
+            className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-[#291BB0]/20 bg-[#F5F6FB] hover:bg-white hover:border-[#291BB0] hover:-translate-y-0.5 shadow-sm transition-all text-xs font-bold text-[#150D5E] cursor-pointer"
           >
             {socialLoading === 'google' ? (
               <Loader2 className="w-4 h-4 animate-spin text-[#291BB0]" />
@@ -323,12 +326,12 @@ export const AuthCard: React.FC<AuthCardProps> = ({
             type="button"
             disabled={socialLoading !== null}
             onClick={() => handleSocialLogin('facebook')}
-            className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#1877F2] hover:bg-[#1666d1] hover:-translate-y-0.5 shadow-sm transition-all text-xs font-bold text-white cursor-pointer"
+            className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-[#291BB0]/20 bg-[#F5F6FB] hover:bg-[#291BB0] hover:text-white hover:border-[#291BB0] hover:-translate-y-0.5 shadow-sm transition-all text-xs font-bold text-[#150D5E] cursor-pointer group"
           >
             {socialLoading === 'facebook' ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+              <svg className="w-4 h-4 fill-[#291BB0] group-hover:fill-white transition-colors" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.99 3.66 9.12 8.44 9.88v-6.99H7.9v-2.89h2.54V9.8c0-2.5 1.49-3.89 3.77-3.89 1.09 0 2.23.2 2.23.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56v1.87h2.78l-.44 2.89h-2.34v6.99C18.34 21.12 22 16.99 22 12z" />
               </svg>
             )}
@@ -336,8 +339,8 @@ export const AuthCard: React.FC<AuthCardProps> = ({
           </button>
         </div>
 
-        <p className="text-[11px] text-slate-400 text-center flex items-center justify-center gap-1">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+        <p className="text-[11px] text-slate-500 text-center flex items-center justify-center gap-1">
+          <ShieldCheck className="w-3.5 h-3.5 text-[#291BB0]" />
           100% Secure &amp; Verified AlwarMap Member Access
         </p>
       </div>

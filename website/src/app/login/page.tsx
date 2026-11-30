@@ -21,7 +21,7 @@ export default function LoginPage() {
           {/* Left Showcase */}
           <div className="lg:col-span-6 space-y-5 animate-fade-up">
             <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#291BB0]/10 text-[#291BB0] text-xs font-bold">
-              <MessageCircle className="w-3.5 h-3.5 text-[#25D366]" />
+              <MessageCircle className="w-3.5 h-3.5 text-[#F04B42]" />
               AlwarMap.com Member Portal
             </span>
             <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 leading-tight">
@@ -44,7 +44,7 @@ export default function LoginPage() {
               ))}
             </div>
             <p className="text-xs text-slate-500 pt-2 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+              <ShieldCheck className="w-4 h-4 text-[#291BB0]" />
               New to AlwarMap.com?{' '}
               <Link href="/register" className="font-bold text-[#F04B42] hover:underline">
                 Create a Free Account →

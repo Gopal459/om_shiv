@@ -44,7 +44,7 @@ export default function RegisterPage() {
               ))}
             </div>
             <p className="text-xs text-slate-500 pt-2 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+              <ShieldCheck className="w-4 h-4 text-[#291BB0]" />
               Already registered?{' '}
               <Link href="/login" className="font-bold text-[#291BB0] hover:underline">
                 Login to your Account →
