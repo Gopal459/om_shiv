@@ -37,19 +37,27 @@ export const HeroSearch: React.FC = () => {
   };
 
   return (
-    <section className="relative overflow-hidden min-h-[540px] lg:min-h-[620px] flex items-center bg-gradient-to-br from-[#F7F8FD] via-white to-[#EEF1FB] border-b border-slate-100">
-      {/* Right Heritage Backdrop Image */}
-      <div className="hidden lg:block absolute right-0 top-0 bottom-0 w-[56%] pointer-events-none">
+    <section className="relative overflow-hidden min-h-[560px] lg:min-h-[640px] flex items-center bg-[#F5F6FB] border-b border-slate-100">
+      {/* Full-bleed Heritage Backdrop Image */}
+      <div className="absolute inset-0 pointer-events-none">
         <img
           src="/images/hero-alwar-palace.jpg"
           alt="Alwar City Palace and Heritage Architecture"
           onError={(e) => {
             e.currentTarget.src = '/images/hero-alwar-palace.svg';
           }}
-          className="w-full h-full object-cover object-center"
+          className="w-full h-full object-cover object-right md:object-center"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#F7F8FD] via-[#F7F8FD]/50 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-t from-white/60 via-transparent to-transparent" />
+        {/* Crisp left-only readability gradient — keeps palace & lake vibrant */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(90deg, rgba(248,249,254,0.96) 0%, rgba(248,249,254,0.88) 34%, rgba(248,249,254,0.42) 56%, rgba(248,249,254,0.05) 78%, rgba(248,249,254,0) 100%)',
+          }}
+        />
+        {/* Soft bottom edge blend into CategoryGrid */}
+        <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-white/80 to-transparent" />
       </div>
 
       <div className="relative w-full max-w-7xl mx-auto px-4 sm:px-6 pt-14 pb-20 lg:pt-20 lg:pb-24">
