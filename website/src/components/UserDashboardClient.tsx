@@ -79,14 +79,6 @@ export const UserDashboardClient: React.FC = () => {
   const [editGender, setEditGender] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Post Property quick state
-  const [lpTitle, setLpTitle] = useState('');
-  const [lpType, setLpType] = useState('Sell');
-  const [lpCategory, setLpCategory] = useState('Residential Villa / Flat');
-  const [lpLocality, setLpLocality] = useState('');
-  const [lpPrice, setLpPrice] = useState('');
-  const [lpStatus, setLpStatus] = useState<string | null>(null);
-
   // Requirement alert state
   const [reqText, setReqText] = useState('');
   const [reqLocality, setReqLocality] = useState('');
@@ -156,40 +148,6 @@ export const UserDashboardClient: React.FC = () => {
       gender: editGender || user.gender,
     });
     setEditingProfile(false);
-  };
-
-  const handlePostProperty = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!lpTitle.trim() || !lpLocality.trim()) return;
-    setLpStatus(null);
-    try {
-      await submitWebsiteInquiry({
-        inquiry_type: 'OWNER_LISTING',
-        full_name: user.name,
-        mobile: user.mobile || '9999999999',
-        email: user.email,
-        details: {
-          title: lpTitle.trim(),
-          transaction_type: lpType,
-          property_category: lpCategory,
-          locality: lpLocality.trim(),
-          expected_price: lpPrice.trim(),
-        },
-      });
-    } catch {
-      // still save locally
-    }
-    addListing({
-      title: lpTitle.trim(),
-      transactionType: lpType,
-      category: lpCategory,
-      locality: lpLocality.trim(),
-      expectedPrice: lpPrice.trim() || 'Price on Request',
-    });
-    setLpTitle('');
-    setLpLocality('');
-    setLpPrice('');
-    setLpStatus('Property submitted to AlwarMap! Check "My Properties" tab.');
   };
 
   const handleRequirementSubmit = async (e: React.FormEvent) => {
