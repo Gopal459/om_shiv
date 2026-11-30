@@ -825,6 +825,75 @@ class CallbackService:
         clean_address = address.strip() if isinstance(address, str) and address.strip() else None
         clean_email = email.strip()[:255] if isinstance(email, str) and email.strip() else None
 
+        # Same customer + same property already exists: update that request and log an activity.
+        existing_res = await db.execute(
+            select(Lead)
+            .where(
+                Lead.mobile == norm_mobile,
+                Lead.related_listing_id == cb.property_code,
+                Lead.deleted_at.is_(None),
+            )
+            .order_by(desc(Lead.created_at))
+        )
+        existing_lead = existing_res.scalars().first()
+        if existing_lead:
+            existing_lead.full_name = clean_name
+            existing_lead.email = clean_email or existing_lead.email
+            existing_lead.assigned_to = final_assignee
+            if clean_address:
+                existing_lead.preferred_locality = clean_address[:100]
+            existing_lead.updated_at = datetime.now(timezone.utc)
+            db.add(
+                LeadActivity(
+                    lead_id=existing_lead.lead_id,
+                    action_type="REPEAT_INQUIRY",
+                    outcome="Existing Request Updated",
+                    note=(
+                        f"Repeat inquiry for {cb.property_code or 'general requirement'} "
+                        f"via callback {cb.lead_unique_id or cb.callback_id}; existing request updated"
+                    ),
+                    logged_by=actor.employee_id,
+                    performed_by=actor.employee_id,
+                )
+            )
+
+            status_before = cb.lead_status
+            cb.lead_status = 5
+            cb.lead_converted = 1
+            cb.lead_open = 0
+            cb.converted_lead_id = existing_lead.lead_id
+            db.add(
+                CallbackActivity(
+                    callback_id=cb.callback_id,
+                    action_type="CONVERTED",
+                    title="Converted to Existing Lead",
+                    status_before=status_before,
+                    status_after=5,
+                    remark=f"Linked to existing lead {existing_lead.lead_id}",
+                    performed_by=actor.employee_id,
+                )
+            )
+
+            if linked_inquiry:
+                linked_inquiry.is_converted = True
+                linked_inquiry.converted_lead_id = existing_lead.lead_id
+                linked_inquiry.converted_by_emp_id = actor.employee_id
+                linked_inquiry.converted_at = datetime.now(timezone.utc)
+
+            await db.commit()
+            await db.refresh(cb)
+            tbl_existing = (
+                await db.execute(select(TblLead).where(TblLead.lead_unique_id == existing_lead.lead_id))
+            ).scalars().first()
+            name_map = await self._employee_name_map(db, [cb.assigned_user_id])
+            return {
+                "lead_id": existing_lead.lead_id,
+                "tbl_lead_id": tbl_existing.leads_id if tbl_existing else None,
+                "callback": self._serialize_callback(
+                    cb, assigned_user_name=name_map.get(cb.assigned_user_id or "")
+                ),
+            }
+
         new_lead = Lead(
             lead_id=lead_id,
             full_name=clean_name,

@@ -19,6 +19,7 @@ import {
   Tag,
   DollarSign,
   User,
+  Users,
   Flame,
   Sun,
   Snowflake,
@@ -54,6 +55,7 @@ const STAGE_OPTIONS = [
 export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
   const navigate = useNavigate();
   const [lead, setLead] = useState<any>(null);
+  const [customerGroup, setCustomerGroup] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -192,6 +194,29 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
   useEffect(() => {
     fetchLead();
   }, [leadId]);
+
+  useEffect(() => {
+    const mobile = lead?.mobile;
+    if (!mobile) {
+      setCustomerGroup(null);
+      return;
+    }
+    let active = true;
+    const token = localStorage.getItem('access_token');
+    fetch(`/v1/leads/grouped/${encodeURIComponent(mobile)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active) setCustomerGroup(data);
+      })
+      .catch(() => {
+        if (active) setCustomerGroup(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [lead?.mobile]);
 
   const handleToggleConsent = async (channel: 'WHATSAPP' | 'VOICE', currentlyOptedIn: boolean) => {
     if (!lead?.mobile) return;
@@ -403,6 +428,9 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
   // Pure dynamic values from API / DB (no hardcoded static placeholders)
   const customerName = lead.full_name || lead.contact_name || 'Valued Client';
   const leadUid = (lead.lead_id && !String(lead.lead_id).startsWith('LEAD-')) ? lead.lead_id : (lead.lead_unique_id || leadId);
+  const otherCustomerRequests = (customerGroup?.requests || []).filter(
+    (request: any) => !(request.lead_id && request.lead_id === leadUid)
+  );
   const phone = lead.mobile ? lead.mobile.replace(/\D/g, '').slice(-10) : '';
   const displayPhone = phone ? `+91 ${phone.slice(0, 5)} ${phone.slice(5)}` : 'Not Provided';
   const altPhone = lead.alternate_contact_mobile || '';
@@ -414,6 +442,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
   const dealPrice = Number(lead.deal_final_price || 0);
   const formattedDealPrice = dealPrice > 0 ? `₹ ${dealPrice.toLocaleString('en-IN')}` : 'Negotiable / Open';
   const leadType = (lead.lead_type || 'BUY').toUpperCase();
+  const isSellLead = leadType === 'SELL' || leadType === 'SELLER' || leadType === 'OWNER';
   const rawCustomerType = (lead.customer_type || '').toUpperCase();
   const customerTypeLabel =
     rawCustomerType === 'BROKER' || lead.dealer_have === 1
@@ -688,62 +717,63 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
               <span>Property</span>
             </button>
 
-            {/* 7. Convert to Property */}
-            {isPropertyLinked ? (
-              <button
-                type="button"
-                onClick={() => navigate('/properties')}
-                className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-                title={`Linked Property: ${propertyCode}`}
-              >
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span className="truncate">{propertyCode}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => navigate(`/properties/create?fromLead=${encodeURIComponent(leadUid)}`)}
-                className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md shadow-[#291BB0]/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-              >
-                <Building className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" />
-                <span className="truncate">Convert Property</span>
-              </button>
-            )}
+            {/* 7. Convert to Property (Sell leads only) */}
+            {isSellLead &&
+              (isPropertyLinked ? (
+                <button
+                  type="button"
+                  onClick={() => navigate('/properties')}
+                  className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                  title={`Linked Property: ${propertyCode}`}
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{propertyCode}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/properties/create?fromLead=${encodeURIComponent(leadUid)}`)}
+                  className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md shadow-[#291BB0]/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                >
+                  <Building className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" />
+                  <span className="truncate">Convert Property</span>
+                </button>
+              ))}
 
-            {/* 7b. Convert / View Opportunity */}
-            {lead.opportunity_converted === 1 ? (
-              <button
-                type="button"
-                onClick={() =>
-                  navigate(
-                    lead.opportunity_id
-                      ? `/opportunities?id=${lead.opportunity_id}`
-                      : '/opportunities'
-                  )
-                }
-                className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-                title="View Linked Opportunity"
-              >
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span className="truncate">View Opportunity</span>
-              </button>
-            ) : (
-              lead.lead_status_num !== 2 &&
-              lead.lead_status_num !== 5 &&
-              !isPropertyLinked && (
+            {/* 7b. Convert / View Opportunity (Buy leads only) */}
+            {!isSellLead &&
+              (lead.opportunity_converted === 1 ? (
                 <button
                   type="button"
                   onClick={() =>
-                    navigate(`/opportunities?fromLead=${encodeURIComponent(leadUid)}`)
+                    navigate(
+                      lead.opportunity_id
+                        ? `/opportunities?id=${lead.opportunity_id}`
+                        : '/opportunities'
+                    )
                   }
-                  className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#F04B42] hover:bg-[#d93d35] text-white font-bold text-xs shadow-md shadow-[#F04B42]/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-                  title="Convert Lead to Opportunity"
+                  className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                  title="View Linked Opportunity"
                 >
-                  <Sparkles className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" />
-                  <span className="truncate">Convert to Opportunity</span>
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span className="truncate">View Opportunity</span>
                 </button>
-              )
-            )}
+              ) : (
+                lead.lead_status_num !== 2 &&
+                lead.lead_status_num !== 5 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(`/opportunities?fromLead=${encodeURIComponent(leadUid)}`)
+                    }
+                    className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#F04B42] hover:bg-[#d93d35] text-white font-bold text-xs shadow-md shadow-[#F04B42]/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                    title="Convert Lead to Opportunity"
+                  >
+                    <Sparkles className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" />
+                    <span className="truncate">Convert to Opportunity</span>
+                  </button>
+                )
+              ))}
 
             {/* 8. History */}
             <button
@@ -757,6 +787,86 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
           </div>
         </div>
       </div>
+
+      {/* OTHER REQUESTS BY SAME CUSTOMER */}
+      {otherCustomerRequests.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                <Users className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                  Other Requests by this Customer
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Same mobile number &middot; {customerGroup?.request_count || otherCustomerRequests.length + 1} total requests
+                </p>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-[#291BB0]/10 text-[#291BB0] dark:text-indigo-300 text-[11px] font-bold">
+              {displayPhone}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {otherCustomerRequests.map((request: any) => (
+              <div
+                key={`${request.source}-${request.request_id}`}
+                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 p-3.5 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                      {request.source === 'LEAD' ? 'Lead' : request.source === 'CALLBACK' ? 'Callback' : 'Website Inquiry'}
+                    </span>
+                    <span className="font-mono text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                      {request.request_id}
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                    {request.status_label || 'New'}
+                  </span>
+                </div>
+
+                <div className="flex items-start gap-2">
+                  <Building className="w-3.5 h-3.5 text-sky-500 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      {request.property_code || 'General requirement'}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {request.property_title || request.property_locality || 'No property linked'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400">
+                    <Clock className="w-3 h-3" />
+                    {request.follow_up_date
+                      ? formatDate(request.follow_up_date)
+                      : 'No follow-up'}
+                  </span>
+                  {request.lead_id ? (
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/leads/${encodeURIComponent(request.lead_id)}`)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#291BB0] hover:bg-[#1f138e] text-white text-[10px] font-bold cursor-pointer"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      Open Request
+                    </button>
+                  ) : (
+                    <span className="text-[10px] text-slate-400 italic">Not converted yet</span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 4. THREE-COLUMN MODERN EXECUTIVE DOSSIER */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -978,22 +1088,49 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
               <Home className="w-3.5 h-3.5 text-sky-500" />
               <span>Property Dossier</span>
             </button>
-            {isPropertyLinked ? (
+            {isSellLead ? (
+              isPropertyLinked ? (
+                <button
+                  onClick={() => navigate('/properties')}
+                  className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>View Property</span>
+                </button>
+              ) : (
+                <button
+                  onClick={() => navigate(`/properties/create?fromLead=${encodeURIComponent(leadUid)}`)}
+                  className="flex-1 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Building className="w-3.5 h-3.5" />
+                  <span>Convert to Property</span>
+                </button>
+              )
+            ) : lead.opportunity_converted === 1 ? (
               <button
-                onClick={() => navigate('/properties')}
+                onClick={() =>
+                  navigate(
+                    lead.opportunity_id
+                      ? `/opportunities?id=${lead.opportunity_id}`
+                      : '/opportunities'
+                  )
+                }
                 className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
-                <span>View Property</span>
+                <span>View Opportunity</span>
               </button>
             ) : (
-              <button
-                onClick={() => navigate(`/properties/create?fromLead=${encodeURIComponent(leadUid)}`)}
-                className="flex-1 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
-              >
-                <Building className="w-3.5 h-3.5" />
-                <span>Convert to Property</span>
-              </button>
+              lead.lead_status_num !== 2 &&
+              lead.lead_status_num !== 5 && (
+                <button
+                  onClick={() => navigate(`/opportunities?fromLead=${encodeURIComponent(leadUid)}`)}
+                  className="flex-1 py-2 rounded-xl bg-[#F04B42] hover:bg-[#d93d35] text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Convert to Opportunity</span>
+                </button>
+              )
             )}
           </div>
         </div>

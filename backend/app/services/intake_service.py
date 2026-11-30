@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_, desc
 from fastapi import HTTPException, status
 
-from app.models.leads import Lead, LeadSequence, LeadActivity
+from app.models.leads import Lead, LeadSequence, LeadActivity, TblLead
 from app.models.inquiries import WebsiteInquiry
 from app.models.settings import SystemSetting
 from app.models.franchise import ChannelPartner
@@ -137,7 +137,9 @@ class IntakeService:
                     "is_untouched": existing_idem.is_untouched,
                 }
 
-        # 3. 24-Hour Deduplication
+        # 3. 24-Hour Same-Property Deduplication
+        # Same customer + same property within 24h = update existing request + log activity.
+        # Same customer + different property = create a new request under the same mobile group.
         cutoff_time = datetime.now(timezone.utc) - timedelta(hours=24)
         stmt_dedup = (
             select(Lead)
@@ -145,20 +147,46 @@ class IntakeService:
                 and_(
                     Lead.mobile == normalized_mobile,
                     Lead.created_at >= cutoff_time,
+                    Lead.deleted_at.is_(None),
                 )
             )
             .order_by(desc(Lead.created_at))
         )
         res_dedup = await db.execute(stmt_dedup)
-        existing_lead = res_dedup.scalars().first()
+        recent_leads = list(res_dedup.scalars().all())
+
+        incoming_property = (related_listing_id or "").strip() or None
+        existing_lead: Optional[Lead] = None
+        for candidate in recent_leads:
+            candidate_property = (candidate.related_listing_id or "").strip() or None
+            if candidate_property == incoming_property:
+                existing_lead = candidate
+                break
 
         if existing_lead:
-            # Log repeat activity on existing lead
+            # Refresh the existing request with the latest submitted details.
+            if full_name and full_name.strip():
+                existing_lead.full_name = full_name.strip()[:255]
+            if email and email.strip():
+                existing_lead.email = email.strip()[:255]
+            if budget_min is not None:
+                existing_lead.budget_min = budget_min
+            if budget_max is not None:
+                existing_lead.budget_max = budget_max
+            if preferred_city:
+                existing_lead.preferred_city = preferred_city
+            if preferred_locality:
+                existing_lead.preferred_locality = preferred_locality
+            if assigned_to:
+                existing_lead.assigned_to = assigned_to
+            existing_lead.updated_at = datetime.now(timezone.utc)
+
+            property_label = incoming_property or "general requirement"
             activity = LeadActivity(
                 lead_id=existing_lead.lead_id,
                 action_type="REPEAT_INQUIRY",
-                outcome="Duplicate Suppressed",
-                note=f"Repeat inquiry within 24h via source {source}",
+                outcome="Existing Request Updated",
+                note=f"Repeat inquiry for {property_label} via source {source}; existing request updated",
                 logged_by="SYSTEM",
             )
             db.add(activity)
@@ -385,6 +413,7 @@ class IntakeService:
             email=inquiry.email,
             lead_type=lead_type,
             source=f"WEBSITE_{inquiry.inquiry_type}",
+            related_listing_id=inquiry.related_property_code,
             assigned_to=assigned_to,
             stage="NEW",
             temperature=None,
@@ -396,6 +425,24 @@ class IntakeService:
         )
         db.add(new_lead)
         await db.flush()
+
+        db.add(
+            TblLead(
+                lead_unique_id=lead_id,
+                contact_name=inquiry.full_name,
+                mobile=inquiry.mobile,
+                email=inquiry.email,
+                lead_table_name=lead_type,
+                lead_source_id=1,
+                property_idno=inquiry.related_property_code,
+                indv_property_address=inquiry.related_property_code,
+                lead_status=0,
+                stage=1,
+                lead_open=1,
+                rating=3,
+                create_by=converted_by_emp_id or "SYSTEM",
+            )
+        )
 
         # Update inquiry
         inquiry.is_converted = True

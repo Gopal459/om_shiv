@@ -23,7 +23,7 @@ import {
 import LocalityMultiPicker from './LocalityMultiPicker';
 import type { OpportunityLocationInput } from '../../types/opportunities';
 
-const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
+const API_BASE = import.meta.env.VITE_API_URL ?? '';
 
 // ── Source lead prefill shape ─────────────────────────────
 interface SourceLeadPrefill {

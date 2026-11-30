@@ -65,7 +65,7 @@ import {
 import OpportunityFormModal from '../components/opportunities/OpportunityFormModal';
 import RelatedPropertiesModal from '../components/opportunities/RelatedPropertiesModal';
 
-const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
+const API_BASE = import.meta.env.VITE_API_URL ?? '';
 
 const VALID_TABS: OpportunityTab[] = [
   'new',

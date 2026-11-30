@@ -18,7 +18,7 @@ import {
 } from '../../types/opportunities';
 import { OpportunitySummary, OpportunityDetail } from '../../types/opportunities';
 
-const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
+const API_BASE = import.meta.env.VITE_API_URL ?? '';
 
 function formatPrice(price: number | null | undefined): string {
   if (!price || price === 0) return '—';

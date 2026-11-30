@@ -14,6 +14,8 @@ from app.core.security import decode_access_token
 from app.models.leads import Lead, LeadActivity, LeadActionLog, TblLead, LeadSequence
 from app.models.identity import Employee
 from app.models.properties import Property
+from app.models.callbacks import TblCallback
+from app.models.inquiries import WebsiteInquiry
 from app.schemas.tbl_property_schemas import TblPropertyCreateRequest
 from app.api.v1.endpoints.callbacks import get_current_employee
 from app.services.callback_service import _iso_utc
@@ -354,8 +356,66 @@ async def create_manual_lead(
             )
 
     norm_mobile = normalize_phone(payload.mobile)
-    lead_uid = await generate_lead_id(db)
     lead_type = (payload.lead_type or "BUY").upper()
+    property_key = (payload.indv_property_address or "").strip().lower() or None
+
+    existing_res = await db.execute(
+        select(Lead)
+        .where(Lead.mobile == norm_mobile, Lead.deleted_at.is_(None))
+        .order_by(desc(Lead.created_at))
+    )
+    existing_lead = None
+    for candidate in existing_res.scalars().all():
+        candidate_key = (candidate.preferred_locality or "").strip().lower() or None
+        if candidate_key == property_key:
+            existing_lead = candidate
+            break
+
+    if existing_lead:
+        existing_lead.full_name = payload.contact_name.strip()[:255] or existing_lead.full_name
+        existing_lead.email = (payload.email or "").strip()[:255] or existing_lead.email
+        if payload.indv_property_address:
+            existing_lead.preferred_locality = payload.indv_property_address.strip()[:100]
+        if payload.assigned_to:
+            existing_lead.assigned_to = payload.assigned_to
+        if payload.rating:
+            existing_lead.temperature = (
+                "HOT" if payload.rating == 1 else "WARM" if payload.rating == 2 else "COLD"
+            )
+        existing_lead.updated_at = datetime.now(timezone.utc)
+        db.add(
+            LeadActivity(
+                lead_id=existing_lead.lead_id,
+                action_type="REPEAT_INQUIRY",
+                outcome="Existing Request Updated",
+                note=f"Manual repeat inquiry for {payload.indv_property_address or 'general requirement'}; existing request updated",
+                logged_by=actor_id,
+                performed_by=actor_id,
+            )
+        )
+        await db.commit()
+        await db.refresh(existing_lead)
+        tbl_existing = (
+            await db.execute(select(TblLead).where(TblLead.lead_unique_id == existing_lead.lead_id))
+        ).scalars().first()
+        return {
+            "status": "success",
+            "leads_id": tbl_existing.leads_id if tbl_existing else existing_lead.id,
+            "lead_unique_id": existing_lead.lead_id,
+            "contact_name": existing_lead.full_name,
+            "mobile": existing_lead.mobile,
+            "lead_type": existing_lead.lead_type,
+            "customer_type": existing_lead.customer_type,
+            "assigned_to": existing_lead.assigned_to,
+            "reference_relation_by": tbl_existing.reference_relation_by if tbl_existing else None,
+            "refer_by_name": tbl_existing.refer_by_name if tbl_existing else None,
+            "refer_by_mobile": tbl_existing.refer_by_mobile if tbl_existing else None,
+            "lead_status": tbl_existing.lead_status if tbl_existing else 0,
+            "stage": tbl_existing.stage if tbl_existing else 1,
+            "rating": tbl_existing.rating if tbl_existing else (payload.rating or 3),
+        }
+
+    lead_uid = await generate_lead_id(db)
     now = datetime.now(timezone.utc)
 
     tbl_lead = TblLead(
@@ -940,6 +1000,398 @@ def build_lead_detail_dict(lead: Optional[Lead], tbl_lead: Optional[TblLead]) ->
         "opportunity_converted": tbl_lead.opportunity_converted if tbl_lead else 0,
         "opportunity_id": tbl_lead.opportunity_id if tbl_lead else 0,
     }
+
+
+CALLBACK_STATUS_LABELS = {
+    0: "New",
+    1: "In Progress",
+    2: "Disqualified",
+    3: "Solved",
+    4: "Qualified",
+    5: "Converted to Lead",
+    6: "Converted Property",
+}
+
+
+def _lead_status_label(lead_status: int, stage: int) -> str:
+    if lead_status == 2:
+        return "Disqualified"
+    if lead_status == 5:
+        return "Converted"
+    if lead_status == 4:
+        return "Qualified"
+    if stage in (2, 3):
+        return "Site Visit"
+    if lead_status == 1:
+        return "In Progress"
+    return "New Intake"
+
+
+def _temperature_from_rating(rating: Optional[int]) -> str:
+    if rating == 1:
+        return "HOT"
+    if rating == 2:
+        return "WARM"
+    return "COLD"
+
+
+async def _build_customer_groups(
+    db: AsyncSession,
+    type_filter: Optional[str] = None,
+    search: Optional[str] = None,
+    source_filter: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Aggregate leads, callbacks and website inquiries into mobile-number customer groups."""
+    type_norm = (type_filter or "all").strip().lower()
+    source_norm = (source_filter or "all").strip().lower()
+    search_norm = (search or "").strip().lower()
+
+    tbl_res = await db.execute(
+        select(TblLead).where(TblLead.deleted_at.is_(None)).order_by(TblLead.leads_id.desc())
+    )
+    tbl_leads = list(tbl_res.scalars().all())
+
+    modern_res = await db.execute(
+        select(Lead)
+        .options(selectinload(Lead.activities))
+        .where(Lead.deleted_at.is_(None))
+        .order_by(Lead.id.desc())
+    )
+    modern_leads = list(modern_res.scalars().all())
+    modern_map: Dict[str, Lead] = {m.lead_id: m for m in modern_leads if m.lead_id}
+
+    cb_res = await db.execute(
+        select(TblCallback)
+        .where(TblCallback.deleted_at.is_(None))
+        .order_by(TblCallback.callback_id.desc())
+    )
+    callbacks = list(cb_res.scalars().all())
+
+    inq_res = await db.execute(
+        select(WebsiteInquiry)
+        .where(WebsiteInquiry.deleted_at.is_(None))
+        .order_by(WebsiteInquiry.id.desc())
+    )
+    inquiries = list(inq_res.scalars().all())
+
+    linked_inquiry_ids = {cb.website_inquiry_id for cb in callbacks if cb.website_inquiry_id}
+
+    prop_codes = set()
+    for tbl in tbl_leads:
+        if tbl.property_idno:
+            prop_codes.add(tbl.property_idno)
+    for modern in modern_leads:
+        if modern.related_listing_id:
+            prop_codes.add(modern.related_listing_id)
+    for cb in callbacks:
+        if cb.property_code:
+            prop_codes.add(cb.property_code)
+    for inq in inquiries:
+        if inq.related_property_code:
+            prop_codes.add(inq.related_property_code)
+
+    prop_by_code: Dict[str, Dict[str, Any]] = {}
+    if prop_codes:
+        p_res = await db.execute(
+            select(Property.property_id, Property.title, Property.locality, Property.city).where(
+                Property.property_id.in_(prop_codes)
+            )
+        )
+        for pcode, title, locality, city in p_res.all():
+            prop_by_code[pcode] = {
+                "title": title,
+                "locality": locality,
+                "city": city,
+            }
+
+    requests: List[Dict[str, Any]] = []
+    lead_ids_seen = set()
+
+    for tbl in tbl_leads:
+        modern = modern_map.get(tbl.lead_unique_id or "")
+        lead_type = (tbl.lead_table_name or (modern.lead_type if modern else "BUY") or "BUY").upper()
+        if type_norm not in ("all", "") and lead_type.lower() != type_norm:
+            continue
+        if source_norm not in ("all", "lead"):
+            continue
+
+        prop_code = tbl.property_idno or (modern.related_listing_id if modern else None)
+        prop_meta = prop_by_code.get(prop_code or "", {})
+        activity_at = None
+        if modern and modern.activities:
+            activity_at = max((a.created_at for a in modern.activities), default=None)
+        activity_at = activity_at or tbl.modified_date or tbl.created_date
+
+        request = {
+            "request_id": tbl.lead_unique_id or f"LEAD-{tbl.leads_id}",
+            "source": "LEAD",
+            "lead_id": tbl.lead_unique_id,
+            "callback_id": None,
+            "inquiry_id": None,
+            "full_name": tbl.contact_name or (modern.full_name if modern else "Valued Client"),
+            "mobile": normalize_phone(tbl.mobile or (modern.mobile if modern else "")),
+            "lead_type": lead_type,
+            "property_code": prop_code,
+            "property_title": prop_meta.get("title"),
+            "property_locality": prop_meta.get("locality") or tbl.indv_property_address or (
+                modern.preferred_locality if modern else None
+            ),
+            "stage": "NEW" if tbl.lead_status == 0 else "IN_PROGRESS",
+            "lead_status": tbl.lead_status,
+            "status_label": _lead_status_label(tbl.lead_status, tbl.stage),
+            "temperature": (modern.temperature if modern and modern.temperature else _temperature_from_rating(tbl.rating)),
+            "rating": tbl.rating,
+            "assigned_to": (modern.assigned_to if modern else None) or (
+                f"Staff #{tbl.assign_franchstaff_id}" if tbl.assign_franchstaff_id else None
+            ),
+            "follow_up_date": _iso_utc(
+                (modern.follow_up_date if modern else None) or tbl.nextfollowup_datetime
+            ),
+            "created_at": _iso_utc(tbl.created_date),
+            "last_activity_at": _iso_utc(activity_at),
+            "is_converted": tbl.lead_status == 5,
+        }
+        requests.append(request)
+        if tbl.lead_unique_id:
+            lead_ids_seen.add(tbl.lead_unique_id)
+
+    for modern in modern_leads:
+        if modern.lead_id in lead_ids_seen:
+            continue
+        lead_type = (modern.lead_type or "BUY").upper()
+        if type_norm not in ("all", "") and lead_type.lower() != type_norm:
+            continue
+        if source_norm not in ("all", "lead"):
+            continue
+
+        prop_code = modern.related_listing_id
+        prop_meta = prop_by_code.get(prop_code or "", {})
+        activity_at = max((a.created_at for a in modern.activities), default=None) or modern.updated_at
+        request = {
+            "request_id": modern.lead_id,
+            "source": "LEAD",
+            "lead_id": modern.lead_id,
+            "callback_id": None,
+            "inquiry_id": None,
+            "full_name": modern.full_name or "Valued Client",
+            "mobile": normalize_phone(modern.mobile),
+            "lead_type": lead_type,
+            "property_code": prop_code,
+            "property_title": prop_meta.get("title"),
+            "property_locality": prop_meta.get("locality") or modern.preferred_locality,
+            "stage": modern.stage,
+            "lead_status": 5 if modern.stage == "CONVERTED" else (2 if modern.stage == "LOST" else 0),
+            "status_label": modern.stage or "New Intake",
+            "temperature": modern.temperature or "WARM",
+            "rating": 1 if modern.temperature == "HOT" else 2 if modern.temperature == "WARM" else 3,
+            "assigned_to": modern.assigned_to,
+            "follow_up_date": _iso_utc(modern.follow_up_date),
+            "created_at": _iso_utc(modern.created_at),
+            "last_activity_at": _iso_utc(activity_at),
+            "is_converted": modern.stage == "CONVERTED",
+        }
+        requests.append(request)
+        lead_ids_seen.add(modern.lead_id)
+
+    for cb in callbacks:
+        if cb.converted_lead_id and cb.converted_lead_id in lead_ids_seen:
+            continue
+        if source_norm not in ("all", "callback"):
+            continue
+        if type_norm not in ("all", ""):
+            continue
+
+        prop_meta = prop_by_code.get(cb.property_code or "", {})
+        request = {
+            "request_id": cb.lead_unique_id or f"CB-{cb.callback_id}",
+            "source": "CALLBACK",
+            "lead_id": cb.converted_lead_id,
+            "callback_id": cb.callback_id,
+            "inquiry_id": cb.website_inquiry_id,
+            "full_name": cb.name or "Valued Client",
+            "mobile": normalize_phone(cb.mobile_number),
+            "lead_type": None,
+            "property_code": cb.property_code,
+            "property_title": prop_meta.get("title"),
+            "property_locality": prop_meta.get("locality"),
+            "stage": "CALLBACK",
+            "lead_status": cb.lead_status,
+            "status_label": CALLBACK_STATUS_LABELS.get(cb.lead_status, "New"),
+            "temperature": "WARM",
+            "rating": 2,
+            "assigned_to": cb.assigned_user_id,
+            "follow_up_date": _iso_utc(cb.followup_datetime),
+            "created_at": _iso_utc(cb.created_date),
+            "last_activity_at": _iso_utc(cb.modified_date or cb.created_date),
+            "is_converted": bool(cb.converted_lead_id),
+        }
+        requests.append(request)
+
+    for inq in inquiries:
+        if inq.id in linked_inquiry_ids:
+            continue
+        if inq.is_converted and inq.converted_lead_id in lead_ids_seen:
+            continue
+        if source_norm not in ("all", "inquiry"):
+            continue
+        if type_norm not in ("all", ""):
+            continue
+
+        prop_meta = prop_by_code.get(inq.related_property_code or "", {})
+        request = {
+            "request_id": f"INQ-{inq.id}",
+            "source": "WEBSITE_INQUIRY",
+            "lead_id": inq.converted_lead_id,
+            "callback_id": None,
+            "inquiry_id": inq.id,
+            "full_name": inq.full_name or "Valued Client",
+            "mobile": normalize_phone(inq.mobile),
+            "lead_type": None,
+            "property_code": inq.related_property_code,
+            "property_title": prop_meta.get("title"),
+            "property_locality": prop_meta.get("locality"),
+            "stage": "INQUIRY",
+            "lead_status": 0,
+            "status_label": inq.inquiry_type.replace("_", " ").title() if inq.inquiry_type else "Inquiry",
+            "temperature": "WARM",
+            "rating": 2,
+            "assigned_to": inq.assigned_to,
+            "follow_up_date": None,
+            "created_at": _iso_utc(inq.created_at),
+            "last_activity_at": _iso_utc(inq.updated_at or inq.created_at),
+            "is_converted": bool(inq.is_converted),
+        }
+        requests.append(request)
+
+    if search_norm:
+        def _matches(req: Dict[str, Any]) -> bool:
+            haystack = " ".join(
+                str(v or "")
+                for v in (
+                    req.get("full_name"),
+                    req.get("mobile"),
+                    req.get("property_code"),
+                    req.get("property_title"),
+                    req.get("property_locality"),
+                )
+            ).lower()
+            return search_norm in haystack
+
+        requests = [r for r in requests if _matches(r)]
+
+    assignee_ids = {r["assigned_to"] for r in requests if r.get("assigned_to") and not str(r["assigned_to"]).startswith("Staff #")}
+    emp_map: Dict[str, str] = {}
+    if assignee_ids:
+        e_res = await db.execute(
+            select(Employee.employee_id, Employee.name).where(Employee.employee_id.in_(assignee_ids))
+        )
+        emp_map = {row[0]: row[1] for row in e_res.all()}
+
+    groups_map: Dict[str, Dict[str, Any]] = {}
+    for req in requests:
+        key = req["mobile"]
+        if not key:
+            continue
+        group = groups_map.setdefault(
+            key,
+            {
+                "customer_key": key,
+                "mobile": key,
+                "full_name": req["full_name"],
+                "requests": [],
+                "sources": set(),
+                "properties": {},
+            },
+        )
+        group["requests"].append(req)
+        group["sources"].add(req["source"])
+        if req.get("property_code"):
+            group["properties"][req["property_code"]] = {
+                "property_code": req["property_code"],
+                "title": req.get("property_title"),
+                "locality": req.get("property_locality"),
+            }
+
+    groups: List[Dict[str, Any]] = []
+    temp_rank = {"HOT": 3, "WARM": 2, "COLD": 1}
+    for group in groups_map.values():
+        reqs = sorted(
+            group["requests"],
+            key=lambda r: r.get("last_activity_at") or r.get("created_at") or "",
+            reverse=True,
+        )
+        rep = reqs[0]
+        temperatures = [r.get("temperature") for r in reqs if r.get("temperature")]
+        temperature = max(temperatures, key=lambda t: temp_rank.get(t, 0)) if temperatures else "COLD"
+        followups = [r.get("follow_up_date") for r in reqs if r.get("follow_up_date")]
+        groups.append(
+            {
+                "customer_key": group["customer_key"],
+                "mobile": group["mobile"],
+                "full_name": rep.get("full_name") or "Valued Client",
+                "request_count": len(reqs),
+                "sources": sorted(group["sources"]),
+                "properties": list(group["properties"].values()),
+                "stage": rep.get("stage"),
+                "status_label": rep.get("status_label"),
+                "temperature": temperature,
+                "rating": rep.get("rating"),
+                "assigned_to": rep.get("assigned_to"),
+                "assigned_to_name": emp_map.get(rep.get("assigned_to") or "", rep.get("assigned_to")),
+                "follow_up_date": min(followups) if followups else None,
+                "last_activity_at": rep.get("last_activity_at"),
+                "created_at": min((r.get("created_at") or "" for r in reqs), default=None),
+                "requests": reqs,
+            }
+        )
+
+    groups.sort(key=lambda g: g.get("last_activity_at") or g.get("created_at") or "", reverse=True)
+    return groups
+
+
+@router.get(
+    "/grouped",
+    status_code=status.HTTP_200_OK,
+    summary="Customer groups aggregated by mobile number across all request sources",
+)
+async def list_grouped_leads(
+    type: Optional[str] = Query(None, description="Optional property type filter: buy, rent, pg, all"),
+    search: Optional[str] = Query(None, description="Search by name, mobile, property code or locality"),
+    source: Optional[str] = Query(None, description="Filter source: lead, callback, inquiry, all"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    actor_id: str = Depends(get_actor_from_token),
+) -> Dict[str, Any]:
+    groups = await _build_customer_groups(db, type_filter=type, search=search, source_filter=source)
+    total = len(groups)
+    return {
+        "items": groups[offset : offset + limit],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+@router.get(
+    "/grouped/{mobile}",
+    status_code=status.HTTP_200_OK,
+    summary="Single customer group with all property requests by mobile number",
+)
+async def get_customer_group(
+    mobile: str,
+    db: AsyncSession = Depends(get_db),
+    actor_id: str = Depends(get_actor_from_token),
+) -> Dict[str, Any]:
+    target = normalize_phone(mobile)
+    groups = await _build_customer_groups(db)
+    for group in groups:
+        if group["customer_key"] == target:
+            return group
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"No requests found for mobile '{mobile}'",
+    )
 
 
 @router.get(
