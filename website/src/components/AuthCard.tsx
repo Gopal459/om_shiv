@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
@@ -16,15 +17,18 @@ import { API_BASE, parseApiError } from '@/lib/api';
 import { useAuth, type WebsiteUser } from '@/context/AuthContext';
 
 interface AuthCardProps {
-  onClose?: () => void;
+  initialMode?: 'login' | 'signup';
   redirectTo?: string;
 }
 
-export const AuthCard: React.FC<AuthCardProps> = ({ onClose, redirectTo = '/dashboard' }) => {
+export const AuthCard: React.FC<AuthCardProps> = ({
+  initialMode = 'login',
+  redirectTo = '/dashboard',
+}) => {
   const router = useRouter();
   const { loginSuccess } = useAuth();
 
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [mode] = useState<'login' | 'signup'>(initialMode);
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -44,7 +48,6 @@ export const AuthCard: React.FC<AuthCardProps> = ({ onClose, redirectTo = '/dash
 
   const finishAuth = (user: WebsiteUser, token: string) => {
     loginSuccess(user, token);
-    if (onClose) onClose();
     router.push(redirectTo);
   };
 
@@ -129,47 +132,39 @@ export const AuthCard: React.FC<AuthCardProps> = ({ onClose, redirectTo = '/dash
     <div className="bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden w-full max-w-md animate-fade-up">
       {/* Top Royal Indigo Header */}
       <div className="relative bg-gradient-to-br from-[#150D5E] via-[#291BB0] to-[#4338CA] text-white px-6 py-6">
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="absolute right-4 top-4 p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
         <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-bold">
           <MessageCircle className="w-3.5 h-3.5 text-[#25D366]" />
-          Instant WhatsApp OTP Login
+          Instant WhatsApp OTP {mode === 'login' ? 'Login' : 'Registration'}
         </div>
-        <h2 className="mt-2.5 text-2xl font-extrabold tracking-tight">
+        <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight">
           {mode === 'login' ? 'Welcome Back!' : 'Create Your Account'}
-        </h2>
+        </h1>
         <p className="mt-1 text-xs text-indigo-100/90">
           Manage saved properties, post free listings &amp; track alerts on AlwarMap.com
         </p>
 
-        {/* Login / Sign Up Switcher */}
+        {/* Dedicated Page Switch Links */}
         <div className="mt-5 grid grid-cols-2 p-1 rounded-xl bg-white/10 backdrop-blur-sm">
-          {(['login', 'signup'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => {
-                setMode(tab);
-                setStep('phone');
-                setError(null);
-              }}
-              className={`py-2 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
-                mode === tab
-                  ? 'bg-white text-[#291BB0] shadow-sm'
-                  : 'text-indigo-100 hover:text-white'
-              }`}
-            >
-              {tab === 'login' ? 'Login' : 'Sign Up'}
-            </button>
-          ))}
+          <Link
+            href="/login"
+            className={`py-2 rounded-lg text-xs font-extrabold text-center transition-all ${
+              mode === 'login'
+                ? 'bg-white text-[#291BB0] shadow-sm'
+                : 'text-indigo-100 hover:text-white'
+            }`}
+          >
+            Login
+          </Link>
+          <Link
+            href="/register"
+            className={`py-2 rounded-lg text-xs font-extrabold text-center transition-all ${
+              mode === 'signup'
+                ? 'bg-white text-[#291BB0] shadow-sm'
+                : 'text-indigo-100 hover:text-white'
+            }`}
+          >
+            Register
+          </Link>
         </div>
       </div>
 

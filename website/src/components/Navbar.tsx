@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { useWishlist } from '@/context/WishlistContext';
 import { useAuth } from '@/context/AuthContext';
-import { AuthCard } from '@/components/AuthCard';
 
 const NAV_ITEMS = [
   {
@@ -74,7 +73,6 @@ export const Navbar: React.FC = () => {
   const { wishlistIds } = useWishlist();
   const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   return (
     <>
@@ -185,13 +183,20 @@ export const Navbar: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(true)}
-                className="px-4 py-2 rounded-lg bg-[#F04B42] hover:bg-[#D93B32] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
-              >
-                Login / Sign Up
-              </button>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/login"
+                  className="px-3.5 py-2 rounded-lg text-xs font-bold text-[#291BB0] hover:bg-[#291BB0]/5 transition-colors"
+                >
+                  Login
+                </Link>
+                <Link
+                  href="/register"
+                  className="px-4 py-2 rounded-lg bg-[#F04B42] hover:bg-[#D93B32] text-white text-xs font-bold shadow-sm transition-colors"
+                >
+                  Sign Up
+                </Link>
+              </div>
             )}
           </div>
 
@@ -238,33 +243,27 @@ export const Navbar: React.FC = () => {
                   My Dashboard
                 </Link>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileOpen(false);
-                    setAuthModalOpen(true);
-                  }}
-                  className="flex-1 px-3 py-2.5 rounded-lg bg-[#F04B42] text-white text-xs font-bold"
-                >
-                  Login / Sign Up
-                </button>
+                <div className="flex-1 flex gap-2">
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileOpen(false)}
+                    className="flex-1 text-center px-3 py-2.5 rounded-lg bg-[#291BB0] text-white text-xs font-bold"
+                  >
+                    Login
+                  </Link>
+                  <Link
+                    href="/register"
+                    onClick={() => setMobileOpen(false)}
+                    className="flex-1 text-center px-3 py-2.5 rounded-lg bg-[#F04B42] text-white text-xs font-bold"
+                  >
+                    Sign Up
+                  </Link>
+                </div>
               )}
             </div>
           </div>
         )}
       </header>
-
-      {/* Animated Auth Modal */}
-      {authModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-sm p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setAuthModalOpen(false);
-          }}
-        >
-          <AuthCard onClose={() => setAuthModalOpen(false)} />
-        </div>
-      )}
     </>
   );
 };
