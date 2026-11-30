@@ -38,6 +38,9 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
           <img
             src={property.imageUrl || '/images/prop-apartment.svg'}
             alt={property.title}
+            onError={(e) => {
+              e.currentTarget.src = '/images/prop-apartment.svg';
+            }}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
           />
         </Link>

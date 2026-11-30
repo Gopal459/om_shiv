@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { PropertyCard } from '@/components/PropertyCard';
+import { PropertiesFilterBar } from '@/components/PropertiesFilterBar';
 import { fetchPublicProperties } from '@/lib/api';
 
 export const metadata: Metadata = {
@@ -43,35 +44,34 @@ export default async function PropertiesPage({ searchParams }: PropertiesPagePro
     <>
       <Navbar />
       <main className="flex-1 bg-[#F5F6FB]">
-        <div className="bg-white border-b border-slate-200/80 py-8">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-                Properties in <span className="text-[#291BB0]">Alwar</span>
-              </h1>
-              <p className="mt-1 text-xs sm:text-sm text-slate-500">
-                Showing {properties.length} verified listings
-                {sp.search ? ` matching “${sp.search}”` : ''}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {[
-                { label: 'All', href: '/properties' },
-                { label: 'Buy', href: '/properties?type=buy' },
-                { label: 'Rent', href: '/properties?type=rent' },
-                { label: 'PG / Co-Living', href: '/properties?type=pg' },
-                { label: 'Plots & Land', href: '/properties?subcat=3' },
-                { label: 'Commercial', href: '/properties?category=2' },
-              ].map((pill) => (
+        <div className="bg-white border-b border-slate-200/80 py-7">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
+                  Properties in <span className="text-[#291BB0]">Alwar</span>
+                </h1>
+                <p className="mt-1 text-xs sm:text-sm text-slate-500">
+                  Showing {properties.length} verified listings
+                  {sp.search ? ` matching “${sp.search}”` : ''}
+                </p>
+              </div>
+              {(sp.search || sp.type || sp.category || sp.subcat || sp.featured) && (
                 <Link
-                  key={pill.label}
-                  href={pill.href}
-                  className="px-3.5 py-1.5 rounded-lg bg-[#F5F6FB] hover:bg-[#291BB0] hover:text-white text-xs font-bold text-slate-700 transition-colors"
+                  href="/properties"
+                  className="text-xs font-bold text-[#F04B42] hover:underline self-start sm:self-auto"
                 >
-                  {pill.label}
+                  Clear All Filters
                 </Link>
-              ))}
+              )}
             </div>
+
+            <PropertiesFilterBar
+              initialSearch={sp.search || ''}
+              activeType={sp.type}
+              activeCategory={sp.category}
+              activeSubcat={sp.subcat}
+            />
           </div>
         </div>
 
