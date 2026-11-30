@@ -57,6 +57,7 @@ const NAV_ITEMS = [
     children: [
       { label: 'About Us', href: '/about' },
       { label: 'Franchisee Request', href: '/franchisee-request' },
+      { label: 'Report A Problem', href: '/report-problem' },
       { label: 'Blogs & Insights', href: '/blogs' },
       { label: 'Contact Us', href: '/contact' },
     ],

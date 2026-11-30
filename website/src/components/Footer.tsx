@@ -126,6 +126,7 @@ export const Footer: React.FC = () => {
           <div className="pt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-indigo-200/75">
             <Link href="/about" className="hover:text-white">About Us</Link>
             <Link href="/contact" className="hover:text-white">Contact Us</Link>
+            <Link href="/report-problem" className="hover:text-white">Report Problem</Link>
             <Link href="/contact" className="hover:text-white">Privacy Policy</Link>
           </div>
         </div>
