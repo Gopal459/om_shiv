@@ -48,15 +48,16 @@ export default function ServicesPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {SERVICES.map((srv) => {
+            {SERVICES.map((srv, idx) => {
               const Icon = srv.icon;
+              const delays = ['', 'delay-75', 'delay-150'];
               return (
                 <div
                   key={srv.id}
                   id={srv.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm"
+                  className={`animate-fade-up ${delays[idx % 3]} group bg-white rounded-2xl border border-slate-200 p-6 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300`}
                 >
-                  <div className="w-12 h-12 rounded-xl bg-[#291BB0]/10 text-[#291BB0] flex items-center justify-center mb-4">
+                  <div className="w-12 h-12 rounded-xl bg-[#291BB0]/10 text-[#291BB0] group-hover:bg-[#291BB0] group-hover:text-white group-hover:scale-110 transition-all duration-300 flex items-center justify-center mb-4">
                     <Icon className="w-6 h-6" />
                   </div>
                   <h2 className="text-lg font-extrabold text-slate-900">{srv.title}</h2>

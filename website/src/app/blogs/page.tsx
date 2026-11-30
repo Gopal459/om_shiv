@@ -30,11 +30,13 @@ export default async function BlogsPage() {
         </div>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {blogs.map((blog, idx) => (
+          {blogs.map((blog, idx) => {
+            const delays = ['', 'delay-75', 'delay-150'];
+            return (
             <Link
               key={blog.blog_id}
               href={`/blogs/${blog.slug}`}
-              className="group bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col"
+              className={`animate-fade-up ${delays[idx % 3]} group bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col`}
             >
               <div className="h-44 bg-slate-100 overflow-hidden">
                 <img
@@ -64,7 +66,8 @@ export default async function BlogsPage() {
                 </p>
               </div>
             </Link>
-          ))}
+            );
+          })}
         </div>
       </main>
       <Footer />

@@ -79,7 +79,7 @@ export default function AboutPage() {
             alt="Alwar City Heritage"
             className="absolute inset-0 w-full h-full object-cover opacity-25"
           />
-          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
+          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-20 animate-fade-up">
             <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-indigo-100">
               <Compass className="w-3.5 h-3.5 text-[#F04B42]" />
               About AlwarMap.com
@@ -113,14 +113,15 @@ export default function AboutPage() {
         {/* Stats Strip */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 -mt-8 relative z-10">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {STATS.map((st) => {
+            {STATS.map((st, idx) => {
               const Icon = st.icon;
+              const delays = ['', 'delay-75', 'delay-150', 'delay-225'];
               return (
                 <div
                   key={st.label}
-                  className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-md flex items-center gap-4"
+                  className={`animate-fade-up ${delays[idx % 4]} bg-white rounded-2xl border border-slate-200/80 p-5 shadow-md hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex items-center gap-4 group`}
                 >
-                  <div className="w-12 h-12 rounded-xl bg-[#F5F6FB] flex items-center justify-center shrink-0">
+                  <div className="w-12 h-12 rounded-xl bg-[#F5F6FB] group-hover:scale-110 transition-transform duration-300 flex items-center justify-center shrink-0">
                     <Icon className={`w-6 h-6 ${st.color}`} />
                   </div>
                   <div>
@@ -158,15 +159,16 @@ export default function AboutPage() {
                 finding trustworthy information shouldn&apos;t require endless phone calls.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                {PILLARS.map((item) => {
+                {PILLARS.map((item, idx) => {
                   const Icon = item.icon;
+                  const delays = ['', 'delay-75', 'delay-150', 'delay-225'];
                   return (
                     <div
                       key={item.title}
-                      className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm"
+                      className={`animate-fade-up ${delays[idx % 4]} group bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300`}
                     >
                       <div className="flex items-center gap-2.5 mb-2">
-                        <div className="w-9 h-9 rounded-lg bg-[#291BB0]/10 text-[#291BB0] flex items-center justify-center">
+                        <div className="w-9 h-9 rounded-lg bg-[#291BB0]/10 text-[#291BB0] group-hover:bg-[#291BB0] group-hover:text-white transition-colors duration-300 flex items-center justify-center">
                           <Icon className="w-4 h-4" />
                         </div>
                         <h3 className="text-sm font-extrabold text-slate-900">{item.title}</h3>

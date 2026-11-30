@@ -76,7 +76,7 @@ export default function ContactPage() {
       <main className="flex-1 bg-[#F5F6FB]">
         {/* Hero Header */}
         <section className="bg-gradient-to-r from-[#150D5E] via-[#291BB0] to-[#3A28CC] text-white py-14 pb-20">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 text-center max-w-3xl">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 text-center max-w-3xl animate-fade-up">
             <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-indigo-100">
               <Headphones className="w-3.5 h-3.5 text-[#F04B42]" />
               Dedicated Alwar Support Desk
@@ -94,15 +94,16 @@ export default function ContactPage() {
         {/* 4 Contact Cards */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 -mt-10 relative z-10">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {CONTACT_CARDS.map((card) => {
+            {CONTACT_CARDS.map((card, idx) => {
               const Icon = card.icon;
+              const delays = ['', 'delay-75', 'delay-150', 'delay-225'];
               return (
                 <a
                   key={card.title}
                   href={card.href}
-                  className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-md hover:shadow-lg hover:-translate-y-1 transition-all duration-300 flex items-start gap-3.5"
+                  className={`animate-fade-up ${delays[idx % 4]} group bg-white rounded-2xl border border-slate-200/80 p-5 shadow-md hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex items-start gap-3.5`}
                 >
-                  <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${card.accent}`}>
+                  <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-300 ${card.accent}`}>
                     <Icon className="w-5 h-5" />
                   </div>
                   <div>
@@ -154,7 +155,7 @@ export default function ContactPage() {
                 </div>
                 <div className="space-y-3">
                   {FAQS.map((f) => (
-                    <div key={f.q} className="p-3.5 rounded-xl bg-[#F5F6FB]">
+                    <div key={f.q} className="p-3.5 rounded-xl bg-[#F5F6FB] hover:bg-[#ECEFFA] hover:-translate-y-0.5 transition-all duration-200">
                       <h3 className="text-xs font-extrabold text-slate-900">{f.q}</h3>
                       <p className="mt-1 text-xs text-slate-600 leading-relaxed">{f.a}</p>
                     </div>

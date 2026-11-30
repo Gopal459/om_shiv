@@ -32,13 +32,19 @@ export default async function ProjectsPage() {
         </div>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {projects.map((proj) => (
-            <article
-              key={proj.id}
-              className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition-shadow flex flex-col"
-            >
-              <div className="relative h-48 bg-slate-100">
-                <img src={proj.imageUrl} alt={proj.name} className="w-full h-full object-cover" />
+          {projects.map((proj, idx) => {
+            const delays = ['', 'delay-75', 'delay-150'];
+            return (
+              <article
+                key={proj.id}
+                className={`animate-fade-up ${delays[idx % 3]} group bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col`}
+              >
+                <div className="relative h-48 bg-slate-100 overflow-hidden">
+                  <img
+                    src={proj.imageUrl}
+                    alt={proj.name}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
                 <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-md bg-[#291BB0] text-white text-xs font-bold">
                   {proj.badge}
                 </span>
@@ -75,7 +81,8 @@ export default async function ProjectsPage() {
                 </Link>
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
 
         <CtaBanner />
