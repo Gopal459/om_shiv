@@ -40,7 +40,7 @@ export const metadata: Metadata = {
     title: "AlwarMap.com — Alwar's Trusted Real Estate Platform",
     description:
       'Homes, plots, commercial spaces and verified projects in Alwar — all in one place.',
-    images: [{ url: '/images/hero-alwar-palace.svg', width: 1200, height: 630, alt: 'AlwarMap.com Real Estate' }],
+    images: [{ url: '/images/hero-alwar-palace.jpg', width: 1200, height: 630, alt: 'AlwarMap.com Real Estate' }],
   },
   twitter: {
     card: 'summary_large_image',

@@ -38,13 +38,12 @@ export const Footer: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8">
         {/* Brand */}
         <div className="lg:col-span-3 space-y-4">
-          <Link href="/" className="inline-flex items-center gap-2">
-            <span className="w-8 h-8 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center">
-              <MapPin className="w-4 h-4 text-[#F04B42]" />
-            </span>
-            <span className="text-xl font-extrabold tracking-tight">
-              AlwarMap<span className="text-[#F04B42]">.com</span>
-            </span>
+          <Link href="/" className="inline-flex items-center bg-white rounded-xl px-3 py-1.5 shadow-sm">
+            <img
+              src="/images/logo1.png"
+              alt="AlwarMap.com"
+              className="h-10 w-auto object-contain"
+            />
           </Link>
           <p className="text-xs leading-relaxed text-indigo-200/85">
             Alwar&apos;s trusted property platform for buying, selling, renting and investing in

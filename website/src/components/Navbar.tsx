@@ -95,14 +95,13 @@ export const Navbar: React.FC = () => {
     <>
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-100 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-2 shrink-0 group">
-            <span className="w-8 h-8 rounded-lg bg-[#291BB0] flex items-center justify-center shadow-sm group-hover:bg-[#1E138B] transition-colors">
-              <MapPin className="w-4 h-4 text-white" />
-            </span>
-            <span className="text-xl font-extrabold tracking-tight text-[#291BB0]">
-              AlwarMap<span className="text-[#F04B42]">.com</span>
-            </span>
+          {/* Logo (matches AdminLayout logo1.png) */}
+          <Link href="/" className="flex items-center shrink-0">
+            <img
+              src="/images/logo1.png"
+              alt="AlwarMap.com"
+              className="h-11 w-auto object-contain"
+            />
           </Link>
 
           {/* Desktop Navigation */}

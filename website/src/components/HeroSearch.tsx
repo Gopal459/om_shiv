@@ -37,19 +37,22 @@ export const HeroSearch: React.FC = () => {
   };
 
   return (
-    <section className="relative overflow-hidden bg-gradient-to-br from-[#F7F8FD] via-white to-[#EEF1FB] border-b border-slate-100">
+    <section className="relative overflow-hidden min-h-[540px] lg:min-h-[620px] flex items-center bg-gradient-to-br from-[#F7F8FD] via-white to-[#EEF1FB] border-b border-slate-100">
       {/* Right Heritage Backdrop Image */}
-      <div className="hidden lg:block absolute right-0 top-0 bottom-0 w-[52%] pointer-events-none">
+      <div className="hidden lg:block absolute right-0 top-0 bottom-0 w-[56%] pointer-events-none">
         <img
-          src="/images/hero-alwar-palace.svg"
+          src="/images/hero-alwar-palace.jpg"
           alt="Alwar City Palace and Heritage Architecture"
+          onError={(e) => {
+            e.currentTarget.src = '/images/hero-alwar-palace.svg';
+          }}
           className="w-full h-full object-cover object-center"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#F7F8FD] via-[#F7F8FD]/55 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-t from-white/70 via-transparent to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#F7F8FD] via-[#F7F8FD]/50 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-white/60 via-transparent to-transparent" />
       </div>
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-10 lg:pt-12 lg:pb-14">
+      <div className="relative w-full max-w-7xl mx-auto px-4 sm:px-6 pt-14 pb-20 lg:pt-20 lg:pb-24">
         <div className="max-w-2xl">
           {/* Trust Pill */}
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#291BB0]/15 shadow-sm text-xs font-semibold text-slate-700 mb-4">
