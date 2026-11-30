@@ -8,6 +8,7 @@
     "dev:all": "bun run scripts/dev.ts",
     "dev:backend": "bun run scripts/dev.ts --backend-only",
     "dev:frontend": "bun --cwd frontend dev",
+    "dev:website": "bun --cwd website dev",
     "build": "bun --cwd frontend build",
     "preview": "bun --cwd frontend preview",
     "test:backend": ".venv/Scripts/pytest backend/tests"
