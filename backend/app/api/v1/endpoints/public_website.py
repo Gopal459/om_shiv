@@ -5,13 +5,14 @@ import os
 import secrets
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.properties import TblPayingGuest, TblProperty
+from app.services.media_service import optimize_and_store_property_image
 
 router = APIRouter()
 
@@ -76,6 +77,7 @@ class PublicPropertySubmitRequest(BaseModel):
     shed: Optional[str] = None
     storage_capacity_mt: Optional[str] = None
     amenities: Optional[str] = None
+    images: Optional[List[str]] = None
     expected_price: float = Field(default=0, ge=0)
     description: Optional[str] = None
     # PG specific
@@ -379,6 +381,14 @@ async def social_auth_login(payload: SocialAuthRequest) -> Dict[str, Any]:
     }
 
 
+@router.post("/properties/upload-image", status_code=status.HTTP_201_CREATED)
+async def public_upload_property_image(
+    file: UploadFile = File(...),
+) -> Dict[str, Any]:
+    """Upload and optimize a property image to WebP in R2 object storage (shared logic with Admin)."""
+    return await optimize_and_store_property_image(file)
+
+
 @router.post("/properties/submit", status_code=status.HTTP_201_CREATED)
 async def submit_public_property(
     payload: PublicPropertySubmitRequest,
@@ -455,6 +465,7 @@ async def submit_public_property(
         width_facing_road=payload.road_width or "0",
         shade=payload.shed,
         amenities=payload.amenities,
+        images=",".join(payload.images) if payload.images else None,
         feature_furnished=1 if payload.furnishing and payload.furnishing != "Unfurnished" else 0,
         furnished_type=payload.furnishing or "0",
         expected_price=payload.expected_price,

@@ -223,3 +223,24 @@ async def test_public_property_submit_sale_and_pg(test_client):
     assert pg_res.status_code == 201
     assert pg_res.json()["property_type"] == 3
 
+
+@pytest.mark.asyncio
+async def test_public_upload_property_image_converts_real_png_to_webp(test_client):
+    import io
+    from PIL import Image
+
+    buf = io.BytesIO()
+    # Create a noisy 1200x900 RGB image > 10KB so Pillow optimizes it to WebP
+    img = Image.effect_noise((1200, 900), 60).convert("RGB")
+    img.save(buf, format="PNG")
+    raw = buf.getvalue()
+    assert len(raw) >= 10 * 1024
+
+    files = {"file": ("villa_front.png", raw, "image/png")}
+    resp = await test_client.post("/v1/public/properties/upload-image", files=files)
+    assert resp.status_code == 201
+    data = resp.json()
+    assert data["format"] == "webp"
+    assert data["url"].endswith(".webp")
+    assert data["size"] < len(raw)
+

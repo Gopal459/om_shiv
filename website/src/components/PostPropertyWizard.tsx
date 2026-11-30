@@ -9,6 +9,7 @@ import {
   MapPin,
   MessageCircle,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { API_BASE, parseApiError } from '@/lib/api';
@@ -204,7 +205,10 @@ export const PostPropertyWizard: React.FC<{ onCompleted?: () => void }> = ({ onC
   const [storageCapacity, setStorageCapacity] = useState('');
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
   const [description, setDescription] = useState('');
-  const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
+  const [uploadedPhotos, setUploadedPhotos] = useState<
+    { url: string; preview: string; sizeKb: number; format: string; storage: string }[]
+  >([]);
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
 
   // PG fields
   const [pgName, setPgName] = useState('');
@@ -324,16 +328,51 @@ export const PostPropertyWizard: React.FC<{ onCompleted?: () => void }> = ({ onC
     }
   };
 
-  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []).slice(0, 5);
-    files.forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          setPhotoPreviews((prev) => [...prev.slice(0, 4), reader.result as string]);
+  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).slice(0, 5 - uploadedPhotos.length);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    setError(null);
+    setUploadingPhotos(true);
+    try {
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append('file', file);
+        const res = await fetch(`${API_BASE}/v1/public/properties/upload-image`, {
+          method: 'POST',
+          body: fd,
+        });
+        if (!res.ok) {
+          throw new Error(await parseApiError(res, `Failed to upload ${file.name}`));
         }
-      };
-      reader.readAsDataURL(file);
+        const data = await res.json();
+        const previewUrl = URL.createObjectURL(file);
+        setUploadedPhotos((prev) => [
+          ...prev,
+          {
+            url: data.url,
+            preview: previewUrl,
+            sizeKb: Math.max(1, Math.round((data.size || 0) / 1024)),
+            format: (data.format || 'webp').toUpperCase(),
+            storage: data.storage || 'r2',
+          },
+        ]);
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Image upload failed.');
+    } finally {
+      setUploadingPhotos(false);
+    }
+  };
+
+  const removePhoto = (index: number) => {
+    setUploadedPhotos((prev) => {
+      const target = prev[index];
+      if (target?.preview?.startsWith('blob:')) {
+        URL.revokeObjectURL(target.preview);
+      }
+      return prev.filter((_, idx) => idx !== index);
     });
   };
 
@@ -412,6 +451,7 @@ export const PostPropertyWizard: React.FC<{ onCompleted?: () => void }> = ({ onC
           shed: isIndustrialBuilding || currentPropId === 'ind_plot' ? shed : null,
           storage_capacity_mt: currentPropId === 'ind_cold' ? storageCapacity.trim() || null : null,
           amenities: selectedAmenities.join(','),
+          images: uploadedPhotos.map((p) => p.url),
           expected_price: Number(expectedPrice) || 0,
           description: description.trim() || null,
           pg_name: pgName.trim() || null,
@@ -1264,12 +1304,19 @@ export const PostPropertyWizard: React.FC<{ onCompleted?: () => void }> = ({ onC
             </div>
             <div className="flex items-end">
               <label className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-[#291BB0]/40 bg-[#F5F6FB] text-xs font-bold text-[#291BB0] cursor-pointer hover:bg-[#291BB0]/5">
-                <Camera className="w-4 h-4" />
-                Upload Photos ({photoPreviews.length})
+                {uploadingPhotos ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Camera className="w-4 h-4" />
+                )}
+                {uploadingPhotos
+                  ? 'Optimizing WebP...'
+                  : `Upload Photos (${uploadedPhotos.length}/5)`}
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/png,image/jpeg,image/webp"
                   multiple
+                  disabled={uploadingPhotos || uploadedPhotos.length >= 5}
                   onChange={handlePhotoSelect}
                   className="hidden"
                 />
@@ -1277,15 +1324,30 @@ export const PostPropertyWizard: React.FC<{ onCompleted?: () => void }> = ({ onC
             </div>
           </div>
 
-          {photoPreviews.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {photoPreviews.map((src, i) => (
-                <img
-                  key={i}
-                  src={src}
-                  alt={`Preview ${i + 1}`}
-                  className="w-20 h-16 rounded-lg object-cover border border-slate-200"
-                />
+          {uploadedPhotos.length > 0 && (
+            <div className="flex flex-wrap gap-3 pt-1">
+              {uploadedPhotos.map((photo, i) => (
+                <div
+                  key={photo.url + i}
+                  className="relative group w-28 h-24 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shadow-sm"
+                >
+                  <img
+                    src={photo.preview}
+                    alt={`Uploaded ${i + 1}`}
+                    className="w-full h-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removePhoto(i)}
+                    aria-label="Remove photo"
+                    className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[#F04B42] hover:bg-[#D93B32] text-white flex items-center justify-center shadow-md cursor-pointer transition-transform hover:scale-110"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[9px] font-bold">
+                    {photo.sizeKb} KB • {photo.format}
+                  </span>
+                </div>
               ))}
             </div>
           )}
