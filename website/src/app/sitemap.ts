@@ -15,6 +15,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     '/services',
     '/franchisee-request',
     '/report-problem',
+    '/feedback',
     '/contact',
   ].map((route) => ({
     url: `${baseUrl}${route}`,
