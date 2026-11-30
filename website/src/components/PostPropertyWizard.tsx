@@ -54,14 +54,10 @@ const PROPERTY_TYPES_BY_CATEGORY: Record<
   ],
 };
 
-const RESIDENTIAL_APT_SUBCATS = [
-  'Flat',
-  'Apartment',
-  'Independent Floor',
-  'Studio',
-  'Service Apartment',
-  'Penthouse',
-];
+const SUBCATEGORIES_BY_PROP_TYPE: Record<string, string[]> = {
+  res_apt: ['Flat', 'Apartment', 'Independent Floor', 'Studio', 'Service Apartment', 'Penthouse'],
+  res_house: ['Independent House', 'Villa'],
+};
 
 export const PostPropertyWizard: React.FC<{ onCompleted?: () => void }> = ({ onCompleted }) => {
   const { user, loginSuccess, addListing } = useAuth();
@@ -140,7 +136,17 @@ export const PostPropertyWizard: React.FC<{ onCompleted?: () => void }> = ({ onC
     const list = (PROPERTY_TYPES_BY_CATEGORY[nextCat] || []).filter(
       (i) => !(purpose === 1 && i.hideOnRent)
     );
-    if (list[0]) setPropTypeId(list[0].id);
+    if (list[0]) {
+      setPropTypeId(list[0].id);
+      const subList = SUBCATEGORIES_BY_PROP_TYPE[list[0].id];
+      if (subList?.[0]) setSubCategory(subList[0]);
+    }
+  };
+
+  const handlePropTypeChange = (nextPropTypeId: string) => {
+    setPropTypeId(nextPropTypeId);
+    const subList = SUBCATEGORIES_BY_PROP_TYPE[nextPropTypeId];
+    if (subList?.[0]) setSubCategory(subList[0]);
   };
 
   const handleStep1Continue = () => {
@@ -233,7 +239,7 @@ export const PostPropertyWizard: React.FC<{ onCompleted?: () => void }> = ({ onC
     const subLabel =
       purpose === 3
         ? 'Paying Guest (PG)'
-        : selectedPropObj?.id === 'res_apt'
+        : selectedPropObj && SUBCATEGORIES_BY_PROP_TYPE[selectedPropObj.id]
           ? subCategory
           : selectedPropObj?.label || 'Property';
 
@@ -375,7 +381,7 @@ export const PostPropertyWizard: React.FC<{ onCompleted?: () => void }> = ({ onC
                         <button
                           key={pt.id}
                           type="button"
-                          onClick={() => setPropTypeId(pt.id)}
+                          onClick={() => handlePropTypeChange(pt.id)}
                           className={`px-5 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
                             active
                               ? 'bg-[#F04B42] text-white shadow-md scale-[1.02]'
@@ -389,13 +395,13 @@ export const PostPropertyWizard: React.FC<{ onCompleted?: () => void }> = ({ onC
                   </div>
                 </div>
 
-                {selectedPropObj?.id === 'res_apt' && (
+                {selectedPropObj && SUBCATEGORIES_BY_PROP_TYPE[selectedPropObj.id] && (
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-2">
                       Property Sub-Category <span className="text-[#F04B42]">*</span>
                     </label>
                     <div className="flex flex-wrap gap-2.5">
-                      {RESIDENTIAL_APT_SUBCATS.map((sc) => {
+                      {SUBCATEGORIES_BY_PROP_TYPE[selectedPropObj.id].map((sc) => {
                         const active = subCategory === sc;
                         return (
                           <button
