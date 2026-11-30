@@ -55,6 +55,7 @@ const NAV_ITEMS = [
     label: 'More',
     href: '/blogs',
     children: [
+      { label: 'About Us', href: '/about' },
       { label: 'Blogs & Insights', href: '/blogs' },
       { label: 'Contact Us', href: '/contact' },
     ],

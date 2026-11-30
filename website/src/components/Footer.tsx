@@ -123,7 +123,7 @@ export const Footer: React.FC = () => {
           </form>
           {message && <p className="text-[11px] text-emerald-300">{message}</p>}
           <div className="pt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-indigo-200/75">
-            <Link href="/contact" className="hover:text-white">About Us</Link>
+            <Link href="/about" className="hover:text-white">About Us</Link>
             <Link href="/contact" className="hover:text-white">Contact Us</Link>
             <Link href="/contact" className="hover:text-white">Privacy Policy</Link>
           </div>
