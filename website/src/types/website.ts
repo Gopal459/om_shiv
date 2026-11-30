@@ -72,10 +72,14 @@ export interface PublicTestimonial {
 export interface PublicBlog {
   blog_id: number;
   title: string;
+  title_hindi?: string;
   slug: string;
   excerpt: string;
   content?: string;
+  content_hindi?: string;
   category_name: string;
+  tags?: string[];
+  views?: number;
   published_at: string;
   read_time: string;
   featured_image: string;

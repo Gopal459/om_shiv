@@ -151,21 +151,34 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
 
   const hindiSummary = `${blog.title} — अलवर रियल एस्टेट गाइड: प्रॉपर्टी खरीदने या निवेश करने से पहले टाइटल डीड, 90B कन्वर्जन, UIT पट्टा और RERA रजिस्ट्रेशन की जांच ज़रूर करें। AlwarMap.com पर आपको अलवर, भिवाड़ी, टपूकड़ा, नीमराणा और रीको के 100% वेरिफाइड प्रोजेक्ट्स और फ्री साइट विज़िट की सुविधा मिलती है।`;
 
+  const tagsList = blog.tags && blog.tags.length > 0 ? blog.tags : DEFAULT_TAGS;
+  const activeTitle = hindiMode && blog.title_hindi ? blog.title_hindi : blog.title;
+  const activeHtml =
+    hindiMode && blog.content_hindi
+      ? blog.content_hindi
+      : hindiMode
+        ? `<p>${hindiSummary}</p>`
+        : blog.content || `<p>${blog.excerpt}</p>`;
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-8">
       {/* Top 5 Related Blogs Strip */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+      <div className="animate-fade-up bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          {relatedBlogs.slice(0, 5).map((item) => (
+          {relatedBlogs.slice(0, 5).map((item, idx) => (
             <Link
               key={item.blog_id}
               href={`/blogs/${item.slug}`}
-              className="group block text-center space-y-2 hover:-translate-y-0.5 transition-transform"
+              className="group block text-center space-y-2 hover:-translate-y-1 transition-all duration-300"
+              style={{ animationDelay: `${idx * 60}ms` }}
             >
-              <div className="h-24 rounded-xl overflow-hidden bg-slate-100 border border-slate-100">
+              <div className="h-24 rounded-xl overflow-hidden bg-slate-100 border border-slate-100 group-hover:border-[#291BB0]/30 transition-colors">
                 <img
                   src={item.featured_image}
                   alt={item.title}
+                  onError={(e) => {
+                    e.currentTarget.src = '/images/blog-localities.svg';
+                  }}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
               </div>
@@ -181,28 +194,28 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Main Article (8 cols) */}
         <div className="lg:col-span-8 space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 shadow-sm">
+          <div className="animate-fade-up bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 shadow-sm">
             {/* Breadcrumb */}
             <nav className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-500 mb-3">
-              <Link href="/" className="text-[#F04B42] hover:underline">
+              <Link href="/" className="text-[#291BB0] hover:text-[#F04B42] font-semibold">
                 Home
               </Link>
               <ChevronRight className="w-3.5 h-3.5" />
-              <Link href="/blogs" className="text-[#F04B42] hover:underline">
+              <Link href="/blogs" className="text-[#291BB0] hover:text-[#F04B42] font-semibold">
                 Blog
               </Link>
               <ChevronRight className="w-3.5 h-3.5" />
-              <span className="text-slate-600 truncate max-w-md">{blog.title}</span>
+              <span className="text-slate-600 truncate max-w-md">{activeTitle}</span>
             </nav>
 
             {/* Category Pill */}
-            <span className="inline-block px-3 py-1 rounded-md bg-[#F04B42] text-white text-xs font-bold">
+            <span className="inline-block px-3 py-1 rounded-md bg-[#291BB0] text-white text-xs font-bold shadow-sm">
               {blog.category_name}
             </span>
 
             {/* Title */}
             <h1 className="mt-3 text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight">
-              {blog.title}
+              {activeTitle}
             </h1>
 
             {/* Meta + Hindi Toggle + Social Share */}
@@ -215,7 +228,9 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                 <div className="h-6 w-px bg-slate-200" />
                 <div>
                   <div className="text-[11px] text-slate-400">Views</div>
-                  <div className="font-bold text-slate-800">2,183</div>
+                  <div className="font-bold text-slate-800">
+                    {(blog.views ?? 2183).toLocaleString('en-IN')}
+                  </div>
                 </div>
                 <div className="h-6 w-px bg-slate-200" />
                 <div>
@@ -226,7 +241,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                 </div>
                 <div className="h-6 w-px bg-slate-200" />
                 <div className="flex items-center gap-1 text-slate-700 font-bold">
-                  <MessageSquare className="w-3.5 h-3.5 text-slate-400" />
+                  <MessageSquare className="w-3.5 h-3.5 text-[#291BB0]" />
                   {String(comments.length).padStart(2, '0')}
                 </div>
               </div>
@@ -235,7 +250,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                 <button
                   type="button"
                   onClick={() => setHindiMode(!hindiMode)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F04B42] hover:bg-[#D93B32] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#291BB0] hover:bg-[#1E138B] text-white text-xs font-bold shadow-sm hover:scale-105 active:scale-95 transition-all cursor-pointer"
                 >
                   <Languages className="w-3.5 h-3.5" />
                   {hindiMode ? 'Read in English' : 'हिंदी में पढ़ें'}
@@ -269,40 +284,16 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
             <div className="mt-6 rounded-2xl overflow-hidden bg-slate-100 border border-slate-100 h-64 sm:h-80">
               <img
                 src={blog.featured_image}
-                alt={blog.title}
+                alt={activeTitle}
+                onError={(e) => {
+                  e.currentTarget.src = '/images/blog-localities.svg';
+                }}
                 className="w-full h-full object-cover"
               />
             </div>
 
-            {/* Article Body */}
-            <div className="mt-6 space-y-4 text-sm sm:text-base text-slate-700 leading-relaxed">
-              {hindiMode ? (
-                <div className="p-5 rounded-xl bg-amber-50/70 border border-amber-200 text-slate-800 space-y-3">
-                  <div className="text-xs font-extrabold text-[#F04B42] uppercase">
-                    हिंदी सारांश (Hindi Summary)
-                  </div>
-                  <p>{hindiSummary}</p>
-                </div>
-              ) : (
-                <>
-                  <p className="font-semibold text-slate-900">{blog.excerpt}</p>
-                  <p>{blog.content}</p>
-                </>
-              )}
-
-              <div className="pt-2">
-                <h2 className="text-base font-extrabold text-slate-900 mb-2">
-                  Key Takeaways for Alwar Buyers:
-                </h2>
-                <ol className="list-decimal list-inside space-y-1.5 text-sm text-slate-700">
-                  <li>Always verify clear property title and 90B / UIT Patta chain.</li>
-                  <li>Confirm RERA registration for new residential or commercial projects.</li>
-                  <li>Check road width, water supply, and connectivity to Alwar Bypass / NH-48.</li>
-                  <li>Compare circle rate and fair market rate across Tapukara, RIICO, and Neemrana.</li>
-                  <li>Partner with verified local advisors at AlwarMap.com for safe closing.</li>
-                </ol>
-              </div>
-            </div>
+            {/* Rendered HTML Article Body */}
+            <div className="mt-6 blog-prose" dangerouslySetInnerHTML={{ __html: activeHtml }} />
 
             {/* Bottom Social Share */}
             <div className="mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-center gap-2">
@@ -333,7 +324,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
             <div className="mt-6 pt-5 border-t border-slate-100">
               <h3 className="text-sm font-extrabold text-slate-900 mb-3">Tags</h3>
               <div className="flex flex-wrap gap-2">
-                {DEFAULT_TAGS.map((tag) => (
+                {tagsList.map((tag) => (
                   <Link
                     key={tag}
                     href={`/blogs?search=${encodeURIComponent(tag)}`}
@@ -408,7 +399,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
           {/* Search Card */}
           <form
             onSubmit={handleSidebarSearch}
-            className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm"
+            className="animate-fade-up bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm hover:shadow-md transition-shadow"
           >
             <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
               <Search className="w-4 h-4 text-slate-400" />
@@ -423,8 +414,8 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
           </form>
 
           {/* Post Your Property FREE Card */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
-            <h3 className="text-lg font-extrabold text-slate-900 leading-snug">
+          <div className="animate-fade-up delay-75 bg-gradient-to-br from-[#291BB0] to-[#150D5E] text-white rounded-2xl p-5 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-4">
+            <h3 className="text-lg font-extrabold leading-snug">
               Want to <span className="text-[#F04B42]">Sell / Rent</span> out your property for
               free?
             </h3>
@@ -441,9 +432,9 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
           </div>
 
           {/* REQUEST A CALL BACK Card */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+          <div className="animate-fade-up delay-150 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-lg transition-shadow duration-300">
             <div className="text-center pb-3 border-b border-slate-100">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#291BB0]">
                 Request a Call Back
               </h3>
               <div className="w-16 h-0.5 bg-[#F04B42] mx-auto mt-1.5" />
@@ -517,10 +508,10 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
           </div>
 
           {/* CATEGORIES Card */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+          <div className="animate-fade-up delay-225 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-lg transition-shadow duration-300">
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-              <ListChecks className="w-4 h-4 text-[#F04B42]" />
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+              <ListChecks className="w-4 h-4 text-[#291BB0]" />
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#291BB0]">
                 Categories
               </h3>
             </div>

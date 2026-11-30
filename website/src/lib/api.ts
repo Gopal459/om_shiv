@@ -146,6 +146,42 @@ export async function fetchPublicTestimonials(): Promise<PublicTestimonial[]> {
   return DUMMY_TESTIMONIALS;
 }
 
+function mapBackendBlog(b: any, fallbackImg = '/images/blog-localities.svg'): PublicBlog {
+  const rawDate = b.blog_date || b.created_date;
+  const formattedDate = rawDate
+    ? new Date(rawDate).toLocaleDateString('en-US', {
+        month: 'short',
+        day: '2-digit',
+        year: 'numeric',
+      })
+    : 'Jan 2025';
+  const resolvedAuthor =
+    b.author_details?.name ||
+    (b.author_name && !/^\d+$/.test(String(b.author_name).trim()) ? b.author_name : null) ||
+    'AlwarMap Editorial';
+  const catName =
+    (Array.isArray(b.category_names) && b.category_names.length > 0
+      ? b.category_names.join(', ')
+      : b.category_name) || 'Property Guide';
+
+  return {
+    blog_id: b.blog_id ?? 1,
+    title: b.blog_title || b.title || 'Alwar Real Estate Insight',
+    title_hindi: b.blog_title_hindi || undefined,
+    slug: b.slug || `blog-${b.blog_id ?? 1}`,
+    excerpt: b.short_description || b.meta_description || 'Read the latest insights from AlwarMap.com.',
+    content: b.description || b.short_description || '',
+    content_hindi: b.description_hindi || undefined,
+    category_name: catName,
+    tags: Array.isArray(b.tag_names) ? b.tag_names : undefined,
+    views: typeof b.total_view === 'number' ? b.total_view : 2183,
+    published_at: formattedDate,
+    read_time: '5 min read',
+    featured_image: resolveImageUrl(b.image || b.featured_image, fallbackImg),
+    author_name: resolvedAuthor,
+  };
+}
+
 export async function fetchPublicBlogs(limit = 10): Promise<PublicBlog[]> {
   try {
     const res = await fetch(`${API_BASE}/v1/blogs?status=1&limit=${limit}`, {
@@ -155,24 +191,9 @@ export async function fetchPublicBlogs(limit = 10): Promise<PublicBlog[]> {
       const data = await res.json();
       const items = Array.isArray(data?.items) ? data.items : [];
       if (items.length > 0) {
-        return items.map((b: any, idx: number): PublicBlog => ({
-          blog_id: b.blog_id ?? idx + 1,
-          title: b.title || 'Alwar Real Estate Insight',
-          slug: b.slug || `blog-${b.blog_id ?? idx + 1}`,
-          excerpt: b.short_description || b.meta_description || 'Read the latest insights from AlwarMap.com.',
-          content: b.description || b.short_description || '',
-          category_name: b.category_name || 'Local Insights',
-          published_at: b.created_date
-            ? new Date(b.created_date).toLocaleDateString('en-US', {
-                month: 'short',
-                day: '2-digit',
-                year: 'numeric',
-              })
-            : 'Jan 2025',
-          read_time: '5 min read',
-          featured_image: resolveImageUrl(b.featured_image, DUMMY_BLOGS[idx % DUMMY_BLOGS.length].featured_image),
-          author_name: b.author_name || 'AlwarMap Editorial',
-        }));
+        return items.map((b: any, idx: number) =>
+          mapBackendBlog(b, DUMMY_BLOGS[idx % DUMMY_BLOGS.length].featured_image)
+        );
       }
     }
   } catch {
@@ -188,24 +209,7 @@ export async function fetchPublicBlogBySlug(slug: string): Promise<PublicBlog | 
     });
     if (res.ok) {
       const b = await res.json();
-      return {
-        blog_id: b.blog_id ?? 1,
-        title: b.title || 'Alwar Real Estate Insight',
-        slug: b.slug || slug,
-        excerpt: b.short_description || b.meta_description || '',
-        content: b.description || b.short_description || '',
-        category_name: b.category_name || 'Property Guide',
-        published_at: b.created_date
-          ? new Date(b.created_date).toLocaleDateString('en-US', {
-              month: 'short',
-              day: '2-digit',
-              year: 'numeric',
-            })
-          : 'Jan 2025',
-        read_time: '5 min read',
-        featured_image: resolveImageUrl(b.featured_image, '/images/blog-localities.svg'),
-        author_name: b.author_name || 'AlwarMap Editorial',
-      };
+      return mapBackendBlog(b, '/images/blog-localities.svg');
     }
   } catch {
     // fallback
