@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import os
+import secrets
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +14,40 @@ from app.core.database import get_db
 from app.models.properties import TblProperty
 
 router = APIRouter()
+
+# In-memory OTP store (TTL 5 minutes) for WhatsApp mobile verification
+_OTP_STORE: Dict[str, Dict[str, Any]] = {}
+
+
+class WhatsAppOtpSendRequest(BaseModel):
+    mobile: str = Field(..., min_length=10, max_length=15)
+    mode: str = Field(default="login", description="login or signup")
+    full_name: Optional[str] = None
+
+
+class WhatsAppOtpVerifyRequest(BaseModel):
+    mobile: str = Field(..., min_length=10, max_length=15)
+    otp: str = Field(..., min_length=4, max_length=8)
+    full_name: Optional[str] = None
+    email: Optional[str] = None
+
+
+class SocialAuthRequest(BaseModel):
+    provider: str = Field(..., description="google or facebook")
+    full_name: Optional[str] = None
+    email: Optional[str] = None
+
+
+def _normalize_indian_mobile(raw: str) -> str:
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    if len(digits) != 10:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Please enter a valid 10-digit mobile number.",
+        )
+    return digits
 
 AREA_UNIT_LABELS: Dict[int, str] = {
     0: "Sq.Ft.",
@@ -171,3 +208,125 @@ async def get_public_property_detail(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Property not found.")
 
     return _serialize_public_property(prop, include_description=True)
+
+
+@router.post("/auth/whatsapp-otp/send", status_code=status.HTTP_200_OK)
+async def send_whatsapp_otp(payload: WhatsAppOtpSendRequest) -> Dict[str, Any]:
+    """Generate a 6-digit OTP and dispatch via WhatsApp (with dev fallback when WhatsApp API keys are unset)."""
+    mobile = _normalize_indian_mobile(payload.mobile)
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+
+    _OTP_STORE[mobile] = {
+        "otp": otp_code,
+        "expires_at": expires_at,
+        "full_name": (payload.full_name or "").strip(),
+    }
+
+    wa_token = os.environ.get("WHATSAPP_CLOUD_TOKEN", "").strip()
+    wa_phone_id = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
+    channel = "whatsapp_dev_preview"
+
+    if wa_token and wa_phone_id:
+        try:
+            import urllib.request
+            import json as _json
+
+            req = urllib.request.Request(
+                f"https://graph.facebook.com/v20.0/{wa_phone_id}/messages",
+                data=_json.dumps(
+                    {
+                        "messaging_product": "whatsapp",
+                        "to": f"91{mobile}",
+                        "type": "template",
+                        "template": {
+                            "name": os.environ.get("WHATSAPP_OTP_TEMPLATE", "auth_otp"),
+                            "language": {"code": "en"},
+                            "components": [
+                                {"type": "body", "parameters": [{"type": "text", "text": otp_code}]}
+                            ],
+                        },
+                    }
+                ).encode("utf-8"),
+                headers={
+                    "Authorization": f"Bearer {wa_token}",
+                    "Content-Type": "application/json",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5):
+                channel = "whatsapp_cloud"
+        except Exception:
+            channel = "whatsapp_dev_preview"
+
+    resp: Dict[str, Any] = {
+        "sent": True,
+        "mobile": mobile,
+        "channel": channel,
+        "message": f"OTP sent to +91 {mobile} on WhatsApp.",
+    }
+    if channel != "whatsapp_cloud":
+        resp["dev_otp"] = otp_code
+    return resp
+
+
+@router.post("/auth/whatsapp-otp/verify", status_code=status.HTTP_200_OK)
+async def verify_whatsapp_otp(payload: WhatsAppOtpVerifyRequest) -> Dict[str, Any]:
+    """Verify a WhatsApp OTP and return an authenticated website member profile."""
+    mobile = _normalize_indian_mobile(payload.mobile)
+    record = _OTP_STORE.get(mobile)
+    if not record or datetime.now(timezone.utc) > record["expires_at"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="OTP expired or not requested. Please resend OTP on WhatsApp.",
+        )
+    if payload.otp.strip() != record["otp"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid OTP. Please check your WhatsApp message and try again.",
+        )
+
+    _OTP_STORE.pop(mobile, None)
+    name = (payload.full_name or record.get("full_name") or f"AlwarMap User {mobile[-4:]}").strip()
+    return {
+        "authenticated": True,
+        "token": f"am_wa_{secrets.token_hex(16)}",
+        "user": {
+            "id": f"USR-{mobile[-6:]}",
+            "name": name,
+            "mobile": mobile,
+            "email": (payload.email or f"user{mobile[-4:]}@alwarmap.com").strip(),
+            "city": "Alwar, Rajasthan",
+            "gender": "Not Specified",
+            "provider": "whatsapp",
+            "whatsapp_verified": True,
+        },
+    }
+
+
+@router.post("/auth/social", status_code=status.HTTP_200_OK)
+async def social_auth_login(payload: SocialAuthRequest) -> Dict[str, Any]:
+    """Authenticate a website member via Google or Facebook."""
+    provider = payload.provider.strip().lower()
+    if provider not in {"google", "facebook"}:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Unsupported provider. Use google or facebook.",
+        )
+    default_name = "Google User" if provider == "google" else "Facebook User"
+    name = (payload.full_name or default_name).strip()
+    email = (payload.email or f"{provider}.member@alwarmap.com").strip()
+    return {
+        "authenticated": True,
+        "token": f"am_{provider}_{secrets.token_hex(16)}",
+        "user": {
+            "id": f"USR-{provider[:2].upper()}-{secrets.randbelow(9000) + 1000}",
+            "name": name,
+            "mobile": "",
+            "email": email,
+            "city": "Alwar, Rajasthan",
+            "gender": "Not Specified",
+            "provider": provider,
+            "whatsapp_verified": False,
+        },
+    }

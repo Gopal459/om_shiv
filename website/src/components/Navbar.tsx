@@ -2,16 +2,20 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ChevronDown,
   Heart,
-  MapPin,
+  LayoutDashboard,
+  LogOut,
   Menu,
-  PhoneCall,
+  PenSquare,
+  User,
   X,
 } from 'lucide-react';
 import { useWishlist } from '@/context/WishlistContext';
-import { submitCallback } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+import { AuthCard } from '@/components/AuthCard';
 
 const NAV_ITEMS = [
   {
@@ -66,34 +70,11 @@ const NAV_ITEMS = [
 ];
 
 export const Navbar: React.FC = () => {
+  const router = useRouter();
   const { wishlistIds } = useWishlist();
+  const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [cbName, setCbName] = useState('');
-  const [cbMobile, setCbMobile] = useState('');
-  const [cbSending, setCbSending] = useState(false);
-  const [cbStatus, setCbStatus] = useState<string | null>(null);
-
-  const handleQuickAccess = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!cbName.trim() || !cbMobile.trim()) return;
-    setCbSending(true);
-    setCbStatus(null);
-    try {
-      await submitCallback({
-        name: cbName.trim(),
-        mobile_number: cbMobile.trim(),
-        message: 'Website Member / Login Callback Request',
-      });
-      setCbStatus('Request received! Our AlwarMap advisor will call you shortly.');
-      setCbName('');
-      setCbMobile('');
-    } catch (err: unknown) {
-      setCbStatus(err instanceof Error ? err.message : 'Unable to submit right now.');
-    } finally {
-      setCbSending(false);
-    }
-  };
 
   return (
     <>
@@ -117,7 +98,9 @@ export const Navbar: React.FC = () => {
                   className="inline-flex items-center gap-1 py-2 text-sm font-semibold text-slate-700 hover:text-[#291BB0] transition-colors"
                 >
                   {item.label}
-                  {item.children && <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#291BB0]" />}
+                  {item.children && (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#291BB0]" />
+                  )}
                 </Link>
                 {item.children && (
                   <div className="absolute left-0 top-full pt-1 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-150">
@@ -141,7 +124,7 @@ export const Navbar: React.FC = () => {
           {/* Right Actions */}
           <div className="hidden md:flex items-center gap-3">
             <Link
-              href="/properties"
+              href={user ? '/dashboard?tab=shortlisted' : '/properties'}
               aria-label="Saved properties"
               className="relative p-2 rounded-full text-slate-600 hover:text-[#F04B42] hover:bg-slate-50 transition-colors"
               title="Saved Properties"
@@ -153,19 +136,63 @@ export const Navbar: React.FC = () => {
                 </span>
               )}
             </Link>
+
             <Link
               href="/list-property"
               className="px-4 py-2 rounded-lg border border-[#291BB0]/30 text-[#291BB0] hover:bg-[#291BB0]/5 text-xs font-bold transition-colors"
             >
               List Your Property
             </Link>
-            <button
-              type="button"
-              onClick={() => setAuthModalOpen(true)}
-              className="px-4 py-2 rounded-lg bg-[#F04B42] hover:bg-[#D93B32] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
-            >
-              Login / Sign Up
-            </button>
+
+            {user ? (
+              <div className="relative group">
+                <Link
+                  href="/dashboard"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#291BB0] hover:bg-[#1E138B] text-white text-xs font-bold shadow-sm transition-colors"
+                >
+                  <User className="w-3.5 h-3.5" />
+                  <span className="max-w-[150px] truncate">Welcome {user.name}, My Account</span>
+                  <ChevronDown className="w-3.5 h-3.5 opacity-80" />
+                </Link>
+                <div className="absolute right-0 top-full pt-1 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-150">
+                  <div className="w-52 bg-white rounded-xl border border-slate-100 shadow-xl py-2">
+                    <Link
+                      href="/dashboard"
+                      className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-[#F5F6FB] hover:text-[#291BB0]"
+                    >
+                      <LayoutDashboard className="w-3.5 h-3.5" />
+                      My Dashboard
+                    </Link>
+                    <Link
+                      href="/dashboard?tab=post-property"
+                      className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-[#F5F6FB] hover:text-[#291BB0]"
+                    >
+                      <PenSquare className="w-3.5 h-3.5" />
+                      Post Your Property
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        logout();
+                        router.push('/');
+                      }}
+                      className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#F04B42] hover:bg-red-50 cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      Logout
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="px-4 py-2 rounded-lg bg-[#F04B42] hover:bg-[#D93B32] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+              >
+                Login / Sign Up
+              </button>
+            )}
           </div>
 
           {/* Mobile Hamburger */}
@@ -202,83 +229,40 @@ export const Navbar: React.FC = () => {
               >
                 List Your Property
               </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileOpen(false);
-                  setAuthModalOpen(true);
-                }}
-                className="flex-1 px-3 py-2.5 rounded-lg bg-[#F04B42] text-white text-xs font-bold"
-              >
-                Login / Sign Up
-              </button>
+              {user ? (
+                <Link
+                  href="/dashboard"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex-1 text-center px-3 py-2.5 rounded-lg bg-[#291BB0] text-white text-xs font-bold"
+                >
+                  My Dashboard
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setAuthModalOpen(true);
+                  }}
+                  className="flex-1 px-3 py-2.5 rounded-lg bg-[#F04B42] text-white text-xs font-bold"
+                >
+                  Login / Sign Up
+                </button>
+              )}
             </div>
           </div>
         )}
       </header>
 
-      {/* Member / Quick Callback Modal */}
+      {/* Animated Auth Modal */}
       {authModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-sm p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setAuthModalOpen(false);
           }}
         >
-          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden">
-            <div className="flex items-center justify-between px-6 py-4 bg-[#291BB0] text-white">
-              <div className="flex items-center gap-2">
-                <PhoneCall className="w-4 h-4" />
-                <h2 className="text-base font-bold">Connect with AlwarMap.com</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(false)}
-                className="p-1 rounded-lg hover:bg-white/10"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleQuickAccess} className="p-6 space-y-4">
-              <p className="text-xs text-slate-600">
-                Enter your mobile number for instant buyer/seller assistance and priority property alerts in Alwar.
-              </p>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
-                <input
-                  type="text"
-                  required
-                  value={cbName}
-                  onChange={(e) => setCbName(e.target.value)}
-                  placeholder="e.g. Rohit Sharma"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#291BB0]/30"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Mobile Number</label>
-                <input
-                  type="tel"
-                  required
-                  value={cbMobile}
-                  onChange={(e) => setCbMobile(e.target.value)}
-                  placeholder="10-digit mobile number"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#291BB0]/30"
-                />
-              </div>
-              {cbStatus && (
-                <p className="text-xs font-medium text-[#291BB0] bg-[#F5F6FB] p-3 rounded-lg">
-                  {cbStatus}
-                </p>
-              )}
-              <button
-                type="submit"
-                disabled={cbSending}
-                className="w-full py-2.5 rounded-lg bg-[#F04B42] hover:bg-[#D93B32] text-white text-sm font-bold transition-colors disabled:opacity-60 cursor-pointer"
-              >
-                {cbSending ? 'Submitting...' : 'Request Instant Callback'}
-              </button>
-            </form>
-          </div>
+          <AuthCard onClose={() => setAuthModalOpen(false)} />
         </div>
       )}
     </>

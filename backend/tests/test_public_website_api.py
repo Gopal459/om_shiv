@@ -151,3 +151,33 @@ async def test_public_property_detail_by_slug_or_id_and_404_on_unverified(test_c
 
     hidden = await test_client.get("/v1/public/properties/hidden-recycle-prop")
     assert hidden.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_whatsapp_otp_send_and_verify_flow(test_client):
+    send_res = await test_client.post(
+        "/v1/public/auth/whatsapp-otp/send",
+        json={"mobile": "9829012345", "mode": "login", "full_name": "Rohit Alwar"},
+    )
+    assert send_res.status_code == 200
+    send_data = send_res.json()
+    assert send_data["sent"] is True
+    assert send_data["mobile"] == "9829012345"
+    otp = send_data["dev_otp"]
+
+    bad_verify = await test_client.post(
+        "/v1/public/auth/whatsapp-otp/verify",
+        json={"mobile": "9829012345", "otp": "000000"},
+    )
+    assert bad_verify.status_code == 400
+
+    good_verify = await test_client.post(
+        "/v1/public/auth/whatsapp-otp/verify",
+        json={"mobile": "9829012345", "otp": otp},
+    )
+    assert good_verify.status_code == 200
+    vdata = good_verify.json()
+    assert vdata["authenticated"] is True
+    assert vdata["user"]["name"] == "Rohit Alwar"
+    assert vdata["user"]["whatsapp_verified"] is True
+

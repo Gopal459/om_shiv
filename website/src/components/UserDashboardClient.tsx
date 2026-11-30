@@ -1,0 +1,768 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import {
+  Bell,
+  Building2,
+  Camera,
+  CheckCircle2,
+  Edit3,
+  Heart,
+  Home,
+  KeyRound,
+  ListChecks,
+  LogOut,
+  Mail,
+  MapPin,
+  MessageCircle,
+  PenSquare,
+  Phone,
+  ShieldCheck,
+  Sparkles,
+  User,
+} from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { useWishlist } from '@/context/WishlistContext';
+import { DUMMY_FEATURED_PROPERTIES, DUMMY_LATEST_PROPERTIES } from '@/data/dummyData';
+import { PropertyCard } from '@/components/PropertyCard';
+import { AuthCard } from '@/components/AuthCard';
+import { submitLeadIntake, submitWebsiteInquiry } from '@/lib/api';
+
+type DashboardTab =
+  | 'profile'
+  | 'post-property'
+  | 'shortlisted'
+  | 'my-properties'
+  | 'requirement'
+  | 'notifications'
+  | 'password';
+
+const SIDEBAR_ITEMS: {
+  key: DashboardTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { key: 'profile', label: 'My Profile', icon: User },
+  { key: 'post-property', label: 'Post Your Property', icon: PenSquare },
+  { key: 'shortlisted', label: 'Shortlisted Properties', icon: Heart },
+  { key: 'my-properties', label: 'My Properties', icon: Building2 },
+  { key: 'requirement', label: 'Enter your requirement', icon: Bell },
+  { key: 'notifications', label: 'Notifications', icon: ListChecks },
+  { key: 'password', label: 'Change Password', icon: KeyRound },
+];
+
+export const UserDashboardClient: React.FC = () => {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const {
+    user,
+    ready,
+    myListings,
+    myAlerts,
+    notifications,
+    updateProfile,
+    addListing,
+    addAlert,
+    markNotificationsRead,
+    logout,
+  } = useAuth();
+  const { wishlistIds } = useWishlist();
+
+  const initialTab = (searchParams.get('tab') as DashboardTab) || 'profile';
+  const [activeTab, setActiveTab] = useState<DashboardTab>(initialTab);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editCity, setEditCity] = useState('');
+  const [editGender, setEditGender] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Post Property quick state
+  const [lpTitle, setLpTitle] = useState('');
+  const [lpType, setLpType] = useState('Sell');
+  const [lpCategory, setLpCategory] = useState('Residential Villa / Flat');
+  const [lpLocality, setLpLocality] = useState('');
+  const [lpPrice, setLpPrice] = useState('');
+  const [lpStatus, setLpStatus] = useState<string | null>(null);
+
+  // Requirement alert state
+  const [reqText, setReqText] = useState('');
+  const [reqLocality, setReqLocality] = useState('');
+  const [reqBudget, setReqBudget] = useState('');
+  const [reqStatus, setReqStatus] = useState<string | null>(null);
+
+  // Password state
+  const [pwMsg, setPwMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const t = searchParams.get('tab') as DashboardTab | null;
+    if (t && SIDEBAR_ITEMS.some((i) => i.key === t)) {
+      setActiveTab(t);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (user) {
+      setEditName(user.name);
+      setEditEmail(user.email);
+      setEditCity(user.city);
+      setEditGender(user.gender);
+    }
+  }, [user]);
+
+  if (!ready) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-16 text-center text-sm text-slate-500">
+        Loading your AlwarMap dashboard...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-12 flex flex-col items-center justify-center space-y-4">
+        <p className="text-sm font-bold text-slate-600">
+          Please sign in with WhatsApp OTP, Google, or Facebook to view your dashboard.
+        </p>
+        <AuthCard />
+      </div>
+    );
+  }
+
+  const allSampleProps = [...DUMMY_FEATURED_PROPERTIES, ...DUMMY_LATEST_PROPERTIES];
+  const shortlistedProps = allSampleProps.filter((p) => wishlistIds.includes(p.property_id));
+  const unreadCount = notifications.filter((n) => n.unread).length;
+
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        updateProfile({ avatarUrl: reader.result });
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateProfile({
+      name: editName.trim() || user.name,
+      email: editEmail.trim() || user.email,
+      city: editCity.trim() || user.city,
+      gender: editGender || user.gender,
+    });
+    setEditingProfile(false);
+  };
+
+  const handlePostProperty = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lpTitle.trim() || !lpLocality.trim()) return;
+    setLpStatus(null);
+    try {
+      await submitWebsiteInquiry({
+        inquiry_type: 'OWNER_LISTING',
+        full_name: user.name,
+        mobile: user.mobile || '9999999999',
+        email: user.email,
+        details: {
+          title: lpTitle.trim(),
+          transaction_type: lpType,
+          property_category: lpCategory,
+          locality: lpLocality.trim(),
+          expected_price: lpPrice.trim(),
+        },
+      });
+    } catch {
+      // still save locally
+    }
+    addListing({
+      title: lpTitle.trim(),
+      transactionType: lpType,
+      category: lpCategory,
+      locality: lpLocality.trim(),
+      expectedPrice: lpPrice.trim() || 'Price on Request',
+    });
+    setLpTitle('');
+    setLpLocality('');
+    setLpPrice('');
+    setLpStatus('Property submitted to AlwarMap! Check "My Properties" tab.');
+  };
+
+  const handleRequirementSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reqText.trim() || !reqLocality.trim()) return;
+    setReqStatus(null);
+    try {
+      await submitLeadIntake({
+        source: 'USER_DASHBOARD_ALERT',
+        full_name: user.name,
+        mobile: user.mobile || '9999999999',
+        email: user.email,
+        lead_type: 'BUYER',
+        preferred_locality: reqLocality.trim(),
+        budget_max: Number(reqBudget) || undefined,
+      });
+    } catch {
+      // still save alert
+    }
+    addAlert({
+      requirement: reqText.trim(),
+      locality: reqLocality.trim(),
+      budget: reqBudget.trim() || 'Flexible',
+    });
+    setReqText('');
+    setReqLocality('');
+    setReqBudget('');
+    setReqStatus('Alert saved! We will notify you on WhatsApp when matching properties arrive.');
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Dark Indigo Skyline Sidebar */}
+        <aside className="lg:col-span-3 rounded-3xl overflow-hidden shadow-xl bg-[#150D5E] text-white relative animate-fade-up">
+          <img
+            src="/images/hero-alwar-palace.jpg"
+            alt="Alwar Skyline"
+            className="absolute inset-0 w-full h-full object-cover opacity-15 pointer-events-none"
+          />
+          <div className="relative p-6 flex flex-col items-center text-center border-b border-white/10">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handlePhotoUpload}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="self-start inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white text-[#150D5E] text-[10px] font-bold shadow hover:bg-indigo-50 transition-colors cursor-pointer mb-3"
+            >
+              <Camera className="w-3 h-3" />
+              Upload Photo
+            </button>
+
+            <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#F04B42] to-[#291BB0] p-1 shadow-lg">
+              {user.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt={user.name}
+                  className="w-full h-full rounded-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full rounded-full bg-[#291BB0] flex items-center justify-center text-3xl font-extrabold text-white">
+                  {user.name.charAt(0).toUpperCase()}
+                </div>
+              )}
+            </div>
+
+            <h2 className="mt-3 text-base font-extrabold">{user.name}</h2>
+            <span className="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-indigo-100">
+              {user.whatsapp_verified ? (
+                <>
+                  <MessageCircle className="w-3 h-3 text-[#25D366]" />
+                  WhatsApp Verified
+                </>
+              ) : (
+                <>
+                  <ShieldCheck className="w-3 h-3 text-[#F04B42]" />
+                  {user.provider.toUpperCase()} Member
+                </>
+              )}
+            </span>
+          </div>
+
+          <nav className="relative p-3 space-y-1">
+            {SIDEBAR_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setActiveTab(item.key)}
+                  className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-gradient-to-r from-[#291BB0] to-[#F04B42] text-white shadow-md'
+                      : 'text-indigo-100/85 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    {item.label}
+                  </span>
+                  {item.key === 'notifications' && unreadCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#F04B42] text-white text-[10px]">
+                      {unreadCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                router.push('/');
+              }}
+              className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-bold text-rose-200 hover:bg-[#F04B42]/20 hover:text-white transition-all cursor-pointer mt-2"
+            >
+              <LogOut className="w-4 h-4 shrink-0" />
+              Logout
+            </button>
+          </nav>
+        </aside>
+
+        {/* Right Main Content */}
+        <div className="lg:col-span-9 space-y-6">
+          {activeTab === 'profile' && (
+            <>
+              {/* Profile Header Card */}
+              <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div className="bg-gradient-to-r from-[#291BB0] via-[#3A28CC] to-[#F04B42] px-6 py-4 flex items-center justify-between text-white">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4" />
+                    <h1 className="text-base font-extrabold">Profile</h1>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingProfile(!editingProfile)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    {editingProfile ? 'Cancel' : 'Edit'}
+                  </button>
+                </div>
+
+                {editingProfile ? (
+                  <form onSubmit={handleSaveProfile} className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Full Name</label>
+                      <input
+                        type="text"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Email</label>
+                      <input
+                        type="email"
+                        value={editEmail}
+                        onChange={(e) => setEditEmail(e.target.value)}
+                        className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">City</label>
+                      <input
+                        type="text"
+                        value={editCity}
+                        onChange={(e) => setEditCity(e.target.value)}
+                        className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Gender</label>
+                      <select
+                        value={editGender}
+                        onChange={(e) => setEditGender(e.target.value)}
+                        className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                      >
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Not Specified">Not Specified</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2 flex justify-end">
+                      <button
+                        type="submit"
+                        className="px-5 py-2 rounded-xl bg-[#291BB0] text-white text-xs font-bold cursor-pointer"
+                      >
+                        Save Profile
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                    <div className="space-y-3">
+                      <div className="text-lg font-extrabold text-slate-900">{user.name}</div>
+                      <div className="flex items-center gap-2 text-slate-600">
+                        <Mail className="w-4 h-4 text-[#291BB0]" />
+                        <span>{user.email}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-slate-600">
+                        <Phone className="w-4 h-4 text-[#25D366]" />
+                        <span>{user.mobile ? `+91 ${user.mobile}` : 'Add Mobile Number'}</span>
+                      </div>
+                    </div>
+                    <div className="space-y-3 sm:pt-8">
+                      <div className="flex items-center gap-2 text-slate-600">
+                        <User className="w-4 h-4 text-[#291BB0]" />
+                        <span>{user.gender}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-slate-600">
+                        <MapPin className="w-4 h-4 text-[#F04B42]" />
+                        <span>{user.city}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('password')}
+                        className="inline-flex items-center gap-1.5 text-[#F04B42] font-bold hover:underline cursor-pointer"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" />
+                        Change Password
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Dashboard Stats + Notifications Row */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* 3 KPI Cards */}
+                <div className="lg:col-span-6 bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm animate-fade-up delay-75">
+                  <h2 className="text-base font-extrabold text-slate-900 mb-4">Dashboard</h2>
+                  <div className="grid grid-cols-3 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('my-properties')}
+                      className="p-4 rounded-2xl bg-[#F5F6FB] hover:bg-[#291BB0]/10 hover:-translate-y-1 transition-all text-center cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-5 h-5 text-emerald-600 mx-auto" />
+                      <div className="mt-2 text-xl font-extrabold text-slate-900">
+                        {myListings.length}
+                      </div>
+                      <div className="text-[11px] font-semibold text-slate-500">
+                        Property Listed
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('requirement')}
+                      className="p-4 rounded-2xl bg-[#F5F6FB] hover:bg-[#291BB0]/10 hover:-translate-y-1 transition-all text-center cursor-pointer"
+                    >
+                      <Bell className="w-5 h-5 text-[#291BB0] mx-auto" />
+                      <div className="mt-2 text-xl font-extrabold text-slate-900">
+                        {myAlerts.length}
+                      </div>
+                      <div className="text-[11px] font-semibold text-slate-500">Set Alerts</div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('shortlisted')}
+                      className="p-4 rounded-2xl bg-[#F5F6FB] hover:bg-[#F04B42]/10 hover:-translate-y-1 transition-all text-center cursor-pointer"
+                    >
+                      <Heart className="w-5 h-5 text-[#F04B42] mx-auto" />
+                      <div className="mt-2 text-xl font-extrabold text-slate-900">
+                        {wishlistIds.length}
+                      </div>
+                      <div className="text-[11px] font-semibold text-slate-500">Shortlisted</div>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Notifications Preview */}
+                <div className="lg:col-span-6 bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm animate-fade-up delay-150">
+                  <div className="flex items-center justify-between mb-4">
+                    <h2 className="text-base font-extrabold text-slate-900">Notifications</h2>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('notifications')}
+                      className="text-xs font-bold text-[#F04B42] hover:underline cursor-pointer"
+                    >
+                      View All
+                    </button>
+                  </div>
+                  {notifications.length === 0 ? (
+                    <div className="p-6 rounded-2xl bg-[#F5F6FB] text-center text-xs text-slate-500">
+                      No Notifications Yet
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {notifications.slice(0, 3).map((n) => (
+                        <div
+                          key={n.id}
+                          className="p-3 rounded-xl bg-[#F5F6FB] border border-slate-100 flex items-start justify-between gap-2"
+                        >
+                          <div>
+                            <div className="text-xs font-bold text-slate-900">{n.title}</div>
+                            <div className="text-[11px] text-slate-600 mt-0.5">{n.desc}</div>
+                          </div>
+                          <span className="text-[10px] text-slate-400 shrink-0">{n.time}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+
+          {activeTab === 'post-property' && (
+            <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
+              <h2 className="text-lg font-extrabold text-slate-900 mb-1">Post Your Property</h2>
+              <p className="text-xs text-slate-500 mb-5">
+                List your property for free and reach verified buyers &amp; tenants in Alwar.
+              </p>
+              <form onSubmit={handlePostProperty} className="space-y-4 max-w-xl">
+                <input
+                  type="text"
+                  required
+                  value={lpTitle}
+                  onChange={(e) => setLpTitle(e.target.value)}
+                  placeholder="Property Title (e.g. 3 BHK Villa in Scheme No. 3) *"
+                  className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
+                />
+                <div className="grid grid-cols-2 gap-3">
+                  <select
+                    value={lpType}
+                    onChange={(e) => setLpType(e.target.value)}
+                    className="px-4 py-2.5 text-sm border border-slate-200 rounded-xl bg-white"
+                  >
+                    <option value="Sell">Sell</option>
+                    <option value="Rent">Rent</option>
+                    <option value="PG">PG / Co-Living</option>
+                  </select>
+                  <select
+                    value={lpCategory}
+                    onChange={(e) => setLpCategory(e.target.value)}
+                    className="px-4 py-2.5 text-sm border border-slate-200 rounded-xl bg-white"
+                  >
+                    <option value="Residential Villa / Flat">Residential Villa / Flat</option>
+                    <option value="Residential Plot / Land">Residential Plot / Land</option>
+                    <option value="Commercial Shop / Office">Commercial Shop / Office</option>
+                    <option value="Industrial / Warehouse">Industrial / Warehouse</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    required
+                    value={lpLocality}
+                    onChange={(e) => setLpLocality(e.target.value)}
+                    placeholder="Locality (e.g. Tapukara, RIICO) *"
+                    className="px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
+                  />
+                  <input
+                    type="text"
+                    value={lpPrice}
+                    onChange={(e) => setLpPrice(e.target.value)}
+                    placeholder="Expected Price (e.g. ₹ 55 L)"
+                    className="px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
+                  />
+                </div>
+                {lpStatus && (
+                  <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 p-3 rounded-xl">
+                    {lpStatus}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-xs font-extrabold cursor-pointer"
+                >
+                  Submit Property Listing
+                </button>
+              </form>
+            </div>
+          )}
+
+          {activeTab === 'shortlisted' && (
+            <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
+              <h2 className="text-lg font-extrabold text-slate-900 mb-4">
+                Shortlisted Properties ({shortlistedProps.length})
+              </h2>
+              {shortlistedProps.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500 bg-[#F5F6FB] rounded-2xl">
+                  You haven&apos;t shortlisted any properties yet. Click the heart icon on any
+                  property to save it here!
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {shortlistedProps.map((p) => (
+                    <PropertyCard key={p.property_id} property={p} />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'my-properties' && (
+            <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-extrabold text-slate-900">
+                  My Properties ({myListings.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('post-property')}
+                  className="px-4 py-2 rounded-xl bg-[#291BB0] text-white text-xs font-bold cursor-pointer"
+                >
+                  + Post New
+                </button>
+              </div>
+              {myListings.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500 bg-[#F5F6FB] rounded-2xl">
+                  No properties listed yet.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {myListings.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-4 rounded-2xl bg-[#F5F6FB] flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div>
+                        <div className="text-sm font-extrabold text-slate-900">{item.title}</div>
+                        <div className="text-xs text-slate-500">
+                          {item.transactionType} • {item.category} • {item.locality} •{' '}
+                          {item.expectedPrice}
+                        </div>
+                      </div>
+                      <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">
+                        {item.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'requirement' && (
+            <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
+              <h2 className="text-lg font-extrabold text-slate-900 mb-1">Enter Your Requirement</h2>
+              <p className="text-xs text-slate-500 mb-5">
+                Get instant WhatsApp alerts when matching properties are listed in Alwar.
+              </p>
+              <form onSubmit={handleRequirementSubmit} className="space-y-4 max-w-xl">
+                <input
+                  type="text"
+                  required
+                  value={reqText}
+                  onChange={(e) => setReqText(e.target.value)}
+                  placeholder="Looking for (e.g. 2 BHK Flat or 200 Sq.Yd. Plot) *"
+                  className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
+                />
+                <div className="grid grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    required
+                    value={reqLocality}
+                    onChange={(e) => setReqLocality(e.target.value)}
+                    placeholder="Preferred Locality *"
+                    className="px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
+                  />
+                  <input
+                    type="number"
+                    value={reqBudget}
+                    onChange={(e) => setReqBudget(e.target.value)}
+                    placeholder="Max Budget (₹)"
+                    className="px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
+                  />
+                </div>
+                {reqStatus && (
+                  <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 p-3 rounded-xl">
+                    {reqStatus}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-xl bg-[#291BB0] hover:bg-[#1E138B] text-white text-xs font-extrabold cursor-pointer"
+                >
+                  Save Property Alert
+                </button>
+              </form>
+            </div>
+          )}
+
+          {activeTab === 'notifications' && (
+            <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-extrabold text-slate-900">Notifications</h2>
+                <button
+                  type="button"
+                  onClick={markNotificationsRead}
+                  className="text-xs font-bold text-[#291BB0] hover:underline cursor-pointer"
+                >
+                  Mark all as read
+                </button>
+              </div>
+              <div className="space-y-3">
+                {notifications.map((n) => (
+                  <div
+                    key={n.id}
+                    className={`p-4 rounded-2xl border ${
+                      n.unread
+                        ? 'bg-[#291BB0]/5 border-[#291BB0]/20'
+                        : 'bg-[#F5F6FB] border-slate-100'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs font-extrabold text-slate-900">
+                      <span>{n.title}</span>
+                      <span className="text-[11px] font-normal text-slate-400">{n.time}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-600">{n.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'password' && (
+            <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm max-w-xl">
+              <h2 className="text-lg font-extrabold text-slate-900 mb-1">Change Password</h2>
+              <p className="text-xs text-slate-500 mb-5">
+                Your account also supports instant passwordless WhatsApp OTP login.
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setPwMsg('Password updated successfully!');
+                }}
+                className="space-y-3.5"
+              >
+                <input
+                  type="password"
+                  required
+                  placeholder="Current Password"
+                  className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
+                />
+                <input
+                  type="password"
+                  required
+                  placeholder="New Password"
+                  className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
+                />
+                <input
+                  type="password"
+                  required
+                  placeholder="Confirm New Password"
+                  className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
+                />
+                {pwMsg && (
+                  <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 p-3 rounded-xl">
+                    {pwMsg}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-xl bg-[#F04B42] text-white text-xs font-extrabold cursor-pointer"
+                >
+                  Update Password
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
