@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef } from 'react';
 import Link from 'next/link';
-import { ArrowRight, ChevronRight } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { PublicProperty } from '@/types/website';
 import { PropertyCard } from '@/components/PropertyCard';
 
@@ -21,15 +21,15 @@ export const PropertyCarouselSection: React.FC<PropertyCarouselSectionProps> = (
   viewAllHref,
   properties,
 }) => {
-  const [offset, setOffset] = useState(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   if (properties.length === 0) return null;
 
-  const visibleCount = Math.min(4, properties.length);
-  const visibleItems: PublicProperty[] = [];
-  for (let i = 0; i < visibleCount; i += 1) {
-    visibleItems.push(properties[(offset + i) % properties.length]);
-  }
+  const scrollByCard = (dir: -1 | 1) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * 320, behavior: 'smooth' });
+  };
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
@@ -39,7 +39,7 @@ export const PropertyCarouselSection: React.FC<PropertyCarouselSectionProps> = (
         </h2>
         <Link
           href={viewAllHref}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#291BB0] hover:text-[#1E138B]"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#291BB0] hover:text-[#1E138B] transition-colors"
         >
           {viewAllLabel}
           <ArrowRight className="w-3.5 h-3.5" />
@@ -47,18 +47,37 @@ export const PropertyCarouselSection: React.FC<PropertyCarouselSectionProps> = (
       </div>
 
       <div className="relative">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {visibleItems.map((prop) => (
-            <PropertyCard key={prop.property_id} property={prop} />
+        {properties.length > 4 && (
+          <button
+            type="button"
+            onClick={() => scrollByCard(-1)}
+            aria-label="Previous properties"
+            className="hidden lg:flex absolute -left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#291BB0] hover:scale-105 active:scale-95 transition-all cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+        )}
+
+        <div
+          ref={scrollRef}
+          className="flex gap-4 overflow-x-auto scroll-smooth snap-x snap-mandatory scrollbar-hide py-1 px-0.5"
+        >
+          {properties.map((prop) => (
+            <div
+              key={prop.property_id}
+              className="snap-start shrink-0 w-[265px] sm:w-[285px] lg:w-[calc(25%-12px)]"
+            >
+              <PropertyCard property={prop} />
+            </div>
           ))}
         </div>
 
         {properties.length > 4 && (
           <button
             type="button"
-            onClick={() => setOffset((prev) => (prev + 1) % properties.length)}
+            onClick={() => scrollByCard(1)}
             aria-label="Next properties"
-            className="hidden lg:flex absolute -right-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white border border-slate-200 shadow-md items-center justify-center text-slate-700 hover:text-[#291BB0] cursor-pointer"
+            className="hidden lg:flex absolute -right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#291BB0] hover:scale-105 active:scale-95 transition-all cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>

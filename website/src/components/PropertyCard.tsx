@@ -31,7 +31,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
         : 'bg-[#291BB0] text-white';
 
   return (
-    <article className="group bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm hover:shadow-lg transition-all flex flex-col">
+    <article className="group bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 flex flex-col">
       {/* Image */}
       <div className="relative h-44 bg-slate-100 overflow-hidden">
         <Link href={`/properties/${property.slug}`} className="block w-full h-full">

@@ -65,7 +65,7 @@ export const CategoryGrid: React.FC = () => {
             <Link
               key={cat.label}
               href={cat.href}
-              className="group bg-white rounded-xl border border-slate-200/80 hover:border-[#291BB0]/40 p-4 flex flex-col items-center text-center shadow-sm hover:shadow-md transition-all"
+              className="group bg-white rounded-xl border border-slate-200/80 hover:border-[#291BB0]/40 p-4 flex flex-col items-center text-center shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300"
             >
               <div className="w-11 h-11 rounded-xl bg-[#F5F6FB] group-hover:bg-[#291BB0]/10 flex items-center justify-center mb-2.5 transition-colors">
                 <Icon className={`w-5 h-5 ${cat.color}`} />

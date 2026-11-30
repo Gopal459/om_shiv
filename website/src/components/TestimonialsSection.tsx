@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef } from 'react';
 import { ChevronLeft, ChevronRight, Quote, Star } from 'lucide-react';
 import type { PublicTestimonial } from '@/types/website';
 
@@ -9,15 +9,15 @@ interface TestimonialsSectionProps {
 }
 
 export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ testimonials }) => {
-  const [startIdx, setStartIdx] = useState(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   if (testimonials.length === 0) return null;
 
-  const visible = [
-    testimonials[startIdx % testimonials.length],
-    testimonials[(startIdx + 1) % testimonials.length],
-    testimonials[(startIdx + 2) % testimonials.length],
-  ];
+  const scrollByCard = (dir: -1 | 1) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * 380, behavior: 'smooth' });
+  };
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
@@ -29,28 +29,31 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ testim
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setStartIdx((prev) => (prev - 1 + testimonials.length) % testimonials.length)}
+            onClick={() => scrollByCard(-1)}
             aria-label="Previous testimonial"
-            className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-[#F5F6FB] flex items-center justify-center text-slate-700 cursor-pointer"
+            className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-[#F5F6FB] hover:scale-105 active:scale-95 flex items-center justify-center text-slate-700 transition-all cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
           <button
             type="button"
-            onClick={() => setStartIdx((prev) => (prev + 1) % testimonials.length)}
+            onClick={() => scrollByCard(1)}
             aria-label="Next testimonial"
-            className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-[#F5F6FB] flex items-center justify-center text-slate-700 cursor-pointer"
+            className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-[#F5F6FB] hover:scale-105 active:scale-95 flex items-center justify-center text-slate-700 transition-all cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {visible.map((t) => (
+      <div
+        ref={scrollRef}
+        className="flex gap-4 overflow-x-auto scroll-smooth snap-x snap-mandatory scrollbar-hide py-1 px-0.5"
+      >
+        {testimonials.map((t) => (
           <article
             key={t.id}
-            className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex flex-col justify-between"
+            className="snap-start shrink-0 w-[85vw] sm:w-[360px] md:w-[calc(33.333%-11px)] bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between"
           >
             <div>
               <Quote className="w-6 h-6 text-[#291BB0]/25 mb-2" />
