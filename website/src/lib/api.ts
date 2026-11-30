@@ -1,0 +1,277 @@
+import {
+  DUMMY_BLOGS,
+  DUMMY_FEATURED_PROPERTIES,
+  DUMMY_LATEST_PROPERTIES,
+  DUMMY_PROJECTS,
+  DUMMY_TESTIMONIALS,
+} from '@/data/dummyData';
+import type {
+  ListingBadge,
+  PublicBlog,
+  PublicProject,
+  PublicProperty,
+  PublicTestimonial,
+} from '@/types/website';
+
+export const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') || 'http://127.0.0.1:8000';
+
+export function formatInrPrice(price: number): string {
+  if (!price || price <= 0) return 'Price on Request';
+  if (price >= 10_000_000) return `₹ ${(price / 10_000_000).toFixed(2)} Cr`;
+  if (price >= 100_000) return `₹ ${(price / 100_000).toFixed(2)} L`;
+  return `₹ ${price.toLocaleString('en-IN')}`;
+}
+
+export function resolveImageUrl(raw?: string | null, fallback = '/images/prop-apartment.svg'): string {
+  if (!raw) return fallback;
+  let first = raw.trim();
+  if (first.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(first);
+      if (Array.isArray(parsed) && parsed.length > 0 && typeof parsed[0] === 'string') {
+        first = parsed[0].trim();
+      } else {
+        return fallback;
+      }
+    } catch {
+      return fallback;
+    }
+  } else {
+    first = first.split(',')[0]?.trim() || '';
+  }
+  if (!first) return fallback;
+  if (first.startsWith('http://') || first.startsWith('https://') || first.startsWith('/')) {
+    return first;
+  }
+  return `${API_BASE}/${first.replace(/^\/+/, '')}`;
+}
+
+function enrichProperty(item: PublicProperty, idx: number): PublicProperty {
+  const badge: ListingBadge =
+    item.badge ||
+    (item.property_type === 1
+      ? 'For Rent'
+      : item.property_type === 3
+        ? 'PG / Co-Living'
+        : 'For Sale');
+  const defaultImgs = [
+    '/images/prop-villa-scheme3.svg',
+    '/images/prop-apartment.svg',
+    '/images/prop-plot.svg',
+    '/images/project-alwar-greens.svg',
+    '/images/prop-commercial.svg',
+  ];
+  return {
+    ...item,
+    badge,
+    priceSuffix: item.priceSuffix ?? (item.property_type === 1 || item.property_type === 3 ? '/ month' : ''),
+    imageUrl: item.imageUrl || resolveImageUrl(item.images, defaultImgs[idx % defaultImgs.length]),
+  };
+}
+
+export async function fetchPublicProperties(params?: {
+  property_type?: number;
+  looking_type?: number;
+  looking_subcat_type?: number;
+  featured?: boolean;
+  search?: string;
+  limit?: number;
+}): Promise<PublicProperty[]> {
+  try {
+    const qs = new URLSearchParams();
+    if (params?.property_type) qs.set('property_type', String(params.property_type));
+    if (params?.looking_type) qs.set('looking_type', String(params.looking_type));
+    if (params?.looking_subcat_type) qs.set('looking_subcat_type', String(params.looking_subcat_type));
+    if (params?.featured) qs.set('featured', 'true');
+    if (params?.search) qs.set('search', params.search);
+    qs.set('limit', String(params?.limit ?? 12));
+
+    const res = await fetch(`${API_BASE}/v1/public/properties?${qs.toString()}`, {
+      next: { revalidate: 60 },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const items: PublicProperty[] = Array.isArray(data?.items) ? data.items : [];
+      if (items.length > 0) {
+        return items.map((it, idx) => enrichProperty(it, idx));
+      }
+    }
+  } catch {
+    // Graceful fallback to dummy data when backend is unreachable
+  }
+
+  // Filter dummy items to match query parameters
+  const combined = params?.featured
+    ? DUMMY_FEATURED_PROPERTIES
+    : [...DUMMY_FEATURED_PROPERTIES, ...DUMMY_LATEST_PROPERTIES];
+
+  return combined.filter((p) => {
+    if (params?.property_type && p.property_type !== params.property_type) return false;
+    if (params?.looking_type && p.looking_type !== params.looking_type) return false;
+    if (params?.looking_subcat_type && p.looking_subcat_type !== params.looking_subcat_type) return false;
+    if (params?.search) {
+      const q = params.search.toLowerCase();
+      const hay = `${p.title} ${p.project_name || ''} ${p.location || ''} ${p.nearby_area || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+export async function fetchPublicPropertyBySlug(slug: string): Promise<PublicProperty | null> {
+  try {
+    const res = await fetch(`${API_BASE}/v1/public/properties/${encodeURIComponent(slug)}`, {
+      next: { revalidate: 60 },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return enrichProperty(data as PublicProperty, 0);
+    }
+  } catch {
+    // fallback
+  }
+  const allDummy = [...DUMMY_FEATURED_PROPERTIES, ...DUMMY_LATEST_PROPERTIES];
+  return (
+    allDummy.find((p) => p.slug === slug || p.propertyid_no === slug || String(p.property_id) === slug) ||
+    null
+  );
+}
+
+export async function fetchPublicProjects(): Promise<PublicProject[]> {
+  return DUMMY_PROJECTS;
+}
+
+export async function fetchPublicTestimonials(): Promise<PublicTestimonial[]> {
+  return DUMMY_TESTIMONIALS;
+}
+
+export async function fetchPublicBlogs(limit = 10): Promise<PublicBlog[]> {
+  try {
+    const res = await fetch(`${API_BASE}/v1/blogs?status=1&limit=${limit}`, {
+      next: { revalidate: 60 },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const items = Array.isArray(data?.items) ? data.items : [];
+      if (items.length > 0) {
+        return items.map((b: any, idx: number): PublicBlog => ({
+          blog_id: b.blog_id ?? idx + 1,
+          title: b.title || 'Alwar Real Estate Insight',
+          slug: b.slug || `blog-${b.blog_id ?? idx + 1}`,
+          excerpt: b.short_description || b.meta_description || 'Read the latest insights from AlwarMap.com.',
+          content: b.description || b.short_description || '',
+          category_name: b.category_name || 'Local Insights',
+          published_at: b.created_date
+            ? new Date(b.created_date).toLocaleDateString('en-US', {
+                month: 'short',
+                day: '2-digit',
+                year: 'numeric',
+              })
+            : 'Jan 2025',
+          read_time: '5 min read',
+          featured_image: resolveImageUrl(b.featured_image, DUMMY_BLOGS[idx % DUMMY_BLOGS.length].featured_image),
+          author_name: b.author_name || 'AlwarMap Editorial',
+        }));
+      }
+    }
+  } catch {
+    // fallback
+  }
+  return DUMMY_BLOGS.slice(0, limit);
+}
+
+export async function fetchPublicBlogBySlug(slug: string): Promise<PublicBlog | null> {
+  try {
+    const res = await fetch(`${API_BASE}/v1/blogs/${encodeURIComponent(slug)}`, {
+      next: { revalidate: 60 },
+    });
+    if (res.ok) {
+      const b = await res.json();
+      return {
+        blog_id: b.blog_id ?? 1,
+        title: b.title || 'Alwar Real Estate Insight',
+        slug: b.slug || slug,
+        excerpt: b.short_description || b.meta_description || '',
+        content: b.description || b.short_description || '',
+        category_name: b.category_name || 'Property Guide',
+        published_at: b.created_date
+          ? new Date(b.created_date).toLocaleDateString('en-US', {
+              month: 'short',
+              day: '2-digit',
+              year: 'numeric',
+            })
+          : 'Jan 2025',
+        read_time: '5 min read',
+        featured_image: resolveImageUrl(b.featured_image, '/images/blog-localities.svg'),
+        author_name: b.author_name || 'AlwarMap Editorial',
+      };
+    }
+  } catch {
+    // fallback
+  }
+  return DUMMY_BLOGS.find((b) => b.slug === slug || String(b.blog_id) === slug) || null;
+}
+
+export async function parseApiError(res: Response, fallback: string): Promise<string> {
+  const data = await res.json().catch(() => null);
+  const detail = data?.detail;
+  if (typeof detail === 'string' && detail.trim()) return detail;
+  if (detail !== undefined && detail !== null) return JSON.stringify(detail);
+  return fallback;
+}
+
+export async function submitLeadIntake(payload: {
+  source?: string;
+  full_name: string;
+  mobile: string;
+  email?: string;
+  lead_type?: string;
+  related_listing_id?: string;
+  preferred_locality?: string;
+  budget_max?: number;
+}) {
+  const res = await fetch(`${API_BASE}/v1/intake/lead`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      source: payload.source || 'WEBSITE_INQUIRY',
+      preferred_city: 'Alwar',
+      ...payload,
+    }),
+  });
+  if (!res.ok) throw new Error(await parseApiError(res, 'Could not submit inquiry.'));
+  return res.json();
+}
+
+export async function submitCallback(payload: {
+  name: string;
+  mobile_number: string;
+  message?: string;
+  property_id?: number;
+  property_code?: string;
+}) {
+  const res = await fetch(`${API_BASE}/v1/intake/callback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone_code: '+91', ...payload }),
+  });
+  if (!res.ok) throw new Error(await parseApiError(res, 'Could not submit callback request.'));
+  return res.json();
+}
+
+export async function submitWebsiteInquiry(payload: {
+  inquiry_type: string;
+  full_name: string;
+  mobile: string;
+  email?: string;
+  details?: Record<string, unknown>;
+}) {
+  const res = await fetch(`${API_BASE}/v1/intake/inquiry`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseApiError(res, 'Could not submit form.'));
+  return res.json();
+}
