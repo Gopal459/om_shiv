@@ -11,7 +11,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.models.properties import TblProperty
+from app.models.properties import TblPayingGuest, TblProperty
 
 router = APIRouter()
 
@@ -36,6 +36,40 @@ class SocialAuthRequest(BaseModel):
     provider: str = Field(..., description="google or facebook")
     full_name: Optional[str] = None
     email: Optional[str] = None
+
+
+class PublicPropertySubmitRequest(BaseModel):
+    property_type: int = Field(..., ge=1, le=3, description="1=Rent, 2=Sale, 3=PG")
+    looking_type: int = Field(default=1, ge=1, le=4)
+    looking_subcat_type: int = Field(default=1, ge=0, le=20)
+    sub_category_label: Optional[str] = None
+    is_exclusive: bool = False
+    whatsapp_opt_in: bool = True
+    owner_name: str = Field(..., min_length=2)
+    owner_mobile: str = Field(..., min_length=10, max_length=15)
+    owner_email: Optional[str] = None
+    project_name: Optional[str] = None
+    city: str = Field(default="Alwar")
+    locality: str = Field(..., min_length=2)
+    location_lat: Optional[str] = None
+    location_long: Optional[str] = None
+    noof_bhk: int = 0
+    baathroom: int = 0
+    floor_no: Optional[str] = None
+    area: str = "0"
+    carpet_area: str = "0"
+    area_unit: int = 1
+    furnishing: Optional[str] = None
+    boundary: int = 0
+    road_width: Optional[str] = None
+    dimensions: Optional[str] = None
+    expected_price: float = Field(default=0, ge=0)
+    description: Optional[str] = None
+    # PG specific
+    pg_name: Optional[str] = None
+    pg_gender: int = 3
+    pg_room_type: int = 3
+    pg_food_option: int = 1
 
 
 def _normalize_indian_mobile(raw: str) -> str:
@@ -329,4 +363,85 @@ async def social_auth_login(payload: SocialAuthRequest) -> Dict[str, Any]:
             "provider": provider,
             "whatsapp_verified": False,
         },
+    }
+
+
+@router.post("/properties/submit", status_code=status.HTTP_201_CREATED)
+async def submit_public_property(
+    payload: PublicPropertySubmitRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Save a public owner property submission into tbl_property (and tbl_payingguest for PG) for admin verification."""
+    mobile = _normalize_indian_mobile(payload.owner_mobile)
+    year = datetime.now(timezone.utc).year
+    prop_code = f"OP-{year}-{secrets.randbelow(90000) + 10000}"
+    slug_base = (payload.project_name or payload.sub_category_label or payload.locality or "property").lower()
+    slug_clean = "".join(ch if ch.isalnum() else "-" for ch in slug_base).strip("-")
+    slug = f"{slug_clean}-{prop_code.lower()}"
+
+    desc_parts = [payload.description or ""]
+    if payload.dimensions:
+        desc_parts.append(f"Dimensions: {payload.dimensions}")
+    if payload.sub_category_label:
+        desc_parts.append(f"Sub-category: {payload.sub_category_label}")
+    if payload.whatsapp_opt_in:
+        desc_parts.append("WhatsApp alerts opted-in")
+    full_desc = " | ".join(p for p in desc_parts if p)
+
+    prop = TblProperty(
+        propertyid_no=prop_code,
+        slug=slug,
+        property_type=payload.property_type,
+        looking_type=1 if payload.property_type == 3 else payload.looking_type,
+        looking_subcat_type=payload.looking_subcat_type,
+        project_name=payload.project_name or payload.pg_name or payload.sub_category_label,
+        location=f"{payload.locality.strip()}, {payload.city.strip()}",
+        sublocality_address=payload.locality.strip(),
+        nearby_area=payload.city.strip(),
+        location_lat=payload.location_lat,
+        location_long=payload.location_long,
+        noof_bhk=payload.noof_bhk,
+        baathroom=payload.baathroom,
+        property_which_floors=payload.floor_no or "0",
+        area=payload.area or "0",
+        carpet_area=payload.carpet_area or "0",
+        area_unit=payload.area_unit,
+        boundary=payload.boundary,
+        width_facing_road=payload.road_width or "0",
+        feature_furnished=1 if payload.furnishing and payload.furnishing != "Unfurnished" else 0,
+        furnished_type=payload.furnishing or "0",
+        expected_price=payload.expected_price,
+        is_exclusive=1 if payload.is_exclusive else 0,
+        description=full_desc or None,
+        verified_status=0,
+        is_active=0,
+        live_request_sent=1,
+        source_type=1,
+        source_owner_name=payload.owner_name.strip(),
+        source_owner_mobile=mobile,
+        source_owner_email=(payload.owner_email or "").strip() or None,
+    )
+    db.add(prop)
+    await db.flush()
+
+    if payload.property_type == 3:
+        pg = TblPayingGuest(
+            property_id=prop.property_id,
+            pg_name=payload.pg_name or payload.project_name or f"PG in {payload.locality.strip()}",
+            gender=payload.pg_gender,
+            room_type=payload.pg_room_type,
+            food_option=payload.pg_food_option,
+        )
+        db.add(pg)
+
+    await db.commit()
+    await db.refresh(prop)
+
+    return {
+        "submitted": True,
+        "property_id": prop.property_id,
+        "propertyid_no": prop.propertyid_no,
+        "property_type": prop.property_type,
+        "status": "Pending Admin Verification",
+        "message": "Your property has been submitted to the AlwarMap verification queue.",
     }

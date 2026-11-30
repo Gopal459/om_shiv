@@ -181,3 +181,45 @@ async def test_whatsapp_otp_send_and_verify_flow(test_client):
     assert vdata["user"]["name"] == "Rohit Alwar"
     assert vdata["user"]["whatsapp_verified"] is True
 
+
+@pytest.mark.asyncio
+async def test_public_property_submit_sale_and_pg(test_client):
+    sale_res = await test_client.post(
+        "/v1/public/properties/submit",
+        json={
+            "property_type": 2,
+            "looking_type": 1,
+            "looking_subcat_type": 1,
+            "sub_category_label": "Apartment",
+            "is_exclusive": True,
+            "whatsapp_opt_in": True,
+            "owner_name": "Ramesh Alwar",
+            "owner_mobile": "9829011122",
+            "locality": "Scheme No. 3",
+            "noof_bhk": 3,
+            "baathroom": 2,
+            "area": "1450",
+            "expected_price": 5500000,
+        },
+    )
+    assert sale_res.status_code == 201
+    assert sale_res.json()["submitted"] is True
+    assert sale_res.json()["propertyid_no"].startswith("OP-")
+
+    pg_res = await test_client.post(
+        "/v1/public/properties/submit",
+        json={
+            "property_type": 3,
+            "owner_name": "Suresh PG",
+            "owner_mobile": "9829033344",
+            "locality": "Tapukara",
+            "pg_name": "Suresh Residency PG",
+            "pg_gender": 1,
+            "pg_room_type": 2,
+            "pg_food_option": 1,
+            "expected_price": 7500,
+        },
+    )
+    assert pg_res.status_code == 201
+    assert pg_res.json()["property_type"] == 3
+

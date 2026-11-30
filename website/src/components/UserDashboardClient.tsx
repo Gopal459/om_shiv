@@ -27,7 +27,8 @@ import { useWishlist } from '@/context/WishlistContext';
 import { DUMMY_FEATURED_PROPERTIES, DUMMY_LATEST_PROPERTIES } from '@/data/dummyData';
 import { PropertyCard } from '@/components/PropertyCard';
 import { AuthCard } from '@/components/AuthCard';
-import { submitLeadIntake, submitWebsiteInquiry } from '@/lib/api';
+import { PostPropertyWizard } from '@/components/PostPropertyWizard';
+import { submitLeadIntake } from '@/lib/api';
 
 type DashboardTab =
   | 'profile'
@@ -507,71 +508,7 @@ export const UserDashboardClient: React.FC = () => {
           )}
 
           {activeTab === 'post-property' && (
-            <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
-              <h2 className="text-lg font-extrabold text-slate-900 mb-1">Post Your Property</h2>
-              <p className="text-xs text-slate-500 mb-5">
-                List your property for free and reach verified buyers &amp; tenants in Alwar.
-              </p>
-              <form onSubmit={handlePostProperty} className="space-y-4 max-w-xl">
-                <input
-                  type="text"
-                  required
-                  value={lpTitle}
-                  onChange={(e) => setLpTitle(e.target.value)}
-                  placeholder="Property Title (e.g. 3 BHK Villa in Scheme No. 3) *"
-                  className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
-                />
-                <div className="grid grid-cols-2 gap-3">
-                  <select
-                    value={lpType}
-                    onChange={(e) => setLpType(e.target.value)}
-                    className="px-4 py-2.5 text-sm border border-slate-200 rounded-xl bg-white"
-                  >
-                    <option value="Sell">Sell</option>
-                    <option value="Rent">Rent</option>
-                    <option value="PG">PG / Co-Living</option>
-                  </select>
-                  <select
-                    value={lpCategory}
-                    onChange={(e) => setLpCategory(e.target.value)}
-                    className="px-4 py-2.5 text-sm border border-slate-200 rounded-xl bg-white"
-                  >
-                    <option value="Residential Villa / Flat">Residential Villa / Flat</option>
-                    <option value="Residential Plot / Land">Residential Plot / Land</option>
-                    <option value="Commercial Shop / Office">Commercial Shop / Office</option>
-                    <option value="Industrial / Warehouse">Industrial / Warehouse</option>
-                  </select>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <input
-                    type="text"
-                    required
-                    value={lpLocality}
-                    onChange={(e) => setLpLocality(e.target.value)}
-                    placeholder="Locality (e.g. Tapukara, RIICO) *"
-                    className="px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
-                  />
-                  <input
-                    type="text"
-                    value={lpPrice}
-                    onChange={(e) => setLpPrice(e.target.value)}
-                    placeholder="Expected Price (e.g. ₹ 55 L)"
-                    className="px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
-                  />
-                </div>
-                {lpStatus && (
-                  <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 p-3 rounded-xl">
-                    {lpStatus}
-                  </p>
-                )}
-                <button
-                  type="submit"
-                  className="px-6 py-2.5 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-xs font-extrabold cursor-pointer"
-                >
-                  Submit Property Listing
-                </button>
-              </form>
-            </div>
+            <PostPropertyWizard onCompleted={() => setActiveTab('my-properties')} />
           )}
 
           {activeTab === 'shortlisted' && (
