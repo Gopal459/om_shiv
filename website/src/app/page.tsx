@@ -6,6 +6,7 @@ import { HeroSearch } from '@/components/HeroSearch';
 import { CategoryGrid } from '@/components/CategoryGrid';
 import { TrendingProjectsCarousel } from '@/components/TrendingProjectsCarousel';
 import { PropertyCarouselSection } from '@/components/PropertyCarouselSection';
+import { FacilitiesSection } from '@/components/FacilitiesSection';
 import { WhyChooseSection } from '@/components/WhyChooseSection';
 import { TestimonialsSection } from '@/components/TestimonialsSection';
 import { BlogsSection } from '@/components/BlogsSection';
@@ -76,6 +77,7 @@ export default async function HomePage() {
           viewAllHref="/properties"
           properties={latestList}
         />
+        <FacilitiesSection />
         <WhyChooseSection />
         <TestimonialsSection testimonials={testimonials} />
         <BlogsSection blogs={blogs} />
