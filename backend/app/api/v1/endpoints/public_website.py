@@ -55,14 +55,27 @@ class PublicPropertySubmitRequest(BaseModel):
     location_long: Optional[str] = None
     noof_bhk: int = 0
     baathroom: int = 0
+    balcony: int = 0
+    room: int = 0
+    kitchen: int = 0
+    total_floors: int = 0
     floor_no: Optional[str] = None
     area: str = "0"
     carpet_area: str = "0"
     area_unit: int = 1
     furnishing: Optional[str] = None
+    flooring: int = 0
+    facing: int = 0
+    corner: int = 0
+    ownership: int = 0
+    transaction_type: int = 0
+    possession_status: int = 1
     boundary: int = 0
     road_width: Optional[str] = None
     dimensions: Optional[str] = None
+    shed: Optional[str] = None
+    storage_capacity_mt: Optional[str] = None
+    amenities: Optional[str] = None
     expected_price: float = Field(default=0, ge=0)
     description: Optional[str] = None
     # PG specific
@@ -373,6 +386,26 @@ async def submit_public_property(
 ) -> Dict[str, Any]:
     """Save a public owner property submission into tbl_property (and tbl_payingguest for PG) for admin verification."""
     mobile = _normalize_indian_mobile(payload.owner_mobile)
+
+    # Spec Section 11 validations
+    try:
+        sup_val = float(payload.area or 0)
+        carp_val = float(payload.carpet_area or 0)
+        if sup_val > 0 and carp_val > 0 and carp_val >= sup_val:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Carpet area must be less than super area.",
+            )
+    except ValueError:
+        pass
+
+    if payload.total_floors > 0 and payload.floor_no and payload.floor_no.isdigit():
+        if int(payload.floor_no) > payload.total_floors:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Property floor cannot exceed total floors.",
+            )
+
     year = datetime.now(timezone.utc).year
     prop_code = f"OP-{year}-{secrets.randbelow(90000) + 10000}"
     slug_base = (payload.project_name or payload.sub_category_label or payload.locality or "property").lower()
@@ -382,6 +415,8 @@ async def submit_public_property(
     desc_parts = [payload.description or ""]
     if payload.dimensions:
         desc_parts.append(f"Dimensions: {payload.dimensions}")
+    if payload.storage_capacity_mt:
+        desc_parts.append(f"Cold Storage Capacity: {payload.storage_capacity_mt} MT")
     if payload.sub_category_label:
         desc_parts.append(f"Sub-category: {payload.sub_category_label}")
     if payload.whatsapp_opt_in:
@@ -402,12 +437,24 @@ async def submit_public_property(
         location_long=payload.location_long,
         noof_bhk=payload.noof_bhk,
         baathroom=payload.baathroom,
+        balcony=payload.balcony,
+        room=payload.room,
+        kitchen=payload.kitchen,
+        noof_floors=payload.total_floors,
         property_which_floors=payload.floor_no or "0",
         area=payload.area or "0",
         carpet_area=payload.carpet_area or "0",
         area_unit=payload.area_unit,
+        flooring=payload.flooring,
+        facing=payload.facing,
+        corner=payload.corner,
+        property_ownership=payload.ownership,
+        transaction_type=payload.transaction_type,
+        possession_status=payload.possession_status,
         boundary=payload.boundary,
         width_facing_road=payload.road_width or "0",
+        shade=payload.shed,
+        amenities=payload.amenities,
         feature_furnished=1 if payload.furnishing and payload.furnishing != "Unfurnished" else 0,
         furnished_type=payload.furnishing or "0",
         expected_price=payload.expected_price,
