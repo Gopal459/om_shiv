@@ -35,12 +35,12 @@ const PROPERTY_TYPES_BY_CATEGORY: Record<
   1: [
     { id: 'res_apt', subcatId: 1, label: 'Apartment/Flat /Builder Floor' },
     { id: 'res_house', subcatId: 2, label: 'Independent House' },
-    { id: 'res_plot', subcatId: 3, label: 'Plot/Land', hideOnRent: true },
+    { id: 'res_plot', subcatId: 3, label: 'Plot/Land' },
   ],
   2: [
     { id: 'com_shop', subcatId: 6, label: 'Shops/Showroom' },
     { id: 'com_office', subcatId: 5, label: 'Office/Space' },
-    { id: 'com_plot', subcatId: 7, label: 'Plot/Land', hideOnRent: true },
+    { id: 'com_plot', subcatId: 7, label: 'Plot/Land' },
   ],
   3: [
     { id: 'agr_land', subcatId: 8, label: 'Agricultural Land' },
@@ -50,7 +50,7 @@ const PROPERTY_TYPES_BY_CATEGORY: Record<
     { id: 'ind_wh', subcatId: 10, label: 'Warehouse' },
     { id: 'ind_fact', subcatId: 10, label: 'Factory' },
     { id: 'ind_cold', subcatId: 10, label: 'Cold Storage' },
-    { id: 'ind_plot', subcatId: 11, label: 'Industrial Plot', hideOnRent: true },
+    { id: 'ind_plot', subcatId: 11, label: 'Industrial Plot' },
   ],
 };
 
