@@ -4,6 +4,7 @@ import { CheckCircle2, ShieldCheck, TrendingUp } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { InquiryForm } from '@/components/InquiryForm';
+import { PageHeroBanner } from '@/components/PageHeroBanner';
 
 export const metadata: Metadata = {
   title: 'List Your Property on AlwarMap.com',
@@ -15,18 +16,23 @@ export default function ListPropertyPage() {
   return (
     <>
       <Navbar />
-      <main className="flex-1 bg-[#F5F6FB] py-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <main className="flex-1 bg-[#F5F6FB]">
+        <PageHeroBanner
+          breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'List Your Property' }]}
+          badge="100% Free Property Listing"
+          title="List Your Property on"
+          highlight="AlwarMap.com"
+          subtitle="Reach 2,500+ active buyers, tenants, and investors across Alwar, Tapukara, RIICO, Neemrana, and Bhiwadi."
+        />
+
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-5 space-y-5">
-            <span className="inline-block px-3 py-1 rounded-full bg-[#291BB0]/10 text-[#291BB0] text-xs font-bold">
-              Free Property Listing
-            </span>
-            <h1 className="text-3xl font-extrabold text-slate-900 leading-tight">
-              List Your Property on <span className="text-[#291BB0]">AlwarMap.com</span>
-            </h1>
+            <h2 className="text-2xl font-extrabold text-slate-900 leading-tight">
+              Why List With <span className="text-[#291BB0]">AlwarMap.com?</span>
+            </h2>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Reach 2,500+ active buyers, tenants, and investors across Alwar, Tapukara, RIICO,
-              Neemrana, and Bhiwadi with zero middleman confusion.
+              Get verified buyer and tenant inquiries with zero middleman confusion and dedicated
+              relationship manager support.
             </p>
             <div className="space-y-3 pt-2">
               {[

@@ -4,6 +4,7 @@ import { Calculator, FileCheck2, Landmark } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { InquiryForm } from '@/components/InquiryForm';
+import { PageHeroBanner } from '@/components/PageHeroBanner';
 
 export const metadata: Metadata = {
   title: 'Real Estate Services — Home Loan, Legal & Valuation',
@@ -36,16 +37,16 @@ export default function ServicesPage() {
   return (
     <>
       <Navbar />
-      <main className="flex-1 bg-[#F5F6FB] py-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
-          <div className="text-center max-w-2xl mx-auto">
-            <h1 className="text-3xl font-extrabold text-slate-900">
-              AlwarMap <span className="text-[#291BB0]">Real Estate Services</span>
-            </h1>
-            <p className="mt-2 text-sm text-slate-600">
-              From loan sanction to final registry, our Alwar specialists support every step.
-            </p>
-          </div>
+      <main className="flex-1 bg-[#F5F6FB]">
+        <PageHeroBanner
+          breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Services' }]}
+          badge="End-to-End Property Support"
+          title="AlwarMap"
+          highlight="Real Estate Services"
+          subtitle="From Home Loan sanction and 90B / UIT Legal verification to accurate property valuation — our Alwar specialists support every step."
+        />
+
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {SERVICES.map((srv, idx) => {

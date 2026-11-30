@@ -80,6 +80,11 @@ export default function AboutPage() {
             className="absolute inset-0 w-full h-full object-cover opacity-25"
           />
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-20 animate-fade-up">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-semibold text-indigo-200 mb-3">
+              <Link href="/" className="hover:text-[#F04B42] transition-colors">Home</Link>
+              <span>/</span>
+              <span className="text-white">About Us</span>
+            </nav>
             <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-indigo-100">
               <Compass className="w-3.5 h-3.5 text-[#F04B42]" />
               About AlwarMap.com

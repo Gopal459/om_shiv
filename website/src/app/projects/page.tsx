@@ -5,6 +5,7 @@ import { BedDouble, CheckCircle2, MapPin, Maximize2 } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { CtaBanner } from '@/components/CtaBanner';
+import { PageHeroBanner } from '@/components/PageHeroBanner';
 import { fetchPublicProjects } from '@/lib/api';
 
 export const metadata: Metadata = {
@@ -20,16 +21,14 @@ export default async function ProjectsPage() {
     <>
       <Navbar />
       <main className="flex-1 bg-[#F5F6FB]">
-        <div className="bg-white border-b border-slate-200/80 py-8">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-              Trending <span className="text-[#291BB0]">Projects</span> in Alwar
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Verified new launches, ready-to-move apartments, and plotted townships.
-            </p>
-          </div>
-        </div>
+        <PageHeroBanner
+          breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Projects' }]}
+          badge="RERA & UIT Approved Townships"
+          title="Trending"
+          highlight="Projects"
+          titleSuffix="in Alwar"
+          subtitle="Verified new launches, ready-to-move apartments, and plotted townships across RIICO, Mannaka, Tapukara, and Neemrana."
+        />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {projects.map((proj, idx) => {
