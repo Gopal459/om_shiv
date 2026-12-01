@@ -25,96 +25,96 @@ export const ProjectImageSlider: React.FC<{
     return () => window.removeEventListener('keydown', onKey);
   }, [lightboxOpen, safeImages.length]);
 
-  const side1 = safeImages[(currentIdx + 1) % safeImages.length] || safeImages[0];
-  const side2 = safeImages[(currentIdx + 2) % safeImages.length] || safeImages[0];
-
   return (
     <>
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-        {/* Main Slider Image */}
-        <div className="md:col-span-8 relative h-72 sm:h-96 rounded-2xl overflow-hidden bg-slate-100 group">
+      <div className="space-y-3">
+        {/* Main Full-Width Slider with Blurred Backdrop (prevents awkward cropping) */}
+        <div className="relative h-72 sm:h-[420px] rounded-2xl overflow-hidden bg-slate-900 border border-slate-200 shadow-sm group">
+          <img
+            src={safeImages[currentIdx]}
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-40 pointer-events-none"
+          />
           <img
             src={safeImages[currentIdx]}
             alt={`${projectName} photo ${currentIdx + 1}`}
             onClick={() => setLightboxOpen(true)}
-            className="w-full h-full object-cover cursor-pointer transition-transform duration-300 group-hover:scale-[1.02]"
+            className="relative z-[1] w-full h-full object-contain cursor-pointer transition-transform duration-300"
           />
 
           {safeImages.length > 1 && (
             <>
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  prev();
-                }}
+                onClick={prev}
                 aria-label="Previous photo"
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-md flex items-center justify-center cursor-pointer transition-all"
+                className="absolute z-10 left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-lg flex items-center justify-center cursor-pointer transition-all"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  next();
-                }}
+                onClick={next}
                 aria-label="Next photo"
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-md flex items-center justify-center cursor-pointer transition-all"
+                className="absolute z-10 right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-lg flex items-center justify-center cursor-pointer transition-all"
               >
                 <ChevronRight className="w-5 h-5" />
               </button>
             </>
           )}
 
-          <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none">
-            <span className="px-2.5 py-1 rounded-full bg-slate-900/75 text-white text-[11px] font-bold">
+          {/* Bottom Controls: Counter, Dots, Fullscreen */}
+          <div className="absolute z-10 bottom-3 left-3 right-3 flex items-center justify-between">
+            <span className="px-3 py-1 rounded-full bg-slate-900/75 backdrop-blur-xs text-white text-[11px] font-bold">
               {currentIdx + 1} / {safeImages.length}
             </span>
+
+            {safeImages.length > 1 && (
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/60 backdrop-blur-xs">
+                {safeImages.map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setCurrentIdx(idx)}
+                    aria-label={`Go to slide ${idx + 1}`}
+                    className={`h-2 rounded-full transition-all cursor-pointer ${
+                      idx === currentIdx ? 'w-5 bg-[#F04B42]' : 'w-2 bg-white/60 hover:bg-white'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+
             <button
               type="button"
               onClick={() => setLightboxOpen(true)}
-              className="pointer-events-auto inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white text-[11px] font-bold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/75 hover:bg-slate-900 backdrop-blur-xs text-white text-[11px] font-bold cursor-pointer"
             >
-              <Expand className="w-3 h-3" /> View Slider
+              <Expand className="w-3 h-3" /> Fullscreen
             </button>
           </div>
         </div>
 
-        {/* Side Thumbnails */}
-        <div className="md:col-span-4 grid grid-cols-2 md:grid-cols-1 gap-3">
-          <div
-            onClick={() => {
-              if (safeImages.length > 1) setCurrentIdx((currentIdx + 1) % safeImages.length);
-              setLightboxOpen(true);
-            }}
-            className="h-36 sm:h-[186px] rounded-2xl overflow-hidden bg-slate-100 cursor-pointer group"
-          >
-            <img
-              src={side1}
-              alt={`${projectName} preview 2`}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-            />
+        {/* Clickable Thumbnail Strip */}
+        {safeImages.length > 1 && (
+          <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+            {safeImages.map((img, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => setCurrentIdx(idx)}
+                className={`relative w-24 h-16 rounded-xl overflow-hidden border-2 shrink-0 bg-slate-100 cursor-pointer transition-all ${
+                  idx === currentIdx
+                    ? 'border-[#F04B42] ring-2 ring-[#F04B42]/25'
+                    : 'border-slate-200 opacity-75 hover:opacity-100'
+                }`}
+              >
+                <img src={img} alt={`${projectName} thumb ${idx + 1}`} className="w-full h-full object-cover" />
+              </button>
+            ))}
           </div>
-          <div
-            onClick={() => {
-              if (safeImages.length > 2) setCurrentIdx((currentIdx + 2) % safeImages.length);
-              setLightboxOpen(true);
-            }}
-            className="h-36 sm:h-[186px] rounded-2xl overflow-hidden bg-slate-100 relative cursor-pointer group"
-          >
-            <img
-              src={side2}
-              alt={`${projectName} preview 3`}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-            />
-            {safeImages.length > 3 && (
-              <div className="absolute inset-0 bg-slate-900/50 text-white font-extrabold text-sm flex items-center justify-center">
-                +{safeImages.length - 3} More Photos
-              </div>
-            )}
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Fullscreen Lightbox Slider Modal */}
@@ -169,7 +169,6 @@ export const ProjectImageSlider: React.FC<{
               )}
             </div>
 
-            {/* Thumbnail Strip */}
             {safeImages.length > 1 && (
               <div className="flex items-center gap-2 overflow-x-auto max-w-full py-1">
                 {safeImages.map((img, idx) => (
