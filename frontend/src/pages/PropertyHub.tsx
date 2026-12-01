@@ -24,6 +24,14 @@ import {
 import { useTheme } from '../context/ThemeContext';
 import PropertyForm from './PropertyForm';
 
+interface StaffMember {
+  id: number;
+  employee_id: string;
+  name: string;
+  role_name?: string | null;
+  role_code?: string | null;
+}
+
 interface PropertyItem {
   property_id: number;
   propertyid_no: string;
@@ -117,8 +125,35 @@ export const PropertyHub: React.FC = () => {
 
   // Quick Action Modal (Staff Assignment)
   const [assignModalProp, setAssignModalProp] = useState<PropertyItem | null>(null);
-  const [selectedStaffId, setSelectedStaffId] = useState<number>(1);
+  const [staffList, setStaffList] = useState<StaffMember[]>([]);
+  const [loadingStaff, setLoadingStaff] = useState(false);
+  const [selectedStaffId, setSelectedStaffId] = useState<number>(0);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  // Fetch active staff members from DB
+  const fetchStaff = useCallback(async () => {
+    setLoadingStaff(true);
+    try {
+      const token = localStorage.getItem('access_token');
+      const res = await fetch('/v1/admin/staff', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) return;
+      const data: StaffMember[] = await res.json();
+      if (Array.isArray(data)) {
+        setStaffList(data);
+        setSelectedStaffId((prev) => (prev > 0 ? prev : data[0]?.id || 0));
+      }
+    } catch {
+      // Keep empty list on transient error
+    } finally {
+      setLoadingStaff(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchStaff();
+  }, [fetchStaff]);
 
   // Fetch properties from backend
   const fetchProperties = useCallback(async () => {
@@ -450,7 +485,12 @@ export const PropertyHub: React.FC = () => {
                           <div className="text-[11px] text-slate-400 flex items-center gap-1">
                             <UserCheck className="w-3 h-3 text-slate-400" />
                             {prop.assigned_user_id > 0
-                              ? `Assigned (User #${prop.assigned_user_id})`
+                              ? (() => {
+                                  const assigned = staffList.find((s) => s.id === prop.assigned_user_id);
+                                  return assigned
+                                    ? `Assigned: ${assigned.name}`
+                                    : `Assigned (User #${prop.assigned_user_id})`;
+                                })()
                               : 'Unassigned Staff'}
                           </div>
                         </div>
@@ -462,7 +502,14 @@ export const PropertyHub: React.FC = () => {
                           {/* Assign Staff Button */}
                           <button
                             type="button"
-                            onClick={() => setAssignModalProp(prop)}
+                            onClick={() => {
+                              setSelectedStaffId(
+                                prop.assigned_user_id > 0
+                                  ? prop.assigned_user_id
+                                  : staffList[0]?.id || 0
+                              );
+                              setAssignModalProp(prop);
+                            }}
                             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
                             title="Assign Telecaller / Field Staff"
                           >
@@ -591,11 +638,20 @@ export const PropertyHub: React.FC = () => {
               <select
                 value={selectedStaffId}
                 onChange={(e) => setSelectedStaffId(Number(e.target.value))}
+                disabled={loadingStaff || staffList.length === 0}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-rose-500"
               >
-                <option value={1}>Gopal Saini (Lead Telecaller - EMP-0001)</option>
-                <option value={2}>Priya Sharma (Verification Executive - EMP-0002)</option>
-                <option value={3}>Rahul Meena (Alwar Franchise Manager - EMP-0003)</option>
+                {loadingStaff ? (
+                  <option value={0}>Loading staff members...</option>
+                ) : staffList.length === 0 ? (
+                  <option value={0}>No active staff found</option>
+                ) : (
+                  staffList.map((staff) => (
+                    <option key={staff.id} value={staff.id}>
+                      {staff.name} ({staff.role_name || staff.role_code || 'Staff'} - {staff.employee_id})
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
@@ -609,15 +665,16 @@ export const PropertyHub: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={updatingStatus}
-                onClick={() =>
+                disabled={updatingStatus || !selectedStaffId}
+                onClick={() => {
+                  const chosen = staffList.find((s) => s.id === selectedStaffId);
                   handleQuickStatusChange(
                     assignModalProp.property_id,
                     { assigned_user_id: selectedStaffId },
-                    `Property successfully assigned to Staff #${selectedStaffId}`
-                  )
-                }
-                className="px-5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5"
+                    `Property successfully assigned to ${chosen ? chosen.name : `Staff #${selectedStaffId}`}`
+                  );
+                }}
+                className="px-5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50"
               >
                 {updatingStatus ? 'Assigning...' : 'Confirm Assignment'}
               </button>
