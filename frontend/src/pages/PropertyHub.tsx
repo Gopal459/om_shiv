@@ -506,8 +506,9 @@ export const PropertyHub: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => {
-                              setEditingId(prop.property_id);
-                              setViewMode('EDIT');
+                              navigate(`/properties/${prop.property_id}/edit`, {
+                                state: { from: `/properties?tab=${currentTab}` },
+                              });
                             }}
                             className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-blue-600 dark:text-blue-400"
                             title="Edit Property Listing"

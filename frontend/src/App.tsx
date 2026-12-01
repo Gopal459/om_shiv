@@ -44,6 +44,24 @@ const PropertyCreatePage: React.FC = () => {
   );
 };
 
+const PropertyEditPage: React.FC = () => {
+  const { propertyId } = useParams<{ propertyId: string }>();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const parsedId = Number(propertyId);
+  if (!propertyId || Number.isNaN(parsedId) || parsedId <= 0) {
+    return <Navigate to="/properties" replace />;
+  }
+  const targetBack = (location.state as { from?: string } | null)?.from || '/properties';
+  return (
+    <PropertyForm
+      propertyId={parsedId}
+      onBack={() => navigate(targetBack)}
+      onSuccess={() => navigate(targetBack)}
+    />
+  );
+};
+
 const AppContent: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -128,6 +146,7 @@ const AppContent: React.FC = () => {
         <Route path="/opportunities" element={<OpportunitiesHub />} />
         <Route path="/properties" element={<PropertyHub />} />
         <Route path="/properties/create" element={<PropertyCreatePage />} />
+        <Route path="/properties/:propertyId/edit" element={<PropertyEditPage />} />
         <Route
           path="/homepage"
           element={
