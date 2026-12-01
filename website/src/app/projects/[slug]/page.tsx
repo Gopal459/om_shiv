@@ -23,6 +23,7 @@ import { Footer } from '@/components/Footer';
 import { ProjectEnquiryForm } from '@/components/ProjectEnquiryForm';
 import { ProjectFloorPlansTabs } from '@/components/ProjectFloorPlansTabs';
 import { ProjectNeighbourhoodMap } from '@/components/ProjectNeighbourhoodMap';
+import { ProjectImageSlider } from '@/components/ProjectImageSlider';
 import { fetchPublicProjectBySlug } from '@/lib/api';
 
 export async function generateMetadata({
@@ -132,40 +133,8 @@ export default async function ProjectDetailPage({
               </div>
             </div>
 
-            {/* 3-Photo Hero Gallery */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-              <div className="md:col-span-8 h-72 sm:h-96 rounded-2xl overflow-hidden bg-slate-100">
-                <img
-                  src={images[0]}
-                  alt={project.name}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="md:col-span-4 grid grid-cols-2 md:grid-cols-1 gap-3">
-                <div className="h-36 sm:h-[186px] rounded-2xl overflow-hidden bg-slate-100">
-                  <img
-                    src={images[1] || images[0]}
-                    alt={`${project.name} photo 2`}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="h-36 sm:h-[186px] rounded-2xl overflow-hidden bg-slate-100 relative">
-                  <img
-                    src={images[2] || images[0]}
-                    alt={`${project.name} photo 3`}
-                    className="w-full h-full object-cover"
-                  />
-                  {images.length > 3 && (
-                    <a
-                      href="#tour"
-                      className="absolute inset-0 bg-slate-900/50 text-white font-extrabold text-sm flex items-center justify-center"
-                    >
-                      +{images.length - 3} More Photos
-                    </a>
-                  )}
-                </div>
-              </div>
-            </div>
+            {/* 3-Photo Hero Gallery with Interactive Slider */}
+            <ProjectImageSlider projectName={project.name} images={images} />
 
             {/* 4-Column Highlights Strip */}
             <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-200 pt-2">
