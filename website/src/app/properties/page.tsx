@@ -1,12 +1,6 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { Navbar } from '@/components/Navbar';
-import { Footer } from '@/components/Footer';
-import { PropertyCard } from '@/components/PropertyCard';
-import { PropertiesFilterBar } from '@/components/PropertiesFilterBar';
-import { PageHeroBanner } from '@/components/PageHeroBanner';
-import { fetchPublicProperties } from '@/lib/api';
+import { PropertiesListingView } from '@/components/PropertiesListingView';
 
 export const metadata: Metadata = {
   title: 'Properties in Alwar — Buy, Rent & PG Listings',
@@ -32,73 +26,16 @@ export default async function PropertiesPage({ searchParams }: PropertiesPagePro
   const lookingSubcatType = sp.subcat ? Number(sp.subcat) : undefined;
   const featured = sp.featured === '1';
 
-  const properties = await fetchPublicProperties({
-    property_type: propertyType,
-    looking_type: lookingType,
-    looking_subcat_type: lookingSubcatType,
-    featured,
-    search: sp.search,
-    limit: 24,
-  });
-
   return (
-    <>
-      <Navbar />
-      <main className="flex-1 bg-[#F5F6FB]">
-        <PageHeroBanner
-          breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Properties' }]}
-          badge="Verified Alwar Inventory"
-          title="Properties in"
-          highlight="Alwar"
-          subtitle={`Showing ${properties.length} verified listings${sp.search ? ` matching “${sp.search}”` : ''}`}
-        />
-
-        <div className="bg-white border-b border-slate-200/80 py-5">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-3">
-            {(sp.search || sp.type || sp.category || sp.subcat || sp.featured) && (
-              <div className="flex justify-end">
-                <Link
-                  href="/properties"
-                  className="text-xs font-bold text-[#F04B42] hover:underline"
-                >
-                  Clear All Filters
-                </Link>
-              </div>
-            )}
-
-            <PropertiesFilterBar
-              initialSearch={sp.search || ''}
-              activeType={sp.type}
-              activeCategory={sp.category}
-              activeSubcat={sp.subcat}
-            />
-          </div>
-        </div>
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-          {properties.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
-              <p className="text-base font-bold text-slate-800">No matching properties found</p>
-              <p className="text-xs text-slate-500 mt-1">
-                Try clearing filters or explore all verified properties in Alwar.
-              </p>
-              <Link
-                href="/properties"
-                className="inline-block mt-4 px-5 py-2.5 rounded-xl bg-[#291BB0] text-white text-xs font-bold"
-              >
-                Reset Filters
-              </Link>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {properties.map((prop) => (
-                <PropertyCard key={prop.property_id} property={prop} />
-              ))}
-            </div>
-          )}
-        </div>
-      </main>
-      <Footer />
-    </>
+    <PropertiesListingView
+      propertyType={propertyType}
+      lookingType={lookingType}
+      lookingSubcatType={lookingSubcatType}
+      featured={featured}
+      search={sp.search}
+      activeType={sp.type}
+      activeCategory={sp.category}
+      activeSubcat={sp.subcat}
+    />
   );
 }

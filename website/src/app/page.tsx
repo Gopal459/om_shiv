@@ -67,7 +67,7 @@ export default async function HomePage() {
           titlePrefix="Featured Properties in"
           titleHighlight="Alwar"
           viewAllLabel="View All Properties"
-          viewAllHref="/properties?featured=1"
+          viewAllHref="/properties/featured"
           properties={featuredList}
         />
         <PropertyCarouselSection

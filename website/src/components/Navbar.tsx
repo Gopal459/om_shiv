@@ -19,29 +19,29 @@ import { useAuth } from '@/context/AuthContext';
 const NAV_ITEMS = [
   {
     label: 'Buy',
-    href: '/properties?type=buy',
+    href: '/buy',
     children: [
-      { label: 'Flats & Apartments', href: '/properties?type=buy&subcat=1' },
-      { label: 'Independent Villas', href: '/properties?type=buy&subcat=2' },
-      { label: 'Residential Plots', href: '/properties?type=buy&subcat=3' },
-      { label: 'Commercial Spaces', href: '/properties?type=buy&category=2' },
+      { label: 'Flats & Apartments', href: '/buy/flats-apartments' },
+      { label: 'Independent Villas', href: '/buy/independent-villas' },
+      { label: 'Residential Plots', href: '/buy/residential-plots' },
+      { label: 'Commercial Spaces', href: '/buy/commercial-spaces' },
     ],
   },
   {
     label: 'Rent',
-    href: '/properties?type=rent',
+    href: '/rent',
     children: [
-      { label: '2 & 3 BHK Flats', href: '/properties?type=rent&subcat=1' },
-      { label: 'Shops & Offices', href: '/properties?type=rent&category=2' },
-      { label: 'Industrial Warehouses', href: '/properties?type=rent&category=4' },
+      { label: '2 & 3 BHK Flats', href: '/rent/flats-apartments' },
+      { label: 'Shops & Offices', href: '/rent/shops-offices' },
+      { label: 'Industrial Warehouses', href: '/rent/industrial-warehouses' },
     ],
   },
   {
     label: 'PG/Co-Living',
-    href: '/properties?type=pg',
+    href: '/pg',
     children: [
-      { label: 'Boys & Girls PG', href: '/properties?type=pg' },
-      { label: 'Working Professionals', href: '/properties?type=pg' },
+      { label: 'Boys & Girls PG', href: '/pg/boys-girls' },
+      { label: 'Working Professionals', href: '/pg/working-professionals' },
     ],
   },
   { label: 'Projects', href: '/projects' },
@@ -122,7 +122,7 @@ export const Navbar: React.FC = () => {
           {/* Right Actions */}
           <div className="hidden md:flex items-center gap-3">
             <Link
-              href={user ? '/dashboard?tab=shortlisted' : '/properties'}
+              href={user ? '/dashboard/shortlisted' : '/properties'}
               aria-label="Saved properties"
               className="relative p-2 rounded-full text-slate-600 hover:text-[#F04B42] hover:bg-slate-50 transition-colors"
               title="Saved Properties"
@@ -162,7 +162,7 @@ export const Navbar: React.FC = () => {
                       My Dashboard
                     </Link>
                     <Link
-                      href="/dashboard?tab=post-property"
+                      href="/dashboard/post-property"
                       className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-[#F5F6FB] hover:text-[#291BB0]"
                     >
                       <PenSquare className="w-3.5 h-3.5" />

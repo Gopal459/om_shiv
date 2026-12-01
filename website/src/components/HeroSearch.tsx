@@ -31,9 +31,8 @@ export const HeroSearch: React.FC = () => {
       router.push(trimmed ? `/projects?search=${encodeURIComponent(trimmed)}` : '/projects');
       return;
     }
-    const qs = new URLSearchParams({ type: activeTab });
-    if (trimmed) qs.set('search', trimmed);
-    router.push(`/properties?${qs.toString()}`);
+    const base = activeTab === 'rent' ? '/rent' : activeTab === 'pg' ? '/pg' : '/buy';
+    router.push(trimmed ? `${base}?search=${encodeURIComponent(trimmed)}` : base);
   };
 
   return (
@@ -129,9 +128,15 @@ export const HeroSearch: React.FC = () => {
                 <button
                   key={loc}
                   type="button"
-                  onClick={() =>
-                    router.push(`/properties?type=${activeTab === 'projects' ? 'buy' : activeTab}&search=${encodeURIComponent(loc)}`)
-                  }
+                  onClick={() => {
+                    const slug = loc
+                      .toLowerCase()
+                      .trim()
+                      .replace(/&/g, 'and')
+                      .replace(/[^a-z0-9]+/g, '-')
+                      .replace(/^-+|-+$/g, '');
+                    router.push(`/properties/location/${slug}`);
+                  }}
                   className="px-2.5 py-1 rounded-md bg-[#F5F6FB] hover:bg-[#291BB0]/10 text-[11px] font-semibold text-[#291BB0] transition-colors cursor-pointer"
                 >
                   {loc}

@@ -4,22 +4,24 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { MapPin, Search, X } from 'lucide-react';
+import { slugifySegment } from '@/lib/seoRoutes';
 
 interface PropertiesFilterBarProps {
   initialSearch?: string;
   activeType?: string;
   activeCategory?: string;
   activeSubcat?: string;
+  basePath?: string;
 }
 
 const FILTER_PILLS = [
   { label: 'All', href: '/properties', key: 'all' },
-  { label: 'Buy', href: '/properties?type=buy', key: 'type:buy' },
-  { label: 'Rent', href: '/properties?type=rent', key: 'type:rent' },
-  { label: 'PG / Co-Living', href: '/properties?type=pg', key: 'type:pg' },
-  { label: 'Plots & Land', href: '/properties?subcat=3', key: 'subcat:3' },
-  { label: 'Commercial', href: '/properties?category=2', key: 'cat:2' },
-  { label: 'Industrial', href: '/properties?category=4', key: 'cat:4' },
+  { label: 'Buy', href: '/buy', key: 'type:buy' },
+  { label: 'Rent', href: '/rent', key: 'type:rent' },
+  { label: 'PG / Co-Living', href: '/pg', key: 'type:pg' },
+  { label: 'Plots & Land', href: '/properties/plots-land', key: 'subcat:3' },
+  { label: 'Commercial', href: '/properties/commercial', key: 'cat:2' },
+  { label: 'Industrial', href: '/properties/industrial', key: 'cat:4' },
 ];
 
 const QUICK_LOCALITIES = ['Tapukara', 'RIICO', 'Neemrana', 'Scheme No. 3', 'Tijara Road', 'Bhiwadi'];
@@ -29,6 +31,7 @@ export const PropertiesFilterBar: React.FC<PropertiesFilterBarProps> = ({
   activeType,
   activeCategory,
   activeSubcat,
+  basePath = '/properties',
 }) => {
   const router = useRouter();
   const [query, setQuery] = useState(initialSearch);
@@ -42,13 +45,17 @@ export const PropertiesFilterBar: React.FC<PropertiesFilterBarProps> = ({
         : 'all';
 
   const submitSearch = (nextSearch: string) => {
-    const qs = new URLSearchParams();
-    if (activeType) qs.set('type', activeType);
-    if (activeCategory) qs.set('category', activeCategory);
-    if (activeSubcat) qs.set('subcat', activeSubcat);
-    if (nextSearch.trim()) qs.set('search', nextSearch.trim());
-    const qStr = qs.toString();
-    router.push(qStr ? `/properties?${qStr}` : '/properties');
+    const trimmed = nextSearch.trim();
+    if (!trimmed) {
+      router.push(basePath.startsWith('/properties/location/') ? '/properties' : basePath);
+      return;
+    }
+    if (!activeType && !activeCategory && !activeSubcat) {
+      router.push(`/properties/location/${slugifySegment(trimmed)}`);
+      return;
+    }
+    const qs = new URLSearchParams({ search: trimmed });
+    router.push(`${basePath}?${qs.toString()}`);
   };
 
   const handleSubmit = (e: React.FormEvent) => {

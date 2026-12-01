@@ -66,9 +66,9 @@ export const Footer: React.FC = () => {
           <h3 className="text-xs font-bold uppercase tracking-wider text-white">Quick Links</h3>
           <ul className="space-y-2 text-xs text-indigo-200/85">
             <li><Link href="/" className="hover:text-white">Home</Link></li>
-            <li><Link href="/properties?type=buy" className="hover:text-white">Buy</Link></li>
-            <li><Link href="/properties?type=rent" className="hover:text-white">Rent</Link></li>
-            <li><Link href="/properties?type=pg" className="hover:text-white">PG / Co-Living</Link></li>
+            <li><Link href="/buy" className="hover:text-white">Buy</Link></li>
+            <li><Link href="/rent" className="hover:text-white">Rent</Link></li>
+            <li><Link href="/pg" className="hover:text-white">PG / Co-Living</Link></li>
             <li><Link href="/projects" className="hover:text-white">Projects</Link></li>
           </ul>
         </div>

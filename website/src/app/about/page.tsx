@@ -204,7 +204,7 @@ export default function AboutPage() {
               {LOCALITIES.map((loc) => (
                 <Link
                   key={loc}
-                  href={`/properties?search=${encodeURIComponent(loc)}`}
+                  href={`/properties/location/${loc.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F5F6FB] hover:bg-[#291BB0] text-xs font-bold text-slate-700 hover:text-white transition-colors"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5 text-[#F04B42]" />

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
   Bell,
   Building2,
@@ -55,6 +55,7 @@ const SIDEBAR_ITEMS: {
 
 export const UserDashboardClient: React.FC = () => {
   const router = useRouter();
+  const params = useParams<{ tab?: string }>();
   const searchParams = useSearchParams();
   const {
     user,
@@ -70,7 +71,8 @@ export const UserDashboardClient: React.FC = () => {
   } = useAuth();
   const { wishlistIds } = useWishlist();
 
-  const initialTab = (searchParams.get('tab') as DashboardTab) || 'profile';
+  const paramTab = (params?.tab || searchParams.get('tab')) as DashboardTab | null;
+  const initialTab = paramTab && SIDEBAR_ITEMS.some((i) => i.key === paramTab) ? paramTab : 'profile';
   const [activeTab, setActiveTab] = useState<DashboardTab>(initialTab);
   const [editingProfile, setEditingProfile] = useState(false);
   const [editName, setEditName] = useState('');
@@ -153,11 +155,11 @@ export const UserDashboardClient: React.FC = () => {
   }, [loadServerListings]);
 
   useEffect(() => {
-    const t = searchParams.get('tab') as DashboardTab | null;
+    const t = (params?.tab || searchParams.get('tab')) as DashboardTab | null;
     if (t && SIDEBAR_ITEMS.some((i) => i.key === t)) {
       setActiveTab(t);
     }
-  }, [searchParams]);
+  }, [params?.tab, searchParams]);
 
   useEffect(() => {
     if (user) {

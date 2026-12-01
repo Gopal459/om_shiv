@@ -13,19 +13,19 @@ import {
 const CATEGORIES = [
   {
     label: 'Residential Properties',
-    href: '/properties?category=1',
+    href: '/properties/residential',
     icon: Home,
     color: 'text-[#F04B42]',
   },
   {
     label: 'Commercial Properties',
-    href: '/properties?category=2',
+    href: '/properties/commercial',
     icon: Building2,
     color: 'text-[#291BB0]',
   },
   {
     label: 'Plots & Land',
-    href: '/properties?subcat=3',
+    href: '/properties/plots-land',
     icon: MapPinned,
     color: 'text-[#291BB0]',
   },
@@ -37,19 +37,19 @@ const CATEGORIES = [
   },
   {
     label: 'PG / Co-Living',
-    href: '/properties?type=pg',
+    href: '/pg',
     icon: BedDouble,
     color: 'text-[#291BB0]',
   },
   {
     label: 'Shops & Showrooms',
-    href: '/properties?subcat=6',
+    href: '/properties/shops-showrooms',
     icon: Store,
     color: 'text-[#F04B42]',
   },
   {
     label: 'Industrial & Warehouses',
-    href: '/properties?category=4',
+    href: '/properties/industrial',
     icon: Factory,
     color: 'text-[#291BB0]',
   },
