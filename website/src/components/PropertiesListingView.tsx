@@ -2,10 +2,10 @@ import React from 'react';
 import Link from 'next/link';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
-import { PropertyCard } from '@/components/PropertyCard';
 import { PropertiesFilterBar } from '@/components/PropertiesFilterBar';
 import { PageHeroBanner } from '@/components/PageHeroBanner';
-import { fetchPublicProperties } from '@/lib/api';
+import { PropertiesExplorerClient } from '@/components/PropertiesExplorerClient';
+import { fetchPublicPropertiesPaged } from '@/lib/api';
 
 interface PropertiesListingViewProps {
   propertyType?: number;
@@ -38,13 +38,14 @@ export async function PropertiesListingView({
   breadcrumbs = [{ label: 'Home', href: '/' }, { label: 'Properties' }],
   basePath = '/properties',
 }: PropertiesListingViewProps) {
-  const properties = await fetchPublicProperties({
+  const { items, total } = await fetchPublicPropertiesPaged({
     property_type: propertyType,
     looking_type: lookingType,
     looking_subcat_type: lookingSubcatType,
     featured,
     search,
-    limit: 24,
+    limit: 12,
+    offset: 0,
   });
 
   const hasFilters = Boolean(
@@ -60,7 +61,7 @@ export async function PropertiesListingView({
           badge={badge}
           title={title}
           highlight={highlight}
-          subtitle={`Showing ${properties.length} verified listings${search ? ` matching “${search}”` : ''}`}
+          subtitle={`Showing ${total} verified listings${search ? ` matching “${search}”` : ''}`}
         />
 
         <div className="bg-white border-b border-slate-200/80 py-5">
@@ -86,28 +87,15 @@ export async function PropertiesListingView({
           </div>
         </div>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-          {properties.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
-              <p className="text-base font-bold text-slate-800">No matching properties found</p>
-              <p className="text-xs text-slate-500 mt-1">
-                Try clearing filters or explore all verified properties in Alwar.
-              </p>
-              <Link
-                href="/properties"
-                className="inline-block mt-4 px-5 py-2.5 rounded-xl bg-[#291BB0] text-white text-xs font-bold"
-              >
-                Reset Filters
-              </Link>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {properties.map((prop) => (
-                <PropertyCard key={prop.property_id} property={prop} />
-              ))}
-            </div>
-          )}
-        </div>
+        <PropertiesExplorerClient
+          initialItems={items}
+          initialTotal={total}
+          initialPropertyType={propertyType}
+          initialLookingType={lookingType}
+          initialSubcatType={lookingSubcatType}
+          initialFeatured={featured}
+          initialSearch={search || ''}
+        />
       </main>
       <Footer />
     </>

@@ -73,32 +73,68 @@ function enrichProperty(item: PublicProperty, idx: number): PublicProperty {
   };
 }
 
-export async function fetchPublicProperties(params?: {
+export interface PublicPropertiesQuery {
   property_type?: number;
   looking_type?: number;
+  looking_types?: number[];
   looking_subcat_type?: number;
+  transaction_type?: number;
+  source_type?: number;
+  bhk?: number;
+  min_price?: number;
+  max_price?: number;
+  city?: string;
   featured?: boolean;
   search?: string;
   limit?: number;
-}): Promise<PublicProperty[]> {
+  offset?: number;
+}
+
+export async function fetchPublicPropertiesPaged(
+  params?: PublicPropertiesQuery
+): Promise<{ total: number; items: PublicProperty[] }> {
   try {
     const qs = new URLSearchParams();
     if (params?.property_type) qs.set('property_type', String(params.property_type));
-    if (params?.looking_type) qs.set('looking_type', String(params.looking_type));
+    if (params?.looking_types && params.looking_types.length > 0) {
+      qs.set('looking_types', params.looking_types.join(','));
+    } else if (params?.looking_type) {
+      qs.set('looking_type', String(params.looking_type));
+    }
     if (params?.looking_subcat_type) qs.set('looking_subcat_type', String(params.looking_subcat_type));
+    if (params?.transaction_type) qs.set('transaction_type', String(params.transaction_type));
+    if (params?.source_type) qs.set('source_type', String(params.source_type));
+    if (params?.bhk) qs.set('bhk', String(params.bhk));
+    if (params?.min_price != null) qs.set('min_price', String(params.min_price));
+    if (params?.max_price != null) qs.set('max_price', String(params.max_price));
+    if (params?.city) qs.set('city', params.city);
     if (params?.featured) qs.set('featured', 'true');
     if (params?.search) qs.set('search', params.search);
     qs.set('limit', String(params?.limit ?? 12));
+    qs.set('offset', String(params?.offset ?? 0));
 
     const res = await fetch(`${API_BASE}/v1/public/properties?${qs.toString()}`, {
-      next: { revalidate: 60 },
+      cache: 'no-store',
     });
     if (res.ok) {
       const data = await res.json();
-      const items: PublicProperty[] = Array.isArray(data?.items) ? data.items : [];
-      if (items.length > 0) {
-        return items.map((it, idx) => enrichProperty(it, idx));
-      }
+      const rawItems: PublicProperty[] = Array.isArray(data?.items) ? data.items : [];
+      return {
+        total: Number(data?.total ?? rawItems.length),
+        items: rawItems.map((it, idx) => enrichProperty(it, idx + (params?.offset ?? 0))),
+      };
+    }
+  } catch {
+    // Graceful fallback below
+  }
+  return { total: 0, items: [] };
+}
+
+export async function fetchPublicProperties(params?: PublicPropertiesQuery): Promise<PublicProperty[]> {
+  try {
+    const paged = await fetchPublicPropertiesPaged(params);
+    if (paged.items.length > 0) {
+      return paged.items;
     }
   } catch {
     // Graceful fallback to dummy data when backend is unreachable

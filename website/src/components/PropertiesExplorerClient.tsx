@@ -1,0 +1,499 @@
+'use client';
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Loader2, Plus, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import type { PublicProperty } from '@/types/website';
+import { fetchPublicPropertiesPaged } from '@/lib/api';
+import { PropertyCard } from '@/components/PropertyCard';
+
+interface PropertiesExplorerClientProps {
+  initialItems: PublicProperty[];
+  initialTotal: number;
+  initialPropertyType?: number;
+  initialLookingType?: number;
+  initialSubcatType?: number;
+  initialFeatured?: boolean;
+  initialSearch?: string;
+}
+
+const PAGE_SIZE = 12;
+
+const PROPERTY_TYPE_OPTIONS = [
+  { id: 2, label: 'Buy' },
+  { id: 1, label: 'Rent' },
+  { id: 3, label: 'PG' },
+];
+
+const LOOKING_TYPE_OPTIONS = [
+  { id: 1, label: 'Residential' },
+  { id: 2, label: 'Commercial' },
+  { id: 3, label: 'Agriculture' },
+  { id: 4, label: 'Industrial' },
+];
+
+const SALE_TYPE_OPTIONS = [
+  { id: 2, label: 'New Property' },
+  { id: 1, label: 'Resale' },
+];
+
+const LISTED_BY_OPTIONS = [
+  { id: 2, label: 'Owner' },
+  { id: 1, label: 'Agent' },
+  { id: 3, label: 'Builder' },
+];
+
+const BHK_OPTIONS = [
+  { id: 1, label: '1 BHK' },
+  { id: 2, label: '2 BHK' },
+  { id: 3, label: '3 BHK' },
+  { id: 4, label: '4+ BHK' },
+];
+
+const BUDGET_PRESETS = [
+  { key: 'all', label: 'Any Budget', min: undefined, max: undefined },
+  { key: 'u25', label: 'Under ₹ 25 L', min: undefined, max: 2500000 },
+  { key: '25-50', label: '₹ 25 L – ₹ 50 L', min: 2500000, max: 5000000 },
+  { key: '50-100', label: '₹ 50 L – ₹ 1 Cr', min: 5000000, max: 10000000 },
+  { key: '100p', label: '₹ 1 Cr+', min: 10000000, max: undefined },
+];
+
+export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> = ({
+  initialItems,
+  initialTotal,
+  initialPropertyType,
+  initialLookingType,
+  initialSubcatType,
+  initialFeatured,
+  initialSearch = '',
+}) => {
+  const [city, setCity] = useState('Alwar');
+  const [locationQuery, setLocationQuery] = useState(initialSearch);
+  const [debouncedQuery, setDebouncedQuery] = useState(initialSearch);
+  const [propertyType, setPropertyType] = useState<number | undefined>(initialPropertyType);
+  const [lookingTypes, setLookingTypes] = useState<number[]>(
+    initialLookingType ? [initialLookingType] : []
+  );
+  const [subcatType, setSubcatType] = useState<number | undefined>(initialSubcatType);
+  const [transactionType, setTransactionType] = useState<number | undefined>(undefined);
+  const [sourceType, setSourceType] = useState<number | undefined>(undefined);
+  const [bhk, setBhk] = useState<number | undefined>(undefined);
+  const [budgetKey, setBudgetKey] = useState('all');
+  const [featuredOnly, setFeaturedOnly] = useState<boolean>(Boolean(initialFeatured));
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  const [items, setItems] = useState<PublicProperty[]>(initialItems);
+  const [total, setTotal] = useState<number>(initialTotal);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const didMountRef = useRef(false);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  // Debounce location text input
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(locationQuery.trim()), 350);
+    return () => clearTimeout(t);
+  }, [locationQuery]);
+
+  const buildQuery = useCallback(
+    (offset: number) => {
+      const budget = BUDGET_PRESETS.find((b) => b.key === budgetKey);
+      return {
+        property_type: propertyType,
+        looking_types: lookingTypes.length > 0 ? lookingTypes : undefined,
+        looking_subcat_type: subcatType,
+        transaction_type: transactionType,
+        source_type: sourceType,
+        bhk,
+        min_price: budget?.min,
+        max_price: budget?.max,
+        city: city || undefined,
+        featured: featuredOnly || undefined,
+        search: debouncedQuery || undefined,
+        limit: PAGE_SIZE,
+        offset,
+      };
+    },
+    [
+      propertyType,
+      lookingTypes,
+      subcatType,
+      transactionType,
+      sourceType,
+      bhk,
+      budgetKey,
+      city,
+      featuredOnly,
+      debouncedQuery,
+    ]
+  );
+
+  // Re-fetch from offset 0 whenever filters change (after initial SSR mount)
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    fetchPublicPropertiesPaged(buildQuery(0))
+      .then((res) => {
+        if (!cancelled) {
+          setItems(res.items);
+          setTotal(res.total);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [buildQuery]);
+
+  // Infinite scroll observer
+  const hasMore = items.length < total;
+  const loadMore = useCallback(async () => {
+    if (loading || loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await fetchPublicPropertiesPaged(buildQuery(items.length));
+      setItems((prev) => {
+        const seen = new Set(prev.map((p) => p.property_id));
+        const next = res.items.filter((p) => !seen.has(p.property_id));
+        return [...prev, ...next];
+      });
+      setTotal(res.total);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loading, loadingMore, hasMore, buildQuery, items.length]);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasMore) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          loadMore();
+        }
+      },
+      { rootMargin: '200px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, loadMore]);
+
+  const handleResetFilters = () => {
+    setCity('Alwar');
+    setLocationQuery('');
+    setDebouncedQuery('');
+    setPropertyType(undefined);
+    setLookingTypes([]);
+    setSubcatType(undefined);
+    setTransactionType(undefined);
+    setSourceType(undefined);
+    setBhk(undefined);
+    setBudgetKey('all');
+    setFeaturedOnly(false);
+  };
+
+  const toggleLookingType = (id: number) => {
+    setLookingTypes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const filterSidebarContent = (
+    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+      {/* Red Filter Header */}
+      <div className="bg-[#E51D24] text-white px-4 py-3 flex items-center justify-between">
+        <span className="text-sm font-extrabold tracking-wide">Filter</span>
+        <button
+          type="button"
+          onClick={handleResetFilters}
+          className="text-[11px] font-bold text-white/90 hover:text-white underline cursor-pointer"
+        >
+          Reset
+        </button>
+      </div>
+
+      <div className="p-4 space-y-5 text-xs">
+        {/* City */}
+        <div>
+          <label className="block font-extrabold text-slate-800 mb-1.5">
+            City <span className="text-[#E51D24]">*</span>
+          </label>
+          <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+            <input
+              type="text"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              placeholder="Any City"
+              className="w-full text-xs font-semibold text-slate-800 focus:outline-none bg-transparent"
+            />
+            {city && (
+              <button
+                type="button"
+                onClick={() => setCity('')}
+                aria-label="Clear city"
+                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Location */}
+        <div>
+          <label className="block font-extrabold text-slate-800 mb-1.5">Location</label>
+          <input
+            type="text"
+            value={locationQuery}
+            onChange={(e) => setLocationQuery(e.target.value)}
+            placeholder="Type Location (e.g. Tijara Road)"
+            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0]"
+          />
+        </div>
+
+        {/* Property Type: Buy / Rent / PG */}
+        <div>
+          <label className="block font-extrabold text-slate-800 mb-2">Property Type</label>
+          <div className="flex flex-wrap gap-2">
+            {PROPERTY_TYPE_OPTIONS.map((opt) => {
+              const active = propertyType === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setPropertyType(active ? undefined : opt.id)}
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                      : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                  }`}
+                >
+                  {active ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Type of Property */}
+        <div className="border-t border-slate-100 pt-4">
+          <label className="block font-extrabold text-slate-800 mb-2">Type of Property</label>
+          <div className="space-y-2">
+            {LOOKING_TYPE_OPTIONS.map((opt) => {
+              const checked = lookingTypes.includes(opt.id);
+              return (
+                <label
+                  key={opt.id}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleLookingType(opt.id)}
+                    className="rounded border-slate-300 text-[#291BB0]"
+                  />
+                  <span className="font-semibold text-slate-700">{opt.label}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* BHK */}
+        <div className="border-t border-slate-100 pt-4">
+          <label className="block font-extrabold text-slate-800 mb-2">BHK Configuration</label>
+          <div className="flex flex-wrap gap-1.5">
+            {BHK_OPTIONS.map((opt) => {
+              const active = bhk === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setBhk(active ? undefined : opt.id)}
+                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                    active
+                      ? 'bg-[#291BB0] border-[#291BB0] text-white'
+                      : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Sale Type */}
+        <div className="border-t border-slate-100 pt-4">
+          <label className="block font-extrabold text-slate-800 mb-2">Sale Type</label>
+          <div className="flex flex-wrap gap-2">
+            {SALE_TYPE_OPTIONS.map((opt) => {
+              const active = transactionType === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setTransactionType(active ? undefined : opt.id)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                    active
+                      ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                      : 'bg-white border-slate-200 text-slate-600'
+                  }`}
+                >
+                  {active ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Listed By */}
+        <div className="border-t border-slate-100 pt-4">
+          <label className="block font-extrabold text-slate-800 mb-2">Listed By</label>
+          <div className="flex flex-wrap gap-2">
+            {LISTED_BY_OPTIONS.map((opt) => {
+              const active = sourceType === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSourceType(active ? undefined : opt.id)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                    active
+                      ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                      : 'bg-white border-slate-200 text-slate-600'
+                  }`}
+                >
+                  {active ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Budget */}
+        <div className="border-t border-slate-100 pt-4">
+          <label className="block font-extrabold text-slate-800 mb-2">Budget</label>
+          <select
+            value={budgetKey}
+            onChange={(e) => setBudgetKey(e.target.value)}
+            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold bg-white"
+          >
+            {BUDGET_PRESETS.map((b) => (
+              <option key={b.key} value={b.key}>
+                {b.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      {/* Mobile Filter Toggle */}
+      <div className="lg:hidden mb-4 flex items-center justify-between">
+        <span className="text-xs font-bold text-slate-600">
+          Showing {items.length} of {total} properties
+        </span>
+        <button
+          type="button"
+          onClick={() => setMobileFiltersOpen((v) => !v)}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800 shadow-xs"
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5 text-[#E51D24]" />
+          {mobileFiltersOpen ? 'Hide Filters' : 'Filters'}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Filter Sidebar */}
+        <aside
+          className={`lg:col-span-3 lg:sticky lg:top-24 ${
+            mobileFiltersOpen ? 'block' : 'hidden lg:block'
+          }`}
+        >
+          {filterSidebarContent}
+        </aside>
+
+        {/* Right Results + Infinite Scroll */}
+        <div className="lg:col-span-9 space-y-5">
+          <div className="hidden lg:flex items-center justify-between bg-white rounded-2xl border border-slate-200/80 px-5 py-3 shadow-xs">
+            <span className="text-xs font-bold text-slate-600">
+              Showing <strong className="text-slate-900">{items.length}</strong> of{' '}
+              <strong className="text-slate-900">{total}</strong> verified properties
+            </span>
+            {loading && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#291BB0]">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                Updating results...
+              </span>
+            )}
+          </div>
+
+          {loading && items.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-16 text-center">
+              <Loader2 className="w-7 h-7 animate-spin text-[#291BB0] mx-auto" />
+              <p className="text-xs font-semibold text-slate-500 mt-2">Loading properties...</p>
+            </div>
+          ) : items.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-14 text-center shadow-sm">
+              <p className="text-base font-extrabold text-slate-900">
+                No results matching your search!
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Try removing some of the filters to get matching property results.
+              </p>
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="inline-flex items-center gap-1.5 mt-4 px-5 py-2.5 rounded-lg bg-[#E51D24] hover:bg-[#c9161d] text-white text-xs font-extrabold cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reset filters
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+                {items.map((prop) => (
+                  <PropertyCard key={prop.property_id} property={prop} />
+                ))}
+              </div>
+
+              {/* Infinite Scroll Sentinel */}
+              <div ref={sentinelRef} className="py-4 text-center">
+                {loadingMore ? (
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[#291BB0]">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Loading more properties...
+                  </span>
+                ) : hasMore ? (
+                  <button
+                    type="button"
+                    onClick={loadMore}
+                    className="px-5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Load More Properties
+                  </button>
+                ) : (
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    All {total} matching properties loaded
+                  </span>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

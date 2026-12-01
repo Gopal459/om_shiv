@@ -187,7 +187,14 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
 async def list_public_properties(
     property_type: Optional[int] = Query(None, description="1=Rent, 2=Buy/Sell, 3=PG"),
     looking_type: Optional[int] = Query(None, description="1=Residential, 2=Commercial, 3=Agri, 4=Industrial"),
+    looking_types: Optional[str] = Query(None, description="Comma-separated looking_type values"),
     looking_subcat_type: Optional[int] = Query(None),
+    transaction_type: Optional[int] = Query(None, description="1=Resale, 2=New Property"),
+    source_type: Optional[int] = Query(None, description="1=Agent, 2=Owner, 3=Builder"),
+    bhk: Optional[int] = Query(None, description="1, 2, 3, or 4 (4+ BHK)"),
+    min_price: Optional[float] = Query(None),
+    max_price: Optional[float] = Query(None),
+    city: Optional[str] = Query(None),
     featured: Optional[bool] = Query(None),
     search: Optional[str] = Query(None),
     ids: Optional[str] = Query(None, description="Comma-separated property_ids for shortlisted lookup"),
@@ -207,10 +214,36 @@ async def list_public_properties(
 
     if property_type is not None:
         conditions.append(TblProperty.property_type == property_type)
-    if looking_type is not None:
+    if looking_types:
+        lt_ids = [int(x.strip()) for x in looking_types.split(",") if x.strip().isdigit()]
+        if lt_ids:
+            conditions.append(TblProperty.looking_type.in_(lt_ids))
+    elif looking_type is not None:
         conditions.append(TblProperty.looking_type == looking_type)
     if looking_subcat_type is not None:
         conditions.append(TblProperty.looking_subcat_type == looking_subcat_type)
+    if transaction_type is not None:
+        conditions.append(TblProperty.transaction_type == transaction_type)
+    if source_type is not None:
+        conditions.append(TblProperty.source_type == source_type)
+    if bhk is not None:
+        if bhk >= 4:
+            conditions.append(TblProperty.noof_bhk >= 4)
+        else:
+            conditions.append(TblProperty.noof_bhk == bhk)
+    if min_price is not None:
+        conditions.append(TblProperty.expected_price >= min_price)
+    if max_price is not None:
+        conditions.append(TblProperty.expected_price <= max_price)
+    if city and city.strip() and city.strip().lower() != "all":
+        cq = f"%{city.strip()}%"
+        conditions.append(
+            or_(
+                TblProperty.location.ilike(cq),
+                TblProperty.sublocality_address.ilike(cq),
+                TblProperty.nearby_area.ilike(cq),
+            )
+        )
     if featured is True:
         conditions.append(TblProperty.is_exclusive == 1)
     if search and search.strip():
