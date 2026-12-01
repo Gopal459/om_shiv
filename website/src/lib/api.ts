@@ -313,3 +313,31 @@ export async function submitWebsiteInquiry(payload: {
   if (!res.ok) throw new Error(await parseApiError(res, 'Could not submit form.'));
   return res.json();
 }
+
+export async function submitFeedback(payload: {
+  rating: string;
+  email: string;
+  mobile: string;
+  message: string;
+}): Promise<{ status: string; feedback_id: number; mobile: string; message: string; dev_otp?: string }> {
+  const res = await fetch(`${API_BASE}/v1/feedback/submit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseApiError(res, 'Unable to submit feedback right now.'));
+  return res.json();
+}
+
+export async function verifyFeedbackOtp(payload: {
+  mobile: string;
+  otp: string;
+}): Promise<{ verified: boolean; feedback_id: number; message: string }> {
+  const res = await fetch(`${API_BASE}/v1/feedback/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseApiError(res, 'Invalid OTP'));
+  return res.json();
+}

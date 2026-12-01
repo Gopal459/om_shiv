@@ -24,6 +24,7 @@ import {
   ChevronDown,
   Circle,
   Bot,
+  Info,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import alwarMapLogo from '../image/logo1.png';
@@ -47,7 +48,8 @@ export type AdminTab =
   | 'MY_WORK'
   | 'LEAD_DETAIL'
   | 'AI_AGENTS'
-  | 'AI_APPROVALS';
+  | 'AI_APPROVALS'
+  | 'INFORMATION';
 
 export interface SubMenuItem {
   label: string;
@@ -247,6 +249,15 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       subItems: [
         { label: 'All Agents Control', path: '/ai-agents' },
         { label: 'HITL Approvals Queue', path: '/ai-approvals' },
+      ],
+    },
+    {
+      id: 'INFORMATION',
+      path: '/feedback',
+      label: 'Information',
+      icon: Info,
+      subItems: [
+        { label: 'Feedback', path: '/feedback' },
       ],
     },
     {

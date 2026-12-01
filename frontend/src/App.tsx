@@ -19,6 +19,7 @@ import AIApprovalsQueue from './pages/AIApprovalsQueue';
 import FranchiseHub from './pages/FranchiseHub';
 import WebsiteFormsHub from './pages/WebsiteFormsHub';
 import OpportunitiesHub from './pages/OpportunitiesHub';
+import FeedbackList from './pages/FeedbackList';
 import { ThemeProvider } from './context/ThemeContext';
 
 const LeadDetailPage: React.FC = () => {
@@ -107,6 +108,7 @@ const AppContent: React.FC = () => {
       FRANCHISE: '/franchise',
       AI_AGENTS: '/ai-agents',
       AI_APPROVALS: '/ai-approvals',
+      INFORMATION: '/feedback',
     };
     navigate(pathToTab[tab] || '/dashboard');
   };
@@ -168,6 +170,7 @@ const AppContent: React.FC = () => {
           }
         />
         <Route path="/blogs" element={<BlogManager />} />
+        <Route path="/feedback" element={<FeedbackList />} />
         <Route
           path="/users"
           element={

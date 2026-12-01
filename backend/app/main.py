@@ -32,6 +32,7 @@ from app.api.v1.endpoints import (
     problems,
     opportunities,
     public_website,
+    feedback,
 )
 
 logger = logging.getLogger(__name__)
@@ -96,6 +97,7 @@ app.include_router(callbacks.router)  # prefix="/v1/callbacks" defined in the ro
 app.include_router(problems.router)  # prefix="/v1/problems" defined in the router itself
 app.include_router(opportunities.router, prefix="/v1/opportunities", tags=["opportunities"])
 app.include_router(public_website.router, prefix="/v1/public", tags=["public-website"])
+app.include_router(feedback.router, prefix="/v1", tags=["feedback"])
 
 
 @app.get("/", status_code=status.HTTP_200_OK, tags=["root"])
