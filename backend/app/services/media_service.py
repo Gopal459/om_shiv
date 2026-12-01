@@ -8,6 +8,8 @@ from typing import Any, Dict, Tuple
 from fastapi import HTTPException, UploadFile, status
 from PIL import Image, ImageOps
 
+from app.core.config import settings
+
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 MIN_IMAGE_BYTES = 10 * 1024        # 10 KB
 MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB raw input (optimized to KB WebP)
@@ -39,11 +41,11 @@ def _optimize_to_webp(raw_bytes: bytes, fallback_ext: str) -> Tuple[bytes, str]:
 
 def _upload_to_r2(object_key: str, data: bytes, content_type: str) -> str | None:
     """Upload bytes to Cloudflare R2 if credentials are configured. Returns public URL or None."""
-    endpoint = os.environ.get("R2_ENDPOINT_URL", "").strip()
-    access_key = os.environ.get("R2_ACCESS_KEY_ID", "").strip()
-    secret_key = os.environ.get("R2_SECRET_ACCESS_KEY", "").strip()
-    bucket = os.environ.get("R2_BUCKET_NAME", "").strip()
-    public_base = os.environ.get("R2_PUBLIC_URL", "").strip()
+    endpoint = (os.environ.get("R2_ENDPOINT_URL") or settings.R2_ENDPOINT_URL or "").strip()
+    access_key = (os.environ.get("R2_ACCESS_KEY_ID") or settings.R2_ACCESS_KEY_ID or "").strip()
+    secret_key = (os.environ.get("R2_SECRET_ACCESS_KEY") or settings.R2_SECRET_ACCESS_KEY or "").strip()
+    bucket = (os.environ.get("R2_BUCKET_NAME") or settings.R2_BUCKET_NAME or "").strip()
+    public_base = (os.environ.get("R2_PUBLIC_URL") or settings.R2_PUBLIC_URL or "").strip()
 
     if not (endpoint and access_key and secret_key and bucket):
         return None
