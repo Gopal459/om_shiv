@@ -607,6 +607,9 @@ export const UserDashboardClient: React.FC = () => {
                               <img
                                 src={thumbUrl}
                                 alt={item.project_name || item.title}
+                                onError={(e) => {
+                                  e.currentTarget.src = '/images/prop-apartment.svg';
+                                }}
                                 className="w-full h-full object-cover"
                               />
                             </div>

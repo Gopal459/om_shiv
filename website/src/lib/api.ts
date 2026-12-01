@@ -41,6 +41,9 @@ export function resolveImageUrl(raw?: string | null, fallback = '/images/prop-ap
     first = first.split(',')[0]?.trim() || '';
   }
   if (!first) return fallback;
+  if (first.startsWith('/uploads/')) {
+    return `${API_BASE}${first}`;
+  }
   if (first.startsWith('http://') || first.startsWith('https://') || first.startsWith('/')) {
     return first;
   }
