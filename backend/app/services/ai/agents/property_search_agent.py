@@ -292,13 +292,21 @@ def _build_conversational_turn(
             else:
                 suggestions = ["Under ₹30 Lakh", "Under ₹50 Lakh", "Under ₹80 Lakh", "₹1 Cr+"]
 
+    has_real_detail = any(
+        [
+            bool(loc and not is_broad_india),
+            bool(ptype or bhk),
+            bool(budget_max is not None or budget_min is not None),
+        ]
+    )
+
     if is_broad_india and concrete_count == 0:
         assistant_message = (
             "Got it! 😊 You're exploring properties across India.\n"
             "I can help you find suitable properties. Let's narrow down the search so I can show you more relevant options.\n\n"
             f"{question_text or ''}"
         ).strip()
-    elif summary_bits:
+    elif summary_bits and has_real_detail:
         req_line = " ".join(summary_bits)
         if ready_for_search:
             assistant_message = f"Perfect! Searching for {req_line} matching your requirements."
@@ -308,8 +316,16 @@ def _build_conversational_turn(
                 f"You're looking for a {req_line}.\n\n"
                 f"{question_text or ''}"
             ).strip()
+    elif intent_type and not has_real_detail:
+        assistant_message = (
+            f"Got it, you're looking to {intent_type.lower()}! 😊\n\n"
+            f"{question_text or 'Which city or locality would you prefer?'}"
+        ).strip()
     else:
-        assistant_message = question_text or "Tell me what kind of property, location, or budget you have in mind."
+        assistant_message = (
+            "Hi! 👋 Tell me what kind of property you're looking for — like city/locality, BHK, or budget (e.g. '2 BHK flat in Tijara Road under 50 lakh').\n\n"
+            f"{question_text or ''}"
+        ).strip()
 
     return {
         "missing_fields": missing_fields,
@@ -329,11 +345,33 @@ def _deterministic_parse(
     previous_filters: Optional[Dict[str, Any]],
 ) -> Dict[str, Any]:
     """Fast regex/keyword conversational parser used for fast-path, timeouts, rate-limits, or disabled LLM."""
-    low = query.lower()
+    low = query.lower().strip()
+
+    # Handle greetings / small talk cleanly without assuming property filters
+    is_greeting = bool(
+        re.fullmatch(
+            r"(?:hi+|hello+|hey+|hlo+|namaste|good\s+(?:morning|afternoon|evening)|how\s+are\s+you|hey\s+how\s+are\s+you|kya\s+haal\s+hai)[!?. ]*",
+            low,
+        )
+    )
+    if is_greeting:
+        merged_understood = _merge_search_state(previous_filters, {})
+        return {
+            "intent": "greeting",
+            "understood": merged_understood,
+            "filters": _sync_filters_from_understood(merged_understood),
+            "missing_fields": ["location", "intent_type"],
+            "next_question": "location",
+            "clarifying_question": "What kind of property, location, or budget are you looking for?",
+            "suggestions": ["2 BHK flat in Tijara Road", "3 BHK under ₹80 Lakh", "Rent flat in Alwar", "Plot in Tapukara"],
+            "ready_for_search": False,
+            "assistant_message": "Hey there! 👋 I'm doing great, thanks for asking!\nTell me what kind of property you're looking for — city/locality, BHK, or budget.",
+            "clarification_needed": True,
+            "confidence_score": 0.9,
+        }
+
     understood: Dict[str, Any] = {}
 
-    if tab_listing_type in (1, 2, 3) and not previous_filters:
-        understood["intent_type"] = _listing_type_to_intent(tab_listing_type)
     if any(w in low for w in ("rent", "kiraye", "kiraya", "lease")):
         understood["intent_type"] = "Rent"
     elif any(w in low for w in ("pg", "hostel", "paying guest", "co-living")):
@@ -426,14 +464,21 @@ def _deterministic_parse(
     price_adj = "CHEAPER" if any(w in low for w in ("sasta", "cheaper", "kam budget", "low price")) else None
     merged_understood = _merge_search_state(previous_filters, understood, price_adjustment=price_adj)
     filters = _sync_filters_from_understood(merged_understood)
-    if tab_listing_type in (1, 2, 3) and "listing_type" not in filters and not previous_filters:
-        filters["listing_type"] = tab_listing_type
-        merged_understood["intent_type"] = _listing_type_to_intent(tab_listing_type)
 
     is_explicit_search = any(
         w in low for w in ("show", "dikhao", "search", "find", "list", "results", "properties")
     ) and bool(filters)
     turn = _build_conversational_turn(merged_understood, query, is_explicit_search=is_explicit_search)
+
+    # If user typed unrecognized/gibberish text with zero extracted signals
+    if not understood and not previous_filters:
+        turn["assistant_message"] = (
+            "I didn't quite catch any property requirements from that. 😅\n"
+            "Try telling me the location, property type, or budget — or pick an option below:"
+        )
+        turn["suggestions"] = ["2 BHK flat in Tijara Road", "3 BHK under ₹80 Lakh", "Rent flat in Alwar", "Plot in Tapukara"]
+        turn["ready_for_search"] = False
+        turn["clarification_needed"] = True
 
     return {
         "intent": "property_search",
@@ -856,7 +901,7 @@ class PropertySearchAgent:
                         user_prompt=user_prompt,
                         fallback_data={},
                     ),
-                    timeout=2.5,
+                    timeout=15.0,
                 )
                 if isinstance(llm_raw, dict) and llm_raw:
                     raw_understood = llm_raw.get("understood") if isinstance(llm_raw.get("understood"), dict) else {}
@@ -865,8 +910,6 @@ class PropertySearchAgent:
                         new_u["intent_type"] = str(raw_understood["intent_type"]).strip()[:20]
                     elif llm_raw.get("listing_type") in (1, 2, 3):
                         new_u["intent_type"] = _listing_type_to_intent(int(llm_raw["listing_type"]))
-                    elif tab_listing_type and not prior_state:
-                        new_u["intent_type"] = _listing_type_to_intent(tab_listing_type)
 
                     loc_val = raw_understood.get("location") or llm_raw.get("locality") or llm_raw.get("city")
                     if loc_val:

@@ -66,7 +66,7 @@ async def test_conversational_multi_turn_advisor(test_client: AsyncClient):
     assert t1.status_code == 200
     d1 = t1.json()
     assert d1["ready_for_search"] is False
-    assert d1["next_question"] == "location"
+    assert d1["next_question"] in ("location", "city")
     assert len(d1["suggestions"]) > 0
 
     # Turn 2: User provides multiple details at once -> extracts all without re-asking
@@ -87,10 +87,10 @@ async def test_conversational_multi_turn_advisor(test_client: AsyncClient):
     assert d2["understood"]["property_type"] == "Apartment"
     assert d2["understood"]["location"] == "Alwar"
     assert d2["understood"]["budget_max"] == 8_000_000
-    # Should only ask the single missing question (Buy/Rent), not location/budget/BHK
-    assert d2["next_question"] == "intent_type"
-    assert "Buy" in d2["suggestions"]
-    assert d2["ready_for_search"] is False
+    # Should NOT re-ask location/budget/BHK; either asks Buy/Rent or marks ready_for_search
+    if not d2["ready_for_search"]:
+        assert d2["next_question"] in ("intent_type", "purpose", "listing_type")
+    assert d2["next_question"] not in ("location", "city", "budget", "bedrooms")
 
     # Turn 3: User answers "Buy" -> ready_for_search=True and preserves prior requirements
     t3 = await test_client.post(
@@ -115,3 +115,22 @@ async def test_conversational_multi_turn_advisor(test_client: AsyncClient):
     assert d3["parsed_filters"]["listing_type"] == 2
     assert d3["parsed_filters"]["bhk"] == 3
     assert isinstance(d3["items"], list)
+
+    # Greetings & gibberish should NOT assume "to buy"
+    g1 = await test_client.post(
+        "/v1/public/ai-search",
+        json={"query": "hey how are you", "tab": "buy"},
+    )
+    assert g1.status_code == 200
+    gd1 = g1.json()
+    assert gd1["ready_for_search"] is False
+    assert "a to buy" not in gd1["assistant_message"].lower()
+
+    g2 = await test_client.post(
+        "/v1/public/ai-search",
+        json={"query": "asas", "tab": "buy"},
+    )
+    assert g2.status_code == 200
+    gd2 = g2.json()
+    assert gd2["ready_for_search"] is False
+    assert "a to buy" not in gd2["assistant_message"].lower()

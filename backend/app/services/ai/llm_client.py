@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+import ssl
 import time
 from typing import Any, Dict, Optional
 import httpx
@@ -127,11 +128,14 @@ class AIClientService:
         }
         if not active_model.startswith(("gpt-5", "o1", "o3", "o4")):
             payload["temperature"] = temperature
+        elif active_model.startswith("gpt-5"):
+            payload["reasoning_effort"] = "low"
 
         call_timeout = timeout or self.timeout
 
         try:
-            async with httpx.AsyncClient(timeout=call_timeout) as client:
+            ssl_ctx = ssl.create_default_context()
+            async with httpx.AsyncClient(timeout=call_timeout, verify=ssl_ctx) as client:
                 res = await client.post(
                     f"{self.base_url}/chat/completions",
                     headers=headers,
