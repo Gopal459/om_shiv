@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -18,15 +18,29 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { submitWebsiteInquiry } from '@/lib/api';
+import { API_BASE, resolveImageUrl, submitWebsiteInquiry } from '@/lib/api';
 
 interface FacilityItem {
   id: string;
   label: string;
+  imageUrl?: string;
   icon: React.ComponentType<{ className?: string }>;
   iconColor: string;
   bgTint: string;
 }
+
+const ICON_MAP: Record<string, { icon: React.ComponentType<{ className?: string }>; color: string; bg: string }> = {
+  'file-signature': { icon: FileSignature, color: 'text-[#291BB0]', bg: 'bg-indigo-50' },
+  compass: { icon: Compass, color: 'text-amber-600', bg: 'bg-amber-50' },
+  ruler: { icon: Ruler, color: 'text-[#F04B42]', bg: 'bg-rose-50' },
+  palette: { icon: Palette, color: 'text-purple-600', bg: 'bg-purple-50' },
+  'hard-hat': { icon: HardHat, color: 'text-amber-700', bg: 'bg-yellow-50' },
+  zap: { icon: Zap, color: 'text-orange-600', bg: 'bg-orange-50' },
+  wrench: { icon: Wrench, color: 'text-sky-600', bg: 'bg-sky-50' },
+  hammer: { icon: Hammer, color: 'text-emerald-700', bg: 'bg-emerald-50' },
+  'paint-bucket': { icon: PaintBucket, color: 'text-pink-600', bg: 'bg-pink-50' },
+  sparkles: { icon: Sparkles, color: 'text-teal-600', bg: 'bg-teal-50' },
+};
 
 const FACILITIES: FacilityItem[] = [
   {
@@ -103,7 +117,31 @@ const FACILITIES: FacilityItem[] = [
 
 export const FacilitiesSection: React.FC = () => {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [facilitiesList, setFacilitiesList] = useState<FacilityItem[]>(FACILITIES);
   const [selected, setSelected] = useState<FacilityItem | null>(null);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/v1/public/facilities`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.items) && data.items.length > 0) {
+          setFacilitiesList(
+            data.items.map((it: any) => {
+              const meta = ICON_MAP[it.icon_key] || ICON_MAP.sparkles;
+              return {
+                id: it.slug || String(it.id),
+                label: it.label,
+                imageUrl: it.imageUrl || it.image_url ? resolveImageUrl(it.imageUrl || it.image_url) : undefined,
+                icon: meta.icon,
+                iconColor: meta.color,
+                bgTint: meta.bg,
+              };
+            })
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [locality, setLocality] = useState('');
@@ -170,7 +208,7 @@ export const FacilitiesSection: React.FC = () => {
             ref={scrollRef}
             className="flex gap-3.5 overflow-x-auto scroll-smooth snap-x snap-mandatory scrollbar-hide py-2 px-0.5"
           >
-            {FACILITIES.map((item) => {
+            {facilitiesList.map((item) => {
               const Icon = item.icon;
               return (
                 <button
@@ -183,9 +221,13 @@ export const FacilitiesSection: React.FC = () => {
                   className="snap-start shrink-0 w-[132px] sm:w-[144px] group bg-white rounded-2xl border border-slate-200/80 hover:border-[#291BB0]/40 p-4 flex flex-col items-center text-center shadow-sm hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer"
                 >
                   <div
-                    className={`w-14 h-14 rounded-2xl ${item.bgTint} flex items-center justify-center mb-3 group-hover:scale-110 transition-transform duration-300`}
+                    className={`w-14 h-14 rounded-2xl ${item.bgTint} flex items-center justify-center mb-3 group-hover:scale-110 transition-transform duration-300 overflow-hidden`}
                   >
-                    <Icon className={`w-7 h-7 ${item.iconColor}`} />
+                    {item.imageUrl ? (
+                      <img src={item.imageUrl} alt={item.label} className="w-full h-full object-cover" />
+                    ) : (
+                      <Icon className={`w-7 h-7 ${item.iconColor}`} />
+                    )}
                   </div>
                   <span className="text-xs font-bold text-slate-800 group-hover:text-[#291BB0] leading-snug">
                     {item.label}

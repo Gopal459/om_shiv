@@ -35,6 +35,7 @@ from app.api.v1.endpoints import (
     feedback,
     projects,
     testimonials,
+    facilities,
 )
 
 logger = logging.getLogger(__name__)
@@ -102,6 +103,7 @@ app.include_router(public_website.router, prefix="/v1/public", tags=["public-web
 app.include_router(feedback.router, prefix="/v1", tags=["feedback"])
 app.include_router(projects.router, prefix="/v1", tags=["projects"])
 app.include_router(testimonials.router, prefix="/v1", tags=["testimonials"])
+app.include_router(facilities.router, prefix="/v1", tags=["facilities"])
 
 
 @app.get("/", status_code=status.HTTP_200_OK, tags=["root"])
