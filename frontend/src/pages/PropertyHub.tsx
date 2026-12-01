@@ -32,6 +32,16 @@ interface StaffMember {
   role_code?: string | null;
 }
 
+interface ConfirmActionState {
+  property: PropertyItem;
+  actionType: 'LIVE' | 'OFFLINE' | 'DELETE' | 'RESTORE';
+  title: string;
+  description: string;
+  confirmLabel: string;
+  payload: Record<string, number>;
+  successMsg: string;
+}
+
 interface PropertyItem {
   property_id: number;
   propertyid_no: string;
@@ -125,6 +135,7 @@ export const PropertyHub: React.FC = () => {
 
   // Quick Action Modal (Staff Assignment)
   const [assignModalProp, setAssignModalProp] = useState<PropertyItem | null>(null);
+  const [confirmAction, setConfirmAction] = useState<ConfirmActionState | null>(null);
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
   const [loadingStaff, setLoadingStaff] = useState(false);
   const [selectedStaffId, setSelectedStaffId] = useState<number>(0);
@@ -208,6 +219,7 @@ export const PropertyHub: React.FC = () => {
       setNotification({ type: 'success', message: successMsg });
       fetchProperties();
       setAssignModalProp(null);
+      setConfirmAction(null);
     } catch (err: any) {
       setNotification({ type: 'error', message: err.message || 'Status update error' });
     } finally {
@@ -521,11 +533,15 @@ export const PropertyHub: React.FC = () => {
                             <button
                               type="button"
                               onClick={() =>
-                                handleQuickStatusChange(
-                                  prop.property_id,
-                                  { is_active: 1, verified_status: 1 },
-                                  `Property ${prop.propertyid_no} is now LIVE on portal!`
-                                )
+                                setConfirmAction({
+                                  property: prop,
+                                  actionType: 'LIVE',
+                                  title: 'Make Property Live on Portal?',
+                                  description: `Are you sure you want to verify and publish ${prop.propertyid_no} (${prop.title}) live on the AlwarMap portal?`,
+                                  confirmLabel: 'Yes, Make Live',
+                                  payload: { is_active: 1, verified_status: 1 },
+                                  successMsg: `Property ${prop.propertyid_no} is now LIVE on portal!`,
+                                })
                               }
                               className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100"
                               title="Make Live on Portal"
@@ -536,11 +552,15 @@ export const PropertyHub: React.FC = () => {
                             <button
                               type="button"
                               onClick={() =>
-                                handleQuickStatusChange(
-                                  prop.property_id,
-                                  { is_active: 0 },
-                                  `Property ${prop.propertyid_no} set to Offline.`
-                                )
+                                setConfirmAction({
+                                  property: prop,
+                                  actionType: 'OFFLINE',
+                                  title: 'Set Property Offline?',
+                                  description: `Are you sure you want to take ${prop.propertyid_no} (${prop.title}) offline from the portal?`,
+                                  confirmLabel: 'Yes, Set Offline',
+                                  payload: { is_active: 0 },
+                                  successMsg: `Property ${prop.propertyid_no} set to Offline.`,
+                                })
                               }
                               className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 hover:bg-amber-100"
                               title="Deactivate / Offline"
@@ -568,11 +588,15 @@ export const PropertyHub: React.FC = () => {
                             <button
                               type="button"
                               onClick={() =>
-                                handleQuickStatusChange(
-                                  prop.property_id,
-                                  { recyclebin_status: 0, delete_request_sent: 0 },
-                                  `Property ${prop.propertyid_no} restored from Recycle Bin!`
-                                )
+                                setConfirmAction({
+                                  property: prop,
+                                  actionType: 'RESTORE',
+                                  title: 'Restore Property?',
+                                  description: `Are you sure you want to restore ${prop.propertyid_no} (${prop.title}) from the Recycle Bin?`,
+                                  confirmLabel: 'Yes, Restore',
+                                  payload: { recyclebin_status: 0, delete_request_sent: 0 },
+                                  successMsg: `Property ${prop.propertyid_no} restored from Recycle Bin!`,
+                                })
                               }
                               className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
                               title="Restore Property"
@@ -583,11 +607,15 @@ export const PropertyHub: React.FC = () => {
                             <button
                               type="button"
                               onClick={() =>
-                                handleQuickStatusChange(
-                                  prop.property_id,
-                                  { recyclebin_status: 1, delete_request_sent: 1 },
-                                  `Property ${prop.propertyid_no} moved to Recycle Bin.`
-                                )
+                                setConfirmAction({
+                                  property: prop,
+                                  actionType: 'DELETE',
+                                  title: 'Move Property to Recycle Bin?',
+                                  description: `Are you sure you want to delete ${prop.propertyid_no} (${prop.title})? It will be moved to the Recycle Bin.`,
+                                  confirmLabel: 'Yes, Delete Property',
+                                  payload: { recyclebin_status: 1, delete_request_sent: 1 },
+                                  successMsg: `Property ${prop.propertyid_no} moved to Recycle Bin.`,
+                                })
                               }
                               className="p-1.5 rounded-lg hover:bg-red-50 text-red-500 hover:text-red-700"
                               title="Move to Recycle Bin"
@@ -677,6 +705,67 @@ export const PropertyHub: React.FC = () => {
                 className="px-5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50"
               >
                 {updatingStatus ? 'Assigning...' : 'Confirm Assignment'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Confirm Action Modal (Make Live / Offline / Delete / Restore) */}
+      {confirmAction && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl max-w-md w-full p-6 space-y-4 animate-scale-up">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                {confirmAction.actionType === 'DELETE' ? (
+                  <Trash2 className="w-5 h-5 text-rose-500" />
+                ) : confirmAction.actionType === 'OFFLINE' ? (
+                  <AlertCircle className="w-5 h-5 text-amber-500" />
+                ) : (
+                  <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                )}
+                {confirmAction.title}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setConfirmAction(null)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              {confirmAction.description}
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={updatingStatus}
+                onClick={() => setConfirmAction(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={updatingStatus}
+                onClick={() =>
+                  handleQuickStatusChange(
+                    confirmAction.property.property_id,
+                    confirmAction.payload,
+                    confirmAction.successMsg
+                  )
+                }
+                className={`px-5 py-2 rounded-xl text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50 ${
+                  confirmAction.actionType === 'DELETE'
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : confirmAction.actionType === 'OFFLINE'
+                    ? 'bg-amber-600 hover:bg-amber-700'
+                    : 'bg-emerald-600 hover:bg-emerald-700'
+                }`}
+              >
+                {updatingStatus ? 'Processing...' : confirmAction.confirmLabel}
               </button>
             </div>
           </div>
