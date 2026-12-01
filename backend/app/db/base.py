@@ -15,5 +15,6 @@ import app.models.ai_agents  # noqa: F401
 import app.models.franchise  # noqa: F401
 import app.models.opportunities  # noqa: F401
 import app.models.feedback  # noqa: F401
+import app.models.projects  # noqa: F401
 
 __all__ = ["Base"]

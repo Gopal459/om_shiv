@@ -14,8 +14,13 @@ export const metadata: Metadata = {
     'Explore top RERA-registered residential and commercial projects in Alwar, RIICO, Mannaka, Tapukara, Neemrana, and Bhiwadi.',
 };
 
-export default async function ProjectsPage() {
-  const projects = await fetchPublicProjects();
+export default async function ProjectsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ search?: string }>;
+}) {
+  const sp = await searchParams;
+  const projects = await fetchPublicProjects(sp.search);
 
   return (
     <>
@@ -73,10 +78,10 @@ export default async function ProjectsPage() {
                   </span>
                 </div>
                 <Link
-                  href="/contact"
+                  href={`/projects/${proj.slug}`}
                   className="mt-4 block w-full text-center py-2.5 rounded-xl bg-[#291BB0] hover:bg-[#1E138B] text-white text-xs font-bold transition-colors"
                 >
-                  Request Brochure &amp; Floor Plan
+                  View Floor Plans &amp; Brochure
                 </Link>
               </div>
             </article>

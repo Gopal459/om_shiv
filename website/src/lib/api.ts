@@ -172,8 +172,128 @@ export async function fetchPublicPropertyBySlug(slug: string): Promise<PublicPro
   );
 }
 
-export async function fetchPublicProjects(): Promise<PublicProject[]> {
-  return DUMMY_PROJECTS;
+export interface PublicProjectDetail extends PublicProject {
+  rera_number?: string;
+  launching_date?: string;
+  possession_date?: string;
+  builder_name?: string;
+  builder_mobile?: string;
+  builder_est_year?: string;
+  builder_total_projects?: number;
+  about_builder?: string;
+  total_area?: string;
+  total_units?: number;
+  no_of_bhk?: number;
+  flors_data?: { name: string; size?: string; unit?: string; price?: string; image?: string }[];
+  specifications?: Record<string, string>;
+  nearby_facilities?: string[];
+  reference_images?: string[];
+  brochre_image?: string;
+}
+
+function mapBackendProject(p: any): PublicProjectDetail {
+  const refs = Array.isArray(p.reference_images) ? p.reference_images.map((u: string) => resolveImageUrl(u)) : [];
+  const flors = Array.isArray(p.flors_data)
+    ? p.flors_data.map((fp: any) => ({
+        ...fp,
+        image: fp.image ? resolveImageUrl(fp.image) : '',
+      }))
+    : [];
+  const priceFrom = Number(p.price_from || 0);
+  const priceTo = Number(p.price_to || 0);
+  const priceText =
+    priceFrom > 0 && priceTo > priceFrom
+      ? `${formatInrPrice(priceFrom)} - ${formatInrPrice(priceTo)}`
+      : priceFrom > 0
+        ? `Starting ${formatInrPrice(priceFrom)}`
+        : 'Price on Request';
+
+  const configText =
+    flors.length > 0
+      ? flors.map((f: any) => f.name).slice(0, 2).join(', ')
+      : `${p.no_of_bhk || 1} BHK ${p.property_type || 'Residences'}`;
+
+  return {
+    id: p.project_id,
+    slug: p.project_slug,
+    name: p.project_name,
+    locality: [p.location, p.city].filter(Boolean).join(', '),
+    badge: p.segment === 2 ? 'New Launch' : 'Featured',
+    startingPrice: priceText,
+    config: configText,
+    areaRange: p.min_size && p.max_size ? `${p.min_size} - ${p.max_size} Sq.Ft` : p.total_area || 'Multiple Sizes',
+    statusText: p.possession_status || 'Under Construction',
+    description: p.about_project || `${p.category || 'Residential'} project in ${p.location || 'Alwar'}.`,
+    imageUrl: refs[0] || '/images/prop-apartment.svg',
+    rera_number: p.rera_number || undefined,
+    launching_date: p.launching_date || undefined,
+    possession_date: p.possession_date || undefined,
+    builder_name: p.builder_name || undefined,
+    builder_mobile: p.builder_mobile || undefined,
+    builder_est_year: p.builder_est_year || undefined,
+    builder_total_projects: p.builder_total_projects || 0,
+    about_builder: p.about_builder || undefined,
+    total_area: p.total_area || undefined,
+    total_units: p.total_units || 0,
+    no_of_bhk: p.no_of_bhk || 1,
+    flors_data: flors,
+    specifications: p.specifications || {},
+    nearby_facilities: Array.isArray(p.nearby_facilities) ? p.nearby_facilities : [],
+    reference_images: refs.length > 0 ? refs : ['/images/prop-apartment.svg'],
+    brochre_image: p.brochre_image ? resolveImageUrl(p.brochre_image) : undefined,
+  };
+}
+
+export async function fetchPublicProjects(search?: string): Promise<PublicProjectDetail[]> {
+  try {
+    const qs = new URLSearchParams({ limit: '24' });
+    if (search && search.trim()) qs.set('search', search.trim());
+    const res = await fetch(`${API_BASE}/v1/public/projects?${qs.toString()}`, {
+      cache: 'no-store',
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const items = Array.isArray(data?.items) ? data.items : [];
+      if (items.length > 0) {
+        return items.map(mapBackendProject);
+      }
+    }
+  } catch {
+    // fallback below
+  }
+  return DUMMY_PROJECTS.map((d) => ({ ...d, reference_images: [d.imageUrl] }));
+}
+
+export async function fetchPublicProjectBySlug(slug: string): Promise<PublicProjectDetail | null> {
+  try {
+    const res = await fetch(`${API_BASE}/v1/public/projects/${encodeURIComponent(slug)}`, {
+      cache: 'no-store',
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.project_id) return mapBackendProject(data);
+    }
+  } catch {
+    // fallback below
+  }
+  const dummy = DUMMY_PROJECTS.find((p) => p.slug === slug || String(p.id) === slug);
+  return dummy ? { ...dummy, reference_images: [dummy.imageUrl] } : null;
+}
+
+export async function submitProjectLead(payload: {
+  project_id: number;
+  contact_name: string;
+  phone_code?: string;
+  contact_mobile: string;
+  contact_email?: string;
+}): Promise<{ enquiry_id: number; lead_id: number; lead_code: string; message: string }> {
+  const res = await fetch(`${API_BASE}/v1/public/projects/lead`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone_code: '+91', ...payload }),
+  });
+  if (!res.ok) throw new Error(await parseApiError(res, 'Could not submit project enquiry.'));
+  return res.json();
 }
 
 export async function fetchPublicTestimonials(): Promise<PublicTestimonial[]> {

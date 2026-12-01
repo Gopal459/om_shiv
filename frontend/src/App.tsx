@@ -20,6 +20,9 @@ import FranchiseHub from './pages/FranchiseHub';
 import WebsiteFormsHub from './pages/WebsiteFormsHub';
 import OpportunitiesHub from './pages/OpportunitiesHub';
 import FeedbackList from './pages/FeedbackList';
+import ProjectsHub from './pages/ProjectsHub';
+import ProjectForm from './pages/ProjectForm';
+import ProjectLeadsCRM from './pages/ProjectLeadsCRM';
 import { ThemeProvider } from './context/ThemeContext';
 
 const LeadDetailPage: React.FC = () => {
@@ -109,6 +112,7 @@ const AppContent: React.FC = () => {
       AI_AGENTS: '/ai-agents',
       AI_APPROVALS: '/ai-approvals',
       INFORMATION: '/feedback',
+      PROJECTS: '/projects',
     };
     navigate(pathToTab[tab] || '/dashboard');
   };
@@ -171,6 +175,11 @@ const AppContent: React.FC = () => {
         />
         <Route path="/blogs" element={<BlogManager />} />
         <Route path="/feedback" element={<FeedbackList />} />
+        <Route path="/projects" element={<ProjectsHub />} />
+        <Route path="/projects/new" element={<ProjectForm />} />
+        <Route path="/projects/:projectId/edit" element={<ProjectForm />} />
+        <Route path="/projects/enquiries" element={<ProjectsHub initialMode="enquiries" />} />
+        <Route path="/projects/leads" element={<ProjectLeadsCRM />} />
         <Route
           path="/users"
           element={

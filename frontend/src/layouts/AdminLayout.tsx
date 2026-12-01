@@ -49,7 +49,8 @@ export type AdminTab =
   | 'LEAD_DETAIL'
   | 'AI_AGENTS'
   | 'AI_APPROVALS'
-  | 'INFORMATION';
+  | 'INFORMATION'
+  | 'PROJECTS';
 
 export interface SubMenuItem {
   label: string;
@@ -185,6 +186,18 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     //     { label: 'Featured Projects', path: '/homepage?tab=featured' },
     //   ],
     // },
+    {
+      id: 'PROJECTS',
+      path: '/projects',
+      label: 'Projects',
+      icon: Building2,
+      subItems: [
+        { label: 'All Projects', path: '/projects' },
+        { label: 'Add Project', path: '/projects/new' },
+        { label: 'Project Enquiries', path: '/projects/enquiries' },
+        { label: 'Project Leads CRM', path: '/projects/leads' },
+      ],
+    },
     {
       id: 'STAFF',
       path: '/staff',

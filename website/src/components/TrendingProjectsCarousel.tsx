@@ -106,7 +106,7 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
                   </div>
                   <div className="sm:col-span-6 p-5 flex flex-col justify-between">
                     <div>
-                      <Link href={`/projects?highlight=${proj.slug}`}>
+                      <Link href={`/projects/${proj.slug}`}>
                         <h3 className="text-lg font-extrabold text-slate-900 hover:text-[#291BB0] transition-colors">
                           {proj.name}
                         </h3>
@@ -174,7 +174,7 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
                 </div>
                 <div className="p-4 flex-1 flex flex-col justify-between">
                   <div>
-                    <Link href={`/projects?highlight=${proj.slug}`}>
+                    <Link href={`/projects/${proj.slug}`}>
                       <h3 className="text-sm font-extrabold text-slate-900 hover:text-[#291BB0] truncate transition-colors">
                         {proj.name}
                       </h3>

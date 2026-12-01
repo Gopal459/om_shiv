@@ -24,6 +24,7 @@ MIGRATION_STEPS = [
     "app.db.migrations.0014_lead_customer_type",
     "app.db.migrations.0015_opportunities_schema",
     "app.db.migrations.0016_tbl_feedback",
+    "app.db.migrations.0017_projects_module_schema",
 ]
 
 
