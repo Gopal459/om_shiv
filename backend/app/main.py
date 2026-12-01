@@ -34,6 +34,7 @@ from app.api.v1.endpoints import (
     public_website,
     feedback,
     projects,
+    testimonials,
 )
 
 logger = logging.getLogger(__name__)
@@ -100,6 +101,7 @@ app.include_router(opportunities.router, prefix="/v1/opportunities", tags=["oppo
 app.include_router(public_website.router, prefix="/v1/public", tags=["public-website"])
 app.include_router(feedback.router, prefix="/v1", tags=["feedback"])
 app.include_router(projects.router, prefix="/v1", tags=["projects"])
+app.include_router(testimonials.router, prefix="/v1", tags=["testimonials"])
 
 
 @app.get("/", status_code=status.HTTP_200_OK, tags=["root"])

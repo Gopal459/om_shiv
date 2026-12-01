@@ -271,6 +271,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       icon: Info,
       subItems: [
         { label: 'Feedback', path: '/feedback' },
+        { label: 'Testimonials', path: '/testimonials' },
       ],
     },
     {

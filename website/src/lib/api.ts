@@ -307,6 +307,28 @@ export async function submitProjectLead(payload: {
 }
 
 export async function fetchPublicTestimonials(): Promise<PublicTestimonial[]> {
+  try {
+    const res = await fetch(`${API_BASE}/v1/public/testimonials`, {
+      cache: 'no-store',
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const items = Array.isArray(data?.items) ? data.items : [];
+      if (items.length > 0) {
+        return items.map((t: any) => ({
+          id: t.id,
+          name: t.name,
+          role: t.role || 'Home Buyer',
+          location: t.location || 'Alwar',
+          quote: t.quote,
+          rating: Number(t.rating || 5),
+          avatarUrl: t.avatarUrl || t.avatar_url ? resolveImageUrl(t.avatarUrl || t.avatar_url) : '',
+        }));
+      }
+    }
+  } catch {
+    // Graceful fallback below
+  }
   return DUMMY_TESTIMONIALS;
 }
 

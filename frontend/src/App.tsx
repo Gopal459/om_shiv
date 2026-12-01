@@ -23,6 +23,7 @@ import FeedbackList from './pages/FeedbackList';
 import ProjectsHub from './pages/ProjectsHub';
 import ProjectForm from './pages/ProjectForm';
 import ProjectLeadsCRM from './pages/ProjectLeadsCRM';
+import TestimonialsManager from './pages/TestimonialsManager';
 import { ThemeProvider } from './context/ThemeContext';
 
 const LeadDetailPage: React.FC = () => {
@@ -175,6 +176,7 @@ const AppContent: React.FC = () => {
         />
         <Route path="/blogs" element={<BlogManager />} />
         <Route path="/feedback" element={<FeedbackList />} />
+        <Route path="/testimonials" element={<TestimonialsManager />} />
         <Route path="/projects" element={<ProjectsHub />} />
         <Route path="/projects/new" element={<ProjectForm />} />
         <Route path="/projects/:projectId/edit" element={<ProjectForm />} />

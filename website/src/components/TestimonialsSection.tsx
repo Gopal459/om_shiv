@@ -63,11 +63,17 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ testim
             </div>
             <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <img
-                  src={t.avatarUrl}
-                  alt={t.name}
-                  className="w-9 h-9 rounded-full object-cover border border-slate-200"
-                />
+                {t.avatarUrl ? (
+                  <img
+                    src={t.avatarUrl}
+                    alt={t.name}
+                    className="w-9 h-9 rounded-full object-cover border border-slate-200"
+                  />
+                ) : (
+                  <div className="w-9 h-9 rounded-full bg-[#291BB0]/10 text-[#291BB0] text-xs font-extrabold flex items-center justify-center shrink-0">
+                    {t.name.charAt(0).toUpperCase()}
+                  </div>
+                )}
                 <div>
                   <div className="text-xs font-extrabold text-slate-900">{t.name}</div>
                   <div className="text-[11px] text-slate-500">
