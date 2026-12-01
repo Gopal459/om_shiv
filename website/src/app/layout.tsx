@@ -3,6 +3,7 @@ import { Inter, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { WishlistProvider } from '@/context/WishlistContext';
 import { AuthProvider } from '@/context/AuthContext';
+import { FloatingCallbackWidget } from '@/components/FloatingCallbackWidget';
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -62,7 +63,10 @@ export default function RootLayout({
     <html lang="en" className={`${plusJakarta.variable} ${inter.variable}`}>
       <body className="antialiased min-h-screen flex flex-col bg-white text-slate-900">
         <AuthProvider>
-          <WishlistProvider>{children}</WishlistProvider>
+          <WishlistProvider>
+            {children}
+            <FloatingCallbackWidget />
+          </WishlistProvider>
         </AuthProvider>
       </body>
     </html>
