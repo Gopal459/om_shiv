@@ -28,7 +28,7 @@ import { DUMMY_FEATURED_PROPERTIES, DUMMY_LATEST_PROPERTIES } from '@/data/dummy
 import { PropertyCard } from '@/components/PropertyCard';
 import { AuthCard } from '@/components/AuthCard';
 import { PostPropertyWizard } from '@/components/PostPropertyWizard';
-import { submitLeadIntake } from '@/lib/api';
+import { API_BASE, formatInrPrice, submitLeadIntake } from '@/lib/api';
 
 type DashboardTab =
   | 'profile'
@@ -87,6 +87,43 @@ export const UserDashboardClient: React.FC = () => {
 
   // Password state
   const [pwMsg, setPwMsg] = useState<string | null>(null);
+
+  // Server-persisted user properties across logout/login
+  const [serverListings, setServerListings] = useState<
+    {
+      property_id: number;
+      propertyid_no: string;
+      project_name: string | null;
+      title: string;
+      property_type: number;
+      location: string | null;
+      expected_price: number;
+      verification_status?: string;
+    }[]
+  >([]);
+  const [postSuccessBanner, setPostSuccessBanner] = useState<string | null>(null);
+
+  const loadServerListings = React.useCallback(async () => {
+    if (!user) return;
+    try {
+      const qs = new URLSearchParams();
+      if (user.mobile) qs.set('mobile', user.mobile);
+      if (user.email) qs.set('email', user.email);
+      const res = await fetch(`${API_BASE}/v1/public/my-properties?${qs.toString()}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.items)) {
+          setServerListings(data.items);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, [user]);
+
+  useEffect(() => {
+    loadServerListings();
+  }, [loadServerListings]);
 
   useEffect(() => {
     const t = searchParams.get('tab') as DashboardTab | null;
@@ -395,7 +432,7 @@ export const UserDashboardClient: React.FC = () => {
                     >
                       <CheckCircle2 className="w-5 h-5 text-emerald-600 mx-auto" />
                       <div className="mt-2 text-xl font-extrabold text-slate-900">
-                        {myListings.length}
+                        {Math.max(serverListings.length, myListings.length)}
                       </div>
                       <div className="text-[11px] font-semibold text-slate-500">
                         Property Listed
@@ -466,7 +503,32 @@ export const UserDashboardClient: React.FC = () => {
           )}
 
           {activeTab === 'post-property' && (
-            <PostPropertyWizard onCompleted={() => setActiveTab('my-properties')} />
+            <div className="space-y-4">
+              {postSuccessBanner && (
+                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-between gap-3 animate-fade-up">
+                  <span className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    {postSuccessBanner}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('my-properties')}
+                    className="px-3 py-1.5 rounded-lg bg-[#291BB0] text-white text-[11px] font-bold cursor-pointer shrink-0"
+                  >
+                    View My Properties →
+                  </button>
+                </div>
+              )}
+              <PostPropertyWizard
+                onCompleted={(refCode) => {
+                  setPostSuccessBanner(
+                    `Property saved successfully${refCode ? ` (${refCode})` : ''}! Sent to AlwarMap verification queue.`
+                  );
+                  loadServerListings();
+                }}
+                onViewMyProperties={() => setActiveTab('my-properties')}
+              />
+            </div>
           )}
 
           {activeTab === 'shortlisted' && (
@@ -493,39 +555,73 @@ export const UserDashboardClient: React.FC = () => {
             <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-extrabold text-slate-900">
-                  My Properties ({myListings.length})
+                  My Properties ({serverListings.length > 0 ? serverListings.length : myListings.length})
                 </h2>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('post-property')}
+                  onClick={() => {
+                    setPostSuccessBanner(null);
+                    setActiveTab('post-property');
+                  }}
                   className="px-4 py-2 rounded-xl bg-[#291BB0] text-white text-xs font-bold cursor-pointer"
                 >
                   + Post New
                 </button>
               </div>
-              {myListings.length === 0 ? (
+              {serverListings.length === 0 && myListings.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-500 bg-[#F5F6FB] rounded-2xl">
                   No properties listed yet.
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {myListings.map((item) => (
-                    <div
-                      key={item.id}
-                      className="p-4 rounded-2xl bg-[#F5F6FB] flex flex-wrap items-center justify-between gap-3"
-                    >
-                      <div>
-                        <div className="text-sm font-extrabold text-slate-900">{item.title}</div>
-                        <div className="text-xs text-slate-500">
-                          {item.transactionType} • {item.category} • {item.locality} •{' '}
-                          {item.expectedPrice}
+                  {serverListings.length > 0
+                    ? serverListings.map((item) => (
+                        <div
+                          key={item.property_id}
+                          className="p-4 rounded-2xl bg-[#F5F6FB] flex flex-wrap items-center justify-between gap-3"
+                        >
+                          <div>
+                            <div className="text-sm font-extrabold text-slate-900">
+                              {item.project_name || item.title}
+                            </div>
+                            <div className="text-xs text-slate-500 mt-0.5">
+                              {item.propertyid_no} •{' '}
+                              {item.property_type === 1
+                                ? 'Rent'
+                                : item.property_type === 3
+                                  ? 'PG'
+                                  : 'Sale'}{' '}
+                              • {item.location || 'Alwar'} • {formatInrPrice(item.expected_price)}
+                            </div>
+                          </div>
+                          <span
+                            className={`px-3 py-1 rounded-full text-[11px] font-bold ${
+                              item.verification_status === 'Live / Active'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {item.verification_status || 'Pending Admin Verification'}
+                          </span>
                         </div>
-                      </div>
-                      <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">
-                        {item.status}
-                      </span>
-                    </div>
-                  ))}
+                      ))
+                    : myListings.map((item) => (
+                        <div
+                          key={item.id}
+                          className="p-4 rounded-2xl bg-[#F5F6FB] flex flex-wrap items-center justify-between gap-3"
+                        >
+                          <div>
+                            <div className="text-sm font-extrabold text-slate-900">{item.title}</div>
+                            <div className="text-xs text-slate-500">
+                              {item.transactionType} • {item.category} • {item.locality} •{' '}
+                              {item.expectedPrice}
+                            </div>
+                          </div>
+                          <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">
+                            {item.status}
+                          </span>
+                        </div>
+                      ))}
                 </div>
               )}
             </div>

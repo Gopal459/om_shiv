@@ -153,7 +153,10 @@ const Label: React.FC<{ text: string; required?: boolean }> = ({ text, required 
   </label>
 );
 
-export const PostPropertyWizard: React.FC<{ onCompleted?: () => void }> = ({ onCompleted }) => {
+export const PostPropertyWizard: React.FC<{
+  onCompleted?: (refCode?: string) => void;
+  onViewMyProperties?: () => void;
+}> = ({ onCompleted, onViewMyProperties }) => {
   const { user, loginSuccess, addListing } = useAuth();
 
   const [step, setStep] = useState<'step1' | 'otp' | 'step2' | 'done'>('step1');
@@ -475,7 +478,7 @@ export const PostPropertyWizard: React.FC<{ onCompleted?: () => void }> = ({ onC
       });
 
       setStep('done');
-      if (onCompleted) onCompleted();
+      if (onCompleted) onCompleted(data.propertyid_no);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Submission failed. Please try again.');
     } finally {
@@ -1423,11 +1426,20 @@ export const PostPropertyWizard: React.FC<{ onCompleted?: () => void }> = ({ onC
             Your property has been saved to <strong>tbl_property</strong> and sent to our Admin
             Verification Team. Once verified, it will go Live on AlwarMap.com!
           </p>
-          <div className="flex justify-center gap-3 pt-2">
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            {onViewMyProperties && (
+              <button
+                type="button"
+                onClick={onViewMyProperties}
+                className="px-5 py-2.5 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-xs font-bold shadow-sm cursor-pointer"
+              >
+                View My Properties →
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setStep('step1')}
-              className="px-5 py-2.5 rounded-xl bg-[#291BB0] text-white text-xs font-bold cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-[#291BB0] hover:bg-[#1E138B] text-white text-xs font-bold cursor-pointer"
             >
               Post Another Property
             </button>

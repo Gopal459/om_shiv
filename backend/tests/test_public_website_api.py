@@ -244,3 +244,28 @@ async def test_public_upload_property_image_converts_real_png_to_webp(test_clien
     assert data["url"].endswith(".webp")
     assert data["size"] < len(raw)
 
+
+@pytest.mark.asyncio
+async def test_my_properties_returns_submitted_listings_across_sessions(test_client):
+    res = await test_client.get("/v1/public/my-properties?mobile=9829011122")
+    assert res.status_code == 200
+    # Ensure endpoint returns clean structure even when empty or populated
+    assert "items" in res.json()
+
+    await test_client.post(
+        "/v1/public/properties/submit",
+        json={
+            "property_type": 3,
+            "owner_name": "Session Test Owner",
+            "owner_mobile": "9829077788",
+            "locality": "RIICO, Alwar",
+            "pg_name": "Session Persist PG",
+            "expected_price": 8000,
+        },
+    )
+    fetched = await test_client.get("/v1/public/my-properties?mobile=9829077788")
+    assert fetched.status_code == 200
+    body = fetched.json()
+    assert body["total"] >= 1
+    assert any(it["project_name"] == "Session Persist PG" for it in body["items"])
+

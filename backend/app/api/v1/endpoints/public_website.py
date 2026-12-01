@@ -503,3 +503,44 @@ async def submit_public_property(
         "status": "Pending Admin Verification",
         "message": "Your property has been submitted to the AlwarMap verification queue.",
     }
+
+
+@router.get("/my-properties", status_code=status.HTTP_200_OK)
+async def list_owner_submitted_properties(
+    mobile: Optional[str] = Query(None),
+    email: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Return properties submitted by a website user (matched by mobile or email) across sessions."""
+    filters = [TblProperty.deleted_at.is_(None), TblProperty.recyclebin_status == 0]
+    match_clauses = []
+    if mobile and mobile.strip():
+        digits = "".join(ch for ch in mobile if ch.isdigit())
+        if len(digits) == 12 and digits.startswith("91"):
+            digits = digits[2:]
+        if digits:
+            match_clauses.append(TblProperty.source_owner_mobile == digits)
+    if email and email.strip():
+        match_clauses.append(TblProperty.source_owner_email == email.strip())
+
+    if not match_clauses:
+        return {"total": 0, "items": []}
+
+    stmt = (
+        select(TblProperty)
+        .where(*filters, or_(*match_clauses))
+        .order_by(TblProperty.property_id.desc())
+        .limit(50)
+    )
+    rows = list((await db.execute(stmt)).scalars().all())
+    items = []
+    for r in rows:
+        item = _serialize_public_property(r, include_description=False)
+        item["verification_status"] = (
+            "Live / Active"
+            if (r.verified_status == 1 and r.is_active == 1)
+            else "Pending Admin Verification"
+        )
+        items.append(item)
+
+    return {"total": len(items), "items": items}
