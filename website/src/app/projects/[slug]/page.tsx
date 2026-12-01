@@ -22,6 +22,7 @@ import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { ProjectEnquiryForm } from '@/components/ProjectEnquiryForm';
 import { ProjectFloorPlansTabs } from '@/components/ProjectFloorPlansTabs';
+import { ProjectNeighbourhoodMap } from '@/components/ProjectNeighbourhoodMap';
 import { fetchPublicProjectBySlug } from '@/lib/api';
 
 export async function generateMetadata({
@@ -442,21 +443,12 @@ export default async function ProjectDetailPage({
               )}
 
               {/* 8. Explore Neighbourhood - Map View */}
-              <div id="locality" className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-sm scroll-mt-24">
-                <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                  <Compass className="w-5 h-5 text-[#F04B42]" />
-                  Explore Neighbourhood - Map View
-                </h2>
-                <div className="rounded-2xl overflow-hidden border border-slate-200 h-72 bg-slate-100">
-                  <iframe
-                    title={`${project.name} Map`}
-                    width="100%"
-                    height="100%"
-                    loading="lazy"
-                    src={`https://maps.google.com/maps?q=${mapQuery}&z=14&output=embed`}
-                  />
-                </div>
-              </div>
+              <ProjectNeighbourhoodMap
+                projectName={project.name}
+                locality={project.locality}
+                lat={project.location_lat}
+                lng={project.location_long}
+              />
             </div>
 
             {/* Right 4 Columns Sticky Contact Seller */}
