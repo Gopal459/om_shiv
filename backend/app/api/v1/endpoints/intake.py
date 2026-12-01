@@ -257,6 +257,7 @@ async def submit_website_inquiry(
 )
 async def list_crm_inquiries(
     is_converted: Optional[bool] = Query(False, description="Filter by conversion status"),
+    inquiry_type: Optional[str] = Query(None, description="Filter by inquiry_type e.g. FRANCHISEE_REQUEST"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -265,6 +266,7 @@ async def list_crm_inquiries(
     inquiries = await intake_service.list_unconverted_inquiries(
         db=db,
         is_converted=is_converted,
+        inquiry_type=inquiry_type,
         limit=limit,
         offset=offset,
     )

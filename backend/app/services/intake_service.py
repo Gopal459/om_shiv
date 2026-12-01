@@ -346,13 +346,16 @@ class IntakeService:
         self,
         db: AsyncSession,
         is_converted: Optional[bool] = False,
+        inquiry_type: Optional[str] = None,
         limit: int = 50,
         offset: int = 0,
     ) -> List[WebsiteInquiry]:
-        """List website inquiries filtered by conversion status."""
-        stmt = select(WebsiteInquiry)
+        """List website inquiries filtered by conversion status and optional inquiry_type."""
+        stmt = select(WebsiteInquiry).where(WebsiteInquiry.deleted_at.is_(None))
         if is_converted is not None:
             stmt = stmt.where(WebsiteInquiry.is_converted == is_converted)
+        if inquiry_type:
+            stmt = stmt.where(WebsiteInquiry.inquiry_type == inquiry_type.strip().upper())
         stmt = stmt.order_by(desc(WebsiteInquiry.created_at)).offset(offset).limit(limit)
         res = await db.execute(stmt)
         return list(res.scalars().all())

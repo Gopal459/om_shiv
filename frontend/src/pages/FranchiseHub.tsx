@@ -25,6 +25,8 @@ import {
   Link2,
   Copy,
   Lock,
+  Inbox,
+  Mail,
 } from 'lucide-react';
 
 type CPType = 'BROKER_CP' | 'ACTIVE_CP' | 'REFERRAL_PARTNER' | 'CREATOR_PARTNER';
@@ -79,19 +81,20 @@ export const FranchiseHub: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const typeParam = searchParams.get('type')?.toLowerCase();
 
-  const activeTab = useMemo<'partners' | 'outlets' | 'meetings' | 'leads' | 'payouts'>(() => {
+  const activeTab = useMemo<'partners' | 'outlets' | 'meetings' | 'leads' | 'payouts' | 'requests'>(() => {
     if (
       typeParam === 'outlets' ||
       typeParam === 'meetings' ||
       typeParam === 'leads' ||
-      typeParam === 'payouts'
+      typeParam === 'payouts' ||
+      typeParam === 'requests'
     ) {
       return typeParam;
     }
     return 'partners';
   }, [typeParam]);
 
-  const setActiveTab = (tab: 'partners' | 'outlets' | 'meetings' | 'leads' | 'payouts') => {
+  const setActiveTab = (tab: 'partners' | 'outlets' | 'meetings' | 'leads' | 'payouts' | 'requests') => {
     setSearchParams({ type: tab }, { replace: true });
   };
 
@@ -107,6 +110,7 @@ export const FranchiseHub: React.FC = () => {
   const [meetings, setMeetings] = useState<any[]>([]);
   const [leads, setLeads] = useState<any[]>([]);
   const [payouts, setPayouts] = useState<any[]>([]);
+  const [franchiseeRequests, setFranchiseeRequests] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [cpTierFilter, setCpTierFilter] = useState<'ALL' | CPType>('ALL');
@@ -171,13 +175,14 @@ export const FranchiseHub: React.FC = () => {
     setLoading(true);
     try {
       const headers = getAuthHeaders();
-      const [ovRes, pRes, oRes, mRes, lRes, payRes] = await Promise.all([
+      const [ovRes, pRes, oRes, mRes, lRes, payRes, reqRes] = await Promise.all([
         fetch('/v1/franchise/overview', { headers }),
         fetch('/v1/franchise/partners', { headers }),
         fetch('/v1/franchise/outlets', { headers }),
         fetch('/v1/franchise/meetings', { headers }),
         fetch('/v1/franchise/leads', { headers }),
         fetch('/v1/franchise/payouts', { headers }),
+        fetch('/v1/intake/crm/inquiries?inquiry_type=FRANCHISEE_REQUEST', { headers }),
       ]);
       if (ovRes.ok) setOverview(await ovRes.json());
       if (pRes.ok) setPartners((await pRes.json()).partners || []);
@@ -185,6 +190,10 @@ export const FranchiseHub: React.FC = () => {
       if (mRes.ok) setMeetings((await mRes.json()).meetings || []);
       if (lRes.ok) setLeads((await lRes.json()).leads || []);
       if (payRes.ok) setPayouts((await payRes.json()).payouts || []);
+      if (reqRes.ok) {
+        const reqData = await reqRes.json();
+        setFranchiseeRequests(Array.isArray(reqData) ? reqData : []);
+      }
     } catch {
       setBanner({ type: 'error', text: 'Failed to load Franchise & Partner data.' });
     } finally {
@@ -671,6 +680,7 @@ export const FranchiseHub: React.FC = () => {
             {[
               { id: 'partners', label: `Channel Partners (${partners.length})`, icon: Handshake },
               { id: 'outlets', label: `Outlets (${outlets.length})`, icon: Building2 },
+              { id: 'requests', label: `Website Requests (${franchiseeRequests.length})`, icon: Inbox },
               { id: 'meetings', label: `L3 Mediated Meetings (${meetings.length})`, icon: Calendar },
               { id: 'leads', label: `Partner Leads (${leads.length})`, icon: Users },
               { id: 'payouts', label: `Payouts & Retainers (${payouts.length})`, icon: Wallet },
@@ -1114,6 +1124,121 @@ export const FranchiseHub: React.FC = () => {
                       </td>
                     </tr>
                   ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        )}
+
+        {/* TAB 6: Website Franchisee Requests */}
+        {activeTab === 'requests' && (
+          franchiseeRequests.length === 0 ? (
+            <div className="py-12 text-center text-xs text-slate-500">
+              No pending franchisee applications from the website right now.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th className="p-3">Company / Firm</th>
+                    <th className="p-3">Applicant / Owner</th>
+                    <th className="p-3">City &amp; Experience</th>
+                    <th className="p-3">Office Address</th>
+                    <th className="p-3">Contact</th>
+                    <th className="p-3">Submitted</th>
+                    <th className="p-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {franchiseeRequests.map((req) => {
+                    const details = req.details || {};
+                    return (
+                      <tr key={req.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
+                        <td className="p-3 font-bold text-slate-900 dark:text-white">
+                          <div>{details.company_name || 'Franchisee Applicant'}</div>
+                          <span className="inline-block mt-0.5 px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
+                            #{req.id} • {req.status || 'NEW'}
+                          </span>
+                        </td>
+                        <td className="p-3 font-semibold text-slate-800 dark:text-slate-200">
+                          {details.owner_name || req.full_name}
+                        </td>
+                        <td className="p-3 text-slate-600 dark:text-slate-300">
+                          <div className="font-semibold flex items-center gap-1">
+                            <MapPin className="w-3 h-3 text-rose-500" />
+                            {details.city || '—'}
+                          </div>
+                          {details.experience_years && (
+                            <span className="text-[11px] text-slate-400">
+                              {details.experience_years} yrs experience
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3 text-slate-600 dark:text-slate-300 max-w-[220px]">
+                          {details.office_address || '—'}
+                        </td>
+                        <td className="p-3">
+                          <div className="font-mono text-slate-700 dark:text-slate-200 flex items-center gap-1">
+                            <Phone className="w-3 h-3 text-slate-400" />
+                            {req.mobile}
+                          </div>
+                          {req.email && (
+                            <div className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
+                              <Mail className="w-3 h-3" />
+                              {req.email}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-3 text-slate-500">
+                          {req.created_at ? new Date(req.created_at).toLocaleDateString('en-IN') : '—'}
+                        </td>
+                        <td className="p-3 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPName(details.owner_name || req.full_name || '');
+                                setPCompany(details.company_name || '');
+                                setPMobile(req.mobile || '');
+                                if (details.city) setPCity(details.city);
+                                if (details.office_address) setPOfficeAddress(details.office_address);
+                                setModalType('partner');
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#291BB0] hover:bg-[#1f138e] text-white text-[11px] font-bold cursor-pointer"
+                            >
+                              Onboard Partner
+                            </button>
+                            <button
+                              type="button"
+                              disabled={submitting}
+                              onClick={async () => {
+                                setSubmitting(true);
+                                setBanner(null);
+                                try {
+                                  const res = await fetch(`/v1/intake/crm/inquiries/${req.id}/convert-to-lead`, {
+                                    method: 'POST',
+                                    headers: getAuthHeaders(),
+                                    body: JSON.stringify({ lead_type: 'BUYER' }),
+                                  });
+                                  if (!res.ok) await handleApiError(res, 'Failed to convert inquiry to lead');
+                                  setBanner({ type: 'success', text: `Franchisee inquiry #${req.id} converted to CRM Lead.` });
+                                  await fetchAll();
+                                } catch (err: any) {
+                                  setBanner({ type: 'error', text: err.message });
+                                } finally {
+                                  setSubmitting(false);
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
+                            >
+                              Convert to Lead
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
