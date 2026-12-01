@@ -36,6 +36,25 @@ const SALE_TYPE_OPTIONS = [
   { id: 1, label: 'Resale' },
 ];
 
+const FURNISHING_OPTIONS = ['Furnished', 'Semi-Furnished', 'Unfurnished'];
+
+const PG_GENDER_OPTIONS = [
+  { id: 1, label: 'Boys' },
+  { id: 2, label: 'Girls' },
+  { id: 3, label: 'Both' },
+];
+
+const PG_ROOM_OPTIONS = [
+  { id: 1, label: 'Private' },
+  { id: 2, label: 'Sharing' },
+  { id: 3, label: 'Both' },
+];
+
+const PG_FOOD_OPTIONS = [
+  { id: 1, label: 'With Food' },
+  { id: 2, label: 'Without Food' },
+];
+
 const LISTED_BY_OPTIONS = [
   { id: 2, label: 'Owner' },
   { id: 1, label: 'Agent' },
@@ -49,12 +68,28 @@ const BHK_OPTIONS = [
   { id: 4, label: '4+ BHK' },
 ];
 
-const BUDGET_PRESETS = [
+const SALE_BUDGET_PRESETS = [
   { key: 'all', label: 'Any Budget', min: undefined, max: undefined },
   { key: 'u25', label: 'Under ₹ 25 L', min: undefined, max: 2500000 },
   { key: '25-50', label: '₹ 25 L – ₹ 50 L', min: 2500000, max: 5000000 },
   { key: '50-100', label: '₹ 50 L – ₹ 1 Cr', min: 5000000, max: 10000000 },
   { key: '100p', label: '₹ 1 Cr+', min: 10000000, max: undefined },
+];
+
+const RENT_BUDGET_PRESETS = [
+  { key: 'all', label: 'Any Monthly Rent', min: undefined, max: undefined },
+  { key: 'u10k', label: 'Under ₹ 10,000', min: undefined, max: 10000 },
+  { key: '10-25k', label: '₹ 10,000 – ₹ 25,000', min: 10000, max: 25000 },
+  { key: '25-50k', label: '₹ 25,000 – ₹ 50,000', min: 25000, max: 50000 },
+  { key: '50kp', label: '₹ 50,000+', min: 50000, max: undefined },
+];
+
+const PG_BUDGET_PRESETS = [
+  { key: 'all', label: 'Any PG Rent', min: undefined, max: undefined },
+  { key: 'u5k', label: 'Under ₹ 5,000', min: undefined, max: 5000 },
+  { key: '5-10k', label: '₹ 5,000 – ₹ 10,000', min: 5000, max: 10000 },
+  { key: '10-20k', label: '₹ 10,000 – ₹ 20,000', min: 10000, max: 20000 },
+  { key: '20kp', label: '₹ 20,000+', min: 20000, max: undefined },
 ];
 
 export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> = ({
@@ -75,6 +110,10 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   );
   const [subcatType, setSubcatType] = useState<number | undefined>(initialSubcatType);
   const [transactionType, setTransactionType] = useState<number | undefined>(undefined);
+  const [furnishedType, setFurnishedType] = useState<string | undefined>(undefined);
+  const [pgGender, setPgGender] = useState<number | undefined>(undefined);
+  const [pgRoomType, setPgRoomType] = useState<number | undefined>(undefined);
+  const [pgFoodOption, setPgFoodOption] = useState<number | undefined>(undefined);
   const [sourceType, setSourceType] = useState<number | undefined>(undefined);
   const [bhk, setBhk] = useState<number | undefined>(undefined);
   const [budgetKey, setBudgetKey] = useState('all');
@@ -89,22 +128,59 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   const didMountRef = useRef(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
-  // Debounce location text input
+  const isPG = propertyType === 3;
+  const isRent = propertyType === 1;
+  const isBuy = propertyType === 2 || propertyType === undefined;
+  const budgetPresets = isPG
+    ? PG_BUDGET_PRESETS
+    : isRent
+      ? RENT_BUDGET_PRESETS
+      : SALE_BUDGET_PRESETS;
+  const showBhk = !isPG && (lookingTypes.length === 0 || lookingTypes.includes(1));
+
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(locationQuery.trim()), 350);
     return () => clearTimeout(t);
   }, [locationQuery]);
 
+  const handlePropertyTypeSwitch = (nextType: number | undefined) => {
+    setPropertyType(nextType);
+    setBudgetKey('all');
+    if (nextType === 3) {
+      // PG: clear Sale/Rent/BHK/Category filters
+      setLookingTypes([]);
+      setTransactionType(undefined);
+      setFurnishedType(undefined);
+      setBhk(undefined);
+    } else if (nextType === 1) {
+      // Rent: clear Sale & PG filters
+      setTransactionType(undefined);
+      setPgGender(undefined);
+      setPgRoomType(undefined);
+      setPgFoodOption(undefined);
+    } else {
+      // Buy or All: clear Rent & PG filters
+      setFurnishedType(undefined);
+      setPgGender(undefined);
+      setPgRoomType(undefined);
+      setPgFoodOption(undefined);
+    }
+  };
+
   const buildQuery = useCallback(
     (offset: number) => {
-      const budget = BUDGET_PRESETS.find((b) => b.key === budgetKey);
+      const budget = budgetPresets.find((b) => b.key === budgetKey);
       return {
         property_type: propertyType,
-        looking_types: lookingTypes.length > 0 ? lookingTypes : undefined,
+        looking_types: !isPG && lookingTypes.length > 0 ? lookingTypes : undefined,
         looking_subcat_type: subcatType,
-        transaction_type: transactionType,
+        transaction_type: isBuy ? transactionType : undefined,
+        furnished_type: isRent ? furnishedType : undefined,
+        pg_gender: isPG ? pgGender : undefined,
+        pg_room_type: isPG ? pgRoomType : undefined,
+        pg_food_option: isPG ? pgFoodOption : undefined,
         source_type: sourceType,
-        bhk,
+        bhk: showBhk ? bhk : undefined,
         min_price: budget?.min,
         max_price: budget?.max,
         city: city || undefined,
@@ -115,20 +191,28 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       };
     },
     [
+      budgetPresets,
+      budgetKey,
       propertyType,
+      isPG,
+      isBuy,
+      isRent,
+      showBhk,
       lookingTypes,
       subcatType,
       transactionType,
+      furnishedType,
+      pgGender,
+      pgRoomType,
+      pgFoodOption,
       sourceType,
       bhk,
-      budgetKey,
       city,
       featuredOnly,
       debouncedQuery,
     ]
   );
 
-  // Re-fetch from offset 0 whenever filters change (after initial SSR mount)
   useEffect(() => {
     if (!didMountRef.current) {
       didMountRef.current = true;
@@ -151,7 +235,6 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
     };
   }, [buildQuery]);
 
-  // Infinite scroll observer
   const hasMore = items.length < total;
   const loadMore = useCallback(async () => {
     if (loading || loadingMore || !hasMore) return;
@@ -192,6 +275,10 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
     setLookingTypes([]);
     setSubcatType(undefined);
     setTransactionType(undefined);
+    setFurnishedType(undefined);
+    setPgGender(undefined);
+    setPgRoomType(undefined);
+    setPgFoodOption(undefined);
     setSourceType(undefined);
     setBhk(undefined);
     setBudgetKey('all');
@@ -204,9 +291,10 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
 
   const filterSidebarContent = (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-      {/* Red Filter Header */}
       <div className="bg-[#E51D24] text-white px-4 py-3 flex items-center justify-between">
-        <span className="text-sm font-extrabold tracking-wide">Filter</span>
+        <span className="text-sm font-extrabold tracking-wide">
+          Filter {isPG ? '(PG)' : isRent ? '(Rent)' : propertyType === 2 ? '(Buy)' : ''}
+        </span>
         <button
           type="button"
           onClick={handleResetFilters}
@@ -265,7 +353,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setPropertyType(active ? undefined : opt.id)}
+                  onClick={() => handlePropertyTypeSwitch(active ? undefined : opt.id)}
                   className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
@@ -280,84 +368,194 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
           </div>
         </div>
 
-        {/* Type of Property */}
-        <div className="border-t border-slate-100 pt-4">
-          <label className="block font-extrabold text-slate-800 mb-2">Type of Property</label>
-          <div className="space-y-2">
-            {LOOKING_TYPE_OPTIONS.map((opt) => {
-              const checked = lookingTypes.includes(opt.id);
-              return (
-                <label
-                  key={opt.id}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleLookingType(opt.id)}
-                    className="rounded border-slate-300 text-[#291BB0]"
-                  />
-                  <span className="font-semibold text-slate-700">{opt.label}</span>
-                </label>
-              );
-            })}
+        {/* Type of Property (Only Buy & Rent) */}
+        {!isPG && (
+          <div className="border-t border-slate-100 pt-4">
+            <label className="block font-extrabold text-slate-800 mb-2">Type of Property</label>
+            <div className="space-y-2">
+              {LOOKING_TYPE_OPTIONS.map((opt) => {
+                const checked = lookingTypes.includes(opt.id);
+                return (
+                  <label
+                    key={opt.id}
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleLookingType(opt.id)}
+                      className="rounded border-slate-300 text-[#291BB0]"
+                    />
+                    <span className="font-semibold text-slate-700">{opt.label}</span>
+                  </label>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
-        {/* BHK */}
-        <div className="border-t border-slate-100 pt-4">
-          <label className="block font-extrabold text-slate-800 mb-2">BHK Configuration</label>
-          <div className="flex flex-wrap gap-1.5">
-            {BHK_OPTIONS.map((opt) => {
-              const active = bhk === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setBhk(active ? undefined : opt.id)}
-                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
-                    active
-                      ? 'bg-[#291BB0] border-[#291BB0] text-white'
-                      : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
+        {/* BHK (Only Residential Buy/Rent) */}
+        {showBhk && (
+          <div className="border-t border-slate-100 pt-4">
+            <label className="block font-extrabold text-slate-800 mb-2">BHK Configuration</label>
+            <div className="flex flex-wrap gap-1.5">
+              {BHK_OPTIONS.map((opt) => {
+                const active = bhk === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setBhk(active ? undefined : opt.id)}
+                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                      active
+                        ? 'bg-[#291BB0] border-[#291BB0] text-white'
+                        : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
-        {/* Sale Type */}
-        <div className="border-t border-slate-100 pt-4">
-          <label className="block font-extrabold text-slate-800 mb-2">Sale Type</label>
-          <div className="flex flex-wrap gap-2">
-            {SALE_TYPE_OPTIONS.map((opt) => {
-              const active = transactionType === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setTransactionType(active ? undefined : opt.id)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
-                    active
-                      ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
-                      : 'bg-white border-slate-200 text-slate-600'
-                  }`}
-                >
-                  {active ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
-                  {opt.label}
-                </button>
-              );
-            })}
+        {/* BUY ONLY: Sale Type */}
+        {isBuy && (
+          <div className="border-t border-slate-100 pt-4">
+            <label className="block font-extrabold text-slate-800 mb-2">Sale Type</label>
+            <div className="flex flex-wrap gap-2">
+              {SALE_TYPE_OPTIONS.map((opt) => {
+                const active = transactionType === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setTransactionType(active ? undefined : opt.id)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                      active
+                        ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                        : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                    }`}
+                  >
+                    {active ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
+
+        {/* RENT ONLY: Furnishing */}
+        {isRent && (
+          <div className="border-t border-slate-100 pt-4">
+            <label className="block font-extrabold text-slate-800 mb-2">Furnishing</label>
+            <div className="flex flex-wrap gap-2">
+              {FURNISHING_OPTIONS.map((f) => {
+                const active = furnishedType === f;
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setFurnishedType(active ? undefined : f)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                      active
+                        ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                        : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                    }`}
+                  >
+                    {active ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                    {f}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* PG ONLY: Gender, Room Type, Food Option */}
+        {isPG && (
+          <>
+            <div className="border-t border-slate-100 pt-4">
+              <label className="block font-extrabold text-slate-800 mb-2">Available For</label>
+              <div className="flex flex-wrap gap-2">
+                {PG_GENDER_OPTIONS.map((opt) => {
+                  const active = pgGender === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPgGender(active ? undefined : opt.id)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                        active
+                          ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                      }`}
+                    >
+                      {active ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="border-t border-slate-100 pt-4">
+              <label className="block font-extrabold text-slate-800 mb-2">Room Type</label>
+              <div className="flex flex-wrap gap-2">
+                {PG_ROOM_OPTIONS.map((opt) => {
+                  const active = pgRoomType === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPgRoomType(active ? undefined : opt.id)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                        active
+                          ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                      }`}
+                    >
+                      {active ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="border-t border-slate-100 pt-4">
+              <label className="block font-extrabold text-slate-800 mb-2">Food Option</label>
+              <div className="flex flex-wrap gap-2">
+                {PG_FOOD_OPTIONS.map((opt) => {
+                  const active = pgFoodOption === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPgFoodOption(active ? undefined : opt.id)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                        active
+                          ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                      }`}
+                    >
+                      {active ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
 
         {/* Listed By */}
         <div className="border-t border-slate-100 pt-4">
           <label className="block font-extrabold text-slate-800 mb-2">Listed By</label>
           <div className="flex flex-wrap gap-2">
-            {LISTED_BY_OPTIONS.map((opt) => {
+            {(isPG ? LISTED_BY_OPTIONS.filter((o) => o.id !== 3) : LISTED_BY_OPTIONS).map((opt) => {
               const active = sourceType === opt.id;
               return (
                 <button
@@ -367,7 +565,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                   className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
                     active
                       ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
-                      : 'bg-white border-slate-200 text-slate-600'
+                      : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
                   }`}
                 >
                   {active ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
@@ -380,13 +578,15 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
 
         {/* Budget */}
         <div className="border-t border-slate-100 pt-4">
-          <label className="block font-extrabold text-slate-800 mb-2">Budget</label>
+          <label className="block font-extrabold text-slate-800 mb-2">
+            {isPG || isRent ? 'Monthly Rent Budget' : 'Budget'}
+          </label>
           <select
             value={budgetKey}
             onChange={(e) => setBudgetKey(e.target.value)}
             className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold bg-white"
           >
-            {BUDGET_PRESETS.map((b) => (
+            {budgetPresets.map((b) => (
               <option key={b.key} value={b.key}>
                 {b.label}
               </option>
@@ -399,7 +599,6 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-      {/* Mobile Filter Toggle */}
       <div className="lg:hidden mb-4 flex items-center justify-between">
         <span className="text-xs font-bold text-slate-600">
           Showing {items.length} of {total} properties
@@ -415,7 +614,6 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Filter Sidebar */}
         <aside
           className={`lg:col-span-3 lg:sticky lg:top-24 ${
             mobileFiltersOpen ? 'block' : 'hidden lg:block'
@@ -424,7 +622,6 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
           {filterSidebarContent}
         </aside>
 
-        {/* Right Results + Infinite Scroll */}
         <div className="lg:col-span-9 space-y-5">
           <div className="hidden lg:flex items-center justify-between bg-white rounded-2xl border border-slate-200/80 px-5 py-3 shadow-xs">
             <span className="text-xs font-bold text-slate-600">
@@ -469,7 +666,6 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                 ))}
               </div>
 
-              {/* Infinite Scroll Sentinel */}
               <div ref={sentinelRef} className="py-4 text-center">
                 {loadingMore ? (
                   <span className="inline-flex items-center gap-2 text-xs font-bold text-[#291BB0]">

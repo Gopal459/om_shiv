@@ -192,6 +192,10 @@ async def list_public_properties(
     transaction_type: Optional[int] = Query(None, description="1=Resale, 2=New Property"),
     source_type: Optional[int] = Query(None, description="1=Agent, 2=Owner, 3=Builder"),
     bhk: Optional[int] = Query(None, description="1, 2, 3, or 4 (4+ BHK)"),
+    furnished_type: Optional[str] = Query(None, description="Furnished, Semi-Furnished, Unfurnished"),
+    pg_gender: Optional[int] = Query(None, description="1=Boys, 2=Girls, 3=Both"),
+    pg_room_type: Optional[int] = Query(None, description="1=Private, 2=Sharing, 3=Both"),
+    pg_food_option: Optional[int] = Query(None, description="1=With Food, 2=Without Food"),
     min_price: Optional[float] = Query(None),
     max_price: Optional[float] = Query(None),
     city: Optional[str] = Query(None),
@@ -231,6 +235,17 @@ async def list_public_properties(
             conditions.append(TblProperty.noof_bhk >= 4)
         else:
             conditions.append(TblProperty.noof_bhk == bhk)
+    if furnished_type and furnished_type.strip():
+        conditions.append(TblProperty.furnished_type.ilike(f"%{furnished_type.strip()}%"))
+    if pg_gender is not None or pg_room_type is not None or pg_food_option is not None:
+        pg_sub = select(TblPayingGuest.property_id)
+        if pg_gender is not None:
+            pg_sub = pg_sub.where(TblPayingGuest.gender == pg_gender)
+        if pg_room_type is not None:
+            pg_sub = pg_sub.where(TblPayingGuest.room_type == pg_room_type)
+        if pg_food_option is not None:
+            pg_sub = pg_sub.where(TblPayingGuest.food_option == pg_food_option)
+        conditions.append(TblProperty.property_id.in_(pg_sub))
     if min_price is not None:
         conditions.append(TblProperty.expected_price >= min_price)
     if max_price is not None:
