@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Loader2, Plus, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import { Check, Loader2, Plus, RotateCcw, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import type { PublicProperty } from '@/types/website';
-import { fetchPublicPropertiesPaged } from '@/lib/api';
+import { aiSearchProperties, fetchPublicPropertiesPaged, type AISearchResponse } from '@/lib/api';
 import { PropertyCard } from '@/components/PropertyCard';
 
 interface PropertiesExplorerClientProps {
@@ -143,8 +143,65 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
 
+  // AI Smart Search & Multi-Turn Context State
+  const [aiQuery, setAiQuery] = useState(initialSearch);
+  const [aiState, setAiState] = useState<AISearchResponse | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const skipNextFilterFetchRef = useRef(false);
+
   const didMountRef = useRef(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  const runAiSearch = useCallback(
+    async (rawQuery: string, useContext = true) => {
+      const q = rawQuery.trim();
+      if (!q) return;
+      setAiLoading(true);
+      let prevFilters: Record<string, any> | null = null;
+      if (useContext && typeof window !== 'undefined') {
+        try {
+          const saved = sessionStorage.getItem('alwarmap_ai_search_ctx');
+          if (saved) prevFilters = JSON.parse(saved);
+        } catch {}
+      }
+      const tabName = propertyType === 1 ? 'rent' : propertyType === 3 ? 'pg' : propertyType === 2 ? 'buy' : undefined;
+      const res = await aiSearchProperties({
+        query: q,
+        tab: tabName,
+        previous_filters: prevFilters,
+      });
+      setAiLoading(false);
+      if (!res) return;
+
+      setAiState(res);
+      setItems(res.items);
+      setTotal(res.total_found);
+
+      // Sync parsed filters into sidebar without double-fetching
+      const pf = res.parsed_filters || {};
+      skipNextFilterFetchRef.current = true;
+      if (pf.listing_type) setPropertyType(Number(pf.listing_type));
+      if (pf.category_code) setLookingTypes([Number(pf.category_code)]);
+      if (pf.sub_category_code) setSubcatType(Number(pf.sub_category_code));
+      if (pf.bhk) setBhk(Number(pf.bhk));
+      if (pf.locality) setLocationQuery(String(pf.locality));
+
+      if (typeof window !== 'undefined') {
+        try {
+          sessionStorage.setItem('alwarmap_ai_search_ctx', JSON.stringify(pf));
+        } catch {}
+      }
+    },
+    [propertyType]
+  );
+
+  useEffect(() => {
+    if (initialSearch && initialSearch.trim().length > 0) {
+      runAiSearch(initialSearch, false);
+    }
+    // Run once on initial mount if search query came from HeroSearch
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const isPG = propertyType === 3;
   const isRent = propertyType === 1;
@@ -254,6 +311,10 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   useEffect(() => {
     if (!didMountRef.current) {
       didMountRef.current = true;
+      return;
+    }
+    if (skipNextFilterFetchRef.current) {
+      skipNextFilterFetchRef.current = false;
       return;
     }
     let cancelled = false;
@@ -688,6 +749,83 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
         </aside>
 
         <div className="lg:col-span-9 space-y-5">
+          {/* AI Smart Search Bar (Supports Hinglish / Multi-Turn Follow-ups) */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              runAiSearch(aiQuery, true);
+            }}
+            className="bg-white rounded-2xl border border-slate-200/90 p-3 shadow-xs flex flex-col sm:flex-row gap-2.5"
+          >
+            <div className="flex-1 flex items-center gap-2 px-3 py-2 rounded-xl bg-[#F5F6FB] border border-slate-200/70 focus-within:bg-white focus-within:border-[#291BB0]">
+              <Sparkles className="w-4 h-4 text-[#F04B42] shrink-0" />
+              <input
+                type="text"
+                value={aiQuery}
+                onChange={(e) => setAiQuery(e.target.value)}
+                placeholder='Ask AI: e.g. "2 BHK flat in Tijara Road under 50 lakh" or "aur sasta dikhao"'
+                className="w-full text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 bg-transparent focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={aiLoading}
+              className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#291BB0] hover:bg-[#1E138B] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+            >
+              {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+              {aiLoading ? 'Searching...' : 'AI Search'}
+            </button>
+          </form>
+
+          {/* AI Insight / Relaxation / Clarification Banner */}
+          {aiState && (
+            <div className="bg-indigo-50/80 border border-indigo-200/80 rounded-2xl p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#291BB0]">
+                  <Sparkles className="w-4 h-4 text-[#F04B42]" />
+                  <span>{aiState.response_text}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAiState(null);
+                    setAiQuery('');
+                    if (typeof window !== 'undefined') sessionStorage.removeItem('alwarmap_ai_search_ctx');
+                    handleResetFilters();
+                  }}
+                  className="text-[11px] font-bold text-slate-500 hover:text-slate-800 underline cursor-pointer"
+                >
+                  Clear AI Context
+                </button>
+              </div>
+
+              {aiState.clarification_needed && aiState.clarifying_question && (
+                <div className="pt-1 space-y-2">
+                  <p className="text-xs font-semibold text-slate-700">
+                    {aiState.clarifying_question}
+                  </p>
+                  {aiState.suggested_chips && aiState.suggested_chips.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {aiState.suggested_chips.map((chip) => (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => {
+                            setAiQuery(chip);
+                            runAiSearch(chip, true);
+                          }}
+                          className="px-3 py-1 rounded-full bg-white border border-indigo-200 text-[11px] font-bold text-[#291BB0] hover:bg-[#291BB0] hover:text-white transition-colors cursor-pointer"
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="hidden lg:flex items-center justify-between bg-white rounded-2xl border border-slate-200/80 px-5 py-3 shadow-xs">
             <span className="text-xs font-bold text-slate-600">
               Showing <strong className="text-slate-900">{items.length}</strong> of{' '}

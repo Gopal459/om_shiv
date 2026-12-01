@@ -32,7 +32,7 @@ export const HeroSearch: React.FC = () => {
       return;
     }
     const base = activeTab === 'rent' ? '/rent' : activeTab === 'pg' ? '/pg' : '/buy';
-    router.push(trimmed ? `${base}?search=${encodeURIComponent(trimmed)}` : base);
+    router.push(trimmed ? `${base}?search=${encodeURIComponent(trimmed)}&ai=1` : base);
   };
 
   return (

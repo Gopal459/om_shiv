@@ -5,7 +5,7 @@ import os
 import secrets
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -181,6 +181,38 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
         data["feature_gatedcomm"] = prop.feature_gatedcomm
         data["feature_security"] = prop.feature_security
     return data
+
+
+class PublicAISearchRequest(BaseModel):
+    query: str = Field(..., max_length=250)
+    tab: Optional[str] = Field(default=None, description="buy | rent | pg")
+    previous_filters: Optional[Dict[str, Any]] = None
+    language: str = Field(default="en")
+
+
+@router.post("/ai-search", status_code=status.HTTP_200_OK)
+async def public_ai_property_search(
+    payload: PublicAISearchRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """AI-powered conversational property search with fast-path, cache, timeout fallback, fuzzy locality, ambiguity & relaxation."""
+    from app.services.ai.agents.property_search_agent import PropertySearchAgent
+
+    client_ip = request.client.host if request.client else "anon"
+    agent = PropertySearchAgent(db=db)
+    result = await agent.smart_search_tbl_properties(
+        query=payload.query,
+        tab=payload.tab,
+        previous_filters=payload.previous_filters,
+        client_key=client_ip,
+        language=payload.language,
+    )
+    rows = result.pop("rows", [])
+    items = [_serialize_public_property(r, include_description=False) for r in rows]
+    result["items"] = items
+    result["total_found"] = len(items)
+    return result
 
 
 @router.get("/properties", status_code=status.HTTP_200_OK)

@@ -138,6 +138,47 @@ export async function fetchPublicPropertiesPaged(
   return { total: 0, items: [] };
 }
 
+export interface AISearchResponse {
+  success: boolean;
+  query: string;
+  parsed_filters: Record<string, any>;
+  confidence_score: number;
+  clarification_needed: boolean;
+  clarifying_question?: string | null;
+  suggested_chips: string[];
+  relaxation_applied: boolean;
+  relaxation_reason?: string | null;
+  cache_hit: boolean;
+  fast_path: boolean;
+  response_text: string;
+  total_found: number;
+  items: PublicProperty[];
+}
+
+export async function aiSearchProperties(payload: {
+  query: string;
+  tab?: string;
+  previous_filters?: Record<string, any> | null;
+  language?: string;
+}): Promise<AISearchResponse | null> {
+  try {
+    const res = await fetch(`${API_BASE}/v1/public/ai-search`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const rawItems: PublicProperty[] = Array.isArray(data?.items) ? data.items : [];
+    return {
+      ...data,
+      items: rawItems.map((it, idx) => enrichProperty(it, idx)),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchPublicProperties(params?: PublicPropertiesQuery): Promise<PublicProperty[]> {
   try {
     const paged = await fetchPublicPropertiesPaged(params);
