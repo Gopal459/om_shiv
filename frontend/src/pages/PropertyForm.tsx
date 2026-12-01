@@ -328,85 +328,158 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         if (!res.ok) throw new Error('Failed to load property details');
         const data = await res.json();
 
-        setPropertyType(data.property_type || 2);
-        setLookingType(data.looking_type || 1);
-        setSubcatType(data.looking_subcat_type || 1);
+        setPropertyType(data.property_type != null ? Number(data.property_type) : 2);
+        setLookingType(data.looking_type != null ? Number(data.looking_type) : 1);
+        setSubcatType(data.looking_subcat_type != null ? Number(data.looking_subcat_type) : 1);
         setOwnerName(data.source_owner_name || '');
         setOwnerEmail(data.source_owner_email || '');
         setOwnerMobile(data.source_owner_mobile || '');
-        setSourceType(data.source_type || 2);
+        setSourceType(data.source_type != null ? Number(data.source_type) : 2);
+        if (data.created_date) setPostedDate(String(data.created_date).split('T')[0]);
+        if (data.expire_date) setExpireDate(String(data.expire_date).split('T')[0]);
         setSublocality(data.sublocality_address || '');
         setLocationText(data.location || '');
         setNearbyArea(data.nearby_area || '');
-        setPincode(data.pincode || '301001');
+        setPincode(data.pincode && data.pincode !== '0' ? String(data.pincode) : '301001');
         setLat(data.location_lat || '27.5530');
         setLong(data.location_long || '76.6346');
         setUnitStreet(data.street_no || '');
-        setArea(data.area || '1000');
-        setExpectedPrice(String(data.expected_price || 0));
-        setPriceNegotiable(data.price_negociable === 1);
-        setExtraCharge(data.extra_charge_apply === 1);
-        setTransactionType(data.transaction_type || 1);
-        setPropertyOwnership(data.property_ownership || 2);
-        setPossessionStatus(data.possession_status || 1);
+        const rawArea = data.area && data.area !== '0' ? String(data.area) : '';
+        const rawSuperArea = data.super_area && data.super_area !== '0' ? String(data.super_area) : rawArea;
+        const rawCarpetArea = data.carpet_area && data.carpet_area !== '0' ? String(data.carpet_area) : '';
+        setArea(rawArea || rawSuperArea || '');
+        setSuperArea(rawSuperArea || '');
+        setCarpetArea(rawCarpetArea || '');
+        setExpectedPrice(data.expected_price != null ? String(data.expected_price) : '0');
+        setPricePerUnit(data.priceper_unitvalue != null ? String(data.priceper_unitvalue) : '0');
+        setPriceNegotiable(Number(data.price_negociable) === 1);
+        setExtraCharge(Number(data.extra_charge_apply) === 1);
+        setTransactionType(data.transaction_type != null && Number(data.transaction_type) > 0 ? Number(data.transaction_type) : 1);
+        setPropertyOwnership(data.property_ownership != null ? Number(data.property_ownership) : 2);
+        setPossessionStatus(data.possession_status != null ? Number(data.possession_status) : 1);
         setConstructionAge(data.construction_age || '0-1 Year');
-        setSuperArea(data.super_area || '1200');
-        setCarpetArea(data.carpet_area || '950');
-        setNoofBhk(data.noof_bhk || 2);
+        setNoofBhk(data.noof_bhk != null ? Number(data.noof_bhk) : 2);
+        setConstructedFloors(data.constructed_floors != null ? Number(data.constructed_floors) : 1);
+        setTotalFloors(data.noof_floors != null ? Number(data.noof_floors) : 4);
+        setWhichFloor(data.property_which_floors != null && data.property_which_floors !== '' ? String(data.property_which_floors) : '2');
+        setBalconies(data.balcony != null ? Number(data.balcony) : 1);
         setProjectName(data.project_name || '');
-        setRoadWidth(data.width_facing_road || '40');
-        setFacing(data.facing || 1);
-        setIsCorner(data.corner === 1);
-        setBoundary(data.boundary === 1);
+        setRoadWidth(data.width_facing_road != null && data.width_facing_road !== '' ? String(data.width_facing_road) : '40');
+        setFacing(data.facing != null && Number(data.facing) > 0 ? Number(data.facing) : 1);
+        setIsCorner(Number(data.corner) === 1);
+        setBoundary(Number(data.boundary) === 1);
         setRentalAllowFor(data.rentalallow_forid || 'Family');
-        setWhichPartToRent(data.whichpart_torent || 1);
-        setFloorToRent(data.floor_torent || 0);
+        setWhichPartToRent(data.whichpart_torent != null ? Number(data.whichpart_torent) : 1);
+        setFloorToRent(data.floor_torent != null ? Number(data.floor_torent) : 0);
         setDescription(data.description || '');
 
         if (data.images) {
-          try {
-            const parsed = JSON.parse(data.images);
-            if (Array.isArray(parsed)) setImages(parsed);
-          } catch {
-            setImages([data.images]);
+          let parsedImages: string[] = [];
+          if (Array.isArray(data.images)) {
+            parsedImages = data.images;
+          } else if (typeof data.images === 'string') {
+            const trimmed = data.images.trim();
+            if (trimmed.startsWith('[')) {
+              try {
+                const parsed = JSON.parse(trimmed);
+                if (Array.isArray(parsed)) parsedImages = parsed;
+              } catch {
+                parsedImages = trimmed.split(',').map((s: string) => s.trim()).filter(Boolean);
+              }
+            } else {
+              parsedImages = trimmed.split(',').map((s: string) => s.trim()).filter(Boolean);
+            }
           }
+          setImages(
+            parsedImages
+              .map((u) => String(u).trim())
+              .filter(Boolean)
+              .map((u) => (u.startsWith('uploads/') ? `/${u}` : u))
+          );
+        } else {
+          setImages([]);
         }
 
         if (data.pg_details) {
           setPgName(data.pg_details.pg_name || '');
-          setPgCategory(data.pg_details.available_category || 1);
-          setPgGender(data.pg_details.gender || 1);
-          setPgRoomType(data.pg_details.room_type || 1);
-          setPgFoodOption(data.pg_details.food_option || 2);
-          setPgFoodType(data.pg_details.food_type || 1);
-          if (data.pg_details.meal_type) {
-            setPgMeals(data.pg_details.meal_type.split(',').map((s: string) => s.trim()));
-          }
+          setPgCategory(data.pg_details.available_category != null ? Number(data.pg_details.available_category) : 1);
+          setPgGender(data.pg_details.gender != null ? Number(data.pg_details.gender) : 1);
+          setPgRoomType(data.pg_details.room_type != null ? Number(data.pg_details.room_type) : 1);
+          setPgFoodOption(data.pg_details.food_option != null ? Number(data.pg_details.food_option) : 2);
+          setPgFoodType(data.pg_details.food_type != null ? Number(data.pg_details.food_type) : 1);
+          setPgSmoking(Number(data.pg_details.smoking) === 1);
+          setPgAlcohol(Number(data.pg_details.alcohol) === 1);
+          setPgMeals(
+            data.pg_details.meal_type
+              ? String(data.pg_details.meal_type).split(',').map((s: string) => s.trim()).filter(Boolean)
+              : []
+          );
         }
 
-        // Parse amenities from saved flags and amenities JSON
+        // Parse amenities from saved flags and amenities JSON or comma-separated labels
         const selected = new Set<string>();
-        if (data.feature_watersupply === 1) selected.add('WATER_SUPPLY');
-        if (data.feature_electricityconnection === 1) selected.add('ELECTRICITY');
-        if (data.featurepowerbackup === 1) selected.add('POWER_BACKUP');
-        if (data.feature_lift === 1) selected.add('LIFT');
-        if (data.feature_park === 1) selected.add('PARK');
-        if (data.feature_ownparking === 1) selected.add('OWN_PARKING');
-        if (data.feature_visitparking === 1) selected.add('VISITOR_PARKING');
-        if (data.feature_intercomfac === 1) selected.add('INTERCOM');
-        if (data.feature_clubhosue === 1) selected.add('CLUB_HOUSE');
-        if (data.feature_swimming === 1) selected.add('SWIMMING_POOL');
-        if (data.feature_fitness === 1) selected.add('GYM');
-        if (data.feature_gatedcomm === 1) selected.add('GATED_COMMUNITY');
-        if (data.feature_security === 1) selected.add('SECURITY');
+        if (Number(data.feature_watersupply) === 1) selected.add('WATER_SUPPLY');
+        if (Number(data.feature_electricityconnection) === 1) selected.add('ELECTRICITY');
+        if (Number(data.featurepowerbackup) === 1) selected.add('POWER_BACKUP');
+        if (Number(data.feature_lift) === 1) selected.add('LIFT');
+        if (Number(data.feature_park) === 1) selected.add('PARK');
+        if (Number(data.feature_ownparking) === 1) selected.add('OWN_PARKING');
+        if (Number(data.feature_visitparking) === 1) selected.add('VISITOR_PARKING');
+        if (Number(data.feature_intercomfac) === 1) selected.add('INTERCOM');
+        if (Number(data.feature_clubhosue) === 1) selected.add('CLUB_HOUSE');
+        if (Number(data.feature_swimming) === 1) selected.add('SWIMMING_POOL');
+        if (Number(data.feature_fitness) === 1) selected.add('GYM');
+        if (Number(data.feature_gatedcomm) === 1) selected.add('GATED_COMMUNITY');
+        if (Number(data.feature_security) === 1) selected.add('SECURITY');
 
         if (data.amenities) {
-          try {
-            const parsedAmenities = JSON.parse(data.amenities);
-            if (Array.isArray(parsedAmenities)) {
-              parsedAmenities.forEach((a: string) => selected.add(a));
+          let rawAmenities: string[] = [];
+          if (Array.isArray(data.amenities)) {
+            rawAmenities = data.amenities;
+          } else if (typeof data.amenities === 'string') {
+            const trimmed = data.amenities.trim();
+            if (trimmed.startsWith('[')) {
+              try {
+                const parsedAmenities = JSON.parse(trimmed);
+                if (Array.isArray(parsedAmenities)) rawAmenities = parsedAmenities;
+              } catch {
+                rawAmenities = trimmed.split(',').map((s: string) => s.trim()).filter(Boolean);
+              }
+            } else {
+              rawAmenities = trimmed.split(',').map((s: string) => s.trim()).filter(Boolean);
             }
-          } catch {}
+          }
+          const labelToCode: Record<string, string> = {
+            'water supply': 'WATER_SUPPLY',
+            'electricity': 'ELECTRICITY',
+            'electricity con.': 'ELECTRICITY',
+            'power backup': 'POWER_BACKUP',
+            '100% power backup': 'POWER_BACKUP',
+            'lift': 'LIFT',
+            'elevator / lift': 'LIFT',
+            'park': 'PARK',
+            'park / green zone': 'PARK',
+            'own parking': 'OWN_PARKING',
+            'covered car parking': 'OWN_PARKING',
+            'visitor parking': 'VISITOR_PARKING',
+            'intercom': 'INTERCOM',
+            'intercom facility': 'INTERCOM',
+            'club house': 'CLUB_HOUSE',
+            'club house / hall': 'CLUB_HOUSE',
+            'swimming pool': 'SWIMMING_POOL',
+            'gym': 'GYM',
+            'fitness gym center': 'GYM',
+            'security': 'SECURITY',
+            '24x7 security & cctv': 'SECURITY',
+            'gated community': 'GATED_COMMUNITY',
+            'gated township': 'GATED_COMMUNITY',
+          };
+          rawAmenities.forEach((a: string) => {
+            const val = String(a).trim();
+            if (!val) return;
+            const mapped = labelToCode[val.toLowerCase()];
+            selected.add(mapped || val);
+          });
         }
         setSelectedAmenities(Array.from(selected));
       } catch (err: any) {
@@ -683,10 +756,12 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
       construction_age: constructionAge,
       super_area: superArea,
       carpet_area: carpetArea,
+      area: area || superArea || '0',
       noof_bhk: noofBhk,
       constructed_floors: constructedFloors,
       noof_floors: totalFloors,
       property_which_floors: whichFloor,
+      balcony: balconies,
       project_name: projectName.trim() || null,
       rentalallow_forid: rentalAllowFor,
       whichpart_torent: whichPartToRent,
@@ -2066,11 +2141,12 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                     }`}
                   >
                     <img
-                      src={img}
+                      src={img.startsWith('uploads/') ? `/${img}` : img}
                       alt={`Property ${idx + 1}`}
                       className="w-full h-full object-cover"
                       onError={(e) => {
-                        (e.target as any).src = 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=400&q=80';
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=400&q=80';
                       }}
                     />
 

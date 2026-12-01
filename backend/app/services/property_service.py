@@ -449,7 +449,7 @@ async def update_tbl_property(
     db: AsyncSession,
 ) -> Optional[dict]:
     """Updates property fields with conditional logic."""
-    from app.models.properties import TblProperty
+    from app.models.properties import TblProperty, TblPayingGuest
     stmt = select(TblProperty).where(TblProperty.property_id == property_id)
     prop = (await db.execute(stmt)).scalar_one_or_none()
     if not prop:
@@ -460,6 +460,19 @@ async def update_tbl_property(
         if hasattr(prop, k):
             setattr(prop, k, v)
     prop.modified_date = datetime.now(timezone.utc)
+
+    if payload.pg_details is not None:
+        pg_stmt = select(TblPayingGuest).where(TblPayingGuest.property_id == property_id)
+        pg = (await db.execute(pg_stmt)).scalar_one_or_none()
+        pg_dict = payload.pg_details.model_dump(exclude_unset=True)
+        if pg:
+            for k, v in pg_dict.items():
+                if hasattr(pg, k):
+                    setattr(pg, k, v)
+            pg.updated_at = datetime.now(timezone.utc)
+        else:
+            pg = TblPayingGuest(property_id=property_id, **pg_dict)
+            db.add(pg)
 
     await db.commit()
     return await get_tbl_property_by_id(property_id, db)
