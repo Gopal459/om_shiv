@@ -234,6 +234,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       subItems: [
         { label: 'Channel Partners', path: '/franchise?type=partners' },
         { label: 'Franchise Outlets', path: '/franchise?type=outlets' },
+        { label: 'Website Requests', path: '/franchise?type=requests' },
       ],
     },
     {
