@@ -27,13 +27,14 @@ export const PageHeroBanner: React.FC<PageHeroBannerProps> = ({
   children,
 }) => {
   return (
-    <section className="relative overflow-hidden bg-[#150D5E] text-white">
+    <section className="relative overflow-hidden bg-gradient-to-br from-[#150D5E] via-[#22168F] to-[#150D5E] text-white">
       <img
         src="/images/hero-alwar-palace.jpg"
         alt={title}
-        className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
+        className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none"
       />
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 animate-fade-up">
+      <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[#F04B42]/15 blur-3xl pointer-events-none" />
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-14 animate-fade-up">
         {/* Breadcrumb */}
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-indigo-200 mb-3">
           {breadcrumbs.map((b, idx) => (

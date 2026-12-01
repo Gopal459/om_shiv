@@ -31,9 +31,9 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
         : 'bg-[#291BB0] text-white';
 
   return (
-    <article className="group bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 flex flex-col">
+    <article className="group bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col">
       {/* Image */}
-      <div className="relative h-44 bg-slate-100 overflow-hidden">
+      <div className="relative h-48 bg-slate-100 overflow-hidden">
         <Link href={`/properties/${property.slug}`} className="block w-full h-full">
           <img
             src={property.imageUrl || '/images/prop-apartment.svg'}
@@ -41,7 +41,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
             onError={(e) => {
               e.currentTarget.src = '/images/prop-apartment.svg';
             }}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           />
         </Link>
         <span
@@ -53,7 +53,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
           type="button"
           onClick={() => toggleWishlist(property.property_id)}
           aria-label="Save to wishlist"
-          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/95 hover:bg-white shadow-sm flex items-center justify-center transition-colors cursor-pointer"
+          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/95 hover:bg-white hover:scale-110 active:scale-95 shadow-sm flex items-center justify-center transition-all cursor-pointer"
         >
           <Heart
             className={`w-4 h-4 ${liked ? 'fill-[#F04B42] text-[#F04B42]' : 'text-slate-600'}`}

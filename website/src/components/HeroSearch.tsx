@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Compass, MapPin, Search } from 'lucide-react';
+import { Compass, Loader2, MapPin, Search } from 'lucide-react';
 
 const SEARCH_TABS = [
   { key: 'buy', label: 'Buy' },
@@ -23,16 +23,26 @@ export const HeroSearch: React.FC = () => {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<'buy' | 'rent' | 'pg' | 'projects'>('buy');
   const [query, setQuery] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
+
+  const triggerNavigation = (targetUrl: string) => {
+    if (isSearching) return;
+    setIsSearching(true);
+    setTimeout(() => {
+      router.push(targetUrl);
+    }, 180);
+  };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSearching) return;
     const trimmed = query.trim();
     if (activeTab === 'projects') {
-      router.push(trimmed ? `/projects?search=${encodeURIComponent(trimmed)}` : '/projects');
+      triggerNavigation(trimmed ? `/projects?search=${encodeURIComponent(trimmed)}` : '/projects');
       return;
     }
     const base = activeTab === 'rent' ? '/rent' : activeTab === 'pg' ? '/pg' : '/buy';
-    router.push(trimmed ? `${base}?search=${encodeURIComponent(trimmed)}&ai=1` : base);
+    triggerNavigation(trimmed ? `${base}?search=${encodeURIComponent(trimmed)}&ai=1` : base);
   };
 
   return (
@@ -78,7 +88,16 @@ export const HeroSearch: React.FC = () => {
           </p>
 
           {/* Search Widget */}
-          <div className="mt-6 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-[0_14px_40px_rgba(41,27,176,0.08)] p-4">
+          <div
+            className={`relative mt-6 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-[0_14px_40px_rgba(41,27,176,0.08)] p-4 transition-all duration-200 ${
+              isSearching ? 'opacity-90 scale-[0.99]' : ''
+            }`}
+          >
+            {isSearching && (
+              <div className="absolute top-0 left-0 right-0 h-1 bg-[#291BB0]/15 overflow-hidden rounded-t-2xl">
+                <div className="h-full w-1/2 bg-gradient-to-r from-[#291BB0] to-[#F04B42] animate-pulse" />
+              </div>
+            )}
             {/* 4 Tabs */}
             <div className="flex flex-wrap gap-2 mb-3">
               {SEARCH_TABS.map((t) => {
@@ -114,10 +133,15 @@ export const HeroSearch: React.FC = () => {
               </div>
               <button
                 type="submit"
-                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-sm font-bold shadow-sm transition-colors cursor-pointer"
+                disabled={isSearching}
+                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-sm font-bold shadow-sm hover:shadow-md transition-all cursor-pointer disabled:opacity-75"
               >
-                <Search className="w-4 h-4" />
-                Search
+                {isSearching ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Search className="w-4 h-4" />
+                )}
+                {isSearching ? 'Searching...' : 'Search'}
               </button>
             </form>
 
@@ -135,7 +159,8 @@ export const HeroSearch: React.FC = () => {
                       .replace(/&/g, 'and')
                       .replace(/[^a-z0-9]+/g, '-')
                       .replace(/^-+|-+$/g, '');
-                    router.push(`/properties/location/${slug}`);
+                    setQuery(loc);
+                    triggerNavigation(`/properties/location/${slug}`);
                   }}
                   className="px-2.5 py-1 rounded-md bg-[#F5F6FB] hover:bg-[#291BB0]/10 text-[11px] font-semibold text-[#291BB0] transition-colors cursor-pointer"
                 >

@@ -839,13 +839,28 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
             )}
           </div>
 
-          {loading && items.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-16 text-center">
-              <Loader2 className="w-7 h-7 animate-spin text-[#291BB0] mx-auto" />
-              <p className="text-xs font-semibold text-slate-500 mt-2">Loading properties...</p>
+          {(loading || aiLoading) && items.length === 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm"
+                >
+                  <div className="h-48 skeleton-shimmer" />
+                  <div className="p-4 space-y-3">
+                    <div className="h-5 w-28 rounded-md skeleton-shimmer" />
+                    <div className="h-4 w-3/4 rounded-md skeleton-shimmer" />
+                    <div className="h-3 w-1/2 rounded-md skeleton-shimmer" />
+                    <div className="pt-3 border-t border-slate-100 flex gap-2">
+                      <div className="h-3 w-16 rounded skeleton-shimmer" />
+                      <div className="h-3 w-16 rounded skeleton-shimmer" />
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           ) : items.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-14 text-center shadow-sm">
+            <div className="animate-fade-up bg-white rounded-2xl border border-slate-200 p-14 text-center shadow-sm">
               <p className="text-base font-extrabold text-slate-900">
                 No results matching your search!
               </p>
@@ -855,7 +870,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="inline-flex items-center gap-1.5 mt-4 px-5 py-2.5 rounded-lg bg-[#E51D24] hover:bg-[#c9161d] text-white text-xs font-extrabold cursor-pointer"
+                className="inline-flex items-center gap-1.5 mt-4 px-5 py-2.5 rounded-lg bg-[#E51D24] hover:bg-[#c9161d] text-white text-xs font-extrabold cursor-pointer transition-transform hover:scale-105 active:scale-95"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 Reset filters
@@ -863,9 +878,19 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
-                {items.map((prop) => (
-                  <PropertyCard key={prop.property_id} property={prop} />
+              <div
+                className={`grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 transition-opacity duration-200 ${
+                  loading || aiLoading ? 'opacity-60' : 'opacity-100'
+                }`}
+              >
+                {items.map((prop, idx) => (
+                  <div
+                    key={prop.property_id}
+                    className="animate-fade-up"
+                    style={{ animationDelay: `${Math.min(idx, 8) * 45}ms` }}
+                  >
+                    <PropertyCard property={prop} />
+                  </div>
                 ))}
               </div>
 

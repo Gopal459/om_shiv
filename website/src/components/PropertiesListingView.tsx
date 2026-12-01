@@ -59,15 +59,13 @@ export async function PropertiesListingView({
         <PageHeroBanner
           breadcrumbs={breadcrumbs}
           badge={badge}
-          title={title}
+          title={search ? `Results for “${search}” in` : title}
           highlight={highlight}
           subtitle={`Showing ${total} verified listings${search ? ` matching “${search}”` : ''}`}
-        />
-
-        <div className="bg-white border-b border-slate-200/80 py-5">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-3">
+        >
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 sm:p-5 text-slate-900 shadow-xl border border-white/60">
             {hasFilters && (
-              <div className="flex justify-end">
+              <div className="flex justify-end mb-2">
                 <Link
                   href="/properties"
                   className="text-xs font-bold text-[#F04B42] hover:underline"
@@ -85,7 +83,7 @@ export async function PropertiesListingView({
               basePath={basePath}
             />
           </div>
-        </div>
+        </PageHeroBanner>
 
         <PropertiesExplorerClient
           initialItems={items}
