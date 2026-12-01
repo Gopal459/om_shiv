@@ -182,7 +182,7 @@ export const FranchiseHub: React.FC = () => {
         fetch('/v1/franchise/meetings', { headers }),
         fetch('/v1/franchise/leads', { headers }),
         fetch('/v1/franchise/payouts', { headers }),
-        fetch('/v1/intake/crm/inquiries?inquiry_type=FRANCHISEE_REQUEST', { headers }),
+        fetch('/v1/crm/inquiries?inquiry_type=FRANCHISEE_REQUEST', { headers }),
       ]);
       if (ovRes.ok) setOverview(await ovRes.json());
       if (pRes.ok) setPartners((await pRes.json()).partners || []);
@@ -1216,7 +1216,7 @@ export const FranchiseHub: React.FC = () => {
                                 setSubmitting(true);
                                 setBanner(null);
                                 try {
-                                  const res = await fetch(`/v1/intake/crm/inquiries/${req.id}/convert-to-lead`, {
+                                  const res = await fetch(`/v1/crm/inquiries/${req.id}/convert-to-lead`, {
                                     method: 'POST',
                                     headers: getAuthHeaders(),
                                     body: JSON.stringify({ lead_type: 'BUYER' }),
