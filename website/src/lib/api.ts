@@ -122,6 +122,37 @@ export async function fetchPublicProperties(params?: {
   });
 }
 
+export async function fetchPublicPropertiesByIds(ids: number[]): Promise<PublicProperty[]> {
+  if (!ids || ids.length === 0) return [];
+  const uniqueIds = Array.from(new Set(ids.filter((n) => Number.isFinite(n) && n > 0)));
+  if (uniqueIds.length === 0) return [];
+
+  let liveItems: PublicProperty[] = [];
+  try {
+    const qs = new URLSearchParams({
+      ids: uniqueIds.join(','),
+      limit: String(Math.min(50, Math.max(12, uniqueIds.length))),
+    });
+    const res = await fetch(`${API_BASE}/v1/public/properties?${qs.toString()}`, {
+      cache: 'no-store',
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const items: PublicProperty[] = Array.isArray(data?.items) ? data.items : [];
+      liveItems = items.map((it, idx) => enrichProperty(it, idx));
+    }
+  } catch {
+    // Graceful fallback below
+  }
+
+  const foundIds = new Set(liveItems.map((p) => p.property_id));
+  const combinedDummy = [...DUMMY_FEATURED_PROPERTIES, ...DUMMY_LATEST_PROPERTIES];
+  const dummyMatches = combinedDummy.filter(
+    (p) => uniqueIds.includes(p.property_id) && !foundIds.has(p.property_id)
+  );
+  return [...liveItems, ...dummyMatches];
+}
+
 export async function fetchPublicPropertyBySlug(slug: string): Promise<PublicProperty | null> {
   try {
     const res = await fetch(`${API_BASE}/v1/public/properties/${encodeURIComponent(slug)}`, {

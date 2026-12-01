@@ -190,6 +190,7 @@ async def list_public_properties(
     looking_subcat_type: Optional[int] = Query(None),
     featured: Optional[bool] = Query(None),
     search: Optional[str] = Query(None),
+    ids: Optional[str] = Query(None, description="Comma-separated property_ids for shortlisted lookup"),
     limit: int = Query(12, ge=1, le=50),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -197,6 +198,12 @@ async def list_public_properties(
     """Return live, verified, non-PII properties for the public AlwarMap.com website."""
     now_utc = datetime.now(timezone.utc)
     conditions = _live_filters(now_utc)
+
+    if ids is not None:
+        parsed_ids = [int(x.strip()) for x in ids.split(",") if x.strip().isdigit()]
+        if not parsed_ids:
+            return {"total": 0, "items": []}
+        conditions.append(TblProperty.property_id.in_(parsed_ids))
 
     if property_type is not None:
         conditions.append(TblProperty.property_type == property_type)

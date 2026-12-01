@@ -24,11 +24,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useWishlist } from '@/context/WishlistContext';
-import { DUMMY_FEATURED_PROPERTIES, DUMMY_LATEST_PROPERTIES } from '@/data/dummyData';
+import type { PublicProperty } from '@/types/website';
 import { PropertyCard } from '@/components/PropertyCard';
 import { AuthCard } from '@/components/AuthCard';
 import { PostPropertyWizard } from '@/components/PostPropertyWizard';
-import { API_BASE, formatInrPrice, resolveImageUrl, submitLeadIntake } from '@/lib/api';
+import { API_BASE, fetchPublicPropertiesByIds, formatInrPrice, resolveImageUrl, submitLeadIntake } from '@/lib/api';
 
 type DashboardTab =
   | 'profile'
@@ -108,6 +108,27 @@ export const UserDashboardClient: React.FC = () => {
     }[]
   >([]);
   const [postSuccessBanner, setPostSuccessBanner] = useState<string | null>(null);
+  const [shortlistedProps, setShortlistedProps] = useState<PublicProperty[]>([]);
+  const [loadingShortlisted, setLoadingShortlisted] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (wishlistIds.length === 0) {
+      setShortlistedProps([]);
+      return;
+    }
+    setLoadingShortlisted(true);
+    fetchPublicPropertiesByIds(wishlistIds)
+      .then((items) => {
+        if (!cancelled) setShortlistedProps(items);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingShortlisted(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [wishlistIds]);
 
   const loadServerListings = React.useCallback(async () => {
     if (!user) return;
@@ -166,8 +187,6 @@ export const UserDashboardClient: React.FC = () => {
     );
   }
 
-  const allSampleProps = [...DUMMY_FEATURED_PROPERTIES, ...DUMMY_LATEST_PROPERTIES];
-  const shortlistedProps = allSampleProps.filter((p) => wishlistIds.includes(p.property_id));
   const unreadCount = notifications.filter((n) => n.unread).length;
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -542,7 +561,11 @@ export const UserDashboardClient: React.FC = () => {
               <h2 className="text-lg font-extrabold text-slate-900 mb-4">
                 Shortlisted Properties ({shortlistedProps.length})
               </h2>
-              {shortlistedProps.length === 0 ? (
+              {loadingShortlisted ? (
+                <div className="p-8 text-center text-xs text-slate-500 bg-[#F5F6FB] rounded-2xl">
+                  Loading your shortlisted properties...
+                </div>
+              ) : shortlistedProps.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-500 bg-[#F5F6FB] rounded-2xl">
                   You haven&apos;t shortlisted any properties yet. Click the heart icon on any
                   property to save it here!
