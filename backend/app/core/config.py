@@ -34,7 +34,7 @@ class Settings(BaseSettings):
 
     # AI / LLM Blog Generation
     OPENAI_API_KEY: str = os.environ.get("OPENAI_API_KEY", "")
-    OPENAI_MODEL: str = os.environ.get("OPENAI_MODEL", "gpt-4o")
+    OPENAI_MODEL: str = os.environ.get("OPENAI_MODEL", "gpt-5-mini")
     OPENAI_BASE_URL: str = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
 
     # Cloudflare R2 Object Storage

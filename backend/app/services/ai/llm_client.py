@@ -25,7 +25,7 @@ class AIClientService:
         timeout: float = 45.0,
     ):
         self.api_key = api_key if api_key is not None else settings.OPENAI_API_KEY
-        self.model = model or settings.OPENAI_MODEL or "gpt-4o"
+        self.model = model or settings.OPENAI_MODEL or "gpt-5-mini"
         self.base_url = (base_url or settings.OPENAI_BASE_URL or "https://api.openai.com/v1").rstrip("/")
         self.timeout = timeout
         self.last_latency_ms: float = 0.0
@@ -123,9 +123,10 @@ class AIClientService:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            "temperature": temperature,
             "response_format": {"type": "json_object"},
         }
+        if not active_model.startswith(("gpt-5", "o1", "o3", "o4")):
+            payload["temperature"] = temperature
 
         call_timeout = timeout or self.timeout
 
