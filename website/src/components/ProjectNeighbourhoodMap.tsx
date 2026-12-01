@@ -43,26 +43,32 @@ export const ProjectNeighbourhoodMap: React.FC<{
   lng?: string;
 }> = ({ projectName, locality, lat, lng }) => {
   const [mapType, setMapType] = useState<'m' | 'k'>('m'); // m = Map, k = Satellite
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const [activeCategory, setActiveCategory] = useState<string | null>('School');
 
-  const coordsOrPlace = lat && lng ? `${lat},${lng}` : `${projectName}, ${locality}, Rajasthan`;
   const activeItem = NEIGHBOURHOOD_CATEGORIES.find((c) => c.key === activeCategory);
+  const placeAddress = `${locality}, Rajasthan, India`;
 
   const searchQuery = activeItem
-    ? `${activeItem.query} near ${coordsOrPlace}`
-    : coordsOrPlace;
+    ? `${activeItem.query} near ${placeAddress}`
+    : `${projectName}, ${placeAddress}`;
 
-  const mapSrc = `https://maps.google.com/maps?q=${encodeURIComponent(searchQuery)}&t=${mapType}&z=${
-    activeItem ? 14 : 15
-  }&output=embed`;
+  const llParam = lat && lng ? `&ll=${encodeURIComponent(`${lat},${lng}`)}` : '';
+  const mapSrc = `https://maps.google.com/maps?q=${encodeURIComponent(searchQuery)}${llParam}&t=${mapType}&z=14&output=embed`;
 
   return (
     <div id="locality" className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-sm scroll-mt-24">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-          <Compass className="w-5 h-5 text-[#F04B42]" />
-          Explore Neighbourhood - Map View
-        </h2>
+        <div>
+          <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+            <Compass className="w-5 h-5 text-[#F04B42]" />
+            Explore Neighbourhood - Map View
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {activeItem
+              ? `Showing nearby ${activeItem.label} around ${locality}`
+              : `Showing ${projectName} (${locality})`}
+          </p>
+        </div>
         {activeItem && (
           <button
             type="button"
@@ -70,7 +76,7 @@ export const ProjectNeighbourhoodMap: React.FC<{
             className="inline-flex items-center gap-1 text-xs font-bold text-[#291BB0] hover:underline cursor-pointer"
           >
             <MapPin className="w-3.5 h-3.5 text-[#F04B42]" />
-            Reset to {projectName}
+            Show Project Pin ({projectName})
           </button>
         )}
       </div>
