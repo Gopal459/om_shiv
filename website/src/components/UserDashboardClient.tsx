@@ -28,7 +28,7 @@ import { DUMMY_FEATURED_PROPERTIES, DUMMY_LATEST_PROPERTIES } from '@/data/dummy
 import { PropertyCard } from '@/components/PropertyCard';
 import { AuthCard } from '@/components/AuthCard';
 import { PostPropertyWizard } from '@/components/PostPropertyWizard';
-import { API_BASE, formatInrPrice, submitLeadIntake } from '@/lib/api';
+import { API_BASE, formatInrPrice, resolveImageUrl, submitLeadIntake } from '@/lib/api';
 
 type DashboardTab =
   | 'profile'
@@ -93,11 +93,17 @@ export const UserDashboardClient: React.FC = () => {
     {
       property_id: number;
       propertyid_no: string;
+      slug?: string;
       project_name: string | null;
       title: string;
       property_type: number;
       location: string | null;
+      noof_bhk?: number;
+      area?: string;
+      area_unit_label?: string;
       expected_price: number;
+      images?: string | null;
+      created_date?: string | null;
       verification_status?: string;
     }[]
   >([]);
@@ -573,38 +579,108 @@ export const UserDashboardClient: React.FC = () => {
                   No properties listed yet.
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {serverListings.length > 0
-                    ? serverListings.map((item) => (
-                        <div
-                          key={item.property_id}
-                          className="p-4 rounded-2xl bg-[#F5F6FB] flex flex-wrap items-center justify-between gap-3"
-                        >
-                          <div>
-                            <div className="text-sm font-extrabold text-slate-900">
-                              {item.project_name || item.title}
+                    ? serverListings.map((item) => {
+                        const isLive = item.verification_status === 'Live / Active';
+                        const purposeLabel =
+                          item.property_type === 1
+                            ? 'For Rent'
+                            : item.property_type === 3
+                              ? 'PG / Co-Living'
+                              : 'For Sale';
+                        const thumbUrl = resolveImageUrl(item.images, '/images/prop-apartment.svg');
+                        const postedDate = item.created_date
+                          ? new Date(item.created_date).toLocaleDateString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                            })
+                          : null;
+                        return (
+                          <div
+                            key={item.property_id}
+                            className="p-4 rounded-2xl border border-slate-200/80 bg-[#F5F6FB]/70 hover:bg-white hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col sm:flex-row items-start sm:items-center gap-4"
+                          >
+                            {/* Thumbnail */}
+                            <div className="w-full sm:w-32 h-28 sm:h-24 rounded-xl overflow-hidden bg-slate-200 shrink-0 border border-slate-200">
+                              <img
+                                src={thumbUrl}
+                                alt={item.project_name || item.title}
+                                className="w-full h-full object-cover"
+                              />
                             </div>
-                            <div className="text-xs text-slate-500 mt-0.5">
-                              {item.propertyid_no} •{' '}
-                              {item.property_type === 1
-                                ? 'Rent'
-                                : item.property_type === 3
-                                  ? 'PG'
-                                  : 'Sale'}{' '}
-                              • {item.location || 'Alwar'} • {formatInrPrice(item.expected_price)}
+
+                            {/* Info */}
+                            <div className="flex-1 min-w-0 space-y-1.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="px-2.5 py-0.5 rounded-md bg-[#291BB0] text-white text-[10px] font-bold">
+                                  {purposeLabel}
+                                </span>
+                                <span className="text-[11px] font-bold text-slate-500">
+                                  {item.propertyid_no}
+                                </span>
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                    isLive
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : 'bg-amber-100 text-amber-800'
+                                  }`}
+                                >
+                                  {item.verification_status || 'Pending Admin Verification'}
+                                </span>
+                              </div>
+
+                              <h3 className="text-base font-extrabold text-slate-900 truncate">
+                                {item.project_name || item.title}
+                              </h3>
+
+                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                                <span className="font-extrabold text-[#F04B42]">
+                                  {formatInrPrice(item.expected_price)}
+                                  {item.property_type === 1 || item.property_type === 3
+                                    ? ' / month'
+                                    : ''}
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <MapPin className="w-3.5 h-3.5 text-[#F04B42]" />
+                                  {item.location || 'Alwar'}
+                                </span>
+                                {item.noof_bhk && item.noof_bhk > 0 ? (
+                                  <span>{item.noof_bhk} BHK</span>
+                                ) : null}
+                                {item.area && item.area !== '0' ? (
+                                  <span>
+                                    {item.area} {item.area_unit_label || 'Sq.Ft.'}
+                                  </span>
+                                ) : null}
+                                {postedDate && (
+                                  <span className="text-[11px] text-slate-400">
+                                    Posted {postedDate}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Action */}
+                            <div className="shrink-0 self-end sm:self-center">
+                              {isLive && item.slug ? (
+                                <a
+                                  href={`/properties/${item.slug}`}
+                                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1E138B] text-white text-xs font-bold shadow-sm transition-colors"
+                                >
+                                  <Home className="w-3.5 h-3.5" />
+                                  View Live
+                                </a>
+                              ) : (
+                                <span className="text-[11px] font-semibold text-slate-500">
+                                  Verification in progress
+                                </span>
+                              )}
                             </div>
                           </div>
-                          <span
-                            className={`px-3 py-1 rounded-full text-[11px] font-bold ${
-                              item.verification_status === 'Live / Active'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-amber-100 text-amber-800'
-                            }`}
-                          >
-                            {item.verification_status || 'Pending Admin Verification'}
-                          </span>
-                        </div>
-                      ))
+                        );
+                      })
                     : myListings.map((item) => (
                         <div
                           key={item.id}
