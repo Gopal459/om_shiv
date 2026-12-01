@@ -31,6 +31,24 @@ const LOOKING_TYPE_OPTIONS = [
   { id: 4, label: 'Industrial' },
 ];
 
+const SUBCAT_BY_CATEGORY: Record<number, { id: number; label: string }[]> = {
+  1: [
+    { id: 1, label: 'Apartment / Flat' },
+    { id: 2, label: 'House / Villa' },
+    { id: 3, label: 'Plot / Land' },
+  ],
+  2: [
+    { id: 6, label: 'Shop / Showroom' },
+    { id: 7, label: 'Office / Space' },
+  ],
+  3: [
+    { id: 3, label: 'Agricultural Land' },
+  ],
+  4: [
+    { id: 8, label: 'Warehouse / Factory' },
+  ],
+};
+
 const SALE_TYPE_OPTIONS = [
   { id: 2, label: 'New Property' },
   { id: 1, label: 'Resale' },
@@ -137,6 +155,26 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       ? RENT_BUDGET_PRESETS
       : SALE_BUDGET_PRESETS;
   const showBhk = !isPG && (lookingTypes.length === 0 || lookingTypes.includes(1));
+
+  // Derive available sub-categories from selected Type of Property (Residential/Commercial/Agri/Industrial)
+  const availableSubcats = !isPG
+    ? Array.from(
+        new Map(
+          (lookingTypes.length > 0 ? lookingTypes : [1, 2])
+            .flatMap((lt) => SUBCAT_BY_CATEGORY[lt] || [])
+            .map((sc) => [sc.id, sc])
+        ).values()
+      )
+    : [];
+
+  useEffect(() => {
+    setPropertyType(initialPropertyType);
+    setLookingTypes(initialLookingType ? [initialLookingType] : []);
+    setSubcatType(initialSubcatType);
+    setFeaturedOnly(Boolean(initialFeatured));
+    setLocationQuery(initialSearch);
+    setDebouncedQuery(initialSearch);
+  }, [initialPropertyType, initialLookingType, initialSubcatType, initialFeatured, initialSearch]);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(locationQuery.trim()), 350);
@@ -388,6 +426,33 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                     />
                     <span className="font-semibold text-slate-700">{opt.label}</span>
                   </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Sub-Category (Dynamic based on Type of Property) */}
+        {!isPG && availableSubcats.length > 0 && (
+          <div className="border-t border-slate-100 pt-4">
+            <label className="block font-extrabold text-slate-800 mb-2">Sub-Category</label>
+            <div className="flex flex-wrap gap-1.5">
+              {availableSubcats.map((sc) => {
+                const active = subcatType === sc.id;
+                return (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    onClick={() => setSubcatType(active ? undefined : sc.id)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                      active
+                        ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                        : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                    }`}
+                  >
+                    {active ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                    {sc.label}
+                  </button>
                 );
               })}
             </div>
