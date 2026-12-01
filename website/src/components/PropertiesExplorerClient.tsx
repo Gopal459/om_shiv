@@ -5,6 +5,7 @@ import { Check, Loader2, Plus, RotateCcw, Search, SlidersHorizontal, Sparkles, X
 import type { PublicProperty } from '@/types/website';
 import { aiSearchProperties, fetchPublicPropertiesPaged, type AISearchResponse } from '@/lib/api';
 import { PropertyCard } from '@/components/PropertyCard';
+import { AIConversationalSearch } from '@/components/AIConversationalSearch';
 
 interface PropertiesExplorerClientProps {
   initialItems: PublicProperty[];
@@ -147,10 +148,34 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   const [aiQuery, setAiQuery] = useState(initialSearch);
   const [aiState, setAiState] = useState<AISearchResponse | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
+  const [showAdvisor, setShowAdvisor] = useState(Boolean(initialSearch));
   const skipNextFilterFetchRef = useRef(false);
 
   const didMountRef = useRef(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  const applyAiResponseToGrid = useCallback((res: AISearchResponse) => {
+    setAiState(res);
+    if (res.ready_for_search || (res.items && res.items.length > 0)) {
+      setItems(res.items);
+      setTotal(res.total_found);
+    }
+
+    // Sync parsed filters into sidebar without double-fetching
+    const pf = res.parsed_filters || {};
+    skipNextFilterFetchRef.current = true;
+    if (pf.listing_type) setPropertyType(Number(pf.listing_type));
+    if (pf.category_code) setLookingTypes([Number(pf.category_code)]);
+    if (pf.sub_category_code) setSubcatType(Number(pf.sub_category_code));
+    if (pf.bhk) setBhk(Number(pf.bhk));
+    if (pf.locality) setLocationQuery(String(pf.locality));
+
+    if (typeof window !== 'undefined') {
+      try {
+        sessionStorage.setItem('alwarmap_ai_search_ctx', JSON.stringify(pf));
+      } catch {}
+    }
+  }, []);
 
   const runAiSearch = useCallback(
     async (rawQuery: string, useContext = true) => {
@@ -173,26 +198,12 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       setAiLoading(false);
       if (!res) return;
 
-      setAiState(res);
-      setItems(res.items);
-      setTotal(res.total_found);
-
-      // Sync parsed filters into sidebar without double-fetching
-      const pf = res.parsed_filters || {};
-      skipNextFilterFetchRef.current = true;
-      if (pf.listing_type) setPropertyType(Number(pf.listing_type));
-      if (pf.category_code) setLookingTypes([Number(pf.category_code)]);
-      if (pf.sub_category_code) setSubcatType(Number(pf.sub_category_code));
-      if (pf.bhk) setBhk(Number(pf.bhk));
-      if (pf.locality) setLocationQuery(String(pf.locality));
-
-      if (typeof window !== 'undefined') {
-        try {
-          sessionStorage.setItem('alwarmap_ai_search_ctx', JSON.stringify(pf));
-        } catch {}
+      applyAiResponseToGrid(res);
+      if (res.clarification_needed) {
+        setShowAdvisor(true);
       }
     },
-    [propertyType]
+    [propertyType, applyAiResponseToGrid]
   );
 
   useEffect(() => {
@@ -775,7 +786,30 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
               {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
               {aiLoading ? 'Searching...' : 'AI Search'}
             </button>
+            <button
+              type="button"
+              onClick={() => setShowAdvisor((prev) => !prev)}
+              className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                showAdvisor
+                  ? 'border-purple-600 bg-purple-50 text-purple-700'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+              AI Advisor
+            </button>
           </form>
+
+          {/* Conversational AI Property Advisor */}
+          {showAdvisor && (
+            <AIConversationalSearch
+              initialQuery={initialSearch}
+              initialResponse={aiState}
+              activeTab={propertyType === 1 ? 'rent' : propertyType === 3 ? 'pg' : propertyType === 2 ? 'buy' : undefined}
+              onResultsUpdate={applyAiResponseToGrid}
+              onClose={() => setShowAdvisor(false)}
+            />
+          )}
 
           {/* AI Insight / Relaxation / Clarification Banner */}
           {aiState && (

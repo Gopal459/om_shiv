@@ -54,3 +54,64 @@ async def test_public_ai_search_features(test_client: AsyncClient):
     assert set(d4["parsed_filters"].keys()).issubset(
         {"city", "locality", "bhk", "listing_type", "category_code", "sub_category_code", "min_price", "max_price"}
     )
+
+
+@pytest.mark.asyncio
+async def test_conversational_multi_turn_advisor(test_client: AsyncClient):
+    # Turn 1: Broad start -> asks for city/area, not ready_for_search
+    t1 = await test_client.post(
+        "/v1/public/ai-search",
+        json={"query": "I am looking for properties in India."},
+    )
+    assert t1.status_code == 200
+    d1 = t1.json()
+    assert d1["ready_for_search"] is False
+    assert d1["next_question"] == "location"
+    assert len(d1["suggestions"]) > 0
+
+    # Turn 2: User provides multiple details at once -> extracts all without re-asking
+    t2 = await test_client.post(
+        "/v1/public/ai-search",
+        json={
+            "query": "Actually, I want a 3 BHK apartment in Alwar under ₹80 lakh.",
+            "search_state": d1["understood"],
+            "history": [
+                {"role": "user", "content": "I am looking for properties in India."},
+                {"role": "assistant", "content": d1["assistant_message"]},
+            ],
+        },
+    )
+    assert t2.status_code == 200
+    d2 = t2.json()
+    assert d2["understood"]["bedrooms"] == 3
+    assert d2["understood"]["property_type"] == "Apartment"
+    assert d2["understood"]["location"] == "Alwar"
+    assert d2["understood"]["budget_max"] == 8_000_000
+    # Should only ask the single missing question (Buy/Rent), not location/budget/BHK
+    assert d2["next_question"] == "intent_type"
+    assert "Buy" in d2["suggestions"]
+    assert d2["ready_for_search"] is False
+
+    # Turn 3: User answers "Buy" -> ready_for_search=True and preserves prior requirements
+    t3 = await test_client.post(
+        "/v1/public/ai-search",
+        json={
+            "query": "Buy",
+            "search_state": d2["understood"],
+            "history": [
+                {"role": "user", "content": "I am looking for properties in India."},
+                {"role": "assistant", "content": d1["assistant_message"]},
+                {"role": "user", "content": "Actually, I want a 3 BHK apartment in Alwar under ₹80 lakh."},
+                {"role": "assistant", "content": d2["assistant_message"]},
+            ],
+        },
+    )
+    assert t3.status_code == 200
+    d3 = t3.json()
+    assert d3["ready_for_search"] is True
+    assert d3["understood"]["intent_type"] == "Buy"
+    assert d3["understood"]["bedrooms"] == 3
+    assert d3["understood"]["budget_max"] == 8_000_000
+    assert d3["parsed_filters"]["listing_type"] == 2
+    assert d3["parsed_filters"]["bhk"] == 3
+    assert isinstance(d3["items"], list)

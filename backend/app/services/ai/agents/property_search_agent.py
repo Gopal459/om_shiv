@@ -98,84 +98,348 @@ def _allow_llm_call(client_key: str) -> bool:
     return True
 
 
+EXTRA_CITIES = [
+    "Jaipur",
+    "Delhi NCR",
+    "Delhi",
+    "Mumbai",
+    "Bangalore",
+    "Pune",
+    "Gurgaon",
+    "Noida",
+    "Anywhere in India",
+    "India",
+]
+
+
+def _intent_to_listing_type(intent_type: Optional[str]) -> Optional[int]:
+    if not intent_type:
+        return None
+    low = intent_type.strip().lower()
+    if low in ("rent", "lease"):
+        return 1
+    if low in ("buy", "sale", "purchase"):
+        return 2
+    if low in ("pg", "co-living", "hostel"):
+        return 3
+    return None
+
+
+def _listing_type_to_intent(listing_type: Optional[int]) -> Optional[str]:
+    return {1: "Rent", 2: "Buy", 3: "PG"}.get(listing_type) if listing_type else None
+
+
+def _sync_filters_from_understood(understood: Dict[str, Any]) -> Dict[str, Any]:
+    filters: Dict[str, Any] = {}
+    lt = _intent_to_listing_type(understood.get("intent_type"))
+    if lt in (1, 2, 3):
+        filters["listing_type"] = lt
+    loc = understood.get("location")
+    if loc and str(loc).strip().lower() not in ("india", "anywhere in india"):
+        filters["locality"] = _normalize_locality(str(loc))
+    if understood.get("bedrooms") is not None:
+        try:
+            filters["bhk"] = int(understood["bedrooms"])
+        except (ValueError, TypeError):
+            pass
+    if understood.get("budget_min") is not None:
+        try:
+            filters["min_price"] = int(float(understood["budget_min"]))
+        except (ValueError, TypeError):
+            pass
+    if understood.get("budget_max") is not None:
+        try:
+            filters["max_price"] = int(float(understood["budget_max"]))
+        except (ValueError, TypeError):
+            pass
+    purpose = (understood.get("purpose") or "").lower()
+    if purpose == "commercial":
+        filters["category_code"] = 2
+    elif purpose == "industrial":
+        filters["category_code"] = 4
+    elif purpose == "agriculture":
+        filters["category_code"] = 3
+    elif purpose == "residential" or filters.get("bhk") or understood.get("property_type"):
+        filters["category_code"] = 1
+    ptype = (understood.get("property_type") or "").lower()
+    if ptype in ("flat", "apartment"):
+        filters["sub_category_code"] = 1
+    elif ptype in ("house", "villa"):
+        filters["sub_category_code"] = 2
+    elif ptype in ("plot", "land"):
+        filters["sub_category_code"] = 3
+    elif ptype == "commercial":
+        filters["category_code"] = 2
+    elif ptype == "pg":
+        filters["listing_type"] = 3
+    return filters
+
+
+def _merge_search_state(
+    prev_state: Optional[Dict[str, Any]],
+    new_understood: Dict[str, Any],
+    price_adjustment: Optional[str] = None,
+) -> Dict[str, Any]:
+    base: Dict[str, Any] = {
+        "intent_type": None,
+        "location": None,
+        "property_type": None,
+        "bedrooms": None,
+        "budget_min": None,
+        "budget_max": None,
+        "area": None,
+        "purpose": None,
+        "preferences": [],
+    }
+    if prev_state:
+        for k, v in prev_state.items():
+            if k in base and v is not None:
+                base[k] = list(v) if k == "preferences" and isinstance(v, list) else v
+
+    for k, v in new_understood.items():
+        if k not in base or v is None:
+            continue
+        if k == "preferences" and isinstance(v, list):
+            existing = list(base.get("preferences") or [])
+            for item in v:
+                if item and item not in existing:
+                    existing.append(item)
+            base["preferences"] = existing
+        elif v != "":
+            base[k] = v
+
+    if price_adjustment == "CHEAPER" and base.get("budget_max"):
+        base["budget_max"] = int(float(base["budget_max"]) * 0.8)
+    elif price_adjustment == "HIGHER" and base.get("budget_max"):
+        base["budget_max"] = int(float(base["budget_max"]) * 1.25)
+    return base
+
+
+def _build_conversational_turn(
+    understood: Dict[str, Any],
+    query: str,
+    is_explicit_search: bool = False,
+) -> Dict[str, Any]:
+    loc = understood.get("location")
+    intent_type = understood.get("intent_type")
+    ptype = understood.get("property_type")
+    bhk = understood.get("bedrooms")
+    budget_max = understood.get("budget_max")
+    budget_min = understood.get("budget_min")
+
+    is_broad_india = bool(loc and str(loc).strip().lower() in ("india", "anywhere in india"))
+    missing_fields: List[str] = []
+    if not loc or is_broad_india:
+        missing_fields.append("location")
+    if not intent_type:
+        missing_fields.append("intent_type")
+    if not ptype and not bhk:
+        missing_fields.append("property_type")
+    if budget_max is None and budget_min is None:
+        missing_fields.append("budget")
+
+    # Summary parts of what we understood
+    summary_bits: List[str] = []
+    if bhk:
+        summary_bits.append(f"{bhk} BHK")
+    if ptype:
+        summary_bits.append(ptype)
+    elif bhk:
+        summary_bits.append("property")
+    if loc and not is_broad_india:
+        summary_bits.append(f"in {loc}")
+    if budget_max:
+        summary_bits.append(f"with a budget of up to {_format_price_indian(budget_max)}")
+    elif budget_min:
+        summary_bits.append(f"starting from {_format_price_indian(budget_min)}")
+    if intent_type:
+        summary_bits.append(f"to {intent_type.lower()}")
+
+    concrete_count = sum(
+        [
+            bool(loc and not is_broad_india),
+            bool(intent_type),
+            bool(ptype or bhk),
+            bool(budget_max is not None or budget_min is not None),
+        ]
+    )
+
+    ready_for_search = bool(
+        (is_explicit_search and concrete_count >= 1)
+        or (loc and not is_broad_india and intent_type)
+        or concrete_count >= 4
+    )
+
+    next_question: Optional[str] = None
+    question_text: Optional[str] = None
+    suggestions: List[str] = []
+
+    if not ready_for_search and missing_fields:
+        next_question = missing_fields[0]
+        if next_question == "location":
+            question_text = "Which city or locality would you prefer?"
+            suggestions = ["Alwar", "Tijara Road", "Tapukara", "Bhiwadi", "Jaipur"]
+        elif next_question == "intent_type":
+            question_text = "Are you looking to buy or rent?"
+            suggestions = ["Buy", "Rent", "PG"]
+        elif next_question == "property_type":
+            question_text = "What type of property are you looking for?"
+            suggestions = ["2 BHK Flat", "3 BHK Apartment", "Villa / House", "Plot"]
+        elif next_question == "budget":
+            question_text = "What is your approximate budget?"
+            if (intent_type or "").lower() == "rent":
+                suggestions = ["Under ₹10,000", "Under ₹20,000", "Under ₹35,000"]
+            else:
+                suggestions = ["Under ₹30 Lakh", "Under ₹50 Lakh", "Under ₹80 Lakh", "₹1 Cr+"]
+
+    if is_broad_india and concrete_count == 0:
+        assistant_message = (
+            "Got it! 😊 You're exploring properties across India.\n"
+            "I can help you find suitable properties. Let's narrow down the search so I can show you more relevant options.\n\n"
+            f"{question_text or ''}"
+        ).strip()
+    elif summary_bits:
+        req_line = " ".join(summary_bits)
+        if ready_for_search:
+            assistant_message = f"Perfect! Searching for {req_line} matching your requirements."
+        else:
+            assistant_message = (
+                f"Perfect! Now I understand your requirements. 🏡\n"
+                f"You're looking for a {req_line}.\n\n"
+                f"{question_text or ''}"
+            ).strip()
+    else:
+        assistant_message = question_text or "Tell me what kind of property, location, or budget you have in mind."
+
+    return {
+        "missing_fields": missing_fields,
+        "next_question": next_question,
+        "clarifying_question": question_text,
+        "suggestions": suggestions,
+        "ready_for_search": ready_for_search,
+        "assistant_message": assistant_message,
+        "clarification_needed": not ready_for_search,
+        "confidence_score": 0.45 if concrete_count == 0 else (0.75 if not ready_for_search else 0.9),
+    }
+
+
 def _deterministic_parse(
     query: str,
     tab_listing_type: Optional[int],
     previous_filters: Optional[Dict[str, Any]],
 ) -> Dict[str, Any]:
-    """Fast regex/keyword parser used for fast-path, timeouts, rate-limits, or disabled LLM."""
+    """Fast regex/keyword conversational parser used for fast-path, timeouts, rate-limits, or disabled LLM."""
     low = query.lower()
-    filters: Dict[str, Any] = {}
+    understood: Dict[str, Any] = {}
 
-    if tab_listing_type in (1, 2, 3):
-        filters["listing_type"] = tab_listing_type
+    if tab_listing_type in (1, 2, 3) and not previous_filters:
+        understood["intent_type"] = _listing_type_to_intent(tab_listing_type)
     if any(w in low for w in ("rent", "kiraye", "kiraya", "lease")):
-        filters["listing_type"] = 1
+        understood["intent_type"] = "Rent"
     elif any(w in low for w in ("pg", "hostel", "paying guest", "co-living")):
-        filters["listing_type"] = 3
+        understood["intent_type"] = "PG"
     elif any(w in low for w in ("buy", "sale", "kharid", "purchase")):
-        filters["listing_type"] = 2
+        understood["intent_type"] = "Buy"
+    elif "sell" in low:
+        understood["intent_type"] = "Sell"
 
     bhk_match = re.search(r"(\d)\s*bhk", low)
     if bhk_match:
-        filters["bhk"] = int(bhk_match.group(1))
+        understood["bedrooms"] = int(bhk_match.group(1))
 
-    # Budget extraction (e.g. "50 lakh", "50L", "1.5 cr", "15000")
+    # Property type extraction
+    if "apartment" in low:
+        understood["property_type"] = "Apartment"
+    elif "flat" in low:
+        understood["property_type"] = "Flat"
+    elif "villa" in low:
+        understood["property_type"] = "Villa"
+    elif any(w in low for w in ("house", "ghar", "makan")):
+        understood["property_type"] = "House"
+    elif any(w in low for w in ("plot", "land", "zameen")):
+        understood["property_type"] = "Plot"
+    elif any(w in low for w in ("commercial", "shop", "showroom", "office")):
+        understood["property_type"] = "Commercial"
+
+    # Area extraction
+    area_match = re.search(r"(\d[\d,]*\s*(?:sq\.?\s*ft|sqft|gaj|sq\.?\s*yd))", low)
+    if area_match:
+        understood["area"] = area_match.group(1).strip()
+
+    # Budget extraction (e.g. "50 lakh", "50L", "1.5 cr", "₹20,000")
     cr_match = re.search(r"(\d+(?:\.\d+)?)\s*(?:cr|crore)", low)
     lakh_match = re.search(r"(\d+(?:\.\d+)?)\s*(?:l|lac|lakh|lakhs)\b", low)
+    k_match = re.search(r"(?:under|below|upto|up to|max)?\s*₹?\s*(\d[\d,]{3,})\b", low)
     if cr_match:
-        filters["max_price"] = int(float(cr_match.group(1)) * 10_000_000)
+        understood["budget_max"] = int(float(cr_match.group(1)) * 10_000_000)
     elif lakh_match:
-        filters["max_price"] = int(float(lakh_match.group(1)) * 100_000)
+        understood["budget_max"] = int(float(lakh_match.group(1)) * 100_000)
+    elif k_match and not bhk_match:
+        val = int(k_match.group(1).replace(",", ""))
+        if val >= 2000:
+            understood["budget_max"] = val
 
+    # Purpose
     if any(w in low for w in ("commercial", "shop", "showroom", "office")):
-        filters["category_code"] = 2
+        understood["purpose"] = "Commercial"
     elif any(w in low for w in ("warehouse", "factory", "industrial", "riico")):
-        filters["category_code"] = 4
+        understood["purpose"] = "Industrial"
     elif any(w in low for w in ("agriculture", "farm", "kheti")):
-        filters["category_code"] = 3
-    elif bhk_match or any(w in low for w in ("flat", "apartment", "villa", "house", "plot", "ghar")):
-        filters["category_code"] = 1
+        understood["purpose"] = "Agriculture"
+    elif understood.get("bedrooms") or understood.get("property_type") in ("Apartment", "Flat", "Villa", "House", "Plot"):
+        understood["purpose"] = "Residential"
 
-    # Locality extraction
+    # Preferences
+    prefs: List[str] = []
+    for pref_kw, pref_label in (
+        ("furnished", "Furnished"),
+        ("parking", "Parking"),
+        ("garden", "Garden"),
+        ("lift", "Lift"),
+        ("pool", "Swimming Pool"),
+    ):
+        if pref_kw in low:
+            prefs.append(pref_label)
+    if prefs:
+        understood["preferences"] = prefs
+
+    # Location extraction
     for alias, target in LOCALITY_ALIASES.items():
         if alias in low:
-            filters["locality"] = target
+            understood["location"] = target
             break
-    if "locality" not in filters:
+    if "location" not in understood:
         for loc in KNOWN_LOCALITIES:
             if loc.lower() in low and loc != "Alwar":
-                filters["locality"] = loc
+                understood["location"] = loc
                 break
-        if "locality" not in filters and _is_fast_path_keyword(query):
-            filters["locality"] = _normalize_locality(query)
+        if "location" not in understood:
+            for city in EXTRA_CITIES:
+                if city.lower() in low:
+                    understood["location"] = city
+                    break
+        if "location" not in understood and "alwar" in low:
+            understood["location"] = "Alwar"
+        if "location" not in understood and _is_fast_path_keyword(query):
+            understood["location"] = _normalize_locality(query)
 
-    # Multi-turn follow-up adjustments (e.g. "aur sasta dikhao")
-    is_followup_cheaper = any(w in low for w in ("sasta", "cheaper", "kam budget", "low price"))
-    if previous_filters and (is_followup_cheaper or len(filters) <= 1):
-        merged = {k: v for k, v in previous_filters.items() if v is not None}
-        merged.update(filters)
-        if is_followup_cheaper and merged.get("max_price"):
-            merged["max_price"] = int(float(merged["max_price"]) * 0.8)
-        filters = merged
+    price_adj = "CHEAPER" if any(w in low for w in ("sasta", "cheaper", "kam budget", "low price")) else None
+    merged_understood = _merge_search_state(previous_filters, understood, price_adjustment=price_adj)
+    filters = _sync_filters_from_understood(merged_understood)
+    if tab_listing_type in (1, 2, 3) and "listing_type" not in filters and not previous_filters:
+        filters["listing_type"] = tab_listing_type
+        merged_understood["intent_type"] = _listing_type_to_intent(tab_listing_type)
 
-    vague = not any(
-        k in filters for k in ("locality", "bhk", "max_price", "min_price")
-    )
+    is_explicit_search = any(
+        w in low for w in ("show", "dikhao", "search", "find", "list", "results", "properties")
+    ) and bool(filters)
+    turn = _build_conversational_turn(merged_understood, query, is_explicit_search=is_explicit_search)
+
     return {
+        "intent": "property_search",
+        "understood": merged_understood,
         "filters": filters,
-        "confidence_score": 0.45 if vague else 0.82,
-        "clarification_needed": vague,
-        "clarifying_question": (
-            "Aap Buy, Rent ya PG dekhna chahte hain? Locality ya budget batayein."
-            if vague
-            else None
-        ),
-        "suggested_chips": (
-            ["2 BHK in Tijara Road", "Under ₹50 Lakh", "Rent Flats in Alwar", "Boys PG"]
-            if vague
-            else []
-        ),
+        **turn,
     }
 
 
@@ -492,31 +756,50 @@ class PropertySearchAgent:
         previous_filters: Optional[Dict[str, Any]] = None,
         client_key: str = "anon",
         language: str = "en",
+        history: Optional[List[Dict[str, str]]] = None,
+        search_state: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        """Production AI Property Search pipeline for AlwarMap.com website:
+        """Production Conversational AI Property Search pipeline for AlwarMap.com website:
         - Prompt-injection sanitization & strict filter allowlist
+        - Multi-turn conversation understanding + structured state merge
         - Fast-path for simple keywords + 15-min TTL cache + per-client rate limit
-        - Strict 2.5s LLM timeout with deterministic regex fallback
-        - Fuzzy locality matching + multi-turn context merge
-        - Ambiguity detection (confidence_score, clarification_needed)
-        - Progressive zero-results relaxation (±20% budget / broaden locality)
+        - Strict 2.5s LLM timeout with deterministic conversational fallback
+        - Fuzzy locality matching + progressive zero-results relaxation
         """
         t0 = time.monotonic()
         clean_query = _sanitize_user_query(query)
         tab_map = {"rent": 1, "buy": 2, "pg": 3}
         tab_listing_type = tab_map.get((tab or "").lower())
 
+        # Normalize prior state from either search_state or legacy previous_filters
+        prior_state: Optional[Dict[str, Any]] = dict(search_state) if search_state else None
+        if not prior_state and previous_filters:
+            prior_state = {
+                "intent_type": _listing_type_to_intent(previous_filters.get("listing_type")),
+                "location": previous_filters.get("locality") or previous_filters.get("city"),
+                "bedrooms": previous_filters.get("bhk"),
+                "budget_min": previous_filters.get("min_price"),
+                "budget_max": previous_filters.get("max_price"),
+            }
+
         if not clean_query:
             base_filters = {"listing_type": tab_listing_type} if tab_listing_type else {}
             rows = await self._query_tbl_properties(base_filters)
             return {
                 "success": True,
+                "intent": "property_search",
                 "query": "",
+                "understood": _merge_search_state(prior_state, {"intent_type": _listing_type_to_intent(tab_listing_type)}),
                 "parsed_filters": base_filters,
                 "confidence_score": 1.0,
                 "clarification_needed": False,
                 "clarifying_question": None,
+                "assistant_message": f"Showing {len(rows)} verified properties.",
+                "missing_fields": [],
+                "next_question": None,
+                "suggestions": [],
                 "suggested_chips": [],
+                "ready_for_search": True,
                 "relaxation_applied": False,
                 "relaxation_reason": None,
                 "cache_hit": False,
@@ -526,11 +809,13 @@ class PropertySearchAgent:
             }
 
         mode = await self.guardrails.get_agent_mode(self.agent_name)
+        recent_history = (history or [])[-6:]
         cache_key = json.dumps(
             {
                 "q": clean_query.lower(),
                 "t": tab_listing_type,
-                "prev": previous_filters or {},
+                "state": prior_state or {},
+                "h_len": len(recent_history),
             },
             sort_keys=True,
         )
@@ -543,19 +828,27 @@ class PropertySearchAgent:
         if cached and (time.monotonic() - cached[0]) < _CACHE_TTL_SECONDS:
             cache_hit = True
             extracted = cached[1]
-        elif _is_fast_path_keyword(clean_query) and not previous_filters:
+        elif _is_fast_path_keyword(clean_query) and not prior_state and not recent_history:
             fast_path = True
             extracted = _deterministic_parse(clean_query, tab_listing_type, None)
         elif mode == "DISABLED" or not _allow_llm_call(client_key):
             fast_path = True
-            extracted = _deterministic_parse(clean_query, tab_listing_type, previous_filters)
+            extracted = _deterministic_parse(clean_query, tab_listing_type, prior_state)
         else:
-            # Sandboxed LLM Extraction with 2.5s timeout
+            # Sandboxed LLM Conversational Understanding + Extraction with 2.5s timeout
             try:
+                safe_history = [
+                    {
+                        "role": "user" if h.get("role") == "user" else "assistant",
+                        "content": _sanitize_user_query(str(h.get("content") or "")),
+                    }
+                    for h in recent_history
+                ]
                 user_prompt = (
+                    f"<conversation_history>{json.dumps(safe_history)}</conversation_history>\n"
+                    f"<current_state>{json.dumps(prior_state or {})}</current_state>\n"
                     f"<user_query>{clean_query}</user_query>\n"
-                    f"Active Tab Listing Type: {tab_listing_type}\n"
-                    f"Previous Filters Context: {json.dumps(previous_filters or {})}"
+                    f"Active Tab Listing Type: {tab_listing_type}"
                 )
                 llm_raw = await asyncio.wait_for(
                     self.ai_client.chat_completion_json(
@@ -566,98 +859,126 @@ class PropertySearchAgent:
                     timeout=2.5,
                 )
                 if isinstance(llm_raw, dict) and llm_raw:
-                    allowed: Dict[str, Any] = {}
-                    if llm_raw.get("locality"):
-                        allowed["locality"] = _normalize_locality(str(llm_raw["locality"]))
-                    if llm_raw.get("city"):
-                        allowed["city"] = str(llm_raw["city"]).strip()[:60]
-                    if llm_raw.get("bhk") is not None:
-                        try:
-                            allowed["bhk"] = int(llm_raw["bhk"])
-                        except (ValueError, TypeError):
-                            pass
-                    if llm_raw.get("listing_type") in (1, 2, 3):
-                        allowed["listing_type"] = int(llm_raw["listing_type"])
-                    elif tab_listing_type:
-                        allowed["listing_type"] = tab_listing_type
-                    if llm_raw.get("category_code") in (1, 2, 3, 4):
-                        allowed["category_code"] = int(llm_raw["category_code"])
-                    if llm_raw.get("sub_category_code") is not None:
-                        try:
-                            allowed["sub_category_code"] = int(llm_raw["sub_category_code"])
-                        except (ValueError, TypeError):
-                            pass
-                    if llm_raw.get("min_price") is not None:
-                        try:
-                            allowed["min_price"] = float(llm_raw["min_price"])
-                        except (ValueError, TypeError):
-                            pass
-                    if llm_raw.get("max_price") is not None:
-                        try:
-                            allowed["max_price"] = float(llm_raw["max_price"])
-                        except (ValueError, TypeError):
-                            pass
+                    raw_understood = llm_raw.get("understood") if isinstance(llm_raw.get("understood"), dict) else {}
+                    new_u: Dict[str, Any] = {}
+                    if raw_understood.get("intent_type"):
+                        new_u["intent_type"] = str(raw_understood["intent_type"]).strip()[:20]
+                    elif llm_raw.get("listing_type") in (1, 2, 3):
+                        new_u["intent_type"] = _listing_type_to_intent(int(llm_raw["listing_type"]))
+                    elif tab_listing_type and not prior_state:
+                        new_u["intent_type"] = _listing_type_to_intent(tab_listing_type)
 
-                    # Multi-turn merge if previous_filters present
-                    if previous_filters and llm_raw.get("price_adjustment") == "CHEAPER":
-                        merged = {k: v for k, v in previous_filters.items() if v is not None}
-                        merged.update(allowed)
-                        if merged.get("max_price"):
-                            merged["max_price"] = int(float(merged["max_price"]) * 0.8)
-                        allowed = merged
+                    loc_val = raw_understood.get("location") or llm_raw.get("locality") or llm_raw.get("city")
+                    if loc_val:
+                        loc_str = str(loc_val).strip()[:60]
+                        new_u["location"] = (
+                            loc_str
+                            if loc_str.lower() in ("india", "anywhere in india")
+                            else _normalize_locality(loc_str)
+                        )
+                    if raw_understood.get("property_type"):
+                        new_u["property_type"] = str(raw_understood["property_type"]).strip()[:30]
+                    bhk_val = raw_understood.get("bedrooms") if raw_understood.get("bedrooms") is not None else llm_raw.get("bhk")
+                    if bhk_val is not None:
+                        try:
+                            new_u["bedrooms"] = int(bhk_val)
+                        except (ValueError, TypeError):
+                            pass
+                    bmin = raw_understood.get("budget_min") if raw_understood.get("budget_min") is not None else llm_raw.get("min_price")
+                    bmax = raw_understood.get("budget_max") if raw_understood.get("budget_max") is not None else llm_raw.get("max_price")
+                    if bmin is not None:
+                        try:
+                            new_u["budget_min"] = int(float(bmin))
+                        except (ValueError, TypeError):
+                            pass
+                    if bmax is not None:
+                        try:
+                            new_u["budget_max"] = int(float(bmax))
+                        except (ValueError, TypeError):
+                            pass
+                    if raw_understood.get("area"):
+                        new_u["area"] = str(raw_understood["area"]).strip()[:40]
+                    if raw_understood.get("purpose"):
+                        new_u["purpose"] = str(raw_understood["purpose"]).strip()[:30]
+                    if isinstance(raw_understood.get("preferences"), list):
+                        new_u["preferences"] = [str(p).strip()[:30] for p in raw_understood["preferences"][:6] if p]
 
-                    conf = float(llm_raw.get("confidence_score") or 0.75)
-                    clar_needed = bool(llm_raw.get("clarification_needed")) or conf < 0.6
+                    merged_u = _merge_search_state(
+                        prior_state,
+                        new_u,
+                        price_adjustment=llm_raw.get("price_adjustment"),
+                    )
+                    allowed = _sync_filters_from_understood(merged_u)
+                    low_q = clean_query.lower()
+                    is_explicit = any(w in low_q for w in ("show", "dikhao", "search", "find", "list", "results")) and bool(allowed)
+                    fallback_turn = _build_conversational_turn(merged_u, clean_query, is_explicit_search=is_explicit)
+
+                    suggestions = llm_raw.get("suggestions") or llm_raw.get("suggested_chips") or fallback_turn["suggestions"]
+                    suggestions = [str(s).strip()[:40] for s in suggestions[:5] if s]
+                    ready = bool(llm_raw.get("ready_for_search")) if "ready_for_search" in llm_raw else fallback_turn["ready_for_search"]
+                    conf = float(llm_raw.get("confidence_score") or fallback_turn["confidence_score"])
+
                     extracted = {
+                        "intent": str(llm_raw.get("intent") or "property_search"),
+                        "understood": merged_u,
                         "filters": allowed,
                         "confidence_score": round(min(1.0, max(0.0, conf)), 2),
-                        "clarification_needed": clar_needed,
-                        "clarifying_question": llm_raw.get("clarifying_question"),
-                        "suggested_chips": (llm_raw.get("suggested_chips") or [])[:4],
+                        "clarification_needed": not ready,
+                        "clarifying_question": llm_raw.get("clarifying_question") or fallback_turn["clarifying_question"],
+                        "assistant_message": str(llm_raw.get("assistant_message") or fallback_turn["assistant_message"]),
+                        "missing_fields": list(llm_raw.get("missing_fields") or fallback_turn["missing_fields"]),
+                        "next_question": llm_raw.get("next_question") or fallback_turn["next_question"],
+                        "suggestions": suggestions,
+                        "ready_for_search": ready,
                     }
                     _SEARCH_CACHE[cache_key] = (time.monotonic(), extracted)
             except (asyncio.TimeoutError, Exception) as exc:
                 logger.warning("AI search LLM timeout/fallback triggered: %s", exc)
 
         if not extracted:
-            extracted = _deterministic_parse(clean_query, tab_listing_type, previous_filters)
+            extracted = _deterministic_parse(clean_query, tab_listing_type, prior_state)
 
         filters = dict(extracted.get("filters") or {})
         if filters.get("locality"):
             filters["locality"] = _normalize_locality(filters["locality"])
 
-        # Query live TblProperty
-        rows = await self._query_tbl_properties(filters)
+        ready_for_search = bool(extracted.get("ready_for_search", True))
+        rows: List[TblProperty] = []
         relaxation_applied = False
         relaxation_reason: Optional[str] = None
 
-        # Progressive Zero-Results Relaxation
-        if len(rows) == 0 and filters:
-            relaxed = dict(filters)
-            if relaxed.get("max_price"):
-                relaxed["max_price"] = int(float(relaxed["max_price"]) * 1.2)
-            if relaxed.get("locality"):
-                relaxed.pop("locality", None)
-            rows = await self._query_tbl_properties(relaxed)
-            if len(rows) > 0:
-                relaxation_applied = True
-                relaxation_reason = (
-                    "Exact match nahi mila — budget (±20%) aur nearby Alwar locations ke options dikha rahe hain."
-                )
-            else:
-                # Tier 2 fallback: keep listing_type only
-                tier2 = {"listing_type": filters["listing_type"]} if filters.get("listing_type") else {}
-                rows = await self._query_tbl_properties(tier2)
+        if ready_for_search:
+            rows = await self._query_tbl_properties(filters)
+            # Progressive Zero-Results Relaxation
+            if len(rows) == 0 and filters:
+                relaxed = dict(filters)
+                if relaxed.get("max_price"):
+                    relaxed["max_price"] = int(float(relaxed["max_price"]) * 1.2)
+                if relaxed.get("locality"):
+                    relaxed.pop("locality", None)
+                rows = await self._query_tbl_properties(relaxed)
                 if len(rows) > 0:
                     relaxation_applied = True
-                    relaxation_reason = "Exact filters par 0 results mile — matching category ke latest verified options dikha rahe hain."
+                    relaxation_reason = (
+                        "Exact match nahi mila — budget (±20%) aur nearby Alwar locations ke options dikha rahe hain."
+                    )
+                else:
+                    tier2 = {"listing_type": filters["listing_type"]} if filters.get("listing_type") else {}
+                    rows = await self._query_tbl_properties(tier2)
+                    if len(rows) > 0:
+                        relaxation_applied = True
+                        relaxation_reason = "Exact filters par 0 results mile — matching category ke latest verified options dikha rahe hain."
 
         latency_ms = int((time.monotonic() - t0) * 1000)
-        summary_text = (
+        assistant_message = extracted.get("assistant_message") or (
             relaxation_reason
             if relaxation_applied and relaxation_reason
             else f"Found {len(rows)} verified properties for '{clean_query}'."
         )
+        if ready_for_search and relaxation_applied and relaxation_reason:
+            assistant_message = f"{assistant_message}\n\n{relaxation_reason}"
+
+        suggestions = list(extracted.get("suggestions") or [])
 
         await self.guardrails.record_execution_log(
             agent_name=self.agent_name,
@@ -666,11 +987,12 @@ class PropertySearchAgent:
             mode=mode,
             trigger_event="SMART_WEBSITE_SEARCH",
             input_summary=clean_query,
-            output_response=summary_text,
+            output_response=assistant_message,
             tools_called=[
                 {
                     "tool": "smart_search_tbl_properties",
                     "filters": filters,
+                    "ready_for_search": ready_for_search,
                     "cache_hit": cache_hit,
                     "fast_path": fast_path,
                     "relaxation_applied": relaxation_applied,
@@ -683,17 +1005,24 @@ class PropertySearchAgent:
 
         return {
             "success": True,
+            "intent": extracted.get("intent", "property_search"),
             "query": clean_query,
+            "understood": extracted.get("understood", {}),
             "parsed_filters": filters,
             "confidence_score": extracted.get("confidence_score", 0.8),
             "clarification_needed": extracted.get("clarification_needed", False),
             "clarifying_question": extracted.get("clarifying_question"),
-            "suggested_chips": extracted.get("suggested_chips", []),
+            "assistant_message": assistant_message,
+            "missing_fields": extracted.get("missing_fields", []),
+            "next_question": extracted.get("next_question"),
+            "suggestions": suggestions,
+            "suggested_chips": suggestions,
+            "ready_for_search": ready_for_search,
             "relaxation_applied": relaxation_applied,
             "relaxation_reason": relaxation_reason,
             "cache_hit": cache_hit,
             "fast_path": fast_path,
             "latency_ms": latency_ms,
-            "response_text": summary_text,
+            "response_text": assistant_message,
             "rows": rows,
         }

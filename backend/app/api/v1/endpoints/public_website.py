@@ -187,6 +187,8 @@ class PublicAISearchRequest(BaseModel):
     query: str = Field(..., max_length=250)
     tab: Optional[str] = Field(default=None, description="buy | rent | pg")
     previous_filters: Optional[Dict[str, Any]] = None
+    search_state: Optional[Dict[str, Any]] = None
+    history: Optional[List[Dict[str, str]]] = None
     language: str = Field(default="en")
 
 
@@ -207,6 +209,8 @@ async def public_ai_property_search(
         previous_filters=payload.previous_filters,
         client_key=client_ip,
         language=payload.language,
+        history=payload.history,
+        search_state=payload.search_state,
     )
     rows = result.pop("rows", [])
     items = [_serialize_public_property(r, include_description=False) for r in rows]

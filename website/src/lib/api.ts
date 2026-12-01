@@ -138,14 +138,33 @@ export async function fetchPublicPropertiesPaged(
   return { total: 0, items: [] };
 }
 
+export interface AISearchUnderstoodState {
+  intent_type?: string | null;
+  location?: string | null;
+  property_type?: string | null;
+  bedrooms?: number | null;
+  budget_min?: number | null;
+  budget_max?: number | null;
+  area?: string | null;
+  purpose?: string | null;
+  preferences?: string[];
+}
+
 export interface AISearchResponse {
   success: boolean;
+  intent?: string;
   query: string;
+  understood?: AISearchUnderstoodState;
   parsed_filters: Record<string, any>;
   confidence_score: number;
   clarification_needed: boolean;
   clarifying_question?: string | null;
+  assistant_message?: string;
+  missing_fields?: string[];
+  next_question?: string | null;
+  suggestions?: string[];
   suggested_chips: string[];
+  ready_for_search?: boolean;
   relaxation_applied: boolean;
   relaxation_reason?: string | null;
   cache_hit: boolean;
@@ -159,6 +178,8 @@ export async function aiSearchProperties(payload: {
   query: string;
   tab?: string;
   previous_filters?: Record<string, any> | null;
+  search_state?: AISearchUnderstoodState | null;
+  history?: { role: 'user' | 'assistant'; content: string }[];
   language?: string;
 }): Promise<AISearchResponse | null> {
   try {
