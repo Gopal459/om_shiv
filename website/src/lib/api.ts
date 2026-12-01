@@ -184,6 +184,11 @@ export interface PublicProjectDetail extends PublicProject {
   total_area?: string;
   total_units?: number;
   no_of_bhk?: number;
+  category?: string;
+  property_type?: string;
+  location_lat?: string;
+  location_long?: string;
+  updated_at?: string;
   flors_data?: { name: string; size?: string; unit?: string; price?: string; image?: string }[];
   specifications?: Record<string, string>;
   nearby_facilities?: string[];
@@ -236,6 +241,11 @@ function mapBackendProject(p: any): PublicProjectDetail {
     total_area: p.total_area || undefined,
     total_units: p.total_units || 0,
     no_of_bhk: p.no_of_bhk || 1,
+    category: p.category || 'Residential',
+    property_type: p.property_type || 'Apartment / Flat',
+    location_lat: p.location_lat || undefined,
+    location_long: p.location_long || undefined,
+    updated_at: p.updated_at || p.created_at || undefined,
     flors_data: flors,
     specifications: p.specifications || {},
     nearby_facilities: Array.isArray(p.nearby_facilities) ? p.nearby_facilities : [],

@@ -1,25 +1,36 @@
 'use client';
 
 import React, { useState } from 'react';
-import { CheckCircle2, Loader2, Send } from 'lucide-react';
+import { CheckCircle2, Loader2, ShieldCheck, UserRound, Zap } from 'lucide-react';
 import { submitProjectLead } from '@/lib/api';
 
-export const ProjectEnquiryForm: React.FC<{ projectId: number; projectName: string }> = ({
-  projectId,
-  projectName,
-}) => {
+export const ProjectEnquiryForm: React.FC<{
+  projectId: number;
+  projectName: string;
+  builderName?: string;
+  builderMobile?: string;
+}> = ({ projectId, projectName, builderName, builderMobile }) => {
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
+  const [agreed, setAgreed] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const maskedMobile = builderMobile
+    ? `+91 ${builderMobile.slice(0, 5)}XXXXX`
+    : '+91 98290XXXXX';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const digits = mobile.replace(/\D/g, '').slice(0, 10);
     if (!/^[0-9]{10}$/.test(digits)) {
       setErrorMsg('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    if (!agreed) {
+      setErrorMsg('Please accept the Terms & Conditions to proceed.');
       return;
     }
 
@@ -45,70 +56,97 @@ export const ProjectEnquiryForm: React.FC<{ projectId: number; projectName: stri
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-md space-y-4">
-      <div>
-        <span className="inline-block px-3 py-1 rounded-full bg-[#F04B42]/10 text-[#F04B42] text-[11px] font-extrabold uppercase tracking-wider">
-          Direct Builder Desk
-        </span>
-        <h2 className="mt-2 text-lg font-extrabold text-slate-900">
-          Enquire for {projectName}
-        </h2>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Get floor plans, price sheet, and free site visit directly from the builder team.
-        </p>
+    <div id="contact-seller" className="space-y-3 scroll-mt-24">
+      <div className="px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-2">
+        <Zap className="w-4 h-4 text-amber-500 shrink-0" />
+        <span>You have a fine taste. This project is great!</span>
       </div>
 
-      {successMsg && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-start gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-          <span>{successMsg}</span>
-        </div>
-      )}
-      {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#F04B42] text-xs font-semibold">
-          {errorMsg}
-        </div>
-      )}
+      <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-md space-y-4">
+        <h2 className="text-base font-extrabold text-slate-900">Contact Seller</h2>
 
-      <form onSubmit={handleSubmit} className="space-y-3">
-        <input
-          type="text"
-          required
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Your Full Name *"
-          className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0]"
-        />
-        <div className="flex items-stretch border border-slate-200 rounded-xl overflow-hidden">
-          <span className="px-3 bg-slate-50 border-r border-slate-200 text-xs font-bold text-slate-700 flex items-center">
-            +91
-          </span>
-          <input
-            type="tel"
-            required
-            maxLength={10}
-            value={mobile}
-            onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
-            placeholder="10-Digit Mobile *"
-            className="w-full px-3.5 py-2.5 text-sm focus:outline-none"
-          />
+        <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#F5F6FB]">
+          <div className="w-11 h-11 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center shrink-0">
+            <UserRound className="w-6 h-6" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-extrabold text-slate-900 truncate">
+              {builderName || 'Authorized Developer'}
+            </div>
+            <div className="text-[11px] font-semibold text-slate-500">Developer</div>
+            <div className="text-xs font-mono font-bold text-slate-700">{maskedMobile}</div>
+          </div>
         </div>
-        <input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="Email Address (Optional)"
-          className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0]"
-        />
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full py-3 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-sm font-extrabold shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-        >
-          {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-          {submitting ? 'Submitting...' : 'Request Brochure & Callback'}
-        </button>
-      </form>
+
+        <p className="text-xs font-bold text-slate-700">Please share your contact</p>
+
+        {successMsg && (
+          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-start gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+            <span>{successMsg}</span>
+          </div>
+        )}
+        {errorMsg && (
+          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#F04B42] text-xs font-semibold">
+            {errorMsg}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <input
+            type="text"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Enter Your Name *"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0]"
+          />
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Enter Your Email (Optional)"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0]"
+          />
+          <div className="flex items-stretch border border-slate-200 rounded-xl overflow-hidden">
+            <span className="px-3 bg-slate-50 border-r border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1">
+              <span>🇮🇳</span> +91
+            </span>
+            <input
+              type="tel"
+              required
+              maxLength={10}
+              value={mobile}
+              onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
+              placeholder="10-Digit Mobile *"
+              className="w-full px-3.5 py-2.5 text-sm focus:outline-none"
+            />
+          </div>
+
+          <label className="flex items-center gap-2 text-[11px] text-slate-500 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={agreed}
+              onChange={(e) => setAgreed(e.target.checked)}
+              className="rounded border-slate-300"
+            />
+            <span>By submitting I accept AlwarMap T&amp;C</span>
+          </label>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+          >
+            {submitting ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <ShieldCheck className="w-4 h-4" />
+            )}
+            {submitting ? 'Submitting...' : 'Get Contact Detail'}
+          </button>
+        </form>
+      </div>
     </div>
   );
 };

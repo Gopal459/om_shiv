@@ -4,15 +4,24 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
   Building2,
+  Calendar,
   CheckCircle2,
+  Compass,
   FileDown,
+  FileText,
+  Home,
   Layers,
   MapPin,
+  Maximize2,
+  Ruler,
   ShieldCheck,
+  Sparkles,
+  UserRound,
 } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { ProjectEnquiryForm } from '@/components/ProjectEnquiryForm';
+import { ProjectFloorPlansTabs } from '@/components/ProjectFloorPlansTabs';
 import { fetchPublicProjectBySlug } from '@/lib/api';
 
 export async function generateMetadata({
@@ -29,6 +38,17 @@ export async function generateMetadata({
   };
 }
 
+const SECTION_TABS = [
+  { label: 'Overview/Home', href: '#overview' },
+  { label: 'About Project', href: '#about' },
+  { label: 'Floor Plan', href: '#floor-plan' },
+  { label: 'Tour This Project', href: '#tour' },
+  { label: 'Amenities', href: '#amenities' },
+  { label: 'Brochure', href: '#brochure' },
+  { label: 'About Builder', href: '#builder' },
+  { label: 'Locality', href: '#locality' },
+];
+
 export default async function ProjectDetailPage({
   params,
 }: {
@@ -39,155 +59,414 @@ export default async function ProjectDetailPage({
   if (!project) notFound();
 
   const images = project.reference_images?.length ? project.reference_images : [project.imageUrl];
+  const lastUpdated = project.updated_at
+    ? new Date(project.updated_at).toLocaleDateString('en-US', {
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    : 'Recent';
+
+  const mapQuery =
+    project.location_lat && project.location_long
+      ? `${project.location_lat},${project.location_long}`
+      : encodeURIComponent(`${project.name}, ${project.locality}, Rajasthan`);
+
+  const specs = project.specifications || {};
 
   return (
     <>
       <Navbar />
-      <main className="flex-1 bg-[#F5F6FB] py-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
-          <nav className="text-xs font-semibold text-slate-500 flex items-center gap-2">
-            <Link href="/" className="hover:text-[#291BB0]">Home</Link>
-            <span>/</span>
-            <Link href="/projects" className="hover:text-[#291BB0]">Projects</Link>
-            <span>/</span>
-            <span className="text-slate-900">{project.name}</span>
-          </nav>
+      <main className="flex-1 bg-[#F5F6FB]">
+        {/* Top Project Header + Hero Gallery + 4-Col Highlights */}
+        <section className="bg-white border-b border-slate-200">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+            {/* Breadcrumb & Last Updated */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <nav className="font-semibold text-slate-500 flex items-center gap-1.5">
+                <Link href="/" className="text-[#F04B42] hover:underline">Home</Link>
+                <span>›</span>
+                <Link href="/projects" className="text-[#F04B42] hover:underline">Projects</Link>
+                <span>›</span>
+                <span className="text-slate-700">{project.name}</span>
+              </nav>
+              <span className="text-slate-400 font-medium">Last updated: {lastUpdated}</span>
+            </div>
 
-          {/* Hero Gallery & Summary */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-8 space-y-6">
-              <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-2">
+            {/* Title + Price + Contact Developer */}
+            <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
+                    {project.name}
+                  </h1>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#291BB0]/10 text-[#291BB0] text-[11px] font-bold">
+                    {project.badge}
+                  </span>
+                </div>
+                {project.builder_name && (
+                  <p className="text-xs font-semibold text-slate-600 mt-1">
+                    By <span className="text-[#F04B42] font-bold">{project.builder_name}</span>
+                  </p>
+                )}
+                <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-[#F04B42]" />
+                  {project.locality}, Rajasthan, India
+                </p>
+              </div>
+
+              <div className="flex flex-col items-start md:items-end gap-2">
+                <div className="text-xl sm:text-2xl font-extrabold text-slate-900">
+                  {project.startingPrice}
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Price excludes maintenance, floor rise &amp; statutory taxes.
+                </p>
+                <a
+                  href="#contact-seller"
+                  className="px-5 py-2 rounded-lg bg-[#F04B42] hover:bg-[#D93B32] text-white text-xs font-extrabold shadow-sm transition-colors"
+                >
+                  Contact Developer
+                </a>
+              </div>
+            </div>
+
+            {/* 3-Photo Hero Gallery */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+              <div className="md:col-span-8 h-72 sm:h-96 rounded-2xl overflow-hidden bg-slate-100">
+                <img
+                  src={images[0]}
+                  alt={project.name}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="md:col-span-4 grid grid-cols-2 md:grid-cols-1 gap-3">
+                <div className="h-36 sm:h-[186px] rounded-2xl overflow-hidden bg-slate-100">
                   <img
-                    src={images[0]}
-                    alt={project.name}
-                    className="sm:col-span-2 w-full h-72 object-cover rounded-2xl"
+                    src={images[1] || images[0]}
+                    alt={`${project.name} photo 2`}
+                    className="w-full h-full object-cover"
                   />
-                  <div className="grid grid-cols-2 sm:grid-cols-1 gap-2">
-                    <img
-                      src={images[1] || images[0]}
-                      alt={`${project.name} view 2`}
-                      className="w-full h-35 object-cover rounded-2xl"
-                    />
-                    <img
-                      src={images[2] || images[0]}
-                      alt={`${project.name} view 3`}
-                      className="w-full h-35 object-cover rounded-2xl"
-                    />
+                </div>
+                <div className="h-36 sm:h-[186px] rounded-2xl overflow-hidden bg-slate-100 relative">
+                  <img
+                    src={images[2] || images[0]}
+                    alt={`${project.name} photo 3`}
+                    className="w-full h-full object-cover"
+                  />
+                  {images.length > 3 && (
+                    <a
+                      href="#tour"
+                      className="absolute inset-0 bg-slate-900/50 text-white font-extrabold text-sm flex items-center justify-center"
+                    >
+                      +{images.length - 3} More Photos
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* 4-Column Highlights Strip */}
+            <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-200 pt-2">
+              <div className="px-4 py-2 text-center">
+                <div className="text-[11px] text-slate-500 font-semibold">Configurations</div>
+                <div className="text-xs sm:text-sm font-extrabold text-slate-900 mt-0.5">
+                  {project.config}
+                </div>
+              </div>
+              <div className="px-4 py-2 text-center">
+                <div className="text-[11px] text-slate-500 font-semibold">Possession Date</div>
+                <div className="text-xs sm:text-sm font-extrabold text-slate-900 mt-0.5">
+                  {project.possession_date || project.statusText}
+                </div>
+              </div>
+              <div className="px-4 py-2 text-center">
+                <div className="text-[11px] text-slate-500 font-semibold">Price Range</div>
+                <div className="text-xs sm:text-sm font-extrabold text-slate-900 mt-0.5">
+                  {project.startingPrice}
+                </div>
+              </div>
+              <div className="px-4 py-2 text-center">
+                <div className="text-[11px] text-slate-500 font-semibold">Sizes</div>
+                <div className="text-xs sm:text-sm font-extrabold text-slate-900 mt-0.5">
+                  {project.areaRange}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Sticky Section Navigation */}
+        <div className="sticky top-16 sm:top-20 z-30 bg-white border-b border-slate-200 shadow-xs">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-6 overflow-x-auto text-xs font-bold text-slate-600">
+            {SECTION_TABS.map((t) => (
+              <a
+                key={t.href}
+                href={t.href}
+                className="py-3.5 whitespace-nowrap border-b-2 border-transparent hover:border-[#F04B42] hover:text-[#F04B42] transition-colors"
+              >
+                {t.label}
+              </a>
+            ))}
+          </div>
+        </div>
+
+        {/* Main 2-Column Body */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Left 8 Columns */}
+            <div className="lg:col-span-8 space-y-6">
+              {/* 1. Overview 3x3 Grid */}
+              <div id="overview" className="bg-white rounded-3xl border border-slate-200 p-6 space-y-5 shadow-sm scroll-mt-24">
+                <h2 className="text-lg font-extrabold text-slate-900">{project.name} Overview</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                  <div className="flex items-start gap-3">
+                    <Maximize2 className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[11px] text-slate-400 font-semibold">Project Area</div>
+                      <div className="text-xs font-extrabold text-slate-900">{project.total_area || '—'}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <Ruler className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[11px] text-slate-400 font-semibold">Sizes</div>
+                      <div className="text-xs font-extrabold text-slate-900">{project.areaRange}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <Building2 className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[11px] text-slate-400 font-semibold">Project Size (Units)</div>
+                      <div className="text-xs font-extrabold text-slate-900">{project.total_units || '—'}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <Calendar className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[11px] text-slate-400 font-semibold">Launch Date</div>
+                      <div className="text-xs font-extrabold text-slate-900">{project.launching_date || '—'}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <Sparkles className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[11px] text-slate-400 font-semibold">Category</div>
+                      <div className="text-xs font-extrabold text-slate-900">
+                        {project.category || 'Residential'} • {project.property_type || 'Apartment'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <Calendar className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[11px] text-slate-400 font-semibold">Possession Date</div>
+                      <div className="text-xs font-extrabold text-slate-900">{project.possession_date || '—'}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <Layers className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[11px] text-slate-400 font-semibold">Configurations</div>
+                      <div className="text-xs font-extrabold text-slate-900">{project.config}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <FileText className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[11px] text-slate-400 font-semibold">Rera Id</div>
+                      <div className="text-xs font-extrabold text-slate-900">{project.rera_number || 'RERA Applied'}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <Home className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[11px] text-slate-400 font-semibold">Possession Status</div>
+                      <div className="text-xs font-extrabold text-slate-900">{project.statusText}</div>
+                    </div>
                   </div>
                 </div>
 
-                <div className="p-6 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <span className="px-3 py-1 rounded-full bg-[#291BB0] text-white text-xs font-bold">
-                        {project.badge}
-                      </span>
-                      {project.rera_number && (
-                        <span className="ml-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
-                          RERA: {project.rera_number}
-                        </span>
-                      )}
-                      <h1 className="mt-3 text-2xl sm:text-3xl font-extrabold text-slate-900">
-                        {project.name}
-                      </h1>
-                      <p className="mt-1 text-sm text-slate-500 flex items-center gap-1.5">
-                        <MapPin className="w-4 h-4 text-[#F04B42]" />
-                        {project.locality}
-                      </p>
+                <div className="pt-2 text-center">
+                  <a
+                    href="#contact-seller"
+                    className="inline-block px-6 py-2.5 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-xs font-extrabold shadow-sm"
+                  >
+                    Ask For Details
+                  </a>
+                </div>
+              </div>
+
+              {/* 2. About Project */}
+              <div id="about" className="bg-white rounded-3xl border border-slate-200 p-6 space-y-3 shadow-sm scroll-mt-24">
+                <h2 className="text-lg font-extrabold text-slate-900">About {project.name}</h2>
+                <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+                  {project.description}
+                </p>
+              </div>
+
+              {/* 3. Interactive Price & Floor Plan */}
+              <ProjectFloorPlansTabs
+                projectName={project.name}
+                plans={project.flors_data || []}
+              />
+
+              {/* 4. Tour This Project Images */}
+              <div id="tour" className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-sm scroll-mt-24">
+                <h2 className="text-lg font-extrabold text-slate-900">
+                  Tour {project.name} Images &amp; Gallery
+                </h2>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {images.map((img, i) => (
+                    <div key={i} className="rounded-2xl overflow-hidden border border-slate-200 aspect-video bg-slate-100">
+                      <img src={img} alt={`${project.name} gallery ${i + 1}`} className="w-full h-full object-cover" />
                     </div>
-                    <div className="text-left sm:text-right">
-                      <div className="text-xs font-bold text-slate-400 uppercase">Price Range</div>
-                      <div className="text-xl font-extrabold text-[#F04B42]">{project.startingPrice}</div>
-                      <div className="text-xs font-semibold text-emerald-700 mt-0.5">{project.statusText}</div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 5. Interior & Amenities */}
+              <div id="amenities" className="bg-white rounded-3xl border border-slate-200 p-6 space-y-5 shadow-sm scroll-mt-24">
+                <h2 className="text-lg font-extrabold text-slate-900">
+                  {project.name} Interior, Specifications &amp; Amenities
+                </h2>
+
+                {Object.keys(specs).length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {specs.flooring && (
+                      <div className="p-3.5 rounded-2xl bg-[#F5F6FB]">
+                        <div className="text-[11px] font-bold uppercase text-slate-400">Flooring</div>
+                        <div className="text-xs font-extrabold text-slate-900 mt-0.5">{specs.flooring}</div>
+                      </div>
+                    )}
+                    {specs.fittings && (
+                      <div className="p-3.5 rounded-2xl bg-[#F5F6FB]">
+                        <div className="text-[11px] font-bold uppercase text-slate-400">Fittings</div>
+                        <div className="text-xs font-extrabold text-slate-900 mt-0.5">{specs.fittings}</div>
+                      </div>
+                    )}
+                    {specs.walls && (
+                      <div className="p-3.5 rounded-2xl bg-[#F5F6FB]">
+                        <div className="text-[11px] font-bold uppercase text-slate-400">Walls</div>
+                        <div className="text-xs font-extrabold text-slate-900 mt-0.5">{specs.walls}</div>
+                      </div>
+                    )}
+                    {specs.furnished_type && (
+                      <div className="p-3.5 rounded-2xl bg-[#F5F6FB]">
+                        <div className="text-[11px] font-bold uppercase text-slate-400">Furnishing</div>
+                        <div className="text-xs font-extrabold text-slate-900 mt-0.5">{specs.furnished_type}</div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {project.nearby_facilities && project.nearby_facilities.length > 0 && (
+                  <div>
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-3">
+                      Nearby Facilities &amp; Conveniences
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
+                      {project.nearby_facilities.map((fac) => (
+                        <span
+                          key={fac}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold text-slate-700"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          {fac}
+                        </span>
+                      ))}
                     </div>
                   </div>
+                )}
+              </div>
 
-                  <p className="text-sm text-slate-600 leading-relaxed">{project.description}</p>
-
-                  {project.brochre_image && (
+              {/* 6. Brochure */}
+              <div id="brochure" className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-sm scroll-mt-24">
+                <h2 className="text-lg font-extrabold text-slate-900">{project.name} Brochure</h2>
+                <div className="rounded-2xl border border-slate-200 bg-[#F5F6FB] p-6 flex flex-col items-center text-center gap-3">
+                  <img
+                    src={images[0]}
+                    alt={`${project.name} Brochure Preview`}
+                    className="w-full max-w-md h-52 object-cover rounded-2xl shadow-sm"
+                  />
+                  {project.brochre_image ? (
                     <a
                       href={project.brochre_image}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#291BB0]/10 text-[#291BB0] text-xs font-extrabold hover:bg-[#291BB0]/15"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#291BB0] hover:bg-[#1E138B] text-white text-xs font-extrabold shadow-sm"
                     >
                       <FileDown className="w-4 h-4" />
-                      Download Project Brochure
+                      Download Brochure
+                    </a>
+                  ) : (
+                    <a
+                      href="#contact-seller"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[#F04B42] text-[#F04B42] hover:bg-[#F04B42] hover:text-white text-xs font-extrabold transition-colors"
+                    >
+                      <FileDown className="w-4 h-4" />
+                      Request Official Brochure
                     </a>
                   )}
                 </div>
               </div>
 
-              {/* Dynamic Floor Plans */}
-              {project.flors_data && project.flors_data.length > 0 && (
-                <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-sm">
-                  <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                    <Layers className="w-5 h-5 text-[#291BB0]" />
-                    Floor Plans ({project.flors_data.length})
-                  </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {project.flors_data.map((fp, idx) => (
-                      <div key={idx} className="rounded-2xl border border-slate-200 p-4 bg-[#F5F6FB]/50 space-y-2">
-                        {fp.image && (
-                          <img
-                            src={fp.image}
-                            alt={fp.name}
-                            className="w-full h-36 object-cover rounded-xl border border-slate-200"
-                          />
-                        )}
-                        <div className="font-extrabold text-slate-900">{fp.name}</div>
-                        <div className="text-xs text-slate-600 flex justify-between">
-                          <span>Size: {fp.size || '—'} {fp.unit || ''}</span>
-                          <span className="font-bold text-[#F04B42]">{fp.price ? `₹ ${Number(fp.price).toLocaleString('en-IN')}` : 'On Request'}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Nearby Facilities & Builder Info */}
-              {project.nearby_facilities && project.nearby_facilities.length > 0 && (
-                <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-3 shadow-sm">
-                  <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                    <ShieldCheck className="w-5 h-5 text-emerald-600" />
-                    Nearby Facilities
-                  </h2>
-                  <div className="flex flex-wrap gap-2">
-                    {project.nearby_facilities.map((fac) => (
-                      <span
-                        key={fac}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold text-slate-700"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                        {fac}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
+              {/* 7. Developer Information */}
               {project.builder_name && (
-                <div className="bg-white rounded-3xl border border-slate-200 p-6 flex items-center gap-4 shadow-sm">
-                  <div className="w-12 h-12 rounded-2xl bg-[#291BB0]/10 text-[#291BB0] flex items-center justify-center shrink-0">
-                    <Building2 className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-400 uppercase">Developed By</div>
-                    <div className="text-base font-extrabold text-slate-900">{project.builder_name}</div>
-                    <div className="text-xs text-slate-500">
-                      {project.builder_est_year ? `Est. ${project.builder_est_year} • ` : ''}
-                      {project.builder_total_projects ? `${project.builder_total_projects} Projects Delivered` : 'Verified Builder'}
+                <div id="builder" className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-sm scroll-mt-24">
+                  <h2 className="text-lg font-extrabold text-slate-900">
+                    {project.builder_name} Developer Information
+                  </h2>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                    <div className="w-14 h-14 rounded-2xl bg-[#291BB0]/10 text-[#291BB0] flex items-center justify-center shrink-0">
+                      <UserRound className="w-7 h-7" />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="text-base font-extrabold text-slate-900">{project.builder_name}</div>
+                      <div className="flex flex-wrap gap-4 text-xs text-slate-600">
+                        {project.builder_est_year && (
+                          <span>Established: <strong>{project.builder_est_year}</strong></span>
+                        )}
+                        <span>
+                          Total Projects: <strong>{project.builder_total_projects || 1}</strong>
+                        </span>
+                      </div>
+                      {project.about_builder && (
+                        <p className="text-xs text-slate-600 leading-relaxed pt-1">
+                          {project.about_builder}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
               )}
+
+              {/* 8. Explore Neighbourhood - Map View */}
+              <div id="locality" className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-sm scroll-mt-24">
+                <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                  <Compass className="w-5 h-5 text-[#F04B42]" />
+                  Explore Neighbourhood - Map View
+                </h2>
+                <div className="rounded-2xl overflow-hidden border border-slate-200 h-72 bg-slate-100">
+                  <iframe
+                    title={`${project.name} Map`}
+                    width="100%"
+                    height="100%"
+                    loading="lazy"
+                    src={`https://maps.google.com/maps?q=${mapQuery}&z=14&output=embed`}
+                  />
+                </div>
+              </div>
             </div>
 
-            {/* Right Sticky Enquiry Form */}
-            <div className="lg:col-span-4 lg:sticky lg:top-24">
-              <ProjectEnquiryForm projectId={project.id} projectName={project.name} />
+            {/* Right 4 Columns Sticky Contact Seller */}
+            <div className="lg:col-span-4 lg:sticky lg:top-36">
+              <ProjectEnquiryForm
+                projectId={project.id}
+                projectName={project.name}
+                builderName={project.builder_name}
+                builderMobile={project.builder_mobile}
+              />
             </div>
           </div>
         </div>
