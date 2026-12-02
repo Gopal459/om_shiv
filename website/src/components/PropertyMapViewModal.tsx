@@ -107,6 +107,7 @@ export function PropertyMapViewModal({
 }: PropertyMapViewModalProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const markersRef = useRef<maplibregl.Marker[]>([]);
 
   const [hidePanels, setHidePanels] = useState(false);
   const [is3D, setIs3D] = useState(true);
@@ -157,32 +158,41 @@ export function PropertyMapViewModal({
     });
   }, [properties, listingType, selectedType, selectedBhk, maxBudget, searchText, selectedAmenities]);
 
-  const geoJsonData = useMemo(() => {
-    return {
-      type: 'FeatureCollection' as const,
-      features: filteredProperties.map((p) => ({
-        type: 'Feature' as const,
-        geometry: {
-          type: 'Point' as const,
-          coordinates: getPropertyCoords(p),
-        },
-        properties: {
-          property_id: p.property_id,
-          title: p.title,
-          priceLabel: formatPriceINR(p.expected_price),
-          selected: selectedProperty?.property_id === p.property_id ? 1 : 0,
-        },
-      })),
-    };
-  }, [filteredProperties, selectedProperty]);
-
   // Initialize MapLibre GL once modal opens
   useEffect(() => {
     if (!isOpen || !mapContainerRef.current) return;
 
-    const map = new maplibregl.Map({
+    const MapConstructor =
+      (maplibregl as any).Map || (maplibregl as any).default?.Map;
+    if (!MapConstructor) return;
+
+    const darkRasterStyle: maplibregl.StyleSpecification = {
+      version: 8,
+      sources: {
+        'carto-dark': {
+          type: 'raster',
+          tiles: [
+            'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+            'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+            'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+          ],
+          tileSize: 256,
+        },
+      },
+      layers: [
+        {
+          id: 'carto-dark-layer',
+          type: 'raster',
+          source: 'carto-dark',
+          minzoom: 0,
+          maxzoom: 20,
+        },
+      ],
+    };
+
+    const map: maplibregl.Map = new MapConstructor({
       container: mapContainerRef.current,
-      style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+      style: darkRasterStyle,
       center: ALWAR_CENTER,
       zoom: 12.1,
       pitch: is3D ? 50 : 0,
@@ -191,87 +201,86 @@ export function PropertyMapViewModal({
     });
 
     map.on('load', () => {
-      map.addSource('properties', {
-        type: 'geojson',
-        data: geoJsonData as any,
-      });
-
-      map.addLayer({
-        id: 'property-halos',
-        type: 'circle',
-        source: 'properties',
-        paint: {
-          'circle-radius': ['case', ['==', ['get', 'selected'], 1], 24, 16],
-          'circle-color': '#d4af37',
-          'circle-opacity': ['case', ['==', ['get', 'selected'], 1], 0.35, 0.16],
-          'circle-stroke-width': 1,
-          'circle-stroke-color': '#f5d78e',
-          'circle-stroke-opacity': 0.4,
-        },
-      });
-
-      map.addLayer({
-        id: 'property-pins',
-        type: 'circle',
-        source: 'properties',
-        paint: {
-          'circle-radius': ['case', ['==', ['get', 'selected'], 1], 9, 6],
-          'circle-color': ['case', ['==', ['get', 'selected'], 1], '#fff3c4', '#e8c474'],
-          'circle-stroke-width': 2,
-          'circle-stroke-color': '#0b0d12',
-        },
-      });
-
-      map.addLayer({
-        id: 'property-labels',
-        type: 'symbol',
-        source: 'properties',
-        layout: {
-          'text-field': ['get', 'priceLabel'],
-          'text-size': 11,
-          'text-offset': [0, 1.4],
-          'text-anchor': 'top',
-        },
-        paint: {
-          'text-color': '#f3d999',
-          'text-halo-color': '#0b0d12',
-          'text-halo-width': 1.5,
-        },
-      });
-
-      map.on('click', 'property-pins', (e: maplibregl.MapLayerMouseEvent) => {
-        const pid = e.features?.[0]?.properties?.property_id;
-        const found = filteredProperties.find((item) => item.property_id === Number(pid));
-        if (found) {
-          setSelectedProperty(found);
-          map.flyTo({ center: getPropertyCoords(found), zoom: 14.2, speed: 0.9 });
-        }
-      });
-
-      map.on('mouseenter', 'property-pins', () => {
-        map.getCanvas().style.cursor = 'pointer';
-      });
-      map.on('mouseleave', 'property-pins', () => {
-        map.getCanvas().style.cursor = '';
-      });
+      map.resize();
     });
+    const resizeTimer = window.setTimeout(() => map.resize(), 180);
 
     mapRef.current = map;
     return () => {
+      window.clearTimeout(resizeTimer);
+      markersRef.current.forEach((m) => m.remove());
+      markersRef.current = [];
       map.remove();
       mapRef.current = null;
     };
   }, [isOpen]);
 
-  // Sync GeoJSON data on filter/selection updates
+  // Render glowing gold HTML markers on the map
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
-    const src = map.getSource('properties') as maplibregl.GeoJSONSource | undefined;
-    if (src) {
-      src.setData(geoJsonData as any);
-    }
-  }, [geoJsonData]);
+    if (!map || !isOpen) return;
+
+    const MarkerConstructor =
+      (maplibregl as any).Marker || (maplibregl as any).default?.Marker;
+    if (!MarkerConstructor) return;
+
+    markersRef.current.forEach((m) => m.remove());
+    markersRef.current = [];
+
+    filteredProperties.forEach((prop) => {
+      const coords = getPropertyCoords(prop);
+      const isSelected = selectedProperty?.property_id === prop.property_id;
+
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'group relative flex flex-col items-center cursor-pointer focus:outline-none';
+      el.innerHTML = `
+        <span style="
+          position: relative;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: ${isSelected ? '34px' : '26px'};
+          height: ${isSelected ? '34px' : '26px'};
+          border-radius: 9999px;
+          background: rgba(212, 175, 55, ${isSelected ? '0.38' : '0.22'});
+          border: 1px solid rgba(245, 215, 142, 0.55);
+          box-shadow: 0 0 16px rgba(232, 196, 116, 0.45);
+          transition: transform 0.2s ease;
+        ">
+          <span style="
+            width: ${isSelected ? '12px' : '9px'};
+            height: ${isSelected ? '12px' : '9px'};
+            border-radius: 9999px;
+            background: ${isSelected ? '#fff3c4' : '#e8c474'};
+            border: 2px solid #0b0d12;
+          "></span>
+        </span>
+        <span style="
+          margin-top: 3px;
+          padding: 1px 6px;
+          border-radius: 9999px;
+          background: rgba(11, 13, 18, 0.88);
+          border: 1px solid rgba(232, 196, 116, 0.35);
+          color: #f3d999;
+          font-size: 10px;
+          font-weight: 700;
+          white-space: nowrap;
+        ">${formatPriceINR(prop.expected_price)}</span>
+      `;
+
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        setSelectedProperty(prop);
+        map.flyTo({ center: coords, zoom: 14.2, speed: 0.9 });
+      });
+
+      const marker: maplibregl.Marker = new MarkerConstructor({ element: el, anchor: 'center' })
+        .setLngLat(coords)
+        .addTo(map);
+      markersRef.current.push(marker);
+    });
+  }, [isOpen, filteredProperties, selectedProperty]);
 
   // Sync 2D/3D pitch
   useEffect(() => {
