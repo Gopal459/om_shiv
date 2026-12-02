@@ -992,36 +992,16 @@ class PropertySearchAgent:
 
         if ready_for_search:
             rows = await self._query_tbl_properties(filters)
-            # Progressive Zero-Results Relaxation
-            if len(rows) == 0 and filters:
-                relaxed = dict(filters)
-                if relaxed.get("max_price"):
-                    relaxed["max_price"] = int(float(relaxed["max_price"]) * 1.2)
-                if relaxed.get("locality"):
-                    relaxed.pop("locality", None)
-                rows = await self._query_tbl_properties(relaxed)
-                if len(rows) > 0:
-                    relaxation_applied = True
-                    relaxation_reason = (
-                        "Exact match nahi mila — budget (±20%) aur nearby Alwar locations ke options dikha rahe hain."
-                    )
-                else:
-                    tier2 = {"listing_type": filters["listing_type"]} if filters.get("listing_type") else {}
-                    rows = await self._query_tbl_properties(tier2)
-                    if len(rows) > 0:
-                        relaxation_applied = True
-                        relaxation_reason = "Exact filters par 0 results mile — matching category ke latest verified options dikha rahe hain."
 
         latency_ms = int((time.monotonic() - t0) * 1000)
-        assistant_message = extracted.get("assistant_message") or (
-            relaxation_reason
-            if relaxation_applied and relaxation_reason
-            else f"Found {len(rows)} verified properties for '{clean_query}'."
-        )
-        if ready_for_search and relaxation_applied and relaxation_reason:
-            assistant_message = f"{assistant_message}\n\n{relaxation_reason}"
-
         suggestions = list(extracted.get("suggestions") or [])
+        assistant_message = extracted.get("assistant_message") or f"Found {len(rows)} verified properties for '{clean_query}'."
+        if ready_for_search and len(rows) == 0:
+            assistant_message = (
+                f"{assistant_message}\n\nNo matching properties were found for these exact filters. Try increasing your budget or changing the location."
+            ).strip()
+            if not suggestions:
+                suggestions = ["Increase budget", "Change location", "Show all properties"]
 
         await self.guardrails.record_execution_log(
             agent_name=self.agent_name,

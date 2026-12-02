@@ -52,7 +52,7 @@ export function AIConversationalSearch({
         id: 'welcome',
         role: 'assistant',
         content:
-          "Hi! 👋 I'm your AlwarMap property advisor. Tell me what kind of property you're looking for. You can describe it in your own words (English, Hindi or Hinglish).",
+          "Hi! 👋 I'm your AlwarMap property advisor. Tell me what kind of property you're looking for. You can describe it in your own words.",
         suggestions: initialQuery
           ? []
           : ['2 BHK flat in Tijara Road', '3 BHK under ₹80 Lakh', 'Rent flat in Alwar', 'Plot in Tapukara'],
@@ -296,9 +296,15 @@ export function AIConversationalSearch({
               </div>
 
               {msg.readyForSearch && typeof msg.totalFound === 'number' && (
-                <div className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-                  Showing {msg.totalFound} matching {msg.totalFound === 1 ? 'property' : 'properties'} below
-                </div>
+                msg.totalFound > 0 ? (
+                  <div className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                    Showing {msg.totalFound} matching {msg.totalFound === 1 ? 'property' : 'properties'} below
+                  </div>
+                ) : (
+                  <div className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
+                    No matching properties found for these filters
+                  </div>
+                )
               )}
 
               {isLastAssistant && msg.suggestions && msg.suggestions.length > 0 && (
