@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import * as maplibregl from 'maplibre-gl';
+import type * as MapLibreGL from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
   Building2,
@@ -106,8 +106,10 @@ export function PropertyMapViewModal({
   initialPropertyType,
 }: PropertyMapViewModalProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<maplibregl.Map | null>(null);
-  const markersRef = useRef<maplibregl.Marker[]>([]);
+  const mapRef = useRef<MapLibreGL.Map | null>(null);
+  const mapModuleRef = useRef<typeof MapLibreGL | null>(null);
+  const markersRef = useRef<MapLibreGL.Marker[]>([]);
+  const [mapReady, setMapReady] = useState(false);
 
   const [hidePanels, setHidePanels] = useState(false);
   const [is3D, setIs3D] = useState(true);
@@ -158,59 +160,71 @@ export function PropertyMapViewModal({
     });
   }, [properties, listingType, selectedType, selectedBhk, maxBudget, searchText, selectedAmenities]);
 
-  // Initialize MapLibre GL once modal opens
+  // Initialize MapLibre GL client-only once modal opens
   useEffect(() => {
     if (!isOpen || !mapContainerRef.current) return;
+    let cancelled = false;
+    let resizeTimer: number | undefined;
 
-    const MapConstructor =
-      (maplibregl as any).Map || (maplibregl as any).default?.Map;
-    if (!MapConstructor) return;
+    (async () => {
+      const mod = await import('maplibre-gl');
+      if (cancelled || !mapContainerRef.current) return;
+      const maplibregl = ((mod as any).default || mod) as typeof MapLibreGL;
+      mapModuleRef.current = maplibregl;
 
-    const darkRasterStyle: maplibregl.StyleSpecification = {
-      version: 8,
-      sources: {
-        'carto-dark': {
-          type: 'raster',
-          tiles: [
-            'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-            'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-            'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-          ],
-          tileSize: 256,
+      const darkRasterStyle: MapLibreGL.StyleSpecification = {
+        version: 8,
+        sources: {
+          'carto-dark': {
+            type: 'raster',
+            tiles: [
+              'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+              'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+              'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+            ],
+            tileSize: 256,
+          },
         },
-      },
-      layers: [
-        {
-          id: 'carto-dark-layer',
-          type: 'raster',
-          source: 'carto-dark',
-          minzoom: 0,
-          maxzoom: 20,
-        },
-      ],
-    };
+        layers: [
+          {
+            id: 'carto-dark-layer',
+            type: 'raster',
+            source: 'carto-dark',
+            minzoom: 0,
+            maxzoom: 20,
+          },
+        ],
+      };
 
-    const map: maplibregl.Map = new MapConstructor({
-      container: mapContainerRef.current,
-      style: darkRasterStyle,
-      center: ALWAR_CENTER,
-      zoom: 12.1,
-      pitch: is3D ? 50 : 0,
-      bearing: is3D ? -14 : 0,
-      attributionControl: false,
-    });
+      const map = new maplibregl.Map({
+        container: mapContainerRef.current,
+        style: darkRasterStyle,
+        center: ALWAR_CENTER,
+        zoom: 12.1,
+        pitch: is3D ? 50 : 0,
+        bearing: is3D ? -14 : 0,
+        attributionControl: false,
+      });
 
-    map.on('load', () => {
-      map.resize();
-    });
-    const resizeTimer = window.setTimeout(() => map.resize(), 180);
+      map.on('load', () => {
+        map.resize();
+        setMapReady(true);
+      });
+      resizeTimer = window.setTimeout(() => {
+        map.resize();
+        setMapReady(true);
+      }, 220);
 
-    mapRef.current = map;
+      mapRef.current = map;
+    })();
+
     return () => {
-      window.clearTimeout(resizeTimer);
+      cancelled = true;
+      setMapReady(false);
+      if (resizeTimer) window.clearTimeout(resizeTimer);
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
-      map.remove();
+      mapRef.current?.remove();
       mapRef.current = null;
     };
   }, [isOpen]);
@@ -218,11 +232,8 @@ export function PropertyMapViewModal({
   // Render glowing gold HTML markers on the map
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !isOpen) return;
-
-    const MarkerConstructor =
-      (maplibregl as any).Marker || (maplibregl as any).default?.Marker;
-    if (!MarkerConstructor) return;
+    const maplibregl = mapModuleRef.current;
+    if (!map || !maplibregl || !isOpen || !mapReady) return;
 
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
@@ -275,12 +286,12 @@ export function PropertyMapViewModal({
         map.flyTo({ center: coords, zoom: 14.2, speed: 0.9 });
       });
 
-      const marker: maplibregl.Marker = new MarkerConstructor({ element: el, anchor: 'center' })
+      const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
         .setLngLat(coords)
         .addTo(map);
       markersRef.current.push(marker);
     });
-  }, [isOpen, filteredProperties, selectedProperty]);
+  }, [isOpen, mapReady, filteredProperties, selectedProperty]);
 
   // Sync 2D/3D pitch
   useEffect(() => {
