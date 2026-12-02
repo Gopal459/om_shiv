@@ -13,11 +13,13 @@ import {
   Layers,
   MapPin,
   Minus,
+  Moon,
   Plus,
   RotateCcw,
   Search,
   Sparkles,
   Store,
+  Sun,
   Trees,
   X,
 } from 'lucide-react';
@@ -113,6 +115,7 @@ export function PropertyMapViewModal({
 
   const [hidePanels, setHidePanels] = useState(false);
   const [is3D, setIs3D] = useState(true);
+  const [isDark, setIsDark] = useState(true);
   const [searchText, setSearchText] = useState('');
   const [listingType, setListingType] = useState<number | undefined>(initialPropertyType);
   const [selectedType, setSelectedType] = useState<string | null>(null);
@@ -324,19 +327,57 @@ export function PropertyMapViewModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0b0d12] text-slate-100 overflow-hidden">
-      {/* Dark-mode styling for OSM canvas while keeping HTML gold markers bright */}
+    <div
+      className={`fixed inset-0 z-50 overflow-hidden transition-colors ${
+        isDark ? 'bg-[#0b0d12] text-slate-100' : 'alwarmap-light bg-slate-100 text-slate-900'
+      }`}
+    >
+      {/* Dark-mode styling for OSM canvas & Light-mode panel theme overrides */}
       <style jsx global>{`
         .alwarmap-dark-canvas .maplibregl-canvas {
           filter: invert(93%) hue-rotate(180deg) brightness(86%) contrast(96%) saturate(55%);
         }
+        .alwarmap-light aside,
+        .alwarmap-light .alwarmap-panel {
+          background-color: rgba(255, 255, 255, 0.94) !important;
+          border-color: rgba(226, 232, 240, 0.95) !important;
+          color: #0f172a !important;
+        }
+        .alwarmap-light aside h2,
+        .alwarmap-light aside h3,
+        .alwarmap-light aside .text-white,
+        .alwarmap-light .alwarmap-panel .text-white {
+          color: #0f172a !important;
+        }
+        .alwarmap-light aside .text-slate-300,
+        .alwarmap-light aside .text-slate-400,
+        .alwarmap-light .alwarmap-panel .text-slate-300,
+        .alwarmap-light .alwarmap-panel .text-slate-400 {
+          color: #475569 !important;
+        }
+        .alwarmap-light aside .text-amber-200,
+        .alwarmap-light aside .text-amber-300,
+        .alwarmap-light aside .text-amber-300\\/80,
+        .alwarmap-light .alwarmap-panel .text-amber-200,
+        .alwarmap-light .alwarmap-panel .text-amber-300 {
+          color: #b45309 !important;
+        }
+        .alwarmap-light aside .bg-white\\/5,
+        .alwarmap-light aside input {
+          background-color: #f8fafc !important;
+          border-color: #e2e8f0 !important;
+          color: #0f172a !important;
+        }
       `}</style>
       {/* Full-screen MapLibre Canvas */}
-      <div ref={mapContainerRef} className="alwarmap-dark-canvas absolute inset-0 h-full w-full" />
+      <div
+        ref={mapContainerRef}
+        className={`absolute inset-0 h-full w-full ${isDark ? 'alwarmap-dark-canvas' : ''}`}
+      />
 
       {/* Top Center Floating Pill Bar */}
       <div className="pointer-events-none absolute top-4 left-0 right-0 z-20 flex justify-center px-4">
-        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-full border border-amber-200/15 bg-[#101218]/90 px-2.5 py-1.5 backdrop-blur-xl shadow-2xl">
+        <div className="alwarmap-panel pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-full border border-amber-200/15 bg-[#101218]/90 px-2.5 py-1.5 backdrop-blur-xl shadow-2xl">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-200">
             <Sparkles className="h-3.5 w-3.5 text-amber-300" />
             {filteredProperties.length} Live Pins
@@ -347,6 +388,15 @@ export function PropertyMapViewModal({
             className="rounded-full px-3 py-1 text-xs font-medium text-slate-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
           >
             {is3D ? '3D View' : '2D View'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsDark((v) => !v)}
+            title={isDark ? 'Switch to Light mode' : 'Switch to Dark mode'}
+            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-slate-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
+          >
+            {isDark ? <Sun className="h-3.5 w-3.5 text-amber-300" /> : <Moon className="h-3.5 w-3.5 text-indigo-600" />}
+            {isDark ? 'Light' : 'Dark'}
           </button>
           <button
             type="button"
@@ -749,7 +799,7 @@ export function PropertyMapViewModal({
 
       {/* Bottom-Right Map Controls */}
       <div
-        className={`absolute bottom-5 z-20 flex flex-col gap-1.5 rounded-xl border border-white/10 bg-[#101218]/90 p-1.5 backdrop-blur-xl shadow-xl transition-all ${
+        className={`alwarmap-panel absolute bottom-5 z-20 flex flex-col gap-1.5 rounded-xl border border-white/10 bg-[#101218]/90 p-1.5 backdrop-blur-xl shadow-xl transition-all ${
           hidePanels ? 'right-4' : 'right-4 lg:right-[364px]'
         }`}
       >
