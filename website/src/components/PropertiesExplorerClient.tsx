@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Loader2, Plus, RotateCcw, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { Check, Loader2, Map as MapIcon, Plus, RotateCcw, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import type { PublicProperty } from '@/types/website';
 import { aiSearchProperties, fetchPublicPropertiesPaged, type AISearchResponse } from '@/lib/api';
 import { PropertyCard } from '@/components/PropertyCard';
 import { AIConversationalSearch } from '@/components/AIConversationalSearch';
+import { PropertyMapViewModal } from '@/components/PropertyMapViewModal';
 
 interface PropertiesExplorerClientProps {
   initialItems: PublicProperty[];
@@ -149,6 +150,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   const [aiState, setAiState] = useState<AISearchResponse | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [showAdvisor, setShowAdvisor] = useState(Boolean(initialSearch));
+  const [showMapView, setShowMapView] = useState(false);
   const skipNextFilterFetchRef = useRef(false);
 
   const didMountRef = useRef(false);
@@ -798,7 +800,22 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
               <Sparkles className="w-3.5 h-3.5 text-purple-600" />
               AI Advisor
             </button>
+            <button
+              type="button"
+              onClick={() => setShowMapView(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:border-amber-400 hover:bg-slate-900 hover:text-amber-300 text-xs font-bold cursor-pointer transition"
+            >
+              <MapIcon className="w-3.5 h-3.5 text-amber-500" />
+              Map View
+            </button>
           </form>
+
+          <PropertyMapViewModal
+            isOpen={showMapView}
+            onClose={() => setShowMapView(false)}
+            properties={items}
+            initialPropertyType={propertyType}
+          />
 
           {/* Conversational AI Property Advisor */}
           {showAdvisor && (
