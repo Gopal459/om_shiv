@@ -1,9 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { MapPin, Search, X } from 'lucide-react';
 import { slugifySegment } from '@/lib/seoRoutes';
 
 interface PropertiesFilterBarProps {
@@ -34,7 +33,6 @@ export const PropertiesFilterBar: React.FC<PropertiesFilterBarProps> = ({
   basePath = '/properties',
 }) => {
   const router = useRouter();
-  const [query, setQuery] = useState(initialSearch);
 
   const currentKey = activeType
     ? `type:${activeType}`
@@ -58,47 +56,8 @@ export const PropertiesFilterBar: React.FC<PropertiesFilterBarProps> = ({
     router.push(`${basePath}?${qs.toString()}`);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    submitSearch(query);
-  };
-
   return (
-    <div className="space-y-4">
-      {/* Search Bar */}
-      <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5">
-        <div className="flex-1 flex items-center gap-2.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-[#F5F6FB] focus-within:bg-white focus-within:border-[#291BB0] focus-within:ring-2 focus-within:ring-[#291BB0]/15 transition-all">
-          <MapPin className="w-4 h-4 text-[#F04B42] shrink-0" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by location, project, property name or ID..."
-            className="w-full text-sm text-slate-800 placeholder:text-slate-400 bg-transparent focus:outline-none"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('');
-                submitSearch('');
-              }}
-              aria-label="Clear search"
-              className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-        <button
-          type="submit"
-          className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-sm font-bold shadow-sm transition-colors cursor-pointer"
-        >
-          <Search className="w-4 h-4" />
-          Search
-        </button>
-      </form>
-
+    <div>
       {/* Filter Pills + Quick Localities */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="flex flex-wrap gap-2">
@@ -127,7 +86,6 @@ export const PropertiesFilterBar: React.FC<PropertiesFilterBarProps> = ({
               key={loc}
               type="button"
               onClick={() => {
-                setQuery(loc);
                 submitSearch(loc);
               }}
               className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-[#291BB0]/10 text-[11px] font-semibold text-[#291BB0] transition-colors cursor-pointer"
