@@ -241,38 +241,47 @@ export function PropertyMapViewModal({
       const el = document.createElement('button');
       el.type = 'button';
       el.className = 'group relative flex flex-col items-center cursor-pointer focus:outline-none';
+      const fillTop = isSelected ? '#fff6d6' : '#f3d388';
+      const fillLeft = isSelected ? '#e8c474' : '#d4aa4f';
+      const fillRight = isSelected ? '#b98b2c' : '#9c7322';
       el.innerHTML = `
         <span style="
           position: relative;
           display: flex;
           align-items: center;
           justify-content: center;
-          width: ${isSelected ? '34px' : '26px'};
-          height: ${isSelected ? '34px' : '26px'};
+          width: ${isSelected ? '48px' : '40px'};
+          height: ${isSelected ? '48px' : '40px'};
           border-radius: 9999px;
-          background: rgba(212, 175, 55, ${isSelected ? '0.38' : '0.22'});
-          border: 1px solid rgba(245, 215, 142, 0.55);
-          box-shadow: 0 0 16px rgba(232, 196, 116, 0.45);
+          background: radial-gradient(circle, rgba(212, 175, 55, ${isSelected ? '0.45' : '0.26'}) 0%, rgba(212, 175, 55, 0) 72%);
           transition: transform 0.2s ease;
         ">
-          <span style="
-            width: ${isSelected ? '12px' : '9px'};
-            height: ${isSelected ? '12px' : '9px'};
-            border-radius: 9999px;
-            background: ${isSelected ? '#fff3c4' : '#e8c474'};
-            border: 2px solid #0b0d12;
-          "></span>
+          <svg width="${isSelected ? '34' : '28'}" height="${isSelected ? '34' : '28'}" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter: drop-shadow(0 4px 8px rgba(0,0,0,0.75));">
+            <!-- Back shorter tower -->
+            <polygon points="10,12 16,9 22,12 16,15" fill="${fillTop}" />
+            <polygon points="10,12 16,15 16,27 10,24" fill="${fillLeft}" />
+            <polygon points="16,15 22,12 22,24 16,27" fill="${fillRight}" />
+            <!-- Front taller main tower -->
+            <polygon points="16,7 24,11 16,15 8,11" fill="${fillTop}" />
+            <polygon points="8,11 16,15 16,30 8,26" fill="${fillLeft}" />
+            <polygon points="16,15 24,11 24,26 16,30" fill="${fillRight}" />
+            <!-- Side accent block -->
+            <polygon points="22,16 28,19 22,22 16,19" fill="${fillTop}" />
+            <polygon points="16,19 22,22 22,30 16,27" fill="${fillLeft}" />
+            <polygon points="22,22 28,19 28,27 22,30" fill="${fillRight}" />
+          </svg>
         </span>
         <span style="
-          margin-top: 3px;
-          padding: 1px 6px;
+          margin-top: -2px;
+          padding: 2px 7px;
           border-radius: 9999px;
-          background: rgba(11, 13, 18, 0.88);
-          border: 1px solid rgba(232, 196, 116, 0.35);
-          color: #f3d999;
+          background: rgba(11, 13, 18, 0.92);
+          border: 1px solid rgba(232, 196, 116, ${isSelected ? '0.85' : '0.4'});
+          color: ${isSelected ? '#fff3c4' : '#f3d999'};
           font-size: 10px;
           font-weight: 700;
           white-space: nowrap;
+          box-shadow: 0 2px 8px rgba(0,0,0,0.6);
         ">${formatPriceINR(prop.expected_price)}</span>
       `;
 
@@ -523,66 +532,182 @@ export function PropertyMapViewModal({
         </aside>
       )}
 
-      {/* Right Floating Property Log Panel */}
+      {/* Right Floating Property Log / Rich Detail Drawer */}
       {!hidePanels && (
-        <aside className="absolute top-16 bottom-4 right-4 z-20 hidden w-[310px] flex-col rounded-2xl border border-amber-200/15 bg-[#101218]/90 backdrop-blur-xl shadow-2xl lg:flex">
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-            <span className="text-[11px] font-bold tracking-widest text-slate-400 uppercase">
-              MATCHING PROPERTIES
-            </span>
-            <span className="text-xs font-semibold text-amber-200">
-              {filteredProperties.length} found
-            </span>
-          </div>
+        <aside className="absolute top-16 bottom-4 right-4 z-20 hidden w-[340px] flex-col overflow-hidden rounded-2xl border border-amber-200/15 bg-[#101218]/92 backdrop-blur-xl shadow-2xl lg:flex">
+          {selectedProperty ? (
+            (() => {
+              const rawImages = (selectedProperty.images || '')
+                .split(',')
+                .map((s) => s.trim())
+                .filter((s) => s.startsWith('http'));
+              const photos = rawImages.length > 0
+                ? rawImages
+                : selectedProperty.imageUrl
+                  ? [selectedProperty.imageUrl]
+                  : [];
+              const activeAmenities: string[] = [];
+              if (selectedProperty.feature_ownparking) activeAmenities.push('Parking');
+              if (selectedProperty.feature_lift) activeAmenities.push('Lift');
+              if (selectedProperty.feature_park) activeAmenities.push('Park');
+              if (selectedProperty.feature_security) activeAmenities.push('24x7 Security');
+              if (selectedProperty.feature_gatedcomm) activeAmenities.push('Gated');
+              if (selectedProperty.feature_furnished) activeAmenities.push(selectedProperty.furnished_type || 'Furnished');
 
-          <div className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
-            {filteredProperties.length === 0 ? (
-              <div className="rounded-xl border border-white/10 bg-white/5 p-4 text-center text-xs text-slate-400">
-                No properties match your map filters. Try resetting filters.
-              </div>
-            ) : (
-              filteredProperties.map((prop) => {
-                const isSelected = selectedProperty?.property_id === prop.property_id;
-                return (
-                  <button
-                    key={prop.property_id}
-                    type="button"
-                    onClick={() => handleFocusProperty(prop)}
-                    className={`w-full rounded-xl border p-3 text-left transition cursor-pointer ${
-                      isSelected
-                        ? 'border-amber-300/70 bg-amber-300/15'
-                        : 'border-white/10 bg-white/5 hover:border-amber-200/30 hover:bg-white/10'
-                    }`}
-                  >
-                    <div className="flex items-start gap-2">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300" />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-amber-200">
-                          {prop.location || prop.project_name || 'Alwar'}
-                          <span className="text-slate-400 font-normal"> • </span>
-                          <span className="text-white">{prop.title}</span>
-                        </p>
-                        <p className="mt-1 text-[11px] text-slate-300">
-                          {prop.noof_bhk ? `${prop.noof_bhk} BHK` : prop.badge || 'Property'}
-                          {prop.area ? ` • ${prop.area} ${prop.area_unit_label || ''}` : ''}
-                          {' • '}
-                          <span className="font-semibold text-amber-300">
-                            {formatPriceINR(prop.expected_price)}
-                          </span>
-                        </p>
+              return (
+                <div className="flex h-full flex-col">
+                  {/* Top Bar */}
+                  <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+                    <span className="rounded-full border border-amber-300/40 bg-amber-300/10 px-2.5 py-0.5 text-[10px] font-bold tracking-widest text-amber-200 uppercase">
+                      MATCHES YOUR SEARCH
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProperty(null)}
+                      aria-label="Back to matching properties"
+                      className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Scrollable Detail Content */}
+                  <div className="flex-1 space-y-4 overflow-y-auto p-4">
+                    {/* Horizontal Photo Strip */}
+                    {photos.length > 0 && (
+                      <div className="flex gap-2 overflow-x-auto pb-1">
+                        {photos.map((src, i) => (
+                          <img
+                            key={`${src}-${i}`}
+                            src={src}
+                            alt={`${selectedProperty.title} ${i + 1}`}
+                            className="h-24 w-36 shrink-0 rounded-xl border border-white/10 object-cover"
+                          />
+                        ))}
                       </div>
+                    )}
+
+                    {/* Title & Locality */}
+                    <div>
+                      <h3 className="text-lg font-serif font-semibold leading-snug text-white">
+                        {selectedProperty.title}
+                      </h3>
+                      <p className="mt-1 text-xs text-slate-400">
+                        {selectedProperty.project_name ? `${selectedProperty.project_name} • ` : ''}
+                        {selectedProperty.location || 'Alwar'}
+                        {selectedProperty.sublocality_address ? ` • ${selectedProperty.sublocality_address}` : ''}
+                      </p>
+                      <p className="mt-2 text-xs text-slate-300">
+                        {selectedProperty.noof_bhk ? `${selectedProperty.noof_bhk} BHK` : selectedProperty.badge || 'Property'}
+                        {selectedProperty.area ? ` • ${selectedProperty.area} ${selectedProperty.area_unit_label || ''}` : ''}
+                        {selectedProperty.baathroom ? ` • ${selectedProperty.baathroom} Bath` : ''}
+                      </p>
                     </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
+
+                    {/* Price & Highlights Box */}
+                    <div className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-3.5">
+                      <div className="flex items-baseline justify-between">
+                        <div>
+                          <span className="text-xl font-bold text-amber-300">
+                            {formatPriceINR(selectedProperty.expected_price)}
+                          </span>
+                          {selectedProperty.priceSuffix && (
+                            <span className="ml-1 text-xs text-slate-400">{selectedProperty.priceSuffix}</span>
+                          )}
+                        </div>
+                        <span className="text-[11px] font-semibold text-slate-300">
+                          {selectedProperty.badge || 'Verified'}
+                        </span>
+                      </div>
+
+                      {activeAmenities.length > 0 && (
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                          {activeAmenities.map((am) => (
+                            <span
+                              key={am}
+                              className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] font-medium text-slate-200"
+                            >
+                              {am}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Short Description */}
+                    {selectedProperty.description && (
+                      <p className="line-clamp-3 text-xs leading-relaxed text-slate-300">
+                        {selectedProperty.description}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Sticky Bottom CTA */}
+                  <div className="border-t border-white/10 p-3.5">
+                    <Link
+                      href={`/properties/${selectedProperty.slug || selectedProperty.property_id}`}
+                      className="flex w-full items-center justify-center rounded-xl bg-amber-300 px-4 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-amber-200"
+                    >
+                      View Full Property Details →
+                    </Link>
+                  </div>
+                </div>
+              );
+            })()
+          ) : (
+            <>
+              <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+                <span className="text-[11px] font-bold tracking-widest text-slate-400 uppercase">
+                  MATCHING PROPERTIES
+                </span>
+                <span className="text-xs font-semibold text-amber-200">
+                  {filteredProperties.length} found
+                </span>
+              </div>
+
+              <div className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
+                {filteredProperties.length === 0 ? (
+                  <div className="rounded-xl border border-white/10 bg-white/5 p-4 text-center text-xs text-slate-400">
+                    No properties match your map filters. Try resetting filters.
+                  </div>
+                ) : (
+                  filteredProperties.map((prop) => (
+                    <button
+                      key={prop.property_id}
+                      type="button"
+                      onClick={() => handleFocusProperty(prop)}
+                      className="w-full rounded-xl border border-white/10 bg-white/5 p-3 text-left transition hover:border-amber-200/30 hover:bg-white/10 cursor-pointer"
+                    >
+                      <div className="flex items-start gap-2">
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-semibold text-amber-200">
+                            {prop.location || prop.project_name || 'Alwar'}
+                            <span className="text-slate-400 font-normal"> • </span>
+                            <span className="text-white">{prop.title}</span>
+                          </p>
+                          <p className="mt-1 text-[11px] text-slate-300">
+                            {prop.noof_bhk ? `${prop.noof_bhk} BHK` : prop.badge || 'Property'}
+                            {prop.area ? ` • ${prop.area} ${prop.area_unit_label || ''}` : ''}
+                            {' • '}
+                            <span className="font-semibold text-amber-300">
+                              {formatPriceINR(prop.expected_price)}
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            </>
+          )}
         </aside>
       )}
 
-      {/* Selected Property Floating Card */}
+      {/* Mobile Selected Property Floating Card */}
       {selectedProperty && (
-        <div className="absolute bottom-5 left-1/2 z-30 w-[92%] max-w-md -translate-x-1/2 rounded-2xl border border-amber-300/30 bg-[#101218]/95 p-3.5 backdrop-blur-xl shadow-2xl">
+        <div className="lg:hidden absolute bottom-5 left-1/2 z-30 w-[92%] max-w-md -translate-x-1/2 rounded-2xl border border-amber-300/30 bg-[#101218]/95 p-3.5 backdrop-blur-xl shadow-2xl">
           <div className="flex items-center gap-3.5">
             {selectedProperty.imageUrl && (
               <img
@@ -625,7 +750,7 @@ export function PropertyMapViewModal({
       {/* Bottom-Right Map Controls */}
       <div
         className={`absolute bottom-5 z-20 flex flex-col gap-1.5 rounded-xl border border-white/10 bg-[#101218]/90 p-1.5 backdrop-blur-xl shadow-xl transition-all ${
-          hidePanels ? 'right-4' : 'right-4 lg:right-[334px]'
+          hidePanels ? 'right-4' : 'right-4 lg:right-[364px]'
         }`}
       >
         <button
