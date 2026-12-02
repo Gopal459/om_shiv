@@ -1,6 +1,7 @@
 from __future__ import annotations
 import asyncio
 import difflib
+import hashlib
 import json
 import logging
 import re
@@ -11,6 +12,7 @@ from typing import Optional, Dict, Any, List, Tuple
 from sqlalchemy import desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.redis_client import cache_get_json, cache_set_json, check_rate_limit
 from app.models.properties import TblProperty
 from app.services.ai.llm_client import AIClientService
 from app.services.ai.safety_guardrails import SafetyGuardrailsService
@@ -49,10 +51,8 @@ LOCALITY_ALIASES = {
     "bhiwdi": "Bhiwadi",
 }
 
-# In-memory 15-minute TTL cache & per-client rate limiter for LLM cost control
-_SEARCH_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
-_CACHE_TTL_SECONDS = 900
-_RATE_BUCKETS: Dict[str, List[float]] = {}
+# Redis 30-minute TTL cache & distributed rate limiter for 10K concurrency
+_CACHE_TTL_SECONDS = 1800
 _RATE_LIMIT_MAX_LLM = 20
 _RATE_LIMIT_WINDOW_SEC = 60
 
@@ -76,26 +76,32 @@ def _normalize_locality(raw_loc: Optional[str]) -> Optional[str]:
     return matches[0] if matches else val
 
 
-def _is_fast_path_keyword(query: str) -> bool:
-    words = query.strip().split()
+_NON_LOCATION_CHIP_PATTERNS = re.compile(
+    r"^(?:buy|rent|pg|sell|plot|plots|land|flat|apartment|villa|house|commercial|"
+    r"villa\s*/\s*house|plot\s*/\s*land|\d\s*bhk(?:\s+(?:flat|apartment|house|villa))?|"
+    r"under\s+₹?\s*\d+(?:\.\d+)?\s*(?:l|lac|lakh|lakhs|cr|crore|,?\d+)|"
+    r"₹?\s*1\s*cr\+?|(?:aur\s+)?sasta\s+dikhao)$",
+    re.IGNORECASE,
+)
+
+
+def _is_locality_keyword(query: str) -> bool:
+    q = query.strip()
+    words = q.split()
     if len(words) <= 2:
-        low = query.lower().strip()
+        low = q.lower()
         if low in LOCALITY_ALIASES:
             return True
-        if difflib.get_close_matches(query, KNOWN_LOCALITIES, n=1, cutoff=0.78):
+        if difflib.get_close_matches(q, KNOWN_LOCALITIES, n=1, cutoff=0.78):
             return True
     return False
 
 
-def _allow_llm_call(client_key: str) -> bool:
-    now = time.monotonic()
-    bucket = [t for t in _RATE_BUCKETS.get(client_key, []) if now - t < _RATE_LIMIT_WINDOW_SEC]
-    if len(bucket) >= _RATE_LIMIT_MAX_LLM:
-        _RATE_BUCKETS[client_key] = bucket
-        return False
-    bucket.append(now)
-    _RATE_BUCKETS[client_key] = bucket
-    return True
+def _is_fast_path_keyword(query: str) -> bool:
+    q = query.strip()
+    if _NON_LOCATION_CHIP_PATTERNS.fullmatch(q):
+        return True
+    return _is_locality_keyword(q)
 
 
 EXTRA_CITIES = [
@@ -308,12 +314,15 @@ def _build_conversational_turn(
         ).strip()
     elif summary_bits and has_real_detail:
         req_line = " ".join(summary_bits)
+        if not ptype and not bhk:
+            req_line = f"properties {req_line}"
         if ready_for_search:
             assistant_message = f"Perfect! Searching for {req_line} matching your requirements."
         else:
+            article = "" if (not ptype and not bhk) else "a "
             assistant_message = (
                 f"Perfect! Now I understand your requirements. 🏡\n"
-                f"You're looking for a {req_line}.\n\n"
+                f"You're looking for {article}{req_line}.\n\n"
                 f"{question_text or ''}"
             ).strip()
     elif intent_type and not has_real_detail:
@@ -458,7 +467,7 @@ def _deterministic_parse(
                     break
         if "location" not in understood and "alwar" in low:
             understood["location"] = "Alwar"
-        if "location" not in understood and _is_fast_path_keyword(query):
+        if "location" not in understood and _is_locality_keyword(query):
             understood["location"] = _normalize_locality(query)
 
     price_adj = "CHEAPER" if any(w in low for w in ("sasta", "cheaper", "kam budget", "low price")) else None
@@ -855,7 +864,7 @@ class PropertySearchAgent:
 
         mode = await self.guardrails.get_agent_mode(self.agent_name)
         recent_history = (history or [])[-6:]
-        cache_key = json.dumps(
+        raw_cache_key = json.dumps(
             {
                 "q": clean_query.lower(),
                 "t": tab_listing_type,
@@ -864,19 +873,20 @@ class PropertySearchAgent:
             },
             sort_keys=True,
         )
+        redis_cache_key = f"ai:search:{hashlib.sha256(raw_cache_key.encode('utf-8')).hexdigest()[:32]}"
 
         cache_hit = False
         fast_path = False
-        extracted: Optional[Dict[str, Any]] = None
+        extracted: Optional[Dict[str, Any]] = await cache_get_json(redis_cache_key)
 
-        cached = _SEARCH_CACHE.get(cache_key)
-        if cached and (time.monotonic() - cached[0]) < _CACHE_TTL_SECONDS:
+        if extracted is not None:
             cache_hit = True
-            extracted = cached[1]
-        elif _is_fast_path_keyword(clean_query) and not prior_state and not recent_history:
+        elif _is_fast_path_keyword(clean_query):
             fast_path = True
-            extracted = _deterministic_parse(clean_query, tab_listing_type, None)
-        elif mode == "DISABLED" or not _allow_llm_call(client_key):
+            extracted = _deterministic_parse(clean_query, tab_listing_type, prior_state)
+        elif mode == "DISABLED" or not await check_rate_limit(
+            f"ai:rl:{client_key}", _RATE_LIMIT_MAX_LLM, _RATE_LIMIT_WINDOW_SEC
+        ):
             fast_path = True
             extracted = _deterministic_parse(clean_query, tab_listing_type, prior_state)
         else:
@@ -974,7 +984,7 @@ class PropertySearchAgent:
                         "suggestions": suggestions,
                         "ready_for_search": ready,
                     }
-                    _SEARCH_CACHE[cache_key] = (time.monotonic(), extracted)
+                    await cache_set_json(redis_cache_key, extracted, ttl_seconds=_CACHE_TTL_SECONDS)
             except (asyncio.TimeoutError, Exception) as exc:
                 logger.warning("AI search LLM timeout/fallback triggered: %s", exc)
 
@@ -1003,28 +1013,29 @@ class PropertySearchAgent:
             if not suggestions:
                 suggestions = ["Increase budget", "Change location", "Show all properties"]
 
-        await self.guardrails.record_execution_log(
-            agent_name=self.agent_name,
-            lead_id=None,
-            channel="WEB",
-            mode=mode,
-            trigger_event="SMART_WEBSITE_SEARCH",
-            input_summary=clean_query,
-            output_response=assistant_message,
-            tools_called=[
-                {
-                    "tool": "smart_search_tbl_properties",
-                    "filters": filters,
-                    "ready_for_search": ready_for_search,
-                    "cache_hit": cache_hit,
-                    "fast_path": fast_path,
-                    "relaxation_applied": relaxation_applied,
-                    "results_count": len(rows),
-                    "latency_ms": latency_ms,
-                }
-            ],
-            status="SUCCESS",
-        )
+        if not cache_hit:
+            await self.guardrails.record_execution_log(
+                agent_name=self.agent_name,
+                lead_id=None,
+                channel="WEB",
+                mode=mode,
+                trigger_event="SMART_WEBSITE_SEARCH",
+                input_summary=clean_query,
+                output_response=assistant_message,
+                tools_called=[
+                    {
+                        "tool": "smart_search_tbl_properties",
+                        "filters": filters,
+                        "ready_for_search": ready_for_search,
+                        "cache_hit": cache_hit,
+                        "fast_path": fast_path,
+                        "relaxation_applied": relaxation_applied,
+                        "results_count": len(rows),
+                        "latency_ms": latency_ms,
+                    }
+                ],
+                status="SUCCESS",
+            )
 
         return {
             "success": True,

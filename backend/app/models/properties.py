@@ -9,6 +9,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Index,
     JSON,
     Text,
 )
@@ -143,6 +144,19 @@ class PropPG(Base):
 class TblProperty(Base):
     """Legacy 124-column tbl_property model providing 100% database schema parity."""
     __tablename__ = "tbl_property"
+    __table_args__ = (
+        Index(
+            "ix_tbl_property_live_search",
+            "is_active",
+            "verified_status",
+            "sold_status",
+            "recyclebin_status",
+            "property_type",
+            "looking_type",
+            "expected_price",
+        ),
+        Index("ix_tbl_property_slug", "slug"),
+    )
 
     property_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     assigned_user_id: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

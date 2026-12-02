@@ -5,10 +5,13 @@ from typing import Dict, Any
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app.core.config import settings
+from app.core.redis_client import close_redis
+from app.services.ai.llm_client import close_shared_http_client
 from app.db import engine
 from app.db.base import Base  # Ensures all models registered
 from app.db.migrations import run_all_migrations
@@ -51,6 +54,8 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         logger.warning(f"Startup database initialization notice: {exc}")
     yield
+    await close_shared_http_client()
+    await close_redis()
 
 
 app = FastAPI(
@@ -74,6 +79,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # Mount Static Files & Media Uploads
 os.makedirs("uploads/properties", exist_ok=True)

@@ -10,6 +10,28 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+_SHARED_SSL_CTX = ssl.create_default_context()
+_SHARED_HTTP_CLIENT: Optional[httpx.AsyncClient] = None
+
+
+def _get_http_client(timeout: float) -> httpx.AsyncClient:
+    """Reuse a persistent HTTP/keep-alive pool across requests to eliminate per-call TLS handshakes."""
+    global _SHARED_HTTP_CLIENT
+    if _SHARED_HTTP_CLIENT is None or _SHARED_HTTP_CLIENT.is_closed:
+        _SHARED_HTTP_CLIENT = httpx.AsyncClient(
+            verify=_SHARED_SSL_CTX,
+            limits=httpx.Limits(max_connections=100, max_keepalive_connections=25),
+            timeout=timeout,
+        )
+    return _SHARED_HTTP_CLIENT
+
+
+async def close_shared_http_client() -> None:
+    global _SHARED_HTTP_CLIENT
+    if _SHARED_HTTP_CLIENT is not None and not _SHARED_HTTP_CLIENT.is_closed:
+        await _SHARED_HTTP_CLIENT.aclose()
+        _SHARED_HTTP_CLIENT = None
+
 
 class AIClientService:
     """Shared, production-grade asynchronous OpenAI / LLM client service.
@@ -134,13 +156,13 @@ class AIClientService:
         call_timeout = timeout or self.timeout
 
         try:
-            ssl_ctx = ssl.create_default_context()
-            async with httpx.AsyncClient(timeout=call_timeout, verify=ssl_ctx) as client:
-                res = await client.post(
-                    f"{self.base_url}/chat/completions",
-                    headers=headers,
-                    json=payload,
-                )
+            client = _get_http_client(call_timeout)
+            res = await client.post(
+                f"{self.base_url}/chat/completions",
+                headers=headers,
+                json=payload,
+                timeout=call_timeout,
+            )
 
             latency_ms = (time.perf_counter() - start_time) * 1000.0
             self.last_latency_ms = latency_ms

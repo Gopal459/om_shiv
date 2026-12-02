@@ -1,16 +1,19 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import hashlib
+import json
 import os
 import secrets
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.redis_client import cache_delete_prefix, cache_get_json, cache_set_json
 from app.models.properties import TblPayingGuest, TblProperty
 from app.services.media_service import optimize_and_store_property_image
 
@@ -240,9 +243,39 @@ async def list_public_properties(
     ids: Optional[str] = Query(None, description="Comma-separated property_ids for shortlisted lookup"),
     limit: int = Query(12, ge=1, le=50),
     offset: int = Query(0, ge=0),
+    response: Response = None,
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     """Return live, verified, non-PII properties for the public AlwarMap.com website."""
+    if response is not None:
+        response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=300"
+
+    cache_params = {
+        "property_type": property_type,
+        "looking_type": looking_type,
+        "looking_types": looking_types,
+        "looking_subcat_type": looking_subcat_type,
+        "transaction_type": transaction_type,
+        "source_type": source_type,
+        "bhk": bhk,
+        "furnished_type": furnished_type,
+        "pg_gender": pg_gender,
+        "pg_room_type": pg_room_type,
+        "pg_food_option": pg_food_option,
+        "min_price": min_price,
+        "max_price": max_price,
+        "city": city,
+        "featured": featured,
+        "search": search,
+        "ids": ids,
+        "limit": limit,
+        "offset": offset,
+    }
+    cache_key = f"pub:props:{hashlib.sha256(json.dumps(cache_params, sort_keys=True, default=str).encode('utf-8')).hexdigest()[:32]}"
+    cached = await cache_get_json(cache_key)
+    if cached is not None:
+        return cached
+
     now_utc = datetime.now(timezone.utc)
     conditions = _live_filters(now_utc)
 
@@ -320,18 +353,29 @@ async def list_public_properties(
         .limit(limit)
     )
     rows: List[TblProperty] = list((await db.execute(stmt)).scalars().all())
-    return {
+    payload_out = {
         "total": total,
         "items": [_serialize_public_property(r, include_description=False) for r in rows],
     }
+    await cache_set_json(cache_key, payload_out, ttl_seconds=90)
+    return payload_out
 
 
 @router.get("/properties/{id_or_slug}", status_code=status.HTTP_200_OK)
 async def get_public_property_detail(
     id_or_slug: str,
+    response: Response = None,
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
     """Return full public detail for a single live, verified property by ID, code, or slug."""
+    if response is not None:
+        response.headers["Cache-Control"] = "public, s-maxage=120, stale-while-revalidate=300"
+
+    detail_key = f"pub:prop:{id_or_slug.strip().lower()}"
+    cached = await cache_get_json(detail_key)
+    if cached is not None:
+        return cached
+
     now_utc = datetime.now(timezone.utc)
     conditions = _live_filters(now_utc)
 
@@ -347,7 +391,9 @@ async def get_public_property_detail(
     if not prop:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Property not found.")
 
-    return _serialize_public_property(prop, include_description=True)
+    serialized = _serialize_public_property(prop, include_description=True)
+    await cache_set_json(detail_key, serialized, ttl_seconds=180)
+    return serialized
 
 
 @router.post("/auth/whatsapp-otp/send", status_code=status.HTTP_200_OK)
@@ -585,6 +631,8 @@ async def submit_public_property(
 
     await db.commit()
     await db.refresh(prop)
+    await cache_delete_prefix("pub:props:")
+    await cache_delete_prefix("pub:prop:")
 
     return {
         "submitted": True,
