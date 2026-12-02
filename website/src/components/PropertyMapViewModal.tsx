@@ -175,23 +175,19 @@ export function PropertyMapViewModal({
       const darkRasterStyle: MapLibreGL.StyleSpecification = {
         version: 8,
         sources: {
-          'carto-dark': {
+          'osm-tiles': {
             type: 'raster',
-            tiles: [
-              'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-              'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-              'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-            ],
+            tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
             tileSize: 256,
           },
         },
         layers: [
           {
-            id: 'carto-dark-layer',
+            id: 'osm-dark-layer',
             type: 'raster',
-            source: 'carto-dark',
+            source: 'osm-tiles',
             minzoom: 0,
-            maxzoom: 20,
+            maxzoom: 19,
           },
         ],
       };
@@ -320,8 +316,14 @@ export function PropertyMapViewModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-[#0b0d12] text-slate-100 overflow-hidden">
+      {/* Dark-mode styling for OSM canvas while keeping HTML gold markers bright */}
+      <style jsx global>{`
+        .alwarmap-dark-canvas .maplibregl-canvas {
+          filter: invert(93%) hue-rotate(180deg) brightness(86%) contrast(96%) saturate(55%);
+        }
+      `}</style>
       {/* Full-screen MapLibre Canvas */}
-      <div ref={mapContainerRef} className="absolute inset-0 h-full w-full" />
+      <div ref={mapContainerRef} className="alwarmap-dark-canvas absolute inset-0 h-full w-full" />
 
       {/* Top Center Floating Pill Bar */}
       <div className="pointer-events-none absolute top-4 left-0 right-0 z-20 flex justify-center px-4">
