@@ -9,6 +9,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.documents import AIDocument, AIDocumentChunk
+
+_TABLES_READY = False
+
+
+async def _ensure_document_tables(db: AsyncSession) -> None:
+    global _TABLES_READY
+    if _TABLES_READY:
+        return
+    conn = await db.connection()
+    await conn.run_sync(
+        lambda sync_conn: AIDocument.__table__.create(sync_conn, checkfirst=True)
+    )
+    await conn.run_sync(
+        lambda sync_conn: AIDocumentChunk.__table__.create(sync_conn, checkfirst=True)
+    )
+    _TABLES_READY = True
 from app.services.ai.vector_store import (
     chunk_text,
     embed_texts,
@@ -43,6 +59,7 @@ def _serialize_doc(doc: AIDocument) -> Dict[str, Any]:
 
 @router.get("", status_code=status.HTTP_200_OK)
 async def list_documents(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
+    await _ensure_document_tables(db)
     stmt = select(AIDocument).order_by(desc(AIDocument.id))
     docs: List[AIDocument] = list((await db.execute(stmt)).scalars().all())
     return {"items": [_serialize_doc(d) for d in docs], "total": len(docs)}
@@ -55,6 +72,7 @@ async def upload_document(
     category: str = Form(default="General"),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
+    await _ensure_document_tables(db)
     filename = (file.filename or "document.txt").strip()
     ext = (filename.rsplit(".", 1)[-1] if "." in filename else "txt").lower()
     if ext not in ALLOWED_EXTENSIONS:
@@ -110,6 +128,7 @@ async def search_documents(
     payload: DocumentSearchRequest,
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
+    await _ensure_document_tables(db)
     matches = await search_document_chunks(db, payload.query, top_k=payload.top_k)
     return {"query": payload.query, "matches": matches, "total": len(matches)}
 
