@@ -849,8 +849,7 @@ class PropertySearchAgent:
 
         if _is_sell_intent(clean_query):
             msg = (
-                "Agar aap apni property sell ya list karna chahte hain, to hamare List Property page par apni property details submit karein! 🏡\n\n"
-                "Aapko /list-property par redirect kiya ja raha hai — ya neeche button par click karein."
+                "Agar aap apni property sell ya list karna chahte hain, to neeche diye gaye button par click karke hamare List Property page par apni property details submit kar sakte hain! 🏡"
             )
             return {
                 "success": True,

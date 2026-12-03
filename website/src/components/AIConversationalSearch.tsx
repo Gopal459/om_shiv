@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { Bot, RotateCcw, Send, Sparkles, X } from 'lucide-react';
 import {
   aiSearchProperties,
@@ -50,7 +49,6 @@ export function AIConversationalSearch({
   onResultsUpdate,
   onClose,
 }: AIConversationalSearchProps) {
-  const router = useRouter();
   const [messages, setMessages] = useState<AdvisorMessage[]>(() => {
     const base: AdvisorMessage[] = [
       {
@@ -187,17 +185,12 @@ export function AIConversationalSearch({
           question: res.clarifying_question,
           totalFound: res.total_found,
           readyForSearch: res.ready_for_search,
-          redirectUrl: res.redirect_url,
+          redirectUrl: res.redirect_url || (res.intent === 'list_property' ? '/list-property' : null),
           actionLabel: res.action_label,
         },
       ]);
 
-      if (res.redirect_url) {
-        const targetUrl = res.redirect_url;
-        window.setTimeout(() => {
-          router.push(targetUrl);
-        }, 1500);
-      } else if (res.ready_for_search || (res.items && res.items.length > 0)) {
+      if (!res.redirect_url && res.intent !== 'list_property' && (res.ready_for_search || (res.items && res.items.length > 0))) {
         onResultsUpdate(res);
       }
     } finally {
