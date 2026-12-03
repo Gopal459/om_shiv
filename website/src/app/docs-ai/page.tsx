@@ -6,9 +6,9 @@ import { Footer } from '@/components/Footer';
 import { AIDocumentAdvisor } from '@/components/AIDocumentAdvisor';
 
 export const metadata = {
-  title: 'Docs & RERA AI Assistant | AlwarMap.com',
+  title: 'Property & RERA Guide | AlwarMap.com',
   description:
-    'Ask questions from AlwarMap verified RERA rules, property documentation, and policy PDFs powered by PGVector RAG.',
+    'Get instant answers on Rajasthan RERA rules, property documentation, and buyer/seller guidelines.',
 };
 
 export default function DocsAIPage() {
@@ -24,15 +24,15 @@ export default function DocsAIPage() {
               Home
             </Link>
             <ChevronRight className="h-3.5 w-3.5" />
-            <span className="text-white font-semibold">Docs &amp; RERA AI</span>
+            <span className="text-white font-semibold">Property &amp; RERA Guide</span>
           </div>
 
           <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-indigo-100 backdrop-blur-sm">
             <BookOpen className="h-3.5 w-3.5 text-amber-300" />
-            PGVector Knowledge Base
+            Verified Legal &amp; RERA Helpdesk
           </div>
           <h1 className="mt-3 text-2xl sm:text-3xl font-extrabold tracking-tight">
-            AlwarMap Docs &amp; RERA AI Assistant
+            AlwarMap Property &amp; RERA Guide
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm text-indigo-100/90">
             Ask anything about Rajasthan RERA rules, property documentation, carpet area, or AlwarMap policies in English, Hindi, or Hinglish.

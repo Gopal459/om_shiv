@@ -113,8 +113,8 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
             <BookOpen className="h-4 w-4" />
           </div>
           <div>
-            <span className="text-sm font-bold text-slate-900">AlwarMap Docs &amp; RERA AI</span>
-            <p className="text-[11px] text-slate-400">Powered by PGVector Knowledge Base</p>
+            <span className="text-sm font-bold text-slate-900">AlwarMap Property &amp; RERA Guide</span>
+            <p className="text-[11px] text-slate-400">Instant answers from verified RERA &amp; property guides</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
