@@ -97,6 +97,17 @@ def _is_locality_keyword(query: str) -> bool:
     return False
 
 
+_SELL_INTENT_PATTERN = re.compile(
+    r"\b(?:sell|bechna|bechni|bechne|list\s+(?:my|your|a)?\s*property|post\s+(?:my|a)?\s*property|"
+    r"property\s+bechn|ghar\s+bechn|makan\s+bechn|plot\s+bechn|flat\s+bechn|rent\s+out\s+my)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_sell_intent(query: str) -> bool:
+    return bool(_SELL_INTENT_PATTERN.search(query or ""))
+
+
 def _is_fast_path_keyword(query: str) -> bool:
     q = query.strip()
     if _NON_LOCATION_CHIP_PATTERNS.fullmatch(q):
@@ -834,6 +845,37 @@ class PropertySearchAgent:
                 "bedrooms": previous_filters.get("bhk"),
                 "budget_min": previous_filters.get("min_price"),
                 "budget_max": previous_filters.get("max_price"),
+            }
+
+        if _is_sell_intent(clean_query):
+            msg = (
+                "Agar aap apni property sell ya list karna chahte hain, to hamare List Property page par apni property details submit karein! 🏡\n\n"
+                "Aapko /list-property par redirect kiya ja raha hai — ya neeche button par click karein."
+            )
+            return {
+                "success": True,
+                "intent": "list_property",
+                "query": clean_query,
+                "understood": _merge_search_state(prior_state, {"intent_type": "Sell"}),
+                "parsed_filters": {},
+                "confidence_score": 0.98,
+                "clarification_needed": False,
+                "clarifying_question": None,
+                "assistant_message": msg,
+                "missing_fields": [],
+                "next_question": None,
+                "suggestions": [],
+                "suggested_chips": [],
+                "ready_for_search": False,
+                "redirect_url": "/list-property",
+                "action_label": "List Your Property →",
+                "relaxation_applied": False,
+                "relaxation_reason": None,
+                "cache_hit": False,
+                "fast_path": True,
+                "latency_ms": int((time.monotonic() - t0) * 1000),
+                "response_text": msg,
+                "rows": [],
             }
 
         if not clean_query:

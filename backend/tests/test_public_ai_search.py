@@ -134,3 +134,22 @@ async def test_conversational_multi_turn_advisor(test_client: AsyncClient):
     gd2 = g2.json()
     assert gd2["ready_for_search"] is False
     assert "a to buy" not in gd2["assistant_message"].lower()
+
+    # Sell / List-Property guardrail -> redirects to /list-property without searching
+    s1 = await test_client.post(
+        "/v1/public/ai-search",
+        json={"query": "i want to sell my property"},
+    )
+    assert s1.status_code == 200
+    sd1 = s1.json()
+    assert sd1["intent"] == "list_property"
+    assert sd1["redirect_url"] == "/list-property"
+    assert sd1["ready_for_search"] is False
+    assert sd1["items"] == []
+
+    s2 = await test_client.post(
+        "/v1/public/ai-search",
+        json={"query": "mujhe apna ghar bechna hai"},
+    )
+    assert s2.status_code == 200
+    assert s2.json()["redirect_url"] == "/list-property"

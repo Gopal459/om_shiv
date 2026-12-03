@@ -165,6 +165,8 @@ export interface AISearchResponse {
   suggestions?: string[];
   suggested_chips: string[];
   ready_for_search?: boolean;
+  redirect_url?: string | null;
+  action_label?: string | null;
   relaxation_applied: boolean;
   relaxation_reason?: string | null;
   cache_hit: boolean;

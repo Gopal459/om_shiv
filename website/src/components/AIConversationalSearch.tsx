@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Bot, RotateCcw, Send, Sparkles, X } from 'lucide-react';
 import {
   aiSearchProperties,
@@ -16,6 +18,8 @@ export interface AdvisorMessage {
   question?: string | null;
   totalFound?: number;
   readyForSearch?: boolean;
+  redirectUrl?: string | null;
+  actionLabel?: string | null;
 }
 
 interface AIConversationalSearchProps {
@@ -46,6 +50,7 @@ export function AIConversationalSearch({
   onResultsUpdate,
   onClose,
 }: AIConversationalSearchProps) {
+  const router = useRouter();
   const [messages, setMessages] = useState<AdvisorMessage[]>(() => {
     const base: AdvisorMessage[] = [
       {
@@ -182,10 +187,17 @@ export function AIConversationalSearch({
           question: res.clarifying_question,
           totalFound: res.total_found,
           readyForSearch: res.ready_for_search,
+          redirectUrl: res.redirect_url,
+          actionLabel: res.action_label,
         },
       ]);
 
-      if (res.ready_for_search || (res.items && res.items.length > 0)) {
+      if (res.redirect_url) {
+        const targetUrl = res.redirect_url;
+        window.setTimeout(() => {
+          router.push(targetUrl);
+        }, 1500);
+      } else if (res.ready_for_search || (res.items && res.items.length > 0)) {
         onResultsUpdate(res);
       }
     } finally {
@@ -294,6 +306,17 @@ export function AIConversationalSearch({
               <div className="max-w-[90%] whitespace-pre-line leading-relaxed text-slate-700">
                 {msg.content}
               </div>
+
+              {msg.redirectUrl && (
+                <div className="pt-1">
+                  <Link
+                    href={msg.redirectUrl}
+                    className="inline-flex items-center gap-2 rounded-xl bg-purple-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-purple-800"
+                  >
+                    {msg.actionLabel || 'List Your Property →'}
+                  </Link>
+                </div>
+              )}
 
               {msg.readyForSearch && typeof msg.totalFound === 'number' && (
                 msg.totalFound > 0 ? (
