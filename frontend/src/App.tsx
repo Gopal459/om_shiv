@@ -25,6 +25,7 @@ import ProjectForm from './pages/ProjectForm';
 import ProjectLeadsCRM from './pages/ProjectLeadsCRM';
 import TestimonialsManager from './pages/TestimonialsManager';
 import FacilitiesManager from './pages/FacilitiesManager';
+import DocumentsManager from './pages/DocumentsManager';
 import { ThemeProvider } from './context/ThemeContext';
 
 const LeadDetailPage: React.FC = () => {
@@ -146,6 +147,7 @@ const AppContent: React.FC = () => {
         <Route path="/recycle-bin" element={<RecycleBinView />} />
         <Route path="/masters" element={<DynamicMastersEditor />} />
         <Route path="/settings" element={<SettingsEditor />} />
+        <Route path="/documents" element={<DocumentsManager />} />
         <Route path="/ai-agents" element={<AIAgentHub />} />
         <Route path="/ai-approvals" element={<AIApprovalsQueue />} />
 

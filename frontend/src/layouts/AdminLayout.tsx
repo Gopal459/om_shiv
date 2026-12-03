@@ -110,6 +110,15 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         prev.OPPORTUNITIES === true ? prev : { ...prev, OPPORTUNITIES: true }
       );
     }
+    if (
+      location.pathname.startsWith('/settings') ||
+      location.pathname.startsWith('/masters') ||
+      location.pathname.startsWith('/documents')
+    ) {
+      setOpenSubmenus((prev) =>
+        prev.SETTINGS === true ? prev : { ...prev, SETTINGS: true }
+      );
+    }
   }, [location.pathname]);
 
   // 11 Core Modules Matching Screenshot 3
@@ -283,6 +292,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       subItems: [
         { label: 'System Settings', path: '/settings' },
         { label: 'Dynamic Property Masters', path: '/masters' },
+        { label: 'Documents', path: '/documents' },
       ],
     },
   ], []);

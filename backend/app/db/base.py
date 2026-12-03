@@ -18,5 +18,6 @@ import app.models.feedback  # noqa: F401
 import app.models.projects  # noqa: F401
 import app.models.testimonials  # noqa: F401
 import app.models.facilities  # noqa: F401
+import app.models.documents  # noqa: F401
 
 __all__ = ["Base"]
