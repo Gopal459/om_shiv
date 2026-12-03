@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Loader2, Map as MapIcon, Plus, RotateCcw, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { BookOpen, Check, Loader2, Map as MapIcon, Plus, RotateCcw, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import type { PublicProperty } from '@/types/website';
 import { aiSearchProperties, fetchPublicPropertiesPaged, type AISearchResponse } from '@/lib/api';
 import { PropertyCard } from '@/components/PropertyCard';
 import { AIConversationalSearch } from '@/components/AIConversationalSearch';
+import { AIDocumentAdvisor } from '@/components/AIDocumentAdvisor';
 import { PropertyMapViewModal } from '@/components/PropertyMapViewModal';
 
 interface PropertiesExplorerClientProps {
@@ -150,6 +151,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   const [aiState, setAiState] = useState<AISearchResponse | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [showAdvisor, setShowAdvisor] = useState(Boolean(initialSearch));
+  const [showDocsAI, setShowDocsAI] = useState(false);
   const [showMapView, setShowMapView] = useState(false);
   const skipNextFilterFetchRef = useRef(false);
 
@@ -802,6 +804,18 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
             </button>
             <button
               type="button"
+              onClick={() => setShowDocsAI((prev) => !prev)}
+              className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                showDocsAI
+                  ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
+              Docs AI
+            </button>
+            <button
+              type="button"
               onClick={() => setShowMapView(true)}
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:border-amber-400 hover:bg-slate-900 hover:text-amber-300 text-xs font-bold cursor-pointer transition"
             >
@@ -809,6 +823,10 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
               Map View
             </button>
           </form>
+
+          {showDocsAI && (
+            <AIDocumentAdvisor onClose={() => setShowDocsAI(false)} />
+          )}
 
           <PropertyMapViewModal
             isOpen={showMapView}

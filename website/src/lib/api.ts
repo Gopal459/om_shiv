@@ -202,6 +202,43 @@ export async function aiSearchProperties(payload: {
   }
 }
 
+export interface AIDocsSource {
+  document_id: number;
+  document_title: string;
+  filename: string;
+  category: string;
+  score: number;
+  snippet: string;
+}
+
+export interface AIDocsChatResponse {
+  success: boolean;
+  query: string;
+  answer: string;
+  sources: AIDocsSource[];
+  suggestions: string[];
+  cache_hit: boolean;
+  latency_ms: number;
+}
+
+export async function askDocumentAI(payload: {
+  query: string;
+  history?: { role: 'user' | 'assistant'; content: string }[];
+  top_k?: number;
+}): Promise<AIDocsChatResponse | null> {
+  try {
+    const res = await fetch(`${API_BASE}/v1/public/ai-docs-chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchPublicProperties(params?: PublicPropertiesQuery): Promise<PublicProperty[]> {
   try {
     const paged = await fetchPublicPropertiesPaged(params);

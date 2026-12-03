@@ -222,6 +222,28 @@ async def public_ai_property_search(
     return result
 
 
+class PublicAIDocsRequest(BaseModel):
+    query: str = Field(..., max_length=300)
+    history: Optional[List[Dict[str, str]]] = None
+    top_k: int = Field(default=5, ge=1, le=10)
+
+
+@router.post("/ai-docs-chat", status_code=status.HTTP_200_OK)
+async def public_ai_docs_chat(
+    payload: PublicAIDocsRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """RAG Q&A over admin-uploaded PGVector/Vector DB documents (RERA rules, brochures, policies)."""
+    from app.services.ai.agents.customer_support_agent import CustomerSupportAgent
+
+    agent = CustomerSupportAgent(db=db)
+    return await agent.answer_from_knowledge_base(
+        query=payload.query,
+        history=payload.history,
+        top_k=payload.top_k,
+    )
+
+
 @router.get("/properties", status_code=status.HTTP_200_OK)
 async def list_public_properties(
     property_type: Optional[int] = Query(None, description="1=Rent, 2=Buy/Sell, 3=PG"),

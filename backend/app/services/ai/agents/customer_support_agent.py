@@ -1,17 +1,23 @@
 from __future__ import annotations
+import asyncio
+import hashlib
+import json
 import logging
 import re
+import time
 from typing import Optional, Dict, Any, List
 
 from sqlalchemy import select, or_
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.redis_client import cache_get_json, cache_set_json
 from app.models.properties import Property, PropResidentialFlat, PropHouseVilla
 from app.services.ai.llm_client import AIClientService
 from app.services.ai.safety_guardrails import SafetyGuardrailsService
 from app.services.ai.tools import AIToolRegistry
 from app.services.ai.prompts import CUSTOMER_SUPPORT_SYSTEM_PROMPT
+from app.services.ai.vector_store import search_document_chunks
 
 logger = logging.getLogger(__name__)
 
@@ -287,3 +293,126 @@ class CustomerSupportAgent:
                 "property_context": property_context,
                 "error": str(e),
             }
+
+    async def answer_from_knowledge_base(
+        self,
+        query: str,
+        history: Optional[List[Dict[str, str]]] = None,
+        top_k: int = 5,
+    ) -> Dict[str, Any]:
+        """RAG Q&A Agent: retrieves relevant chunks from PGVector/Vector DB and answers strictly from uploaded docs."""
+        t0 = time.monotonic()
+        clean_query = re.sub(r"[\x00-\x1f\x7f<>]", " ", query or "").strip()[:300]
+        if not clean_query:
+            return {
+                "success": True,
+                "query": "",
+                "answer": "Please ask a question about RERA rules, property documentation, or AlwarMap policies.",
+                "sources": [],
+                "suggestions": ["RERA registration rules", "Carpet area definition", "Booking & allotment rules"],
+                "cache_hit": False,
+                "latency_ms": 0,
+            }
+
+        low = clean_query.lower()
+        if re.fullmatch(
+            r"(?:hi+|hello+|hey+|hlo+|namaste|how\s+are\s+you|hey\s+how\s+are\s+you)[!?. ]*",
+            low,
+        ):
+            return {
+                "success": True,
+                "query": clean_query,
+                "answer": "Hi! 👋 I'm the AlwarMap Docs & RERA AI Assistant. Ask me anything from our verified RERA rules, brochures, and policy documents!",
+                "sources": [],
+                "suggestions": ["RERA registration rules", "Carpet area definition", "Penalty or refund rules"],
+                "cache_hit": False,
+                "latency_ms": int((time.monotonic() - t0) * 1000),
+            }
+
+        recent_history = (history or [])[-4:]
+        raw_key = json.dumps({"q": low, "h": len(recent_history)}, sort_keys=True)
+        cache_key = f"ai:docs:{hashlib.sha256(raw_key.encode('utf-8')).hexdigest()[:32]}"
+        cached = await cache_get_json(cache_key)
+        if cached is not None:
+            cached["cache_hit"] = True
+            return cached
+
+        matches = await search_document_chunks(self.db, clean_query, top_k=top_k)
+        if not matches:
+            return {
+                "success": True,
+                "query": clean_query,
+                "answer": "No documents are currently indexed in the Knowledge Base. Please upload RERA or policy PDFs in the Admin Documents panel first.",
+                "sources": [],
+                "suggestions": [],
+                "cache_hit": False,
+                "latency_ms": int((time.monotonic() - t0) * 1000),
+            }
+
+        # Deduplicate sources for clean citation pills
+        seen_docs = set()
+        sources: List[Dict[str, Any]] = []
+        context_blocks: List[str] = []
+        for idx, m in enumerate(matches, start=1):
+            context_blocks.append(f"[Source {idx}: {m['document_title']}]\n{m['content']}")
+            doc_id = m["document_id"]
+            if doc_id not in seen_docs:
+                seen_docs.add(doc_id)
+                sources.append(
+                    {
+                        "document_id": doc_id,
+                        "document_title": m["document_title"],
+                        "filename": m["filename"],
+                        "category": m["category"],
+                        "score": m["score"],
+                        "snippet": m["content"][:180],
+                    }
+                )
+
+        rag_system_prompt = (
+            "You are AlwarMap Docs & RERA AI Assistant. Answer the user's question clearly and concisely "
+            "using ONLY the provided <document_context> excerpts from uploaded official PDFs/docs. "
+            "Support English, Hindi, or Hinglish matching the user's tone. Cite the document title when helpful. "
+            "If the context does not contain the answer, say so honestly without inventing facts. "
+            "Respond strictly in JSON: {\"answer\": \"string\", \"suggestions\": [\"up to 3 short follow-up questions\"]}."
+        )
+        user_prompt = (
+            f"<conversation_history>{json.dumps(recent_history)}</conversation_history>\n"
+            f"<document_context>\n{chr(10).join(context_blocks)}\n</document_context>\n"
+            f"<user_query>{clean_query}</user_query>"
+        )
+
+        answer_text: Optional[str] = None
+        suggestions: List[str] = []
+        try:
+            llm_out = await asyncio.wait_for(
+                self.ai_client.chat_completion_json(
+                    system_prompt=rag_system_prompt,
+                    user_prompt=user_prompt,
+                    fallback_data={},
+                ),
+                timeout=12.0,
+            )
+            if isinstance(llm_out, dict) and llm_out.get("answer"):
+                answer_text = str(llm_out["answer"]).strip()
+                suggestions = [str(s).strip()[:50] for s in (llm_out.get("suggestions") or [])[:3] if s]
+        except Exception as exc:
+            logger.warning("Docs RAG LLM fallback triggered: %s", exc)
+
+        if not answer_text:
+            top_excerpt = matches[0]["content"][:420]
+            answer_text = (
+                f"Based on **{matches[0]['document_title']}**:\n\n{top_excerpt}..."
+            )
+
+        result = {
+            "success": True,
+            "query": clean_query,
+            "answer": answer_text,
+            "sources": sources,
+            "suggestions": suggestions,
+            "cache_hit": False,
+            "latency_ms": int((time.monotonic() - t0) * 1000),
+        }
+        await cache_set_json(cache_key, result, ttl_seconds=900)
+        return result
