@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import PropertyForm from './PropertyForm';
+import { getStoredUser, hasPermission, hasSubmenuAccess } from '../utils/permissions';
 
 interface StaffMember {
   id: number;
@@ -120,6 +121,12 @@ export const PropertyHub: React.FC = () => {
   // Active Tab from query param (default: new_assign)
   const currentTab = searchParams.get('tab') || 'new_assign';
   const tabInfo = TAB_CONFIG[currentTab] || TAB_CONFIG.new_assign;
+
+  const currentUser = getStoredUser();
+  const canPostProperty = hasPermission(currentUser, 'properties', 'post_listing');
+  const canVerifyProperty = hasPermission(currentUser, 'properties', 'verify');
+  const canApproveProperty = hasPermission(currentUser, 'properties', 'approve_reject');
+  const canRecycleProperty = hasPermission(currentUser, 'properties', 'recycle_bin');
 
   // View state: 'LIST' | 'CREATE' | 'EDIT'
   const [viewMode, setViewMode] = useState<'LIST' | 'CREATE' | 'EDIT'>('LIST');
@@ -318,20 +325,40 @@ export const PropertyHub: React.FC = () => {
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('CREATE')}
-            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-bold text-xs shadow-md shadow-rose-500/20 flex items-center gap-2 transition-all"
-          >
-            <Plus className="w-4 h-4" />
-            Add Property
-          </button>
+          {canPostProperty && (
+            <button
+              type="button"
+              onClick={() => setViewMode('CREATE')}
+              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-bold text-xs shadow-md shadow-rose-500/20 flex items-center gap-2 transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              Add Property
+            </button>
+          )}
         </div>
       </div>
 
-      {/* 7-Tab Navigation Bar Matching Screenshot 7 */}
+      {/* Permission-Filtered Tab Navigation Bar */}
       <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-slate-200 dark:border-slate-800">
-        {Object.entries(TAB_CONFIG).map(([tabKey, config]) => {
+        {Object.entries(TAB_CONFIG)
+          .filter(([tabKey]) => {
+            const legacyFallbacks: Record<string, string[]> = {
+              new_assign: ['view_all', 'post_listing'],
+              verify_live: ['view_all', 'verify', 'approve_reject'],
+              verification_done: ['view_all', 'verify'],
+              expired: ['view_all'],
+              deleted: ['recycle_bin'],
+              sold: ['view_all'],
+              request_live: ['view_all', 'approve_reject'],
+            };
+            return hasSubmenuAccess(
+              currentUser,
+              'properties',
+              `menu_${tabKey}`,
+              legacyFallbacks[tabKey] || ['view_all']
+            );
+          })
+          .map(([tabKey, config]) => {
           const isActive = currentTab === tabKey;
           return (
             <button
@@ -512,24 +539,26 @@ export const PropertyHub: React.FC = () => {
                       <td className="px-5 py-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           {/* Assign Staff Button */}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedStaffId(
-                                prop.assigned_user_id > 0
-                                  ? prop.assigned_user_id
-                                  : staffList[0]?.id || 0
-                              );
-                              setAssignModalProp(prop);
-                            }}
-                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-                            title="Assign Telecaller / Field Staff"
-                          >
-                            <UserCheck className="w-3.5 h-3.5" />
-                          </button>
+                          {(canVerifyProperty || canApproveProperty) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedStaffId(
+                                  prop.assigned_user_id > 0
+                                    ? prop.assigned_user_id
+                                    : staffList[0]?.id || 0
+                                );
+                                setAssignModalProp(prop);
+                              }}
+                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+                              title="Assign Telecaller / Field Staff"
+                            >
+                              <UserCheck className="w-3.5 h-3.5" />
+                            </button>
+                          )}
 
                           {/* Quick Verify & Live toggle */}
-                          {prop.is_active === 0 ? (
+                          {canApproveProperty && (prop.is_active === 0 ? (
                             <button
                               type="button"
                               onClick={() =>
@@ -567,24 +596,26 @@ export const PropertyHub: React.FC = () => {
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
-                          )}
+                          ))}
 
                           {/* Edit Details */}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigate(`/properties/${prop.property_id}/edit`, {
-                                state: { from: `/properties?tab=${currentTab}` },
-                              });
-                            }}
-                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-blue-600 dark:text-blue-400"
-                            title="Edit Property Listing"
-                          >
-                            <Edit className="w-3.5 h-3.5" />
-                          </button>
+                          {canPostProperty && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigate(`/properties/${prop.property_id}/edit`, {
+                                  state: { from: `/properties?tab=${currentTab}` },
+                                });
+                              }}
+                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-blue-600 dark:text-blue-400"
+                              title="Edit Property Listing"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                            </button>
+                          )}
 
                           {/* Soft Delete or Restore */}
-                          {prop.recyclebin_status === 1 ? (
+                          {canRecycleProperty && (prop.recyclebin_status === 1 ? (
                             <button
                               type="button"
                               onClick={() =>
@@ -622,7 +653,7 @@ export const PropertyHub: React.FC = () => {
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
-                          )}
+                          ))}
                         </div>
                       </td>
                     </tr>

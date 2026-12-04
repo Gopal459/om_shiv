@@ -36,6 +36,7 @@ import {
   PhoneCall,
   Bot,
 } from 'lucide-react';
+import { getStoredUser, hasPermission } from '../utils/permissions';
 
 interface LeadDetailProps {
   leadId: string;
@@ -658,64 +659,76 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
 
           <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2.5">
             {/* 1. Call */}
-            <button
-              type="button"
-              onClick={() => openActionModal('CALL')}
-              className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md shadow-[#291BB0]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-            >
-              <Phone className="w-4 h-4 transition-transform group-hover:rotate-12" />
-              <span>Call / Log</span>
-            </button>
+            {hasPermission(getStoredUser(), 'leads', 'call_log') && (
+              <button
+                type="button"
+                onClick={() => openActionModal('CALL')}
+                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md shadow-[#291BB0]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              >
+                <Phone className="w-4 h-4 transition-transform group-hover:rotate-12" />
+                <span>Call / Log</span>
+              </button>
+            )}
 
             {/* 2. WhatsApp Direct */}
-            <button
-              type="button"
-              onClick={() => openActionModal('SHARE')}
-              className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md shadow-[#291BB0]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-            >
-              <MessageSquare className="w-4 h-4 transition-transform group-hover:scale-110" />
-              <span>WhatsApp</span>
-            </button>
+            {hasPermission(getStoredUser(), 'leads', 'whatsapp') && (
+              <button
+                type="button"
+                onClick={() => openActionModal('SHARE')}
+                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md shadow-[#291BB0]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              >
+                <MessageSquare className="w-4 h-4 transition-transform group-hover:scale-110" />
+                <span>WhatsApp</span>
+              </button>
+            )}
 
             {/* 3. Follow-up */}
-            <button
-              type="button"
-              onClick={() => openActionModal('FOLLOWUP')}
-              className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#F04B42] hover:bg-[#d93b32] text-white font-bold text-xs shadow-md shadow-[#F04B42]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-            >
-              <Clock className="w-4 h-4 transition-transform group-hover:scale-110" />
-              <span>Follow-up</span>
-            </button>
+            {hasPermission(getStoredUser(), 'leads', 'follow_up') && (
+              <button
+                type="button"
+                onClick={() => openActionModal('FOLLOWUP')}
+                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#F04B42] hover:bg-[#d93b32] text-white font-bold text-xs shadow-md shadow-[#F04B42]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              >
+                <Clock className="w-4 h-4 transition-transform group-hover:scale-110" />
+                <span>Follow-up</span>
+              </button>
+            )}
 
             {/* 4. Stage Switcher */}
-            <button
-              type="button"
-              onClick={() => openActionModal('STATUS')}
-              className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md shadow-amber-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-            >
-              <Sliders className="w-4 h-4 transition-transform group-hover:rotate-45" />
-              <span>Set Stage</span>
-            </button>
+            {hasPermission(getStoredUser(), 'leads', 'edit_stage') && (
+              <button
+                type="button"
+                onClick={() => openActionModal('STATUS')}
+                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md shadow-amber-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              >
+                <Sliders className="w-4 h-4 transition-transform group-hover:rotate-45" />
+                <span>Set Stage</span>
+              </button>
+            )}
 
             {/* 5. Reassign */}
-            <button
-              type="button"
-              onClick={() => openActionModal('ASSIGN')}
-              className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-md shadow-purple-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-            >
-              <Shuffle className="w-4 h-4 transition-transform group-hover:scale-110" />
-              <span>Reassign</span>
-            </button>
+            {hasPermission(getStoredUser(), 'leads', 'reassign') && (
+              <button
+                type="button"
+                onClick={() => openActionModal('ASSIGN')}
+                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-md shadow-purple-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              >
+                <Shuffle className="w-4 h-4 transition-transform group-hover:scale-110" />
+                <span>Reassign</span>
+              </button>
+            )}
 
             {/* 6. Property */}
-            <button
-              type="button"
-              onClick={() => openActionModal('PROPERTY')}
-              className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs shadow-md shadow-sky-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-            >
-              <Home className="w-4 h-4 transition-transform group-hover:scale-110" />
-              <span>Property</span>
-            </button>
+            {hasPermission(getStoredUser(), 'leads', 'link_property') && (
+              <button
+                type="button"
+                onClick={() => openActionModal('PROPERTY')}
+                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs shadow-md shadow-sky-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              >
+                <Home className="w-4 h-4 transition-transform group-hover:scale-110" />
+                <span>Property</span>
+              </button>
+            )}
 
             {/* 7. Convert to Property (Sell leads only) */}
             {isSellLead &&
@@ -730,14 +743,16 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                   <span className="truncate">{propertyCode}</span>
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => navigate(`/properties/create?fromLead=${encodeURIComponent(leadUid)}`)}
-                  className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md shadow-[#291BB0]/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-                >
-                  <Building className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" />
-                  <span className="truncate">Convert Property</span>
-                </button>
+                hasPermission(getStoredUser(), 'leads', 'convert_inquiries') && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/properties/create?fromLead=${encodeURIComponent(leadUid)}`)}
+                    className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md shadow-[#291BB0]/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                  >
+                    <Building className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" />
+                    <span className="truncate">Convert Property</span>
+                  </button>
+                )
               ))}
 
             {/* 7b. Convert / View Opportunity (Buy leads only) */}
@@ -760,7 +775,8 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                 </button>
               ) : (
                 lead.lead_status_num !== 2 &&
-                lead.lead_status_num !== 5 && (
+                lead.lead_status_num !== 5 &&
+                hasPermission(getStoredUser(), 'leads', 'convert_inquiries') && (
                   <button
                     type="button"
                     onClick={() =>

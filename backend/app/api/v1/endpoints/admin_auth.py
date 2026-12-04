@@ -2,6 +2,7 @@ import logging
 from typing import Dict, Any, Optional
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -10,11 +11,12 @@ from sqlalchemy import select, func, or_
 from app.core.database import get_db
 from app.repositories import staff_repo
 from app.core.passwords import verify_password
-from app.core.security import create_access_token
+from app.core.security import create_access_token, decode_access_token
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 class AdminLoginRequest(BaseModel):
@@ -98,4 +100,49 @@ async def admin_login(
             role=role_code,
             permissions=permissions,
         ),
+    )
+
+
+@router.get(
+    "/admin/me",
+    response_model=AdminUserDetail,
+    status_code=status.HTTP_200_OK,
+    summary="Get current authenticated staff profile and latest role permissions",
+)
+async def get_admin_me(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> AdminUserDetail:
+    if not credentials or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing authentication token",
+        )
+    payload = decode_access_token(credentials.credentials)
+    if not payload or not payload.get("sub"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+        )
+
+    employee = await staff_repo.get_by_username_or_email(db, str(payload["sub"]))
+    if not employee or not employee.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Staff account not found or inactive",
+        )
+
+    role_code = employee.role.code if employee.role else "STAFF"
+    permissions = employee.role.permissions if employee.role else {}
+    department_name = employee.department.name if employee.department else None
+
+    return AdminUserDetail(
+        employee_id=employee.employee_id,
+        name=employee.name,
+        username=employee.username,
+        email=employee.email,
+        mobile=employee.mobile,
+        department=department_name,
+        role=role_code,
+        permissions=permissions,
     )

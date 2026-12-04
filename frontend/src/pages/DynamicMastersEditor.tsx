@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Sliders, Plus, Check, AlertCircle, RefreshCw } from 'lucide-react';
+import { getStoredUser, hasPermission } from '../utils/permissions';
 
 export const DynamicMastersEditor: React.FC = () => {
   const [schema, setSchema] = useState<Record<string, any[]>>({});
@@ -256,13 +257,15 @@ export const DynamicMastersEditor: React.FC = () => {
               </div>
 
               <div className="sm:col-span-2 pt-2">
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-5 py-2.5 bg-[#291BB0] hover:bg-[#1f138e] disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider rounded-lg shadow-md transition-colors"
-                >
-                  {submitting ? 'Saving...' : 'Save Dynamic Option'}
-                </button>
+                {hasPermission(getStoredUser(), 'masters', 'manage_options') && (
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="px-5 py-2.5 bg-[#291BB0] hover:bg-[#1f138e] disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider rounded-lg shadow-md transition-colors"
+                  >
+                    {submitting ? 'Saving...' : 'Save Dynamic Option'}
+                  </button>
+                )}
               </div>
             </form>
           </div>

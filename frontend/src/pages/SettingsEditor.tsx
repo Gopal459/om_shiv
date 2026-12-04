@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Sliders, Shield, History, Save, CheckCircle2 } from 'lucide-react';
+import { getStoredUser, hasPermission } from '../utils/permissions';
 
 export const SettingsEditor: React.FC = () => {
   const [settings, setSettings] = useState<any[]>([]);
@@ -149,7 +150,9 @@ export const SettingsEditor: React.FC = () => {
                     )}
                   </td>
                   <td className="p-4 text-right">
-                    {editingKey === setting.key ? (
+                    {!hasPermission(getStoredUser(), 'settings', 'edit_settings') ? (
+                      <span className="text-[11px] text-slate-400">Read Only</span>
+                    ) : editingKey === setting.key ? (
                       <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => handleSaveSetting(setting.key)}

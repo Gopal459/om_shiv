@@ -20,6 +20,7 @@ import { LeadTableView } from '../components/leads/LeadTableView';
 import { GroupedLeadsView, CustomerGroup } from '../components/leads/GroupedLeadsView';
 import { CreateLeadModal } from '../components/leads/CreateLeadModal';
 import { ImportLeadModal } from '../components/leads/ImportLeadModal';
+import { getStoredUser, hasPermission } from '../utils/permissions';
 
 interface MyWorkProps {
   onSelectLead: (leadId: string) => void;
@@ -281,23 +282,26 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
             <RefreshCw className={`w-4 h-4 ${refreshing || groupedLoading ? 'animate-spin text-[#291BB0]' : ''}`} />
           </button>
 
-          {/* Bulk Import */}
-          <button
-            onClick={() => setIsImportOpen(true)}
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all shadow-xs"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-[#291BB0] dark:text-indigo-400" />
-            <span>Import Leads</span>
-          </button>
+          {/* Bulk Import & Create Lead */}
+          {hasPermission(getStoredUser(), 'leads', 'create') && (
+            <>
+              <button
+                onClick={() => setIsImportOpen(true)}
+                className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all shadow-xs"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-[#291BB0] dark:text-indigo-400" />
+                <span>Import Leads</span>
+              </button>
 
-          {/* Create Lead */}
-          <button
-            onClick={() => setIsCreateOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold transition-all shadow-md shadow-[#291BB0]/25 active:scale-95"
-          >
-            <PlusCircle className="w-4 h-4 text-[#F04B42]" />
-            <span>+ Create Lead</span>
-          </button>
+              <button
+                onClick={() => setIsCreateOpen(true)}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold transition-all shadow-md shadow-[#291BB0]/25 active:scale-95"
+              >
+                <PlusCircle className="w-4 h-4 text-[#F04B42]" />
+                <span>+ Create Lead</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 

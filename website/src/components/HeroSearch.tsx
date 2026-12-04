@@ -127,7 +127,7 @@ export const HeroSearch: React.FC = () => {
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search by location, project or property..."
+                  placeholder="Describe what you want (e.g. 3 BHK apartment in Jaipur under ₹80 lakh)..."
                   className="w-full text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
                 />
               </div>

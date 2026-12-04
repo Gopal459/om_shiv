@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { getStoredUser, hasAnyPermission } from '../utils/permissions';
 import {
   AlertCircle,
   AlertTriangle,
@@ -884,23 +885,27 @@ export const WebsiteFormsHub: React.FC = () => {
 
             {activeMode === 'callbacks' && (
               <>
-                <button
-                  type="button"
-                  onClick={openNewCallbackModal}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  New Callback
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExportXls}
-                  disabled={exporting}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-[#291BB0] dark:text-indigo-400" />
-                  {exporting ? 'Exporting...' : 'Export .xls'}
-                </button>
+                {hasAnyPermission(getStoredUser(), [['website_forms', 'call_log'], ['website_forms', 'manage']]) && (
+                  <button
+                    type="button"
+                    onClick={openNewCallbackModal}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    New Callback
+                  </button>
+                )}
+                {hasAnyPermission(getStoredUser(), [['website_forms', 'export'], ['website_forms', 'manage']]) && (
+                  <button
+                    type="button"
+                    onClick={handleExportXls}
+                    disabled={exporting}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#291BB0] dark:text-indigo-400" />
+                    {exporting ? 'Exporting...' : 'Export .xls'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => refreshAll(selectedId)}
@@ -1235,112 +1240,122 @@ export const WebsiteFormsHub: React.FC = () => {
                   {/* 6 Circular Quick-Action Buttons */}
                   <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-4">
                     {/* 1. Call / Log */}
-                    <button
-                      type="button"
-                      onClick={handleLogCall}
-                      disabled={submitting}
-                      title="Call & Log Connection"
-                      className="group flex flex-col items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <span className="w-11 h-11 rounded-full flex items-center justify-center bg-[#291BB0] group-hover:bg-[#1f138e] text-white shadow-sm transition-transform group-hover:scale-105">
-                        <Phone className="w-4 h-4" />
-                      </span>
-                      <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                        Call / Log
-                      </span>
-                    </button>
+                    {hasAnyPermission(getStoredUser(), [['website_forms', 'call_log'], ['website_forms', 'manage']]) && (
+                      <button
+                        type="button"
+                        onClick={handleLogCall}
+                        disabled={submitting}
+                        title="Call & Log Connection"
+                        className="group flex flex-col items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <span className="w-11 h-11 rounded-full flex items-center justify-center bg-[#291BB0] group-hover:bg-[#1f138e] text-white shadow-sm transition-transform group-hover:scale-105">
+                          <Phone className="w-4 h-4" />
+                        </span>
+                        <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                          Call / Log
+                        </span>
+                      </button>
+                    )}
 
                     {/* 2. Reschedule Follow-Up */}
-                    <button
-                      type="button"
-                      onClick={openRescheduleModal}
-                      disabled={isLocked}
-                      title={
-                        isLocked
-                          ? 'Locked — Reopen callback to reschedule'
-                          : 'Reschedule Follow-Up'
-                      }
-                      className="group flex flex-col items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <span className="w-11 h-11 rounded-full flex items-center justify-center bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 group-hover:bg-sky-500 group-hover:text-white transition-all">
-                        <CalendarClock className="w-4 h-4" />
-                      </span>
-                      <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                        Reschedule
-                      </span>
-                    </button>
+                    {hasAnyPermission(getStoredUser(), [['website_forms', 'reschedule'], ['website_forms', 'manage']]) && (
+                      <button
+                        type="button"
+                        onClick={openRescheduleModal}
+                        disabled={isLocked}
+                        title={
+                          isLocked
+                            ? 'Locked — Reopen callback to reschedule'
+                            : 'Reschedule Follow-Up'
+                        }
+                        className="group flex flex-col items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <span className="w-11 h-11 rounded-full flex items-center justify-center bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 group-hover:bg-sky-500 group-hover:text-white transition-all">
+                          <CalendarClock className="w-4 h-4" />
+                        </span>
+                        <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                          Reschedule
+                        </span>
+                      </button>
+                    )}
 
                     {/* 3. Reopen / Status Lock */}
-                    <button
-                      type="button"
-                      onClick={canReopen ? handleReopen : openChangeStatusModal}
-                      disabled={isConverted || submitting}
-                      title={
-                        canReopen
-                          ? 'Reopen Closed Callback'
-                          : isConverted
-                          ? 'Converted callback is permanently locked'
-                          : 'Change Status / Lock'
-                      }
-                      className="group flex flex-col items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <span
-                        className={`w-11 h-11 rounded-full flex items-center justify-center border transition-all ${
+                    {hasAnyPermission(getStoredUser(), [['website_forms', 'status_lock'], ['website_forms', 'manage']]) && (
+                      <button
+                        type="button"
+                        onClick={canReopen ? handleReopen : openChangeStatusModal}
+                        disabled={isConverted || submitting}
+                        title={
                           canReopen
-                            ? 'bg-[#F04B42] text-white border-[#F04B42] group-hover:bg-[#d93b32]'
-                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 group-hover:bg-amber-500 group-hover:text-white'
-                        }`}
+                            ? 'Reopen Closed Callback'
+                            : isConverted
+                            ? 'Converted callback is permanently locked'
+                            : 'Change Status / Lock'
+                        }
+                        className="group flex flex-col items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        {canReopen ? (
-                          <LockOpen className="w-4 h-4" />
-                        ) : (
-                          <Lock className="w-4 h-4" />
-                        )}
-                      </span>
-                      <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                        {canReopen ? 'Reopen' : 'Status Lock'}
-                      </span>
-                    </button>
+                        <span
+                          className={`w-11 h-11 rounded-full flex items-center justify-center border transition-all ${
+                            canReopen
+                              ? 'bg-[#F04B42] text-white border-[#F04B42] group-hover:bg-[#d93b32]'
+                              : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 group-hover:bg-amber-500 group-hover:text-white'
+                          }`}
+                        >
+                          {canReopen ? (
+                            <LockOpen className="w-4 h-4" />
+                          ) : (
+                            <Lock className="w-4 h-4" />
+                          )}
+                        </span>
+                        <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                          {canReopen ? 'Reopen' : 'Status Lock'}
+                        </span>
+                      </button>
+                    )}
 
                     {/* 4. Call Transfer */}
-                    <button
-                      type="button"
-                      onClick={openTransferModal}
-                      disabled={isLocked}
-                      title={
-                        isLocked
-                          ? 'Locked — Reopen callback to transfer'
-                          : 'Transfer Callback to Employee'
-                      }
-                      className="group flex flex-col items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <span className="w-11 h-11 rounded-full flex items-center justify-center bg-indigo-500/15 text-[#291BB0] dark:text-indigo-300 border border-[#291BB0]/30 group-hover:bg-[#291BB0] group-hover:text-white transition-all">
-                        <ArrowRightLeft className="w-4 h-4" />
-                      </span>
-                      <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                        Transfer
-                      </span>
-                    </button>
+                    {hasAnyPermission(getStoredUser(), [['website_forms', 'transfer'], ['website_forms', 'manage']]) && (
+                      <button
+                        type="button"
+                        onClick={openTransferModal}
+                        disabled={isLocked}
+                        title={
+                          isLocked
+                            ? 'Locked — Reopen callback to transfer'
+                            : 'Transfer Callback to Employee'
+                        }
+                        className="group flex flex-col items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <span className="w-11 h-11 rounded-full flex items-center justify-center bg-indigo-500/15 text-[#291BB0] dark:text-indigo-300 border border-[#291BB0]/30 group-hover:bg-[#291BB0] group-hover:text-white transition-all">
+                          <ArrowRightLeft className="w-4 h-4" />
+                        </span>
+                        <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                          Transfer
+                        </span>
+                      </button>
+                    )}
 
                     {/* 5. Convert to Lead */}
-                    <button
-                      type="button"
-                      onClick={openConvertModal}
-                      disabled={isLocked}
-                      title={
-                        isLocked
-                          ? 'Locked / Already converted'
-                          : 'Convert Callback to Lead'
-                      }
-                      className="group flex flex-col items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <span className="w-11 h-11 rounded-full flex items-center justify-center bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 group-hover:bg-emerald-600 group-hover:text-white transition-all">
-                        <UserPlus className="w-4 h-4" />
-                      </span>
-                      <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                        Convert Lead
-                      </span>
-                    </button>
+                    {hasAnyPermission(getStoredUser(), [['website_forms', 'convert'], ['website_forms', 'manage']]) && (
+                      <button
+                        type="button"
+                        onClick={openConvertModal}
+                        disabled={isLocked}
+                        title={
+                          isLocked
+                            ? 'Locked / Already converted'
+                            : 'Convert Callback to Lead'
+                        }
+                        className="group flex flex-col items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <span className="w-11 h-11 rounded-full flex items-center justify-center bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 group-hover:bg-emerald-600 group-hover:text-white transition-all">
+                          <UserPlus className="w-4 h-4" />
+                        </span>
+                        <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                          Convert Lead
+                        </span>
+                      </button>
+                    )}
 
                     {/* 6. Activity & Reschedule History */}
                     <button

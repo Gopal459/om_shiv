@@ -21,8 +21,16 @@ import {
   Filter,
   RotateCcw,
 } from 'lucide-react';
+import {
+  MODULE_PERMISSION_SCHEMA,
+  getStoredUser,
+  hasPermission,
+} from '../utils/permissions';
 
 export const StaffManager: React.FC = () => {
+  const currentUser = getStoredUser();
+  const canCreateStaff = hasPermission(currentUser, 'staff', 'create_staff');
+  const canEditPermissions = hasPermission(currentUser, 'staff', 'edit_permissions');
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab')?.toUpperCase();
   const roleParam = searchParams.get('role');
@@ -576,56 +584,6 @@ export const StaffManager: React.FC = () => {
     return filteredRoles.slice(start, start + rolePageSize);
   }, [filteredRoles, currentRolePage, rolePageSize]);
 
-  // Predefined permission matrix blueprint
-  const MODULE_PERMISSION_SCHEMA: Record<string, { label: string; perms: { key: string; label: string }[] }> = {
-    leads: {
-      label: 'Leads & Inquiries Management',
-      perms: [
-        { key: 'view_all', label: 'View All Organization Leads' },
-        { key: 'view_assigned', label: 'View Only Assigned Leads' },
-        { key: 'create', label: 'Create New Leads' },
-        { key: 'edit_stage', label: 'Log Actions & Advance Pipeline Stage' },
-        { key: 'delete', label: 'Soft Delete / Mark Lost' },
-        { key: 'reassign', label: 'Reassign Leads to Other Staff' },
-        { key: 'convert_inquiries', label: '1-Click Convert Website Inquiries' },
-      ],
-    },
-    properties: {
-      label: 'Propira Property Engine & Listings',
-      perms: [
-        { key: 'view_all', label: 'View All Property Inventory' },
-        { key: 'post_listing', label: 'Post New Property / Quick Listing' },
-        { key: 'verify', label: 'Perform 7-Step Telephonic/Physical Verification' },
-        { key: 'approve_reject', label: 'Approve or Reject Property Listings' },
-        { key: 'recycle_bin', label: 'Access Recycle Bin & 1-Click Restore' },
-      ],
-    },
-    masters: {
-      label: 'Dynamic Master Options & Pincodes',
-      perms: [
-        { key: 'view', label: 'View Dynamic Schemas' },
-        { key: 'manage_options', label: 'Add / Edit Dynamic Property Options' },
-        { key: 'manage_pincodes', label: 'Manage Pincode Serviceability' },
-      ],
-    },
-    staff: {
-      label: 'Staff Directory & Role CRUD',
-      perms: [
-        { key: 'view_staff', label: 'View Staff Directory' },
-        { key: 'create_staff', label: 'Add New Staff & Generate EMP-ID' },
-        { key: 'edit_permissions', label: 'Configure Role Module Permissions' },
-      ],
-    },
-    settings: {
-      label: 'System Settings & Audit Ledger',
-      perms: [
-        { key: 'view_settings', label: 'View 92 Dynamic System Parameters' },
-        { key: 'edit_settings', label: 'Update System Settings & SLAs' },
-        { key: 'view_audit', label: 'View Security Audit Logs' },
-      ],
-    },
-  };
-
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Top Header */}
@@ -642,27 +600,31 @@ export const StaffManager: React.FC = () => {
 
         <div className="flex items-center gap-2">
           {activeSubTab === 'ROLES' ? (
-            <button
-              onClick={() => setShowAddRoleModal(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-[#F04B42] hover:bg-[#d93b32] text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-[#F04B42]/20"
-            >
-              <Plus className="w-4 h-4" />
-              + Add Dynamic Role
-            </button>
+            canCreateStaff && (
+              <button
+                onClick={() => setShowAddRoleModal(true)}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-[#F04B42] hover:bg-[#d93b32] text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-[#F04B42]/20"
+              >
+                <Plus className="w-4 h-4" />
+                + Add Dynamic Role
+              </button>
+            )
           ) : (
-            <button
-              onClick={() => {
-                if (roles.length > 0 && !newRole) {
-                  const firstActive = roles.find((r) => r.is_active) || roles[0];
-                  setNewRole(firstActive.code);
-                }
-                setShowAddStaffModal(true);
-              }}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-[#291BB0] hover:bg-[#1f138e] text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-[#291BB0]/25"
-            >
-              <UserPlus className="w-4 h-4" />
-              + Add Staff Member
-            </button>
+            canCreateStaff && (
+              <button
+                onClick={() => {
+                  if (roles.length > 0 && !newRole) {
+                    const firstActive = roles.find((r) => r.is_active) || roles[0];
+                    setNewRole(firstActive.code);
+                  }
+                  setShowAddStaffModal(true);
+                }}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-[#291BB0] hover:bg-[#1f138e] text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-[#291BB0]/25"
+              >
+                <UserPlus className="w-4 h-4" />
+                + Add Staff Member
+              </button>
+            )
           )}
 
           <button
@@ -698,16 +660,18 @@ export const StaffManager: React.FC = () => {
         >
           Role Management & CRUD ({roles.length})
         </button>
-        <button
-          onClick={() => setActiveSubTab('PERMISSIONS')}
-          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
-            activeSubTab === 'PERMISSIONS'
-              ? 'bg-[#291BB0] text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-          }`}
-        >
-          Module Permission Matrix
-        </button>
+        {canEditPermissions && (
+          <button
+            onClick={() => setActiveSubTab('PERMISSIONS')}
+            className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+              activeSubTab === 'PERMISSIONS'
+                ? 'bg-[#291BB0] text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            Module Permission Matrix
+          </button>
+        )}
       </div>
 
       {successMsg && (
@@ -908,15 +872,17 @@ export const StaffManager: React.FC = () => {
                           <td className="p-4 text-center">
                             <button
                               type="button"
-                              onClick={() => handleToggleStaffStatus(emp)}
-                              disabled={togglingStatus === emp.employee_id || isRootAdmin}
+                              onClick={() => canCreateStaff && handleToggleStaffStatus(emp)}
+                              disabled={!canCreateStaff || togglingStatus === emp.employee_id || isRootAdmin}
                               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition-all ${
                                 emp.is_active
                                   ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 shadow-xs'
                                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
-                              } ${isRootAdmin ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
+                              } ${isRootAdmin || !canCreateStaff ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
                               title={
-                                isRootAdmin
+                                !canCreateStaff
+                                  ? 'No permission to change staff status'
+                                  : isRootAdmin
                                   ? 'Primary Administrator cannot be deactivated'
                                   : emp.is_active
                                   ? 'Click to Deactivate'
@@ -938,24 +904,28 @@ export const StaffManager: React.FC = () => {
                             </button>
                           </td>
                           <td className="p-4 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                onClick={() => handleOpenEditStaff(emp)}
-                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
-                                title="Edit Staff Member"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                              {!isRootAdmin && (
+                            {canCreateStaff ? (
+                              <div className="flex items-center justify-end gap-1.5">
                                 <button
-                                  onClick={() => handleDeleteStaff(emp.employee_id, emp.name)}
-                                  className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/80 transition-colors"
-                                  title="Soft Delete Staff Member"
+                                  onClick={() => handleOpenEditStaff(emp)}
+                                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
+                                  title="Edit Staff Member"
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <Edit2 className="w-3.5 h-3.5" />
                                 </button>
-                              )}
-                            </div>
+                                {!isRootAdmin && (
+                                  <button
+                                    onClick={() => handleDeleteStaff(emp.employee_id, emp.name)}
+                                    className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/80 transition-colors"
+                                    title="Soft Delete Staff Member"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">Read Only</span>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1253,19 +1223,21 @@ export const StaffManager: React.FC = () => {
                           </td>
                           <td className="p-4 text-right">
                             <div className="flex items-center justify-end gap-2">
-                              <button
-                                onClick={() => {
-                                  handleSelectRole(r.code);
-                                  setActiveSubTab('PERMISSIONS');
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold text-xs flex items-center gap-1 transition-colors"
-                                title="Configure Module Permissions"
-                              >
-                                <span>Permissions</span>
-                                <ChevronRight className="w-3 h-3" />
-                              </button>
+                              {canEditPermissions && (
+                                <button
+                                  onClick={() => {
+                                    handleSelectRole(r.code);
+                                    setActiveSubTab('PERMISSIONS');
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold text-xs flex items-center gap-1 transition-colors"
+                                  title="Configure Module Permissions"
+                                >
+                                  <span>Permissions</span>
+                                  <ChevronRight className="w-3 h-3" />
+                                </button>
+                              )}
 
-                              {!isSystemRole && (
+                              {!isSystemRole && canCreateStaff && (
                                 <>
                                   <button
                                     onClick={() => handleOpenEditRole(r)}
@@ -1431,14 +1403,30 @@ export const StaffManager: React.FC = () => {
             <div className="space-y-6">
               {Object.entries(MODULE_PERMISSION_SCHEMA).map(([modKey, modConfig]) => {
                 const currentPerms = rolePermissions[modKey] || [];
+                const allKeys = modConfig.perms.map((p) => p.key);
+                const allSelected = allKeys.length > 0 && allKeys.every((k) => currentPerms.includes(k));
                 return (
                   <div
                     key={modKey}
                     className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3"
                   >
-                    <div className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-2">
-                      <CheckSquare className="w-4 h-4 text-emerald-500" />
-                      <span>{modConfig.label}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider flex items-center gap-2">
+                        <CheckSquare className="w-4 h-4 text-emerald-500" />
+                        <span>{modConfig.label}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRolePermissions((prev) => ({
+                            ...prev,
+                            [modKey]: allSelected ? [] : allKeys,
+                          }))
+                        }
+                        className="text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        {allSelected ? 'Clear All' : 'Select All'}
+                      </button>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">

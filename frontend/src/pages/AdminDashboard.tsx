@@ -37,6 +37,7 @@ import {
   Filter,
 } from 'lucide-react';
 import { AdminTab } from '../layouts/AdminLayout';
+import { getStoredUser, hasPermission } from '../utils/permissions';
 
 interface AdminDashboardProps {
   onNavigate?: (tab: AdminTab) => void;
@@ -225,22 +226,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
           </div>
 
           <div className="relative z-10 flex flex-wrap items-center gap-3 lg:flex-col lg:items-end flex-shrink-0">
-            <button
-              onClick={() => navigate('/staff')}
-              className="shimmer-effect group flex items-center gap-2.5 px-5 py-3 bg-[#F04B42] hover:bg-[#d93b32] text-white rounded-2xl text-xs font-bold transition-all duration-300 shadow-xl shadow-[#F04B42]/30 hover:-translate-y-1 active:translate-y-0"
-            >
-              <PlusCircle className="w-4 h-4 transition-transform group-hover:rotate-90 duration-300" />
-              <span>+ Add Staff Member</span>
-            </button>
+            {hasPermission(getStoredUser(), 'staff', 'create_staff') && (
+              <button
+                onClick={() => navigate('/staff')}
+                className="shimmer-effect group flex items-center gap-2.5 px-5 py-3 bg-[#F04B42] hover:bg-[#d93b32] text-white rounded-2xl text-xs font-bold transition-all duration-300 shadow-xl shadow-[#F04B42]/30 hover:-translate-y-1 active:translate-y-0"
+              >
+                <PlusCircle className="w-4 h-4 transition-transform group-hover:rotate-90 duration-300" />
+                <span>+ Add Staff Member</span>
+              </button>
+            )}
 
             <div className="flex items-center gap-2">
-              <button
-                onClick={() => navigate('/leads')}
-                className="flex items-center gap-2 px-4 py-2.5 bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 hover:text-white rounded-2xl text-xs font-bold border border-slate-700/80 transition-all hover:-translate-y-0.5 active:translate-y-0 shadow-md backdrop-blur-md"
-              >
-                <span>Sales Leads Queue</span>
-                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
-              </button>
+              {hasPermission(getStoredUser(), 'leads') && (
+                <button
+                  onClick={() => navigate('/leads')}
+                  className="flex items-center gap-2 px-4 py-2.5 bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 hover:text-white rounded-2xl text-xs font-bold border border-slate-700/80 transition-all hover:-translate-y-0.5 active:translate-y-0 shadow-md backdrop-blur-md"
+                >
+                  <span>Sales Leads Queue</span>
+                  <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
+                </button>
+              )}
 
               <button
                 onClick={() => fetchDashboardData(true)}

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import alwarMapLogo from '../image/logo1.png';
+import { canAccessNavItem, canAccessSubItem } from '../utils/permissions';
 
 export type AdminTab =
   | 'DASHBOARD'
@@ -121,8 +122,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     }
   }, [location.pathname]);
 
-  // 11 Core Modules Matching Screenshot 3
-  const navItems: NavItem[] = useMemo(() => [
+  // Permission-filtered Navigation Modules
+  const navItems: NavItem[] = useMemo(() => {
+    const allItems: NavItem[] = [
     {
       id: 'DASHBOARD',
       path: '/dashboard',
@@ -295,7 +297,19 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         { label: 'Documents', path: '/documents' },
       ],
     },
-  ], []);
+  ];
+
+    return allItems
+      .filter((item) => canAccessNavItem(user, item.id))
+      .map((item) => {
+        if (!item.subItems) return item;
+        const allowedSubs = item.subItems.filter((sub) =>
+          canAccessSubItem(user, item.id, sub.path)
+        );
+        return { ...item, subItems: allowedSubs };
+      })
+      .filter((item) => !item.subItems || item.subItems.length > 0);
+  }, [user]);
 
   // Determine active item from current location
   const isItemActive = (item: NavItem) => {

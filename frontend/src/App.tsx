@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useNavigate, useParams, useLocation, useSearchParams } from 'react-router-dom';
+import { ShieldAlert } from 'lucide-react';
+import { canAccessRoute } from './utils/permissions';
 import Login from './pages/Login';
 import AdminLayout, { AdminTab } from './layouts/AdminLayout';
 import AdminDashboard from './pages/AdminDashboard';
@@ -78,6 +80,37 @@ const AppContent: React.FC = () => {
     return saved ? JSON.parse(saved) : null;
   });
 
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    fetch('/v1/auth/admin/me', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(async (res) => {
+        if (res.status === 401) {
+          if (!cancelled) {
+            localStorage.removeItem('access_token');
+            localStorage.removeItem('user');
+            setToken(null);
+            setUser(null);
+          }
+          return;
+        }
+        if (!res.ok) return;
+        const freshUser = await res.json();
+        if (!cancelled && freshUser) {
+          setUser(freshUser);
+          localStorage.setItem('user', JSON.stringify(freshUser));
+        }
+      })
+      .catch(() => {
+        // Ignore transient network errors; keep cached user
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
   const handleLoginSuccess = (userData: any, userToken: string) => {
     setUser(userData);
     setToken(userToken);
@@ -129,8 +162,31 @@ const AppContent: React.FC = () => {
     );
   }
 
+  const routeAllowed = canAccessRoute(user, location.pathname);
+
   return (
     <AdminLayout user={user} onLogout={handleLogout}>
+      {!routeAllowed ? (
+        <div className="min-h-[60vh] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center shadow-lg space-y-4">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 flex items-center justify-center">
+              <ShieldAlert className="w-7 h-7 text-rose-500" />
+            </div>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              Access Restricted
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              Your current role (<span className="font-mono font-bold text-slate-700 dark:text-slate-200">{user?.role || 'STAFF'}</span>) does not have permission to access this module. Contact your administrator to request access.
+            </p>
+            <button
+              onClick={() => navigate('/dashboard', { replace: true })}
+              className="px-4 py-2 bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold rounded-xl transition-colors"
+            >
+              Back to Dashboard
+            </button>
+          </div>
+        </div>
+      ) : (
       <Routes>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route
@@ -231,6 +287,7 @@ const AppContent: React.FC = () => {
         <Route path="/login" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
+      )}
     </AdminLayout>
   );
 };

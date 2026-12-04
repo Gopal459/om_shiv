@@ -9,6 +9,7 @@ import {
   Clock,
   AlertCircle,
 } from 'lucide-react';
+import { getStoredUser, hasPermission } from '../utils/permissions';
 
 interface ApprovalItem {
   id: string;
@@ -215,24 +216,28 @@ export const AIApprovalsQueue: React.FC = () => {
                     className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
                   />
                   <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={processingId === item.id}
-                      onClick={() => handleDecision(item.id, 'approve')}
-                      className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Approve & Apply</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={processingId === item.id}
-                      onClick={() => handleDecision(item.id, 'reject')}
-                      className="px-4 py-2 rounded-xl bg-[#F04B42] hover:bg-[#d93b32] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <XCircle className="w-3.5 h-3.5" />
-                      <span>Reject</span>
-                    </button>
+                    {hasPermission(getStoredUser(), 'ai_agents', 'approvals') && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={processingId === item.id}
+                          onClick={() => handleDecision(item.id, 'approve')}
+                          className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Approve & Apply</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={processingId === item.id}
+                          onClick={() => handleDecision(item.id, 'reject')}
+                          className="px-4 py-2 rounded-xl bg-[#F04B42] hover:bg-[#d93b32] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Reject</span>
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               ) : (

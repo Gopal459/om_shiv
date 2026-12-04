@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { getStoredUser, hasPermission } from '../utils/permissions';
 import {
   ResponsiveContainer,
   BarChart,
@@ -1001,27 +1002,31 @@ export const OpportunitiesHub: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setEditingOpportunity(null);
-                setSourceLeadPrefill(null);
-                setFormModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Create Opportunity
-            </button>
-            <button
-              type="button"
-              onClick={handleExportXls}
-              disabled={exporting}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5 text-[#291BB0] dark:text-indigo-400" />
-              {exporting ? 'Exporting...' : 'Export Excel'}
-            </button>
+            {hasPermission(getStoredUser(), 'opportunities', 'create') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingOpportunity(null);
+                  setSourceLeadPrefill(null);
+                  setFormModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Create Opportunity
+              </button>
+            )}
+            {hasPermission(getStoredUser(), 'opportunities', 'export') && (
+              <button
+                type="button"
+                onClick={handleExportXls}
+                disabled={exporting}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-[#291BB0] dark:text-indigo-400" />
+                {exporting ? 'Exporting...' : 'Export Excel'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => refreshAll(selectedId)}
@@ -1423,53 +1428,61 @@ export const OpportunitiesHub: React.FC = () => {
               {/* Quick Action Toolbar */}
               <div className="flex flex-wrap items-center gap-2">
                 {/* 1. Call User */}
-                <a
-                  href={`tel:${detail.mobile}`}
-                  onClick={handleCallUser}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-semibold shadow-sm transition-colors"
-                >
-                  <PhoneCall className="w-3.5 h-3.5" />
-                  Call User
-                </a>
+                {hasPermission(getStoredUser(), 'opportunities', 'call_user') && (
+                  <a
+                    href={`tel:${detail.mobile}`}
+                    onClick={handleCallUser}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-semibold shadow-sm transition-colors"
+                  >
+                    <PhoneCall className="w-3.5 h-3.5" />
+                    Call User
+                  </a>
+                )}
 
                 {/* 2. Reschedule */}
-                <button
-                  type="button"
-                  onClick={openRescheduleModal}
-                  disabled={isLocked}
-                  title={isLocked ? 'Locked — Reopen or Closed' : 'Reschedule Follow-up'}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  <CalendarClock className="w-3.5 h-3.5 text-amber-500" />
-                  Reschedule
-                </button>
+                {hasPermission(getStoredUser(), 'opportunities', 'reschedule') && (
+                  <button
+                    type="button"
+                    onClick={openRescheduleModal}
+                    disabled={isLocked}
+                    title={isLocked ? 'Locked — Reopen or Closed' : 'Reschedule Follow-up'}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <CalendarClock className="w-3.5 h-3.5 text-amber-500" />
+                    Reschedule
+                  </button>
+                )}
 
                 {/* 3. Status / Deal Schedule */}
-                <button
-                  type="button"
-                  onClick={() => openStatusModal()}
-                  disabled={isLocked}
-                  title={isLocked ? 'Locked — Reopen required' : 'Change Status / Deal Schedule'}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#291BB0] dark:text-indigo-400" />
-                  Status / Deal
-                </button>
+                {hasPermission(getStoredUser(), 'opportunities', 'edit') && (
+                  <button
+                    type="button"
+                    onClick={() => openStatusModal()}
+                    disabled={isLocked}
+                    title={isLocked ? 'Locked — Reopen required' : 'Change Status / Deal Schedule'}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#291BB0] dark:text-indigo-400" />
+                    Status / Deal
+                  </button>
+                )}
 
                 {/* 4. Transfer */}
-                <button
-                  type="button"
-                  onClick={openTransferModal}
-                  disabled={isLocked}
-                  title={isLocked ? 'Locked — Reopen required' : 'Transfer Opportunity'}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  <ArrowRightLeft className="w-3.5 h-3.5 text-sky-500" />
-                  Transfer
-                </button>
+                {hasPermission(getStoredUser(), 'opportunities', 'transfer') && (
+                  <button
+                    type="button"
+                    onClick={openTransferModal}
+                    disabled={isLocked}
+                    title={isLocked ? 'Locked — Reopen required' : 'Transfer Opportunity'}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5 text-sky-500" />
+                    Transfer
+                  </button>
+                )}
 
                 {/* 5. Reopen (when Disqualified) */}
-                {canReopen && (
+                {canReopen && hasPermission(getStoredUser(), 'opportunities', 'edit') && (
                   <button
                     type="button"
                     onClick={openReopenModal}
@@ -1481,20 +1494,22 @@ export const OpportunitiesHub: React.FC = () => {
                 )}
 
                 {/* 6. Edit */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingOpportunity(detail);
-                    setSourceLeadPrefill(null);
-                    setFormModalOpen(true);
-                  }}
-                  disabled={isLocked}
-                  title={isLocked ? 'Locked — Cannot edit closed/disqualified opportunity' : 'Edit Opportunity'}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  Edit
-                </button>
+                {hasPermission(getStoredUser(), 'opportunities', 'edit') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingOpportunity(detail);
+                      setSourceLeadPrefill(null);
+                      setFormModalOpen(true);
+                    }}
+                    disabled={isLocked}
+                    title={isLocked ? 'Locked — Cannot edit closed/disqualified opportunity' : 'Edit Opportunity'}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    Edit
+                  </button>
+                )}
 
                 {/* 7. History */}
                 <button

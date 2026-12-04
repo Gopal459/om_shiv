@@ -16,6 +16,7 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
+import { getStoredUser, hasPermission } from '../utils/permissions';
 
 interface ProjectRow {
   project_id: number;
@@ -178,14 +179,16 @@ export const ProjectsHub: React.FC<{ initialMode?: 'projects' | 'enquiries' }> =
             <Users className="w-3.5 h-3.5 text-indigo-600" />
             Project Leads CRM
           </button>
-          <button
-            type="button"
-            onClick={() => navigate('/projects/new')}
-            className="px-4 py-2.5 rounded-xl bg-[#F04B42] hover:bg-[#d93b32] text-white text-xs font-extrabold shadow-md flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Add Project
-          </button>
+          {hasPermission(getStoredUser(), 'projects', 'create') && (
+            <button
+              type="button"
+              onClick={() => navigate('/projects/new')}
+              className="px-4 py-2.5 rounded-xl bg-[#F04B42] hover:bg-[#d93b32] text-white text-xs font-extrabold shadow-md flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Add Project
+            </button>
+          )}
         </div>
       </div>
 
@@ -360,14 +363,16 @@ export const ProjectsHub: React.FC<{ initialMode?: 'projects' | 'enquiries' }> =
                       </td>
                       <td className="p-3 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/projects/${p.project_id}/edit`)}
-                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 text-blue-600 cursor-pointer"
-                            title="Edit Project"
-                          >
-                            <Edit className="w-3.5 h-3.5" />
-                          </button>
+                          {hasPermission(getStoredUser(), 'projects', 'create') && (
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/projects/${p.project_id}/edit`)}
+                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 text-blue-600 cursor-pointer"
+                              title="Edit Project"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <a
                             href={`http://127.0.0.1:3001/projects/${p.project_slug}`}
                             target="_blank"
