@@ -11,7 +11,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const preset = RENT_CATEGORY_PRESETS[slug];
-  if (!preset) return { title: 'Properties for Rent in Alwar | AlwarMap.com' };
+  if (!preset) return { title: 'Properties for Rent in Alwar | Propira.com' };
   return { title: preset.metaTitle, description: preset.metaDescription };
 }
 

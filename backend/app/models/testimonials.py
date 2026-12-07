@@ -8,7 +8,7 @@ from app.core.database import Base
 
 
 class TblTestimonial(Base):
-    """Customer testimonials displayed on the public AlwarMap.com homepage."""
+    """Customer testimonials displayed on the public Propira.com homepage."""
 
     __tablename__ = "tbl_testimonials"
 

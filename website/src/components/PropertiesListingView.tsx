@@ -55,7 +55,7 @@ export async function PropertiesListingView({
   return (
     <>
       <Navbar />
-      <main className="flex-1 bg-[#F5F6FB]">
+      <main className="flex-1 bg-[#F7F7F8]">
         <PageHeroBanner
           breadcrumbs={breadcrumbs}
           badge={badge}
@@ -68,7 +68,7 @@ export async function PropertiesListingView({
               <div className="flex justify-end mb-2">
                 <Link
                   href="/properties"
-                  className="text-xs font-bold text-[#F04B42] hover:underline"
+                  className="text-xs font-bold text-[#E11D2E] hover:underline"
                 >
                   Clear All Filters
                 </Link>

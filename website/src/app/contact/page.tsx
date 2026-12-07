@@ -15,9 +15,9 @@ import { Footer } from '@/components/Footer';
 import { InquiryForm } from '@/components/InquiryForm';
 
 export const metadata: Metadata = {
-  title: 'Contact AlwarMap.com — Talk to Our Alwar Property Advisors',
+  title: 'Contact Propira.com — Talk to Our Alwar Property Advisors',
   description:
-    'Get in touch with AlwarMap.com for property buying, selling, renting, site visits, home loans, or project inquiries in Alwar, Rajasthan.',
+    'Get in touch with Propira.com for property buying, selling, renting, site visits, home loans, or project inquiries in Alwar, Rajasthan.',
 };
 
 const CONTACT_CARDS = [
@@ -27,15 +27,15 @@ const CONTACT_CARDS = [
     sub: 'Mon – Sun, 9:30 AM – 7:30 PM',
     href: 'tel:+919829012345',
     icon: Phone,
-    accent: 'bg-[#291BB0]/10 text-[#291BB0]',
+    accent: 'bg-[#CE0000]/10 text-[#CE0000]',
   },
   {
     title: 'Email Support',
-    value: 'support@alwarmap.com',
+    value: 'support@Propira.com',
     sub: 'Replies within 2 business hours',
-    href: 'mailto:support@alwarmap.com',
+    href: 'mailto:support@Propira.com',
     icon: Mail,
-    accent: 'bg-[#F04B42]/10 text-[#F04B42]',
+    accent: 'bg-[#E11D2E]/10 text-[#E11D2E]',
   },
   {
     title: 'Alwar Head Office',
@@ -43,7 +43,7 @@ const CONTACT_CARDS = [
     sub: 'Rajasthan 301001, India',
     href: '#office-location',
     icon: MapPin,
-    accent: 'bg-[#291BB0]/10 text-[#291BB0]',
+    accent: 'bg-[#CE0000]/10 text-[#CE0000]',
   },
   {
     title: 'Site Visit Desk',
@@ -51,13 +51,13 @@ const CONTACT_CARDS = [
     sub: 'Guided tours across Alwar & RIICO',
     href: '#contact-form',
     icon: Clock,
-    accent: 'bg-[#F04B42]/10 text-[#F04B42]',
+    accent: 'bg-[#E11D2E]/10 text-[#E11D2E]',
   },
 ];
 
 const FAQS = [
   {
-    q: 'Are all properties on AlwarMap.com verified?',
+    q: 'Are all properties on Propira.com verified?',
     a: 'Yes, our Alwar field team verifies ownership, location, and pricing before making any listing live.',
   },
   {
@@ -74,21 +74,21 @@ export default function ContactPage() {
   return (
     <>
       <Navbar />
-      <main className="flex-1 bg-[#F5F6FB]">
+      <main className="flex-1 bg-[#F7F7F8]">
         {/* Hero Header */}
-        <section className="bg-gradient-to-r from-[#150D5E] via-[#291BB0] to-[#3A28CC] text-white py-14 pb-20">
+        <section className="bg-gradient-to-r from-[#1E1E1E] via-[#2D2D2D] to-[#4A4A4A] text-white py-14 pb-20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 text-center max-w-3xl animate-fade-up">
             <nav aria-label="Breadcrumb" className="flex items-center justify-center gap-1.5 text-xs font-semibold text-indigo-200 mb-3">
-              <Link href="/" className="hover:text-[#F04B42] transition-colors">Home</Link>
+              <Link href="/" className="hover:text-[#E11D2E] transition-colors">Home</Link>
               <span>/</span>
               <span className="text-white">Contact Us</span>
             </nav>
             <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-indigo-100">
-              <Headphones className="w-3.5 h-3.5 text-[#F04B42]" />
+              <Headphones className="w-3.5 h-3.5 text-[#E11D2E]" />
               Dedicated Alwar Support Desk
             </span>
             <h1 className="mt-4 text-3xl sm:text-4xl font-extrabold">
-              Contact <span className="text-[#F04B42]">AlwarMap.com</span>
+              Contact <span className="text-[#E11D2E]">Propira.com</span>
             </h1>
             <p className="mt-3 text-sm text-indigo-100/90 leading-relaxed">
               Have a question about a flat, plot, commercial showroom, or new project in Alwar?
@@ -137,12 +137,12 @@ export default function ContactPage() {
                 <div className="h-44 bg-slate-100 relative">
                   <img
                     src="/images/hero-alwar-palace.jpg"
-                    alt="AlwarMap Office Region"
+                    alt="Propira Office Region"
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-900/70 to-transparent" />
                   <div className="absolute bottom-3 left-4 text-white">
-                    <div className="text-xs font-bold text-[#F04B42]">Alwar Head Office</div>
+                    <div className="text-xs font-bold text-[#E11D2E]">Alwar Head Office</div>
                     <div className="text-sm font-extrabold">Scheme No. 3, Alwar, Rajasthan</div>
                   </div>
                 </div>
@@ -156,12 +156,12 @@ export default function ContactPage() {
 
               <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
                 <div className="flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4 text-[#291BB0]" />
+                  <MessageSquare className="w-4 h-4 text-[#CE0000]" />
                   <h2 className="text-base font-extrabold text-slate-900">Quick FAQs</h2>
                 </div>
                 <div className="space-y-3">
                   {FAQS.map((f) => (
-                    <div key={f.q} className="p-3.5 rounded-xl bg-[#F5F6FB] hover:bg-[#ECEFFA] hover:-translate-y-0.5 transition-all duration-200">
+                    <div key={f.q} className="p-3.5 rounded-xl bg-[#F7F7F8] hover:bg-[#ECEFFA] hover:-translate-y-0.5 transition-all duration-200">
                       <h3 className="text-xs font-extrabold text-slate-900">{f.q}</h3>
                       <p className="mt-1 text-xs text-slate-600 leading-relaxed">{f.a}</p>
                     </div>
@@ -176,7 +176,7 @@ export default function ContactPage() {
                 mode="contact"
                 defaultInquiryType="CONTACT_US"
                 title="Send Us a Message"
-                subtitle="Share your requirement and our AlwarMap advisor will call you back within 30 minutes."
+                subtitle="Share your requirement and our Propira advisor will call you back within 30 minutes."
               />
             </div>
           </div>

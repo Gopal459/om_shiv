@@ -663,7 +663,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
               <button
                 type="button"
                 onClick={() => openActionModal('CALL')}
-                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md shadow-[#291BB0]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#CE0000] hover:bg-[#A60000] text-white font-bold text-xs shadow-md shadow-[#CE0000]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
               >
                 <Phone className="w-4 h-4 transition-transform group-hover:rotate-12" />
                 <span>Call / Log</span>
@@ -675,7 +675,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
               <button
                 type="button"
                 onClick={() => openActionModal('SHARE')}
-                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md shadow-[#291BB0]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#CE0000] hover:bg-[#A60000] text-white font-bold text-xs shadow-md shadow-[#CE0000]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
               >
                 <MessageSquare className="w-4 h-4 transition-transform group-hover:scale-110" />
                 <span>WhatsApp</span>
@@ -687,7 +687,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
               <button
                 type="button"
                 onClick={() => openActionModal('FOLLOWUP')}
-                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#F04B42] hover:bg-[#d93b32] text-white font-bold text-xs shadow-md shadow-[#F04B42]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#E11D2E] hover:bg-[#B80000] text-white font-bold text-xs shadow-md shadow-[#E11D2E]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
               >
                 <Clock className="w-4 h-4 transition-transform group-hover:scale-110" />
                 <span>Follow-up</span>
@@ -747,7 +747,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                   <button
                     type="button"
                     onClick={() => navigate(`/properties/create?fromLead=${encodeURIComponent(leadUid)}`)}
-                    className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md shadow-[#291BB0]/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                    className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#CE0000] hover:bg-[#A60000] text-white font-bold text-xs shadow-md shadow-[#CE0000]/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
                   >
                     <Building className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" />
                     <span className="truncate">Convert Property</span>
@@ -782,7 +782,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                     onClick={() =>
                       navigate(`/opportunities?fromLead=${encodeURIComponent(leadUid)}`)
                     }
-                    className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#F04B42] hover:bg-[#d93d35] text-white font-bold text-xs shadow-md shadow-[#F04B42]/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                    className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#E11D2E] hover:bg-[#d93d35] text-white font-bold text-xs shadow-md shadow-[#E11D2E]/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
                     title="Convert Lead to Opportunity"
                   >
                     <Sparkles className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" />
@@ -821,7 +821,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                 </p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-lg bg-[#291BB0]/10 text-[#291BB0] dark:text-indigo-300 text-[11px] font-bold">
+            <span className="px-2.5 py-1 rounded-lg bg-[#CE0000]/10 text-[#CE0000] dark:text-indigo-300 text-[11px] font-bold">
               {displayPhone}
             </span>
           </div>
@@ -869,7 +869,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                     <button
                       type="button"
                       onClick={() => navigate(`/leads/${encodeURIComponent(request.lead_id)}`)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#291BB0] hover:bg-[#1f138e] text-white text-[10px] font-bold cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-[10px] font-bold cursor-pointer"
                     >
                       <ExternalLink className="w-3 h-3" />
                       Open Request
@@ -1116,7 +1116,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
               ) : (
                 <button
                   onClick={() => navigate(`/properties/create?fromLead=${encodeURIComponent(leadUid)}`)}
-                  className="flex-1 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                  className="flex-1 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <Building className="w-3.5 h-3.5" />
                   <span>Convert to Property</span>
@@ -1141,7 +1141,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
               lead.lead_status_num !== 5 && (
                 <button
                   onClick={() => navigate(`/opportunities?fromLead=${encodeURIComponent(leadUid)}`)}
-                  className="flex-1 py-2 rounded-xl bg-[#F04B42] hover:bg-[#d93d35] text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                  className="flex-1 py-2 rounded-xl bg-[#E11D2E] hover:bg-[#d93d35] text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Convert to Opportunity</span>
@@ -1315,7 +1315,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
 
           <button
             onClick={() => openActionModal('CALL')}
-            className="px-3.5 py-1.5 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+            className="px-3.5 py-1.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
           >
             <Phone className="w-3.5 h-3.5" />
             <span>Log Call Event</span>
@@ -1480,7 +1480,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                       )}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="w-full py-3 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-[#291BB0]/25 transition-all cursor-pointer"
+                      className="w-full py-3 rounded-2xl bg-[#CE0000] hover:bg-[#A60000] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-[#CE0000]/25 transition-all cursor-pointer"
                     >
                       <MessageSquare className="w-4 h-4" />
                       <span>Launch WhatsApp Web / App</span>
@@ -1537,7 +1537,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                         setActiveModal(null);
                         navigate('/properties');
                       }}
-                      className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold flex items-center gap-1.5 cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white font-bold flex items-center gap-1.5 cursor-pointer"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       <span>Open Property Hub</span>
@@ -1549,7 +1549,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                         setActiveModal(null);
                         navigate(`/properties/create?fromLead=${encodeURIComponent(leadUid)}`);
                       }}
-                      className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
+                      className="px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
                     >
                       <Building className="w-3.5 h-3.5" />
                       <span>Convert Lead → New Property</span>
@@ -1604,7 +1604,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold cursor-pointer transition-colors"
+                    className="px-5 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white font-bold cursor-pointer transition-colors"
                   >
                     {submitting ? 'Reassigning...' : 'Confirm Reassignment'}
                   </button>
@@ -1650,7 +1650,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                         </div>
                         <a
                           href={`tel:${phone}`}
-                          className="px-3 py-1.5 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-xs transition-colors"
+                          className="px-3 py-1.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white font-bold text-xs shadow-xs transition-colors"
                         >
                           Dial Now
                         </a>
@@ -1740,7 +1740,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                       onClick={() => setTemperature('HOT')}
                       className={`py-2 rounded-xl border font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
                         temperature === 'HOT'
-                          ? 'bg-[#F04B42] text-white border-[#F04B42] shadow-sm'
+                          ? 'bg-[#E11D2E] text-white border-[#E11D2E] shadow-sm'
                           : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50'
                       }`}
                     >
@@ -1798,7 +1798,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold transition-colors shadow-xs cursor-pointer"
+                    className="px-5 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white font-bold transition-colors shadow-xs cursor-pointer"
                   >
                     {submitting ? 'Saving...' : 'Save & Record Action'}
                   </button>

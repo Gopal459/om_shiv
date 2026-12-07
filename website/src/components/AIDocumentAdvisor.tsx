@@ -22,7 +22,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
       id: 'welcome',
       role: 'assistant',
       content:
-        "Hi! 👋 I'm the AlwarMap Docs & RERA AI Assistant. Ask me anything from our uploaded RERA rules, brochures, and policy documents (English, Hindi or Hinglish).",
+        "Hi! 👋 I'm the Propira Docs & RERA AI Assistant. Ask me anything from our uploaded RERA rules, brochures, and policy documents (English, Hindi or Hinglish).",
       suggestions: [
         'RERA registration rules in Rajasthan',
         'Carpet area definition',
@@ -94,7 +94,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
         id: 'welcome',
         role: 'assistant',
         content:
-          "Hi! 👋 I'm the AlwarMap Docs & RERA AI Assistant. Ask me anything from our uploaded RERA rules, brochures, and policy documents.",
+          "Hi! 👋 I'm the Propira Docs & RERA AI Assistant. Ask me anything from our uploaded RERA rules, brochures, and policy documents.",
         suggestions: [
           'RERA registration rules in Rajasthan',
           'Carpet area definition',
@@ -106,14 +106,14 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
 
   return (
     <div className="mb-6 overflow-hidden rounded-2xl border border-indigo-200 bg-white shadow-sm">
-      {/* Header matching AlwarMap AI Advisor Live style */}
+      {/* Header matching Propira AI Advisor Live style */}
       <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
             <BookOpen className="h-4 w-4" />
           </div>
           <div>
-            <span className="text-sm font-bold text-slate-900">AlwarMap Property &amp; RERA Guide</span>
+            <span className="text-sm font-bold text-slate-900">Propira Property &amp; RERA Guide</span>
             <p className="text-[11px] text-slate-400">Instant answers from verified RERA &amp; property guides</p>
           </div>
         </div>

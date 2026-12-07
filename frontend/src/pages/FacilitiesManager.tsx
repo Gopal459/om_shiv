@@ -197,7 +197,7 @@ export const FacilitiesManager: React.FC = () => {
 
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#291BB0] to-indigo-600 text-white flex items-center justify-center shadow-md">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#CE0000] to-indigo-600 text-white flex items-center justify-center shadow-md">
             <Wrench className="w-6 h-6" />
           </div>
           <div>
@@ -208,7 +208,7 @@ export const FacilitiesManager: React.FC = () => {
               Facilities for Property ({items.length})
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Manage property services &amp; upload custom icons/images shown on AlwarMap.com homepage.
+              Manage property services &amp; upload custom icons/images shown on Propira.com homepage.
             </p>
           </div>
         </div>
@@ -224,7 +224,7 @@ export const FacilitiesManager: React.FC = () => {
           <button
             type="button"
             onClick={openCreate}
-            className="px-4 py-2.5 rounded-xl bg-[#F04B42] hover:bg-[#d93b32] text-white text-xs font-extrabold shadow-md flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-extrabold shadow-md flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             Add Facility
@@ -405,7 +405,7 @@ export const FacilitiesManager: React.FC = () => {
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-2 rounded-xl bg-[#291BB0] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+                className="px-5 py-2 rounded-xl bg-[#CE0000] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
               >
                 {saving ? 'Saving...' : editing ? 'Update Facility' : 'Save Facility'}
               </button>

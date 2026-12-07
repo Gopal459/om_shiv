@@ -307,7 +307,7 @@ class CustomerSupportAgent:
             return {
                 "success": True,
                 "query": "",
-                "answer": "Please ask a question about RERA rules, property documentation, or AlwarMap policies.",
+                "answer": "Please ask a question about RERA rules, property documentation, or Propira policies.",
                 "sources": [],
                 "suggestions": ["RERA registration rules", "Carpet area definition", "Booking & allotment rules"],
                 "cache_hit": False,
@@ -322,7 +322,7 @@ class CustomerSupportAgent:
             return {
                 "success": True,
                 "query": clean_query,
-                "answer": "Hi! 👋 I'm the AlwarMap Docs & RERA AI Assistant. Ask me anything from our verified RERA rules, brochures, and policy documents!",
+                "answer": "Hi! 👋 I'm the Propira Docs & RERA AI Assistant. Ask me anything from our verified RERA rules, brochures, and policy documents!",
                 "sources": [],
                 "suggestions": ["RERA registration rules", "Carpet area definition", "Penalty or refund rules"],
                 "cache_hit": False,
@@ -370,7 +370,7 @@ class CustomerSupportAgent:
                 )
 
         rag_system_prompt = (
-            "You are AlwarMap Docs & RERA AI Assistant. Answer the user's question clearly and concisely "
+            "You are Propira Docs & RERA AI Assistant. Answer the user's question clearly and concisely "
             "using ONLY the provided <document_context> excerpts from uploaded official PDFs/docs. "
             "Support English, Hindi, or Hinglish matching the user's tone. Cite the document title when helpful. "
             "If the context does not contain the answer, say so honestly without inventing facts. "

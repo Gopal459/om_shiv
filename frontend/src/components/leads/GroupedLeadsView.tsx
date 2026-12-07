@@ -210,7 +210,7 @@ export const GroupedLeadsView: React.FC<GroupedLeadsViewProps> = ({
                       </div>
                     </td>
                     <td className="p-3">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#291BB0]/10 text-[#291BB0] dark:text-indigo-300 text-[11px] font-bold">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#CE0000]/10 text-[#CE0000] dark:text-indigo-300 text-[11px] font-bold">
                         <LayersIcon />
                         {group.request_count} request{group.request_count === 1 ? '' : 's'}
                       </span>
@@ -346,7 +346,7 @@ export const GroupedLeadsView: React.FC<GroupedLeadsViewProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => onSelectLead(request.lead_id as string)}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#291BB0] hover:bg-[#1f138e] text-white text-[10px] font-bold"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-[10px] font-bold"
                                     >
                                       <ExternalLink className="w-3 h-3" />
                                       Open Lead

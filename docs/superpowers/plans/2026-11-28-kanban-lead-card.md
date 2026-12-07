@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Enrich `/v1/leads/kanban` with requirement headline, source/assignee names, follow-up datetime, and current update status, fix the literal `0` rendering bug, and redesign `LeadKanbanBoard.tsx` cards to display all 1st-screenshot details in clean AlwarMap (`#291BB0` / `#F04B42`) styling.
+**Goal:** Enrich `/v1/leads/kanban` with requirement headline, source/assignee names, follow-up datetime, and current update status, fix the literal `0` rendering bug, and redesign `LeadKanbanBoard.tsx` cards to display all 1st-screenshot details in clean Propira (`#291BB0` / `#F04B42`) styling.
 
 **Architecture:** One batch-enriched backend query inside `GET /v1/leads/kanban` (`leads.py`) joining `Lead`, `Employee`, and `Property` metadata cleanly (zero N+1 queries), paired with a redesigned 5-row Kanban card in `LeadKanbanBoard.tsx` backwards-compatible with `LeadTableView.tsx`.
 
@@ -11,12 +11,14 @@
 **Spec:** [docs/superpowers/specs/2026-11-28-kanban-lead-card-design.md](file:///c:/xampp/htdocs/om_shiv/docs/superpowers/specs/2026-11-28-kanban-lead-card-design.md)
 
 ## Global Constraints
+
 - Never break existing `/v1/leads/kanban` field names (`leads_id`, `lead_unique_id`, `contact_name`, `mobile`, `email`, `address`, `lead_type`, `rating`, `lead_status`, `stage`, `property_address`, `deal_final_price`, `lead_remark`, `created_date`).
 - All serialized datetimes from SQLite/PostgreSQL must carry UTC tzinfo (`+00:00`) via `_ensure_utc_iso`.
 - Never render raw falsy numeric `0` in JSX (`Boolean(...)` or explicit `> 0` ternary).
 - Primary CTA / hover / active brand colors use `#291BB0` and `#F04B42`.
 
 ## Review Focus
+
 1. **Zero Budget Falsy Render:** A lead with `deal_final_price = 0` must never display `0` anywhere in the card UI.
 2. **N+1 Queries & Missing Relations:** A Kanban board with `TblLead`-only rows (no paired `Lead`, `Employee`, or `Property`) must safely populate sensible defaults (`"Om Shiv Properties"`, `"General Follow-Up"`, requirement fallback) without raising `AttributeError` or `None` crashes.
 3. **Naive SQLite Dates:** `created_date` and `followup_datetime` serialized from SQLite must emit `+00:00` UTC offsets so frontend `DD-MMM-YYYY hh:mm A` formatting displays accurate IST times.
@@ -28,10 +30,12 @@
 ### Task 1: Enrich `/v1/leads/kanban` Backend Response (TDD)
 
 **Files:**
+
 - Modify: `backend/app/api/v1/endpoints/leads.py:337-402`
 - Test: `backend/tests/test_lead_inflow_and_kanban.py`
 
 **Interfaces:**
+
 - Produces enriched fields on each `KanbanLeadItem` dict in `GET /v1/leads/kanban`:
   - `requirement_title: str`
   - `source_name: str`
@@ -71,9 +75,11 @@ git commit -m "feat(leads): enrich kanban card payload with requirement, assigne
 ### Task 2: Redesign `LeadKanbanBoard.tsx` Lead Card UI & Fix `0` Bug
 
 **Files:**
+
 - Modify: `frontend/src/components/leads/LeadKanbanBoard.tsx:1-371`
 
 **Interfaces:**
+
 - Consumes enriched optional fields on `KanbanLeadItem` (`requirement_title`, `source_name`, `assigned_to`, `assigned_to_name`, `followup_datetime`, `current_update`, `status_label`), backwards-compatible with `LeadTableView.tsx`.
 
 - [ ] **Step 1: Extend `KanbanLeadItem` interface and add clean IST date/INR formatters in `LeadKanbanBoard.tsx`**
@@ -83,6 +89,7 @@ Add `formatCardDate` (`DD-MMM-YYYY`) and `formatCardDateTime` (`DD-MMM-YYYY hh:m
 - [ ] **Step 2: Redesign card markup matching 1st-screenshot 5-row structure & fix falsy `0` bug**
 
 Render:
+
 1. Top header row (above hairline border): Requirement title (`lead.requirement_title || ...`) + Drag grip + compact `lead_unique_id` & `lead_type` badge.
 2. Row 2: `User` icon + `lead.contact_name` (left) | `formatCardDate(lead.created_date)` (right).
 3. Row 3: `MapPin` icon + `lead.address || lead.property_address` + INR price pill strictly guarded with `Number(lead.deal_final_price) > 0 ? ... : null` (never rendering `0`).

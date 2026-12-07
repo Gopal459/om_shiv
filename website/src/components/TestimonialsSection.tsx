@@ -24,14 +24,14 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ testim
       <div className="flex items-center justify-between mb-6">
         <div>
           <h2 className="text-2xl font-extrabold text-slate-900">Testimonials</h2>
-          <p className="text-xs text-slate-500 mt-0.5">What our customers say about AlwarMap.com</p>
+          <p className="text-xs text-slate-500 mt-0.5">What our customers say about Propira.com</p>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => scrollByCard(-1)}
             aria-label="Previous testimonial"
-            className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-[#F5F6FB] hover:scale-105 active:scale-95 flex items-center justify-center text-slate-700 transition-all cursor-pointer"
+            className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-[#F7F7F8] hover:scale-105 active:scale-95 flex items-center justify-center text-slate-700 transition-all cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -39,7 +39,7 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ testim
             type="button"
             onClick={() => scrollByCard(1)}
             aria-label="Next testimonial"
-            className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-[#F5F6FB] hover:scale-105 active:scale-95 flex items-center justify-center text-slate-700 transition-all cursor-pointer"
+            className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-[#F7F7F8] hover:scale-105 active:scale-95 flex items-center justify-center text-slate-700 transition-all cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -56,7 +56,7 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ testim
             className="snap-start shrink-0 w-[85vw] sm:w-[360px] md:w-[calc(33.333%-11px)] bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between"
           >
             <div>
-              <Quote className="w-6 h-6 text-[#291BB0]/25 mb-2" />
+              <Quote className="w-6 h-6 text-[#CE0000]/25 mb-2" />
               <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
                 &ldquo;{t.quote}&rdquo;
               </p>
@@ -70,7 +70,7 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ testim
                     className="w-9 h-9 rounded-full object-cover border border-slate-200"
                   />
                 ) : (
-                  <div className="w-9 h-9 rounded-full bg-[#291BB0]/10 text-[#291BB0] text-xs font-extrabold flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-[#CE0000]/10 text-[#CE0000] text-xs font-extrabold flex items-center justify-center shrink-0">
                     {t.name.charAt(0).toUpperCase()}
                   </div>
                 )}

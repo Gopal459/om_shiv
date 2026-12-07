@@ -203,17 +203,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   return (
     <div className="space-y-8 animate-fade-in">
       {/* 1. TOP HERO BANNER */}
-      <div className="relative overflow-hidden rounded-3xl border border-[#291BB0]/30 dark:border-slate-800 bg-gradient-to-br from-[#140D5C] via-[#1F1588] to-[#291BB0] text-white p-6 sm:p-8 lg:p-10 shadow-2xl shadow-[#291BB0]/25 group">
-        <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#3b2cc9]/35 blur-3xl pointer-events-none animate-float"></div>
-        <div className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#F04B42]/25 blur-3xl pointer-events-none animate-float-delayed"></div>
+      <div className="relative overflow-hidden rounded-3xl border border-[#CE0000]/30 dark:border-slate-800 bg-gradient-to-br from-[#140D5C] via-[#1F1588] to-[#CE0000] text-white p-6 sm:p-8 lg:p-10 shadow-2xl shadow-[#CE0000]/25 group">
+        <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#E01919]/35 blur-3xl pointer-events-none animate-float"></div>
+        <div className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#E11D2E]/25 blur-3xl pointer-events-none animate-float-delayed"></div>
 
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F04B42]/20 border border-[#F04B42]/50 text-rose-200 text-xs font-bold shadow-xs backdrop-blur-md">
-                <span className="w-2 h-2 rounded-full bg-[#F04B42] animate-ping"></span>
-                <Sparkles className="w-3.5 h-3.5 text-[#F04B42]" />
-                <span>AlwarMap Command Center</span>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E11D2E]/20 border border-[#E11D2E]/50 text-rose-200 text-xs font-bold shadow-xs backdrop-blur-md">
+                <span className="w-2 h-2 rounded-full bg-[#E11D2E] animate-ping"></span>
+                <Sparkles className="w-3.5 h-3.5 text-[#E11D2E]" />
+                <span>Propira Command Center</span>
               </div>
 
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/10 text-slate-200 text-xs font-medium backdrop-blur-md">
@@ -225,7 +225,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-display font-black tracking-tight leading-tight">
               {greeting},{' '}
               <span className="bg-gradient-to-r from-white via-indigo-200 to-[#FF8A80] bg-clip-text text-transparent">
-                AlwarMap CRM
+                Propira CRM
               </span>
             </h1>
 
@@ -238,7 +238,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
             {hasPermission(getStoredUser(), 'staff', 'create_staff') && (
               <button
                 onClick={() => navigate('/staff')}
-                className="shimmer-effect group flex items-center gap-2.5 px-5 py-3 bg-[#F04B42] hover:bg-[#d93b32] text-white rounded-2xl text-xs font-bold transition-all duration-300 shadow-xl shadow-[#F04B42]/30 hover:-translate-y-1 active:translate-y-0"
+                className="shimmer-effect group flex items-center gap-2.5 px-5 py-3 bg-[#E11D2E] hover:bg-[#B80000] text-white rounded-2xl text-xs font-bold transition-all duration-300 shadow-xl shadow-[#E11D2E]/30 hover:-translate-y-1 active:translate-y-0"
               >
                 <PlusCircle className="w-4 h-4 transition-transform group-hover:rotate-90 duration-300" />
                 <span>+ Add Staff Member</span>
@@ -753,18 +753,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
       {/* 6. SUPER ADMIN GOVERNANCE & COMPLIANCE TRACKING (ONLY SUPER_ADMIN) */}
       {superAdmin && governance && (
-        <div className="bg-white dark:bg-slate-900 border border-[#291BB0]/25 dark:border-indigo-900/60 rounded-3xl p-6 shadow-sm space-y-6">
+        <div className="bg-white dark:bg-slate-900 border border-[#CE0000]/25 dark:border-indigo-900/60 rounded-3xl p-6 shadow-sm space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
             <div>
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-[#291BB0] dark:text-indigo-400" />
+                <ShieldCheck className="w-5 h-5 text-[#CE0000] dark:text-indigo-400" />
                 <span>Super Admin Governance &amp; Compliance Tracking</span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Live enforcement across all 8 rules: mandatory lead source, first-recorded owner, Admin-only exports, registry-only payouts, and full audit trail.
               </p>
             </div>
-            <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-[#291BB0]/10 text-[#291BB0] dark:text-indigo-300 border border-[#291BB0]/20 w-fit">
+            <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-[#CE0000]/10 text-[#CE0000] dark:text-indigo-300 border border-[#CE0000]/20 w-fit">
               SUPER_ADMIN ONLY
             </span>
           </div>
@@ -799,7 +799,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-1">
               <div className="text-[11px] font-bold text-slate-500 uppercase">4. Admin Exports Logged</div>
-              <div className="text-2xl font-black text-[#291BB0] dark:text-indigo-400">
+              <div className="text-2xl font-black text-[#CE0000] dark:text-indigo-400">
                 {governance.exports?.total_exports ?? 0}
               </div>
               <div className="text-[11px] text-slate-500">
@@ -850,7 +850,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                     key={s.source}
                     className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200"
                   >
-                    {s.source}: <strong className="text-[#291BB0] dark:text-indigo-300">{s.count}</strong>
+                    {s.source}: <strong className="text-[#CE0000] dark:text-indigo-300">{s.count}</strong>
                   </span>
                 ))}
               </div>
@@ -869,7 +869,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                     className="text-[11px] p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 flex items-start justify-between gap-2"
                   >
                     <div className="min-w-0">
-                      <span className="font-mono font-bold text-[#291BB0] dark:text-indigo-300">
+                      <span className="font-mono font-bold text-[#CE0000] dark:text-indigo-300">
                         {m.lead_id}
                       </span>{' '}
                       <span className="font-semibold text-slate-700 dark:text-slate-200">

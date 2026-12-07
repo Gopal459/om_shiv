@@ -161,10 +161,10 @@ function defaultForm(
 // ── Section header helper ────────────────────────────────
 const SectionHeader: React.FC<{ label: string }> = ({ label }) => (
   <div className="col-span-2 flex items-center gap-2 mt-2 mb-1">
-    <span className="text-xs font-semibold uppercase tracking-widest text-[#291BB0] dark:text-indigo-400">
+    <span className="text-xs font-semibold uppercase tracking-widest text-[#CE0000] dark:text-indigo-400">
       {label}
     </span>
-    <div className="flex-1 h-px bg-[#291BB0]/15 dark:bg-indigo-500/20" />
+    <div className="flex-1 h-px bg-[#CE0000]/15 dark:bg-indigo-500/20" />
   </div>
 );
 
@@ -178,14 +178,14 @@ const Field: React.FC<{
   <div className={fullWidth ? 'col-span-2' : ''}>
     <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
       {label}
-      {required && <span className="text-[#F04B42] ml-0.5">*</span>}
+      {required && <span className="text-[#E11D2E] ml-0.5">*</span>}
     </label>
     {children}
   </div>
 );
 
 const inputCls =
-  'w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#291BB0]/40 focus:border-[#291BB0] dark:focus:border-indigo-400 disabled:opacity-50 disabled:cursor-not-allowed';
+  'w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#CE0000]/40 focus:border-[#CE0000] dark:focus:border-indigo-400 disabled:opacity-50 disabled:cursor-not-allowed';
 
 const selectCls = `${inputCls} appearance-none`;
 
@@ -375,10 +375,10 @@ const OpportunityFormModal: React.FC<OpportunityFormModalProps> = ({
     >
       <div className="relative bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden border border-gray-200 dark:border-gray-700">
         {/* Modal header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-gradient-to-r from-[#291BB0]/5 to-transparent dark:from-indigo-500/10">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-gradient-to-r from-[#CE0000]/5 to-transparent dark:from-indigo-500/10">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-[#291BB0]/10 dark:bg-indigo-500/20">
-              <User className="h-5 w-5 text-[#291BB0] dark:text-indigo-400" />
+            <div className="p-2 rounded-lg bg-[#CE0000]/10 dark:bg-indigo-500/20">
+              <User className="h-5 w-5 text-[#CE0000] dark:text-indigo-400" />
             </div>
             <div>
               <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{title}</h2>
@@ -400,13 +400,13 @@ const OpportunityFormModal: React.FC<OpportunityFormModalProps> = ({
 
         {/* Error bar */}
         {error && (
-          <div className="mx-6 mt-4 flex items-start gap-3 p-3 rounded-lg bg-[#F04B42]/10 border border-[#F04B42]/30 text-[#F04B42]">
+          <div className="mx-6 mt-4 flex items-start gap-3 p-3 rounded-lg bg-[#E11D2E]/10 border border-[#E11D2E]/30 text-[#E11D2E]">
             <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
             <p className="text-sm">{error}</p>
             <button
               type="button"
               onClick={() => setError(null)}
-              className="ml-auto text-[#F04B42] hover:opacity-70"
+              className="ml-auto text-[#E11D2E] hover:opacity-70"
             >
               <X className="h-4 w-4" />
             </button>
@@ -663,8 +663,8 @@ const OpportunityFormModal: React.FC<OpportunityFormModalProps> = ({
                     onClick={() => setField('loanable', opt.value)}
                     className={`flex-1 py-2 text-sm font-medium rounded-lg border transition-all ${
                       form.loanable === opt.value
-                        ? 'bg-[#291BB0] text-white border-[#291BB0]'
-                        : 'bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:border-[#291BB0] hover:text-[#291BB0]'
+                        ? 'bg-[#CE0000] text-white border-[#CE0000]'
+                        : 'bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:border-[#CE0000] hover:text-[#CE0000]'
                     }`}
                   >
                     {opt.label}
@@ -782,7 +782,7 @@ const OpportunityFormModal: React.FC<OpportunityFormModalProps> = ({
             <button
               type="submit"
               disabled={submitting}
-              className="flex items-center gap-2 px-5 py-2 text-sm font-semibold rounded-lg bg-[#291BB0] hover:bg-[#1f14a0] text-white transition-colors disabled:opacity-60 shadow-sm"
+              className="flex items-center gap-2 px-5 py-2 text-sm font-semibold rounded-lg bg-[#CE0000] hover:bg-[#1f14a0] text-white transition-colors disabled:opacity-60 shadow-sm"
             >
               {submitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

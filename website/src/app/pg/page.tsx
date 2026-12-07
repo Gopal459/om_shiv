@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { PropertiesListingView } from '@/components/PropertiesListingView';
 
 export const metadata: Metadata = {
-  title: 'PG & Co-Living in Alwar — Boys, Girls & Working Professionals | AlwarMap.com',
+  title: 'PG & Co-Living in Alwar — Boys, Girls & Working Professionals | Propira.com',
   description:
     'Browse verified PG accommodations and co-living spaces for boys, girls, students, and working professionals in Alwar.',
 };

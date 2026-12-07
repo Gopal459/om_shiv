@@ -389,7 +389,7 @@ export const WebsiteFormsHub: React.FC = () => {
     return {
       label: 'Closed — Reopen Required',
       className:
-        'bg-[#F04B42]/10 text-[#F04B42] dark:text-red-300 border-[#F04B42]/30',
+        'bg-[#E11D2E]/10 text-[#E11D2E] dark:text-red-300 border-[#E11D2E]/30',
       icon: Lock,
     };
   }, [detail, isConverted]);
@@ -844,7 +844,7 @@ export const WebsiteFormsHub: React.FC = () => {
                 <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
                   Website Forms Hub
                 </h1>
-                <span className="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-[#291BB0]/10 text-[#291BB0] dark:bg-indigo-500/20 dark:text-indigo-300 border border-[#291BB0]/20">
+                <span className="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-[#CE0000]/10 text-[#CE0000] dark:bg-indigo-500/20 dark:text-indigo-300 border border-[#CE0000]/20">
                   Inbound CRM
                 </span>
               </div>
@@ -862,7 +862,7 @@ export const WebsiteFormsHub: React.FC = () => {
                 onClick={() => setMode('callbacks')}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   activeMode === 'callbacks'
-                    ? 'bg-[#291BB0] hover:bg-[#1f138e] text-white shadow-sm'
+                    ? 'bg-[#CE0000] hover:bg-[#A60000] text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -874,7 +874,7 @@ export const WebsiteFormsHub: React.FC = () => {
                 onClick={() => setMode('problems')}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   activeMode === 'problems'
-                    ? 'bg-[#291BB0] hover:bg-[#1f138e] text-white shadow-sm'
+                    ? 'bg-[#CE0000] hover:bg-[#A60000] text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -889,7 +889,7 @@ export const WebsiteFormsHub: React.FC = () => {
                   <button
                     type="button"
                     onClick={openNewCallbackModal}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     New Callback
@@ -902,7 +902,7 @@ export const WebsiteFormsHub: React.FC = () => {
                     disabled={exporting}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5 text-[#291BB0] dark:text-indigo-400" />
+                    <Download className="w-3.5 h-3.5 text-[#CE0000] dark:text-indigo-400" />
                     {exporting ? 'Exporting...' : 'Export .xls'}
                   </button>
                 )}
@@ -933,8 +933,8 @@ export const WebsiteFormsHub: React.FC = () => {
                   onClick={() => setActiveTab(t.key)}
                   className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-[#291BB0] hover:bg-[#1f138e] text-white border-[#291BB0] shadow-sm'
-                      : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#291BB0]/40'
+                      ? 'bg-[#CE0000] hover:bg-[#A60000] text-white border-[#CE0000] shadow-sm'
+                      : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#CE0000]/40'
                   }`}
                 >
                   <span>{t.label}</span>
@@ -943,7 +943,7 @@ export const WebsiteFormsHub: React.FC = () => {
                       isActive
                         ? 'bg-white/20 text-white'
                         : isMissingAlert
-                        ? 'bg-[#F04B42] text-white'
+                        ? 'bg-[#E11D2E] text-white'
                         : 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
                     }`}
                   >
@@ -962,7 +962,7 @@ export const WebsiteFormsHub: React.FC = () => {
           className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-xs font-medium ${
             banner.type === 'success'
               ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
-              : 'bg-[#F04B42]/10 border-[#F04B42]/30 text-[#F04B42] dark:text-red-300'
+              : 'bg-[#E11D2E]/10 border-[#E11D2E]/30 text-[#E11D2E] dark:text-red-300'
           }`}
         >
           <div className="flex items-center gap-2 flex-wrap">
@@ -1007,7 +1007,7 @@ export const WebsiteFormsHub: React.FC = () => {
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="Search name, mobile, WEB ID, property..."
-                  className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#291BB0]/30 focus:border-[#291BB0]"
+                  className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#CE0000]/30 focus:border-[#CE0000]"
                 />
                 {searchInput && (
                   <button
@@ -1051,7 +1051,7 @@ export const WebsiteFormsHub: React.FC = () => {
                   Showing <strong className="text-slate-700 dark:text-slate-200">{items.length}</strong> of{' '}
                   <strong className="text-slate-700 dark:text-slate-200">{total}</strong>
                 </span>
-                <span className="uppercase tracking-wider font-semibold text-[10px] text-[#291BB0] dark:text-indigo-400">
+                <span className="uppercase tracking-wider font-semibold text-[10px] text-[#CE0000] dark:text-indigo-400">
                   {CALLBACK_TABS.find((t) => t.key === activeTab)?.label}
                 </span>
               </div>
@@ -1060,7 +1060,7 @@ export const WebsiteFormsHub: React.FC = () => {
             <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 flex-1">
               {listLoading && items.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                  <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-[#291BB0]" />
+                  <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-[#CE0000]" />
                   Loading callbacks...
                 </div>
               ) : items.length === 0 ? (
@@ -1079,7 +1079,7 @@ export const WebsiteFormsHub: React.FC = () => {
                       onClick={() => setSelectedId(item.callback_id)}
                       className={`w-full text-left p-3.5 transition-colors cursor-pointer border-l-4 ${
                         isSelected
-                          ? 'bg-[#291BB0]/5 dark:bg-indigo-950/30 border-l-[#291BB0]'
+                          ? 'bg-[#CE0000]/5 dark:bg-indigo-950/30 border-l-[#CE0000]'
                           : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/60 border-l-transparent'
                       }`}
                     >
@@ -1090,11 +1090,11 @@ export const WebsiteFormsHub: React.FC = () => {
                               {item.name}
                             </span>
                             {item.lead_open === 0 && (
-                              <Lock className="w-3 h-3 text-[#F04B42] shrink-0" />
+                              <Lock className="w-3 h-3 text-[#E11D2E] shrink-0" />
                             )}
                           </div>
                           <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span className="font-mono font-semibold text-[#291BB0] dark:text-indigo-300">
+                            <span className="font-mono font-semibold text-[#CE0000] dark:text-indigo-300">
                               {webId}
                             </span>
                             <span>•</span>
@@ -1139,7 +1139,7 @@ export const WebsiteFormsHub: React.FC = () => {
           <div className="flex-1 min-w-0 w-full space-y-4">
             {detailLoading && !detail ? (
               <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center shadow-sm">
-                <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-[#291BB0]" />
+                <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-[#CE0000]" />
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Loading callback details...
                 </p>
@@ -1164,7 +1164,7 @@ export const WebsiteFormsHub: React.FC = () => {
                         <h2 className="text-lg font-bold text-slate-900 dark:text-white">
                           {detail.name}
                         </h2>
-                        <span className="px-2.5 py-0.5 rounded-lg bg-[#291BB0]/10 text-[#291BB0] dark:bg-indigo-500/20 dark:text-indigo-300 font-mono text-xs font-bold">
+                        <span className="px-2.5 py-0.5 rounded-lg bg-[#CE0000]/10 text-[#CE0000] dark:bg-indigo-500/20 dark:text-indigo-300 font-mono text-xs font-bold">
                           {detail.lead_unique_id || `WEB${detail.callback_id}`}
                         </span>
                         <span
@@ -1192,7 +1192,7 @@ export const WebsiteFormsHub: React.FC = () => {
                       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
                         <a
                           href={`tel:${(detail.phone_code || '+91').replace(/\s+/g, '')}${detail.mobile_number}`}
-                          className="inline-flex items-center gap-1.5 font-semibold text-[#291BB0] dark:text-indigo-300 hover:underline"
+                          className="inline-flex items-center gap-1.5 font-semibold text-[#CE0000] dark:text-indigo-300 hover:underline"
                         >
                           <Phone className="w-3.5 h-3.5" />
                           {detail.phone_code || '+91'}-{detail.mobile_number}
@@ -1218,7 +1218,7 @@ export const WebsiteFormsHub: React.FC = () => {
                           type="button"
                           onClick={handleReopen}
                           disabled={submitting}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F04B42] hover:bg-[#d93b32] text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-60 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-60 cursor-pointer"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           Reopen Lead
@@ -1228,7 +1228,7 @@ export const WebsiteFormsHub: React.FC = () => {
                           type="button"
                           onClick={openChangeStatusModal}
                           disabled={isLocked}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                         >
                           <Sparkles className="w-3.5 h-3.5" />
                           Change Status
@@ -1248,7 +1248,7 @@ export const WebsiteFormsHub: React.FC = () => {
                         title="Call & Log Connection"
                         className="group flex flex-col items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
-                        <span className="w-11 h-11 rounded-full flex items-center justify-center bg-[#291BB0] group-hover:bg-[#1f138e] text-white shadow-sm transition-transform group-hover:scale-105">
+                        <span className="w-11 h-11 rounded-full flex items-center justify-center bg-[#CE0000] group-hover:bg-[#A60000] text-white shadow-sm transition-transform group-hover:scale-105">
                           <Phone className="w-4 h-4" />
                         </span>
                         <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
@@ -1297,7 +1297,7 @@ export const WebsiteFormsHub: React.FC = () => {
                         <span
                           className={`w-11 h-11 rounded-full flex items-center justify-center border transition-all ${
                             canReopen
-                              ? 'bg-[#F04B42] text-white border-[#F04B42] group-hover:bg-[#d93b32]'
+                              ? 'bg-[#E11D2E] text-white border-[#E11D2E] group-hover:bg-[#B80000]'
                               : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 group-hover:bg-amber-500 group-hover:text-white'
                           }`}
                         >
@@ -1326,7 +1326,7 @@ export const WebsiteFormsHub: React.FC = () => {
                         }
                         className="group flex flex-col items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        <span className="w-11 h-11 rounded-full flex items-center justify-center bg-indigo-500/15 text-[#291BB0] dark:text-indigo-300 border border-[#291BB0]/30 group-hover:bg-[#291BB0] group-hover:text-white transition-all">
+                        <span className="w-11 h-11 rounded-full flex items-center justify-center bg-indigo-500/15 text-[#CE0000] dark:text-indigo-300 border border-[#CE0000]/30 group-hover:bg-[#CE0000] group-hover:text-white transition-all">
                           <ArrowRightLeft className="w-4 h-4" />
                         </span>
                         <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
@@ -1382,7 +1382,7 @@ export const WebsiteFormsHub: React.FC = () => {
                       className={`mt-4 px-3.5 py-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 ${
                         isConverted
                           ? 'bg-purple-500/5 border-purple-500/20 text-purple-800 dark:text-purple-200'
-                          : 'bg-[#F04B42]/5 border-[#F04B42]/25 text-[#F04B42] dark:text-red-300'
+                          : 'bg-[#E11D2E]/5 border-[#E11D2E]/25 text-[#E11D2E] dark:text-red-300'
                       }`}
                     >
                       <div className="flex items-center gap-2">
@@ -1398,7 +1398,7 @@ export const WebsiteFormsHub: React.FC = () => {
                           type="button"
                           onClick={handleReopen}
                           disabled={submitting}
-                          className="px-2.5 py-1 rounded-lg bg-[#F04B42] hover:bg-[#d93b32] text-white font-semibold shrink-0 cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg bg-[#E11D2E] hover:bg-[#B80000] text-white font-semibold shrink-0 cursor-pointer"
                         >
                           Reopen Now
                         </button>
@@ -1413,7 +1413,7 @@ export const WebsiteFormsHub: React.FC = () => {
                   <div className="xl:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
                     <div className="flex items-center justify-between mb-4">
                       <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                        <MessageSquare className="w-4 h-4 text-[#291BB0] dark:text-indigo-400" />
+                        <MessageSquare className="w-4 h-4 text-[#CE0000] dark:text-indigo-400" />
                         Contact Details
                       </h3>
                       <span className="text-[11px] text-slate-400">
@@ -1435,7 +1435,7 @@ export const WebsiteFormsHub: React.FC = () => {
                         <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                           Request ID
                         </div>
-                        <div className="mt-0.5 font-mono font-bold text-[#291BB0] dark:text-indigo-300">
+                        <div className="mt-0.5 font-mono font-bold text-[#CE0000] dark:text-indigo-300">
                           {detail.lead_unique_id || `WEB${detail.callback_id}`}
                         </div>
                       </div>
@@ -1503,7 +1503,7 @@ export const WebsiteFormsHub: React.FC = () => {
                           Linked Property
                         </div>
                         <div className="mt-1 flex items-center gap-2 text-slate-800 dark:text-slate-200">
-                          <Building2 className="w-4 h-4 text-[#291BB0] dark:text-indigo-400 shrink-0" />
+                          <Building2 className="w-4 h-4 text-[#CE0000] dark:text-indigo-400 shrink-0" />
                           {detail.property_code || detail.property_title || detail.property_id ? (
                             <span>
                               {detail.property_code ? (
@@ -1524,7 +1524,7 @@ export const WebsiteFormsHub: React.FC = () => {
                   {/* Others Card */}
                   <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                      <UserCheck className="w-4 h-4 text-[#291BB0] dark:text-indigo-400" />
+                      <UserCheck className="w-4 h-4 text-[#CE0000] dark:text-indigo-400" />
                       Others
                     </h3>
 
@@ -1568,7 +1568,7 @@ export const WebsiteFormsHub: React.FC = () => {
                         {detail.converted_lead_id ? (
                           <Link
                             to={`/leads/${detail.converted_lead_id}`}
-                            className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#291BB0]/10 text-[#291BB0] dark:bg-indigo-500/20 dark:text-indigo-300 font-mono font-bold hover:underline"
+                            className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#CE0000]/10 text-[#CE0000] dark:bg-indigo-500/20 dark:text-indigo-300 font-mono font-bold hover:underline"
                           >
                             {detail.converted_lead_id}
                             <ArrowRight className="w-3 h-3" />
@@ -1624,7 +1624,7 @@ export const WebsiteFormsHub: React.FC = () => {
 
             <div className="p-5 max-h-[80vh] overflow-y-auto">
               {modalError && (
-                <div className="mb-4 px-3 py-2.5 rounded-xl bg-[#F04B42]/10 border border-[#F04B42]/30 text-[#F04B42] dark:text-red-300 text-xs font-medium flex items-center gap-2">
+                <div className="mb-4 px-3 py-2.5 rounded-xl bg-[#E11D2E]/10 border border-[#E11D2E]/30 text-[#E11D2E] dark:text-red-300 text-xs font-medium flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{modalError}</span>
                 </div>
@@ -1635,13 +1635,13 @@ export const WebsiteFormsHub: React.FC = () => {
                 <form onSubmit={handleSubmitReschedule} className="space-y-3.5 text-xs">
                   <div>
                     <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                      Current Update <span className="text-[#F04B42]">*</span>
+                      Current Update <span className="text-[#E11D2E]">*</span>
                     </label>
                     <select
                       required
                       value={rsCurrentUpdate}
                       onChange={(e) => setRsCurrentUpdate(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/30"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/30"
                     >
                       {CURRENT_UPDATE_OPTIONS.map((opt) => (
                         <option key={opt} value={opt}>
@@ -1654,33 +1654,33 @@ export const WebsiteFormsHub: React.FC = () => {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                        Schedule Date <span className="text-[#F04B42]">*</span>
+                        Schedule Date <span className="text-[#E11D2E]">*</span>
                       </label>
                       <input
                         type="date"
                         required
                         value={rsDate}
                         onChange={(e) => setRsDate(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/30"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/30"
                       />
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                        Schedule Time <span className="text-[#F04B42]">*</span>
+                        Schedule Time <span className="text-[#E11D2E]">*</span>
                       </label>
                       <input
                         type="time"
                         required
                         value={rsTime}
                         onChange={(e) => setRsTime(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/30"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/30"
                       />
                     </div>
                   </div>
 
                   <div>
                     <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                      Remark <span className="text-[#F04B42]">*</span>
+                      Remark <span className="text-[#E11D2E]">*</span>
                     </label>
                     <textarea
                       required
@@ -1688,7 +1688,7 @@ export const WebsiteFormsHub: React.FC = () => {
                       value={rsRemark}
                       onChange={(e) => setRsRemark(e.target.value)}
                       placeholder="Enter discussion notes and next follow-up context..."
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/30"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/30"
                     />
                   </div>
 
@@ -1703,7 +1703,7 @@ export const WebsiteFormsHub: React.FC = () => {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-semibold disabled:opacity-60 cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white font-semibold disabled:opacity-60 cursor-pointer"
                     >
                       {submitting ? 'Saving...' : 'Save Schedule'}
                     </button>
@@ -1716,13 +1716,13 @@ export const WebsiteFormsHub: React.FC = () => {
                 <form onSubmit={handleSubmitStatus} className="space-y-3.5 text-xs">
                   <div>
                     <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                      Status <span className="text-[#F04B42]">*</span>
+                      Status <span className="text-[#E11D2E]">*</span>
                     </label>
                     <select
                       required
                       value={stStatus}
                       onChange={(e) => setStStatus(Number(e.target.value))}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/30"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/30"
                     >
                       {CHANGEABLE_STATUS_CODES.map((code) => (
                         <option key={code} value={code}>
@@ -1731,7 +1731,7 @@ export const WebsiteFormsHub: React.FC = () => {
                       ))}
                     </select>
                     {(stStatus === 2 || stStatus === 3 || stStatus === 6) && (
-                      <p className="mt-1.5 text-[11px] text-[#F04B42] font-medium">
+                      <p className="mt-1.5 text-[11px] text-[#E11D2E] font-medium">
                         {stStatus === 6
                           ? 'Setting Converted Property permanently locks this callback.'
                           : `Setting ${getStatusMeta(stStatus).label} will close and lock this callback until reopened.`}
@@ -1742,13 +1742,13 @@ export const WebsiteFormsHub: React.FC = () => {
                   {stStatus === 2 && (
                     <div>
                       <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                        Disqualification Reason <span className="text-[#F04B42]">*</span>
+                        Disqualification Reason <span className="text-[#E11D2E]">*</span>
                       </label>
                       <select
                         required
                         value={stReason}
                         onChange={(e) => setStReason(Number(e.target.value))}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/30"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/30"
                       >
                         {Object.entries(DISQUALIFIED_REASONS).map(([code, label]) => (
                           <option key={code} value={Number(code)}>
@@ -1761,7 +1761,7 @@ export const WebsiteFormsHub: React.FC = () => {
 
                   <div>
                     <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                      Remark <span className="text-[#F04B42]">*</span>
+                      Remark <span className="text-[#E11D2E]">*</span>
                     </label>
                     <textarea
                       required
@@ -1769,7 +1769,7 @@ export const WebsiteFormsHub: React.FC = () => {
                       value={stRemark}
                       onChange={(e) => setStRemark(e.target.value)}
                       placeholder="Explain reason for status change..."
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/30"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/30"
                     />
                   </div>
 
@@ -1778,7 +1778,7 @@ export const WebsiteFormsHub: React.FC = () => {
                       type="checkbox"
                       checked={stCallConnected}
                       onChange={(e) => setStCallConnected(e.target.checked)}
-                      className="rounded border-slate-300 text-[#291BB0] focus:ring-[#291BB0]"
+                      className="rounded border-slate-300 text-[#CE0000] focus:ring-[#CE0000]"
                     />
                     <span>Mark call as connected</span>
                   </label>
@@ -1794,7 +1794,7 @@ export const WebsiteFormsHub: React.FC = () => {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-semibold disabled:opacity-60 cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white font-semibold disabled:opacity-60 cursor-pointer"
                     >
                       {submitting ? 'Updating...' : 'Update Status'}
                     </button>
@@ -1807,13 +1807,13 @@ export const WebsiteFormsHub: React.FC = () => {
                 <form onSubmit={handleSubmitTransfer} className="space-y-3.5 text-xs">
                   <div>
                     <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                      Select Employee <span className="text-[#F04B42]">*</span>
+                      Select Employee <span className="text-[#E11D2E]">*</span>
                     </label>
                     <select
                       required
                       value={trEmployeeId}
                       onChange={(e) => setTrEmployeeId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/30"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/30"
                     >
                       <option value="">Select target employee...</option>
                       {assignees.map((emp) => (
@@ -1829,7 +1829,7 @@ export const WebsiteFormsHub: React.FC = () => {
 
                   <div>
                     <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                      Remark <span className="text-[#F04B42]">*</span>
+                      Remark <span className="text-[#E11D2E]">*</span>
                     </label>
                     <textarea
                       required
@@ -1837,7 +1837,7 @@ export const WebsiteFormsHub: React.FC = () => {
                       value={trRemark}
                       onChange={(e) => setTrRemark(e.target.value)}
                       placeholder="Handoff notes for the receiving telecaller..."
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/30"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/30"
                     />
                   </div>
 
@@ -1852,7 +1852,7 @@ export const WebsiteFormsHub: React.FC = () => {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-semibold disabled:opacity-60 cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white font-semibold disabled:opacity-60 cursor-pointer"
                     >
                       {submitting ? 'Transferring...' : 'Transfer Callback'}
                     </button>
@@ -1866,7 +1866,7 @@ export const WebsiteFormsHub: React.FC = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                        Customer Type <span className="text-[#F04B42]">*</span>
+                        Customer Type <span className="text-[#E11D2E]">*</span>
                       </label>
                       <select
                         required
@@ -1884,7 +1884,7 @@ export const WebsiteFormsHub: React.FC = () => {
 
                     <div>
                       <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                        Name <span className="text-[#F04B42]">*</span>
+                        Name <span className="text-[#E11D2E]">*</span>
                       </label>
                       <input
                         type="text"
@@ -1910,7 +1910,7 @@ export const WebsiteFormsHub: React.FC = () => {
 
                     <div>
                       <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                        Mobile <span className="text-[#F04B42]">*</span>
+                        Mobile <span className="text-[#E11D2E]">*</span>
                       </label>
                       <input
                         type="text"
@@ -1936,7 +1936,7 @@ export const WebsiteFormsHub: React.FC = () => {
 
                     <div>
                       <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                        Source <span className="text-[#F04B42]">*</span>
+                        Source <span className="text-[#E11D2E]">*</span>
                       </label>
                       <input
                         type="text"
@@ -1949,7 +1949,7 @@ export const WebsiteFormsHub: React.FC = () => {
 
                     <div className="sm:col-span-2">
                       <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                        Address / Preferred Locality <span className="text-[#F04B42]">*</span>
+                        Address / Preferred Locality <span className="text-[#E11D2E]">*</span>
                       </label>
                       <input
                         type="text"
@@ -1963,7 +1963,7 @@ export const WebsiteFormsHub: React.FC = () => {
 
                     <div className="sm:col-span-2">
                       <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                        Assignee <span className="text-[#F04B42]">*</span>
+                        Assignee <span className="text-[#E11D2E]">*</span>
                       </label>
                       <select
                         required
@@ -2022,7 +2022,7 @@ export const WebsiteFormsHub: React.FC = () => {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="px-5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-semibold disabled:opacity-60 cursor-pointer"
+                      className="px-5 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white font-semibold disabled:opacity-60 cursor-pointer"
                     >
                       {submitting ? 'Converting...' : 'Convert to Lead'}
                     </button>
@@ -2047,7 +2047,7 @@ export const WebsiteFormsHub: React.FC = () => {
                         onClick={() => setHistoryFilter(tab.id)}
                         className={`px-3 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
                           historyFilter === tab.id
-                            ? 'bg-[#291BB0] text-white'
+                            ? 'bg-[#CE0000] text-white'
                             : 'text-slate-600 dark:text-slate-300'
                         }`}
                       >
@@ -2072,7 +2072,7 @@ export const WebsiteFormsHub: React.FC = () => {
                               {entry.kind === 'reschedule' ? (
                                 <CalendarClock className="w-3.5 h-3.5 text-sky-500" />
                               ) : (
-                                <History className="w-3.5 h-3.5 text-[#291BB0] dark:text-indigo-400" />
+                                <History className="w-3.5 h-3.5 text-[#CE0000] dark:text-indigo-400" />
                               )}
                               {entry.title}
                             </span>
@@ -2130,7 +2130,7 @@ export const WebsiteFormsHub: React.FC = () => {
                 <form onSubmit={handleSubmitNewCallback} className="space-y-3.5 text-xs">
                   <div>
                     <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                      Customer Name <span className="text-[#F04B42]">*</span>
+                      Customer Name <span className="text-[#E11D2E]">*</span>
                     </label>
                     <input
                       type="text"
@@ -2156,7 +2156,7 @@ export const WebsiteFormsHub: React.FC = () => {
                     </div>
                     <div className="col-span-2">
                       <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                        Mobile Number <span className="text-[#F04B42]">*</span>
+                        Mobile Number <span className="text-[#E11D2E]">*</span>
                       </label>
                       <input
                         type="text"
@@ -2225,7 +2225,7 @@ export const WebsiteFormsHub: React.FC = () => {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-semibold disabled:opacity-60 cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white font-semibold disabled:opacity-60 cursor-pointer"
                     >
                       {submitting ? 'Creating...' : 'Create Callback'}
                     </button>

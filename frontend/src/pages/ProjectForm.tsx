@@ -292,7 +292,7 @@ export const ProjectForm: React.FC = () => {
           Back to Projects
         </button>
         <h1 className="text-xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-          <Building2 className="w-5 h-5 text-[#F04B42]" />
+          <Building2 className="w-5 h-5 text-[#E11D2E]" />
           {isEdit ? 'Edit Real Estate Project' : 'Add Real Estate Project'}
         </h1>
       </div>
@@ -681,7 +681,7 @@ export const ProjectForm: React.FC = () => {
                   }
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer flex items-center gap-1 ${
                     active
-                      ? 'bg-[#291BB0] text-white border-[#291BB0]'
+                      ? 'bg-[#CE0000] text-white border-[#CE0000]'
                       : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                   }`}
                 >
@@ -760,7 +760,7 @@ export const ProjectForm: React.FC = () => {
           <button
             type="submit"
             disabled={saving}
-            className="px-6 py-2.5 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-extrabold shadow-md inline-flex items-center gap-2 cursor-pointer"
+            className="px-6 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold shadow-md inline-flex items-center gap-2 cursor-pointer"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             {isEdit ? 'Update Project' : 'Save Project'}

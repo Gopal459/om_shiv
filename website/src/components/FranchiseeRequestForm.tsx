@@ -37,7 +37,7 @@ export const FranchiseeRequestForm: React.FC = () => {
         },
       });
       setSuccessMsg(
-        'Franchisee application submitted! Our AlwarMap partnership desk will contact you within 24 hours.'
+        'Franchisee application submitted! Our Propira partnership desk will contact you within 24 hours.'
       );
       setCompanyName('');
       setOwnerName('');
@@ -58,11 +58,11 @@ export const FranchiseeRequestForm: React.FC = () => {
   return (
     <div className="bg-white rounded-3xl border border-slate-200/90 shadow-lg p-6 sm:p-8 w-full">
       <div className="border-b border-slate-100 pb-5 mb-6">
-        <span className="inline-block px-3 py-1 rounded-full bg-[#F04B42]/10 text-[#F04B42] text-[11px] font-extrabold uppercase tracking-wider">
+        <span className="inline-block px-3 py-1 rounded-full bg-[#E11D2E]/10 text-[#E11D2E] text-[11px] font-extrabold uppercase tracking-wider">
           Partner Application
         </span>
         <h2 className="mt-2.5 text-2xl font-extrabold text-slate-900">
-          Apply for <span className="text-[#291BB0]">AlwarMap.com</span> Franchisee
+          Apply for <span className="text-[#CE0000]">Propira.com</span> Franchisee
         </h2>
         <p className="mt-1 text-xs text-slate-500">
           Fill in your firm and contact details below. Fields marked with * are mandatory.
@@ -76,7 +76,7 @@ export const FranchiseeRequestForm: React.FC = () => {
         </div>
       )}
       {errorMsg && (
-        <div className="mb-5 p-4 rounded-2xl bg-red-50 border border-red-200 text-[#F04B42] text-xs font-semibold">
+        <div className="mb-5 p-4 rounded-2xl bg-red-50 border border-red-200 text-[#E11D2E] text-xs font-semibold">
           {errorMsg}
         </div>
       )}
@@ -85,7 +85,7 @@ export const FranchiseeRequestForm: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Company / Firm Name <span className="text-[#F04B42]">*</span>
+              Company / Firm Name <span className="text-[#E11D2E]">*</span>
             </label>
             <div className="relative">
               <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
@@ -95,14 +95,14 @@ export const FranchiseeRequestForm: React.FC = () => {
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
                 placeholder="e.g. Sharma Realtors Pvt. Ltd."
-                className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#F5F6FB]/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0] transition-all"
+                className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#F7F7F8]/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20 focus:border-[#CE0000] transition-all"
               />
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Owner / Director Name <span className="text-[#F04B42]">*</span>
+              Owner / Director Name <span className="text-[#E11D2E]">*</span>
             </label>
             <div className="relative">
               <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
@@ -112,7 +112,7 @@ export const FranchiseeRequestForm: React.FC = () => {
                 value={ownerName}
                 onChange={(e) => setOwnerName(e.target.value)}
                 placeholder="e.g. Rajesh Sharma"
-                className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#F5F6FB]/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0] transition-all"
+                className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#F7F7F8]/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20 focus:border-[#CE0000] transition-all"
               />
             </div>
           </div>
@@ -121,7 +121,7 @@ export const FranchiseeRequestForm: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Target City / Zone <span className="text-[#F04B42]">*</span>
+              Target City / Zone <span className="text-[#E11D2E]">*</span>
             </label>
             <div className="relative">
               <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
@@ -131,16 +131,16 @@ export const FranchiseeRequestForm: React.FC = () => {
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 placeholder="e.g. Alwar, Bhiwadi, Neemrana"
-                className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#F5F6FB]/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0] transition-all"
+                className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#F7F7F8]/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20 focus:border-[#CE0000] transition-all"
               />
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Real Estate Experience <span className="text-[#F04B42]">*</span>
+              Real Estate Experience <span className="text-[#E11D2E]">*</span>
             </label>
-            <div className="flex items-stretch rounded-xl border border-slate-200 bg-[#F5F6FB]/70 overflow-hidden focus-within:bg-white focus-within:ring-2 focus-within:ring-[#291BB0]/20 focus-within:border-[#291BB0] transition-all">
+            <div className="flex items-stretch rounded-xl border border-slate-200 bg-[#F7F7F8]/70 overflow-hidden focus-within:bg-white focus-within:ring-2 focus-within:ring-[#CE0000]/20 focus-within:border-[#CE0000] transition-all">
               <input
                 type="number"
                 min={0}
@@ -150,7 +150,7 @@ export const FranchiseeRequestForm: React.FC = () => {
                 placeholder="e.g. 5"
                 className="w-full px-4 py-2.5 text-sm bg-transparent focus:outline-none"
               />
-              <span className="px-4 bg-[#291BB0] text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+              <span className="px-4 bg-[#CE0000] text-white text-xs font-extrabold flex items-center justify-center shrink-0">
                 Years
               </span>
             </div>
@@ -159,7 +159,7 @@ export const FranchiseeRequestForm: React.FC = () => {
 
         <div>
           <label className="block text-xs font-bold text-slate-700 mb-1.5">
-            Office Address <span className="text-[#F04B42]">*</span>
+            Office Address <span className="text-[#E11D2E]">*</span>
           </label>
           <textarea
             rows={3}
@@ -167,18 +167,18 @@ export const FranchiseeRequestForm: React.FC = () => {
             value={officeAddress}
             onChange={(e) => setOfficeAddress(e.target.value)}
             placeholder="Full office address with landmark & pincode..."
-            className="w-full px-4 py-2.5 text-sm bg-[#F5F6FB]/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0] resize-none transition-all"
+            className="w-full px-4 py-2.5 text-sm bg-[#F7F7F8]/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20 focus:border-[#CE0000] resize-none transition-all"
           />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Mobile Number <span className="text-[#F04B42]">*</span>
+              Mobile Number <span className="text-[#E11D2E]">*</span>
             </label>
-            <div className="flex items-stretch rounded-xl border border-slate-200 bg-[#F5F6FB]/70 overflow-hidden focus-within:bg-white focus-within:ring-2 focus-within:ring-[#291BB0]/20 focus-within:border-[#291BB0] transition-all">
+            <div className="flex items-stretch rounded-xl border border-slate-200 bg-[#F7F7F8]/70 overflow-hidden focus-within:bg-white focus-within:ring-2 focus-within:ring-[#CE0000]/20 focus-within:border-[#CE0000] transition-all">
               <span className="px-3.5 bg-slate-100 border-r border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 shrink-0">
-                <Phone className="w-3.5 h-3.5 text-[#291BB0]" />
+                <Phone className="w-3.5 h-3.5 text-[#CE0000]" />
                 +91
               </span>
               <input
@@ -194,7 +194,7 @@ export const FranchiseeRequestForm: React.FC = () => {
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Business Email <span className="text-[#F04B42]">*</span>
+              Business Email <span className="text-[#E11D2E]">*</span>
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
@@ -204,7 +204,7 @@ export const FranchiseeRequestForm: React.FC = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="contact@yourfirm.com"
-                className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#F5F6FB]/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0] transition-all"
+                className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#F7F7F8]/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20 focus:border-[#CE0000] transition-all"
               />
             </div>
           </div>
@@ -213,7 +213,7 @@ export const FranchiseeRequestForm: React.FC = () => {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full mt-2 inline-flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all disabled:opacity-60 cursor-pointer"
+          className="w-full mt-2 inline-flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all disabled:opacity-60 cursor-pointer"
         >
           {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           {submitting ? 'Submitting Application...' : 'Submit Franchisee Application'}

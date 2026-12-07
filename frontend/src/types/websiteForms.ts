@@ -24,8 +24,8 @@ export const CALLBACK_STATUS_META: Record<number, CallbackStatusMeta> = {
     code: 0,
     label: 'New',
     badgeClass:
-      'bg-[#291BB0]/10 text-[#291BB0] dark:bg-indigo-500/20 dark:text-indigo-300 border-[#291BB0]/25 dark:border-indigo-400/30',
-    dotClass: 'bg-[#291BB0] dark:bg-indigo-400',
+      'bg-[#CE0000]/10 text-[#CE0000] dark:bg-indigo-500/20 dark:text-indigo-300 border-[#CE0000]/25 dark:border-indigo-400/30',
+    dotClass: 'bg-[#CE0000] dark:bg-indigo-400',
   },
   1: {
     code: 1,
@@ -38,8 +38,8 @@ export const CALLBACK_STATUS_META: Record<number, CallbackStatusMeta> = {
     code: 2,
     label: 'Disqualified',
     badgeClass:
-      'bg-[#F04B42]/10 text-[#F04B42] dark:text-red-300 border-[#F04B42]/30',
-    dotClass: 'bg-[#F04B42]',
+      'bg-[#E11D2E]/10 text-[#E11D2E] dark:text-red-300 border-[#E11D2E]/30',
+    dotClass: 'bg-[#E11D2E]',
   },
   3: {
     code: 3,
@@ -176,7 +176,7 @@ export const PROBLEM_STATUS_META: Record<
   NEW: {
     label: 'New',
     badgeClass:
-      'bg-[#291BB0]/10 text-[#291BB0] dark:bg-indigo-500/20 dark:text-indigo-300 border-[#291BB0]/25',
+      'bg-[#CE0000]/10 text-[#CE0000] dark:bg-indigo-500/20 dark:text-indigo-300 border-[#CE0000]/25',
   },
   IN_REVIEW: {
     label: 'In Review',
@@ -191,7 +191,7 @@ export const PROBLEM_STATUS_META: Record<
   REJECTED: {
     label: 'Rejected',
     badgeClass:
-      'bg-[#F04B42]/10 text-[#F04B42] dark:text-red-300 border-[#F04B42]/30',
+      'bg-[#E11D2E]/10 text-[#E11D2E] dark:text-red-300 border-[#E11D2E]/30',
   },
 };
 

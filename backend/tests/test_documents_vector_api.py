@@ -7,7 +7,7 @@ from httpx import AsyncClient
 @pytest.mark.asyncio
 async def test_document_upload_vector_search_and_delete(test_client: AsyncClient):
     content = (
-        b"AlwarMap RERA Guidelines: All residential projects in Tijara Road and Tapukara "
+        b"Propira RERA Guidelines: All residential projects in Tijara Road and Tapukara "
         b"must display RERA registration numbers and verified carpet area details."
     )
     up = await test_client.post(

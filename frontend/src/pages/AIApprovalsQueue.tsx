@@ -147,7 +147,7 @@ export const AIApprovalsQueue: React.FC = () => {
             onClick={() => setStatusFilter(tab)}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
               statusFilter === tab
-                ? 'bg-[#291BB0] text-white shadow-xs'
+                ? 'bg-[#CE0000] text-white shadow-xs'
                 : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
             }`}
           >
@@ -222,7 +222,7 @@ export const AIApprovalsQueue: React.FC = () => {
                           type="button"
                           disabled={processingId === item.id}
                           onClick={() => handleDecision(item.id, 'approve')}
-                          className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          className="px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Approve & Apply</span>
@@ -231,7 +231,7 @@ export const AIApprovalsQueue: React.FC = () => {
                           type="button"
                           disabled={processingId === item.id}
                           onClick={() => handleDecision(item.id, 'reject')}
-                          className="px-4 py-2 rounded-xl bg-[#F04B42] hover:bg-[#d93b32] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          className="px-4 py-2 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
                           <XCircle className="w-3.5 h-3.5" />
                           <span>Reject</span>

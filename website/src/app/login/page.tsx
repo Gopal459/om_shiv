@@ -7,25 +7,25 @@ import { Footer } from '@/components/Footer';
 import { AuthCard } from '@/components/AuthCard';
 
 export const metadata: Metadata = {
-  title: 'Login — AlwarMap.com',
+  title: 'Login — Propira.com',
   description:
-    'Login to AlwarMap.com using WhatsApp OTP, Google, or Facebook to access your property dashboard and alerts.',
+    'Login to Propira.com using WhatsApp OTP, Google, or Facebook to access your property dashboard and alerts.',
 };
 
 export default function LoginPage() {
   return (
     <>
       <Navbar />
-      <main className="flex-1 bg-gradient-to-br from-[#F5F6FB] via-white to-[#EEF1FB] py-12 px-4">
+      <main className="flex-1 bg-gradient-to-br from-[#F7F7F8] via-white to-[#EEF1FB] py-12 px-4">
         <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           {/* Left Showcase */}
           <div className="lg:col-span-6 space-y-5 animate-fade-up">
-            <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#291BB0]/10 text-[#291BB0] text-xs font-bold">
-              <MessageCircle className="w-3.5 h-3.5 text-[#F04B42]" />
-              AlwarMap.com Member Portal
+            <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#CE0000]/10 text-[#CE0000] text-xs font-bold">
+              <MessageCircle className="w-3.5 h-3.5 text-[#E11D2E]" />
+              Propira.com Member Portal
             </span>
             <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 leading-tight">
-              Login to Your <span className="text-[#291BB0]">AlwarMap</span> Account
+              Login to Your <span className="text-[#CE0000]">Propira</span> Account
             </h1>
             <p className="text-sm text-slate-600 leading-relaxed">
               Sign in securely with your mobile number via instant WhatsApp OTP, or continue in one
@@ -38,15 +38,15 @@ export default function LoginPage() {
                 'Track your posted listings and advisor callbacks',
               ].map((txt) => (
                 <div key={txt} className="flex items-center gap-2.5 text-xs font-semibold text-slate-700">
-                  <CheckCircle2 className="w-4 h-4 text-[#F04B42] shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-[#E11D2E] shrink-0" />
                   <span>{txt}</span>
                 </div>
               ))}
             </div>
             <p className="text-xs text-slate-500 pt-2 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-[#291BB0]" />
-              New to AlwarMap.com?{' '}
-              <Link href="/register" className="font-bold text-[#F04B42] hover:underline">
+              <ShieldCheck className="w-4 h-4 text-[#CE0000]" />
+              New to Propira.com?{' '}
+              <Link href="/register" className="font-bold text-[#E11D2E] hover:underline">
                 Create a Free Account →
               </Link>
             </p>

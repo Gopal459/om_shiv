@@ -197,8 +197,8 @@ export const OPPORTUNITY_STATUS_META: Record<number, OpportunityStatusMeta> = {
     code: 2,
     label: 'Disqualified',
     badgeClass:
-      'bg-[#F04B42]/10 text-[#F04B42] dark:text-red-300 border-[#F04B42]/30',
-    dotClass: 'bg-[#F04B42]',
+      'bg-[#E11D2E]/10 text-[#E11D2E] dark:text-red-300 border-[#E11D2E]/30',
+    dotClass: 'bg-[#E11D2E]',
   },
   4: {
     code: 4,

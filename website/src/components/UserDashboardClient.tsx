@@ -175,7 +175,7 @@ export const UserDashboardClient: React.FC = () => {
   if (!ready) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-16 text-center text-sm text-slate-500">
-        Loading your AlwarMap dashboard...
+        Loading your Propira dashboard...
       </div>
     );
   }
@@ -248,7 +248,7 @@ export const UserDashboardClient: React.FC = () => {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Dark Indigo Skyline Sidebar */}
-        <aside className="lg:col-span-3 rounded-3xl overflow-hidden shadow-xl bg-[#150D5E] text-white relative animate-fade-up">
+        <aside className="lg:col-span-3 rounded-3xl overflow-hidden shadow-xl bg-[#1E1E1E] text-white relative animate-fade-up">
           <img
             src="/images/hero-alwar-palace.jpg"
             alt="Alwar Skyline"
@@ -265,13 +265,13 @@ export const UserDashboardClient: React.FC = () => {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="self-start inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white text-[#150D5E] text-[10px] font-bold shadow hover:bg-indigo-50 transition-colors cursor-pointer mb-3"
+              className="self-start inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white text-[#1E1E1E] text-[10px] font-bold shadow hover:bg-indigo-50 transition-colors cursor-pointer mb-3"
             >
               <Camera className="w-3 h-3" />
               Upload Photo
             </button>
 
-            <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#F04B42] to-[#291BB0] p-1 shadow-lg">
+            <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#E11D2E] to-[#CE0000] p-1 shadow-lg">
               {user.avatarUrl ? (
                 <img
                   src={user.avatarUrl}
@@ -279,7 +279,7 @@ export const UserDashboardClient: React.FC = () => {
                   className="w-full h-full rounded-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full rounded-full bg-[#291BB0] flex items-center justify-center text-3xl font-extrabold text-white">
+                <div className="w-full h-full rounded-full bg-[#CE0000] flex items-center justify-center text-3xl font-extrabold text-white">
                   {user.name.charAt(0).toUpperCase()}
                 </div>
               )}
@@ -294,7 +294,7 @@ export const UserDashboardClient: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <ShieldCheck className="w-3 h-3 text-[#F04B42]" />
+                  <ShieldCheck className="w-3 h-3 text-[#E11D2E]" />
                   {user.provider.toUpperCase()} Member
                 </>
               )}
@@ -312,7 +312,7 @@ export const UserDashboardClient: React.FC = () => {
                   onClick={() => setActiveTab(item.key)}
                   className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-gradient-to-r from-[#291BB0] to-[#F04B42] text-white shadow-md'
+                      ? 'bg-gradient-to-r from-[#CE0000] to-[#E11D2E] text-white shadow-md'
                       : 'text-indigo-100/85 hover:bg-white/10 hover:text-white'
                   }`}
                 >
@@ -321,7 +321,7 @@ export const UserDashboardClient: React.FC = () => {
                     {item.label}
                   </span>
                   {item.key === 'notifications' && unreadCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-[#F04B42] text-white text-[10px]">
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#E11D2E] text-white text-[10px]">
                       {unreadCount}
                     </span>
                   )}
@@ -334,7 +334,7 @@ export const UserDashboardClient: React.FC = () => {
                 logout();
                 router.push('/');
               }}
-              className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-bold text-rose-200 hover:bg-[#F04B42]/20 hover:text-white transition-all cursor-pointer mt-2"
+              className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-bold text-rose-200 hover:bg-[#E11D2E]/20 hover:text-white transition-all cursor-pointer mt-2"
             >
               <LogOut className="w-4 h-4 shrink-0" />
               Logout
@@ -348,7 +348,7 @@ export const UserDashboardClient: React.FC = () => {
             <>
               {/* Profile Header Card */}
               <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
-                <div className="bg-gradient-to-r from-[#291BB0] via-[#3A28CC] to-[#F04B42] px-6 py-4 flex items-center justify-between text-white">
+                <div className="bg-gradient-to-r from-[#1E1E1E] via-[#3A3A3A] to-[#CE0000] px-6 py-4 flex items-center justify-between text-white">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4" />
                     <h1 className="text-base font-extrabold">Profile</h1>
@@ -407,7 +407,7 @@ export const UserDashboardClient: React.FC = () => {
                     <div className="sm:col-span-2 flex justify-end">
                       <button
                         type="submit"
-                        className="px-5 py-2 rounded-xl bg-[#291BB0] text-white text-xs font-bold cursor-pointer"
+                        className="px-5 py-2 rounded-xl bg-[#CE0000] text-white text-xs font-bold cursor-pointer"
                       >
                         Save Profile
                       </button>
@@ -418,7 +418,7 @@ export const UserDashboardClient: React.FC = () => {
                     <div className="space-y-3">
                       <div className="text-lg font-extrabold text-slate-900">{user.name}</div>
                       <div className="flex items-center gap-2 text-slate-600">
-                        <Mail className="w-4 h-4 text-[#291BB0]" />
+                        <Mail className="w-4 h-4 text-[#CE0000]" />
                         <span>{user.email}</span>
                       </div>
                       <div className="flex items-center gap-2 text-slate-600">
@@ -428,18 +428,18 @@ export const UserDashboardClient: React.FC = () => {
                     </div>
                     <div className="space-y-3 sm:pt-8">
                       <div className="flex items-center gap-2 text-slate-600">
-                        <User className="w-4 h-4 text-[#291BB0]" />
+                        <User className="w-4 h-4 text-[#CE0000]" />
                         <span>{user.gender}</span>
                       </div>
                       <div className="flex items-center gap-2 text-slate-600">
-                        <MapPin className="w-4 h-4 text-[#F04B42]" />
+                        <MapPin className="w-4 h-4 text-[#E11D2E]" />
                         <span>{user.city}</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-4">
                         <button
                           type="button"
                           onClick={() => setActiveTab('password')}
-                          className="inline-flex items-center gap-1.5 text-[#F04B42] font-bold hover:underline cursor-pointer"
+                          className="inline-flex items-center gap-1.5 text-[#E11D2E] font-bold hover:underline cursor-pointer"
                         >
                           <KeyRound className="w-3.5 h-3.5" />
                           Change Password
@@ -512,7 +512,7 @@ export const UserDashboardClient: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setActiveTab('my-properties')}
-                      className="p-4 rounded-2xl bg-[#F5F6FB] hover:bg-[#291BB0]/10 hover:-translate-y-1 transition-all text-center cursor-pointer"
+                      className="p-4 rounded-2xl bg-[#F7F7F8] hover:bg-[#CE0000]/10 hover:-translate-y-1 transition-all text-center cursor-pointer"
                     >
                       <CheckCircle2 className="w-5 h-5 text-emerald-600 mx-auto" />
                       <div className="mt-2 text-xl font-extrabold text-slate-900">
@@ -526,9 +526,9 @@ export const UserDashboardClient: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setActiveTab('requirement')}
-                      className="p-4 rounded-2xl bg-[#F5F6FB] hover:bg-[#291BB0]/10 hover:-translate-y-1 transition-all text-center cursor-pointer"
+                      className="p-4 rounded-2xl bg-[#F7F7F8] hover:bg-[#CE0000]/10 hover:-translate-y-1 transition-all text-center cursor-pointer"
                     >
-                      <Bell className="w-5 h-5 text-[#291BB0] mx-auto" />
+                      <Bell className="w-5 h-5 text-[#CE0000] mx-auto" />
                       <div className="mt-2 text-xl font-extrabold text-slate-900">
                         {myAlerts.length}
                       </div>
@@ -538,9 +538,9 @@ export const UserDashboardClient: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setActiveTab('shortlisted')}
-                      className="p-4 rounded-2xl bg-[#F5F6FB] hover:bg-[#F04B42]/10 hover:-translate-y-1 transition-all text-center cursor-pointer"
+                      className="p-4 rounded-2xl bg-[#F7F7F8] hover:bg-[#E11D2E]/10 hover:-translate-y-1 transition-all text-center cursor-pointer"
                     >
-                      <Heart className="w-5 h-5 text-[#F04B42] mx-auto" />
+                      <Heart className="w-5 h-5 text-[#E11D2E] mx-auto" />
                       <div className="mt-2 text-xl font-extrabold text-slate-900">
                         {wishlistIds.length}
                       </div>
@@ -556,13 +556,13 @@ export const UserDashboardClient: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setActiveTab('notifications')}
-                      className="text-xs font-bold text-[#F04B42] hover:underline cursor-pointer"
+                      className="text-xs font-bold text-[#E11D2E] hover:underline cursor-pointer"
                     >
                       View All
                     </button>
                   </div>
                   {notifications.length === 0 ? (
-                    <div className="p-6 rounded-2xl bg-[#F5F6FB] text-center text-xs text-slate-500">
+                    <div className="p-6 rounded-2xl bg-[#F7F7F8] text-center text-xs text-slate-500">
                       No Notifications Yet
                     </div>
                   ) : (
@@ -570,7 +570,7 @@ export const UserDashboardClient: React.FC = () => {
                       {notifications.slice(0, 3).map((n) => (
                         <div
                           key={n.id}
-                          className="p-3 rounded-xl bg-[#F5F6FB] border border-slate-100 flex items-start justify-between gap-2"
+                          className="p-3 rounded-xl bg-[#F7F7F8] border border-slate-100 flex items-start justify-between gap-2"
                         >
                           <div>
                             <div className="text-xs font-bold text-slate-900">{n.title}</div>
@@ -597,7 +597,7 @@ export const UserDashboardClient: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('my-properties')}
-                    className="px-3 py-1.5 rounded-lg bg-[#291BB0] text-white text-[11px] font-bold cursor-pointer shrink-0"
+                    className="px-3 py-1.5 rounded-lg bg-[#CE0000] text-white text-[11px] font-bold cursor-pointer shrink-0"
                   >
                     View My Properties →
                   </button>
@@ -606,7 +606,7 @@ export const UserDashboardClient: React.FC = () => {
               <PostPropertyWizard
                 onCompleted={(refCode) => {
                   setPostSuccessBanner(
-                    `Property saved successfully${refCode ? ` (${refCode})` : ''}! Sent to AlwarMap verification queue.`
+                    `Property saved successfully${refCode ? ` (${refCode})` : ''}! Sent to Propira verification queue.`
                   );
                   loadServerListings();
                 }}
@@ -621,11 +621,11 @@ export const UserDashboardClient: React.FC = () => {
                 Shortlisted Properties ({shortlistedProps.length})
               </h2>
               {loadingShortlisted ? (
-                <div className="p-8 text-center text-xs text-slate-500 bg-[#F5F6FB] rounded-2xl">
+                <div className="p-8 text-center text-xs text-slate-500 bg-[#F7F7F8] rounded-2xl">
                   Loading your shortlisted properties...
                 </div>
               ) : shortlistedProps.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-500 bg-[#F5F6FB] rounded-2xl">
+                <div className="p-8 text-center text-xs text-slate-500 bg-[#F7F7F8] rounded-2xl">
                   You haven&apos;t shortlisted any properties yet. Click the heart icon on any
                   property to save it here!
                 </div>
@@ -651,13 +651,13 @@ export const UserDashboardClient: React.FC = () => {
                     setPostSuccessBanner(null);
                     setActiveTab('post-property');
                   }}
-                  className="px-4 py-2 rounded-xl bg-[#291BB0] text-white text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#CE0000] text-white text-xs font-bold cursor-pointer"
                 >
                   + Post New
                 </button>
               </div>
               {serverListings.length === 0 && myListings.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-500 bg-[#F5F6FB] rounded-2xl">
+                <div className="p-8 text-center text-xs text-slate-500 bg-[#F7F7F8] rounded-2xl">
                   No properties listed yet.
                 </div>
               ) : (
@@ -682,7 +682,7 @@ export const UserDashboardClient: React.FC = () => {
                         return (
                           <div
                             key={item.property_id}
-                            className="p-4 rounded-2xl border border-slate-200/80 bg-[#F5F6FB]/70 hover:bg-white hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col sm:flex-row items-start sm:items-center gap-4"
+                            className="p-4 rounded-2xl border border-slate-200/80 bg-[#F7F7F8]/70 hover:bg-white hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col sm:flex-row items-start sm:items-center gap-4"
                           >
                             {/* Thumbnail */}
                             <div className="w-full sm:w-32 h-28 sm:h-24 rounded-xl overflow-hidden bg-slate-200 shrink-0 border border-slate-200">
@@ -699,7 +699,7 @@ export const UserDashboardClient: React.FC = () => {
                             {/* Info */}
                             <div className="flex-1 min-w-0 space-y-1.5">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="px-2.5 py-0.5 rounded-md bg-[#291BB0] text-white text-[10px] font-bold">
+                                <span className="px-2.5 py-0.5 rounded-md bg-[#CE0000] text-white text-[10px] font-bold">
                                   {purposeLabel}
                                 </span>
                                 <span className="text-[11px] font-bold text-slate-500">
@@ -721,14 +721,14 @@ export const UserDashboardClient: React.FC = () => {
                               </h3>
 
                               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
-                                <span className="font-extrabold text-[#F04B42]">
+                                <span className="font-extrabold text-[#E11D2E]">
                                   {formatInrPrice(item.expected_price)}
                                   {item.property_type === 1 || item.property_type === 3
                                     ? ' / month'
                                     : ''}
                                 </span>
                                 <span className="inline-flex items-center gap-1">
-                                  <MapPin className="w-3.5 h-3.5 text-[#F04B42]" />
+                                  <MapPin className="w-3.5 h-3.5 text-[#E11D2E]" />
                                   {item.location || 'Alwar'}
                                 </span>
                                 {item.noof_bhk && item.noof_bhk > 0 ? (
@@ -752,7 +752,7 @@ export const UserDashboardClient: React.FC = () => {
                               {isLive && item.slug ? (
                                 <a
                                   href={`/properties/${item.slug}`}
-                                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1E138B] text-white text-xs font-bold shadow-sm transition-colors"
+                                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold shadow-sm transition-colors"
                                 >
                                   <Home className="w-3.5 h-3.5" />
                                   View Live
@@ -769,7 +769,7 @@ export const UserDashboardClient: React.FC = () => {
                     : myListings.map((item) => (
                         <div
                           key={item.id}
-                          className="p-4 rounded-2xl bg-[#F5F6FB] flex flex-wrap items-center justify-between gap-3"
+                          className="p-4 rounded-2xl bg-[#F7F7F8] flex flex-wrap items-center justify-between gap-3"
                         >
                           <div>
                             <div className="text-sm font-extrabold text-slate-900">{item.title}</div>
@@ -827,7 +827,7 @@ export const UserDashboardClient: React.FC = () => {
                 )}
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-xl bg-[#291BB0] hover:bg-[#1E138B] text-white text-xs font-extrabold cursor-pointer"
+                  className="px-6 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold cursor-pointer"
                 >
                   Save Property Alert
                 </button>
@@ -842,7 +842,7 @@ export const UserDashboardClient: React.FC = () => {
                 <button
                   type="button"
                   onClick={markNotificationsRead}
-                  className="text-xs font-bold text-[#291BB0] hover:underline cursor-pointer"
+                  className="text-xs font-bold text-[#CE0000] hover:underline cursor-pointer"
                 >
                   Mark all as read
                 </button>
@@ -853,8 +853,8 @@ export const UserDashboardClient: React.FC = () => {
                     key={n.id}
                     className={`p-4 rounded-2xl border ${
                       n.unread
-                        ? 'bg-[#291BB0]/5 border-[#291BB0]/20'
-                        : 'bg-[#F5F6FB] border-slate-100'
+                        ? 'bg-[#CE0000]/5 border-[#CE0000]/20'
+                        : 'bg-[#F7F7F8] border-slate-100'
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs font-extrabold text-slate-900">
@@ -906,7 +906,7 @@ export const UserDashboardClient: React.FC = () => {
                 )}
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-xl bg-[#F04B42] text-white text-xs font-extrabold cursor-pointer"
+                  className="px-6 py-2.5 rounded-xl bg-[#E11D2E] text-white text-xs font-extrabold cursor-pointer"
                 >
                   Update Password
                 </button>

@@ -6,16 +6,16 @@ import { PageHeroBanner } from '@/components/PageHeroBanner';
 import { ReportProblemForm } from '@/components/ReportProblemForm';
 
 export const metadata: Metadata = {
-  title: 'Report A Problem — AlwarMap.com',
+  title: 'Report A Problem — Propira.com',
   description:
-    'Report any listing inaccuracy, sold property, pricing mismatch, or website issue to AlwarMap.com.',
+    'Report any listing inaccuracy, sold property, pricing mismatch, or website issue to Propira.com.',
 };
 
 export default function ReportProblemPage() {
   return (
     <>
       <Navbar />
-      <main className="flex-1 bg-[#F5F6FB]">
+      <main className="flex-1 bg-[#F7F7F8]">
         <PageHeroBanner
           breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Report A Problem' }]}
           badge="Quality & Trust Assurance"

@@ -35,11 +35,11 @@ export const PropertyCarouselSection: React.FC<PropertyCarouselSectionProps> = (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
       <div className="flex items-center justify-between mb-5">
         <h2 className="text-2xl font-extrabold text-slate-900">
-          {titlePrefix} <span className="text-[#291BB0]">{titleHighlight}</span>
+          {titlePrefix} <span className="text-[#CE0000]">{titleHighlight}</span>
         </h2>
         <Link
           href={viewAllHref}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#291BB0] hover:text-[#1E138B] transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#CE0000] hover:text-[#A60000] transition-colors"
         >
           {viewAllLabel}
           <ArrowRight className="w-3.5 h-3.5" />
@@ -52,7 +52,7 @@ export const PropertyCarouselSection: React.FC<PropertyCarouselSectionProps> = (
             type="button"
             onClick={() => scrollByCard(-1)}
             aria-label="Previous properties"
-            className="hidden lg:flex absolute -left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#291BB0] hover:scale-105 active:scale-95 transition-all cursor-pointer"
+            className="hidden lg:flex absolute -left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#CE0000] hover:scale-105 active:scale-95 transition-all cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -77,7 +77,7 @@ export const PropertyCarouselSection: React.FC<PropertyCarouselSectionProps> = (
             type="button"
             onClick={() => scrollByCard(1)}
             aria-label="Next properties"
-            className="hidden lg:flex absolute -right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#291BB0] hover:scale-105 active:scale-95 transition-all cursor-pointer"
+            className="hidden lg:flex absolute -right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#CE0000] hover:scale-105 active:scale-95 transition-all cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>

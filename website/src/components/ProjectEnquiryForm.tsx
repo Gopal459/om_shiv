@@ -78,7 +78,7 @@ export const ProjectEnquiryForm: React.FC<{
       <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-md space-y-4">
         <h2 className="text-base font-extrabold text-slate-900">Contact Seller</h2>
 
-        <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#F5F6FB]">
+        <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#F7F7F8]">
           <div className="w-11 h-11 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center shrink-0">
             <UserRound className="w-6 h-6" />
           </div>
@@ -100,7 +100,7 @@ export const ProjectEnquiryForm: React.FC<{
           </div>
         )}
         {errorMsg && (
-          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#F04B42] text-xs font-semibold">
+          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#E11D2E] text-xs font-semibold">
             {errorMsg}
           </div>
         )}
@@ -112,14 +112,14 @@ export const ProjectEnquiryForm: React.FC<{
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Enter Your Name *"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0]"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20 focus:border-[#CE0000]"
           />
           <input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Enter Your Email (Optional)"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0]"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20 focus:border-[#CE0000]"
           />
           <div className="flex items-stretch border border-slate-200 rounded-xl overflow-hidden">
             <span className="px-3 bg-slate-50 border-r border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1">

@@ -15,33 +15,33 @@ const VALUE_PILLARS = [
     title: 'Verified Listings',
     desc: 'Only genuine & updated properties',
     icon: ShieldCheck,
-    color: 'text-[#291BB0] bg-[#291BB0]/10',
+    color: 'text-[#CE0000] bg-[#CE0000]/10',
   },
   {
     title: 'Local Expertise',
     desc: "Deep insights into Alwar's real estate",
     icon: Zap,
-    color: 'text-[#F04B42] bg-[#F04B42]/10',
+    color: 'text-[#E11D2E] bg-[#E11D2E]/10',
   },
   {
     title: 'Wide Options',
     desc: 'Homes, plots, projects & commercial spaces',
     icon: LayoutGrid,
-    color: 'text-[#291BB0] bg-[#291BB0]/10',
+    color: 'text-[#CE0000] bg-[#CE0000]/10',
   },
   {
     title: 'Dedicated Support',
     desc: 'Get help at every step of your property journey',
     icon: Headphones,
-    color: 'text-[#F04B42] bg-[#F04B42]/10',
+    color: 'text-[#E11D2E] bg-[#E11D2E]/10',
   },
 ];
 
 const STATS = [
-  { value: '5,000+', label: 'Property Listings', icon: Building2, color: 'text-[#291BB0]' },
-  { value: '2,500+', label: 'Happy Customers', icon: Smile, color: 'text-[#F04B42]' },
-  { value: '100+', label: 'Projects Listed', icon: Users, color: 'text-[#291BB0]' },
-  { value: '20+', label: 'Prime Localities', icon: MapPin, color: 'text-[#F04B42]' },
+  { value: '5,000+', label: 'Property Listings', icon: Building2, color: 'text-[#CE0000]' },
+  { value: '2,500+', label: 'Happy Customers', icon: Smile, color: 'text-[#E11D2E]' },
+  { value: '100+', label: 'Projects Listed', icon: Users, color: 'text-[#CE0000]' },
+  { value: '20+', label: 'Prime Localities', icon: MapPin, color: 'text-[#E11D2E]' },
 ];
 
 export const WhyChooseSection: React.FC = () => {
@@ -50,7 +50,7 @@ export const WhyChooseSection: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         {/* Left Alwar Heritage Visual */}
         <div className="lg:col-span-4">
-          <div className="rounded-3xl overflow-hidden shadow-lg border border-slate-100 bg-[#F5F6FB]">
+          <div className="rounded-3xl overflow-hidden shadow-lg border border-slate-100 bg-[#F7F7F8]">
             <img
               src="/images/why-choose-chhatri.svg"
               alt="Moosi Maharani Ki Chhatri, Alwar"
@@ -62,7 +62,7 @@ export const WhyChooseSection: React.FC = () => {
         {/* Right Trust Pillars & Stats */}
         <div className="lg:col-span-8">
           <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-            Why Choose <span className="text-[#291BB0]">AlwarMap.com?</span>
+            Why Choose <span className="text-[#CE0000]">Propira.com?</span>
           </h2>
           <p className="mt-1.5 text-sm text-slate-600">
             A local, reliable and easy-to-use platform for all your real estate needs in Alwar.
@@ -95,7 +95,7 @@ export const WhyChooseSection: React.FC = () => {
                   key={st.label}
                   className="bg-white rounded-xl border border-slate-200/80 p-3.5 flex items-center gap-3 shadow-sm"
                 >
-                  <div className="w-9 h-9 rounded-lg bg-[#F5F6FB] flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-lg bg-[#F7F7F8] flex items-center justify-center shrink-0">
                     <Icon className={`w-4 h-4 ${st.color}`} />
                   </div>
                   <div>

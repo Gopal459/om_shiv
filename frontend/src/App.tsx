@@ -27,6 +27,7 @@ import ProjectForm from './pages/ProjectForm';
 import ProjectLeadsCRM from './pages/ProjectLeadsCRM';
 import TestimonialsManager from './pages/TestimonialsManager';
 import FacilitiesManager from './pages/FacilitiesManager';
+import WebsitePagesManager from './pages/WebsitePagesManager';
 import DocumentsManager from './pages/DocumentsManager';
 import { ThemeProvider } from './context/ThemeContext';
 
@@ -180,7 +181,7 @@ const AppContent: React.FC = () => {
             </p>
             <button
               onClick={() => navigate('/dashboard', { replace: true })}
-              className="px-4 py-2 bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold rounded-xl transition-colors"
+              className="px-4 py-2 bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold rounded-xl transition-colors"
             >
               Back to Dashboard
             </button>
@@ -237,6 +238,7 @@ const AppContent: React.FC = () => {
         <Route path="/feedback" element={<FeedbackList />} />
         <Route path="/testimonials" element={<TestimonialsManager />} />
         <Route path="/facilities" element={<FacilitiesManager />} />
+        <Route path="/website-pages" element={<WebsitePagesManager />} />
         <Route path="/projects" element={<ProjectsHub />} />
         <Route path="/projects/new" element={<ProjectForm />} />
         <Route path="/projects/:projectId/edit" element={<ProjectForm />} />

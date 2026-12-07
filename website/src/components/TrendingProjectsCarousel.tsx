@@ -58,11 +58,11 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
       <div className="flex items-center justify-between mb-5">
         <h2 className="text-2xl font-extrabold text-slate-900">
-          Trending <span className="text-[#291BB0]">Projects</span>
+          Trending <span className="text-[#CE0000]">Projects</span>
         </h2>
         <Link
           href="/projects"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#291BB0] hover:text-[#1E138B] transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#CE0000] hover:text-[#A60000] transition-colors"
         >
           View All Projects
           <ArrowRight className="w-3.5 h-3.5" />
@@ -75,7 +75,7 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
           type="button"
           onClick={() => scrollByAmount(-1)}
           aria-label="Previous project"
-          className="hidden md:flex absolute -left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#291BB0] hover:scale-105 active:scale-95 transition-all cursor-pointer"
+          className="hidden md:flex absolute -left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#CE0000] hover:scale-105 active:scale-95 transition-all cursor-pointer"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -100,19 +100,19 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
                       alt={proj.name}
                       className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
                     />
-                    <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-md bg-[#291BB0] text-white text-[11px] font-bold shadow-sm">
+                    <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-md bg-[#CE0000] text-white text-[11px] font-bold shadow-sm">
                       {proj.badge}
                     </span>
                   </div>
                   <div className="sm:col-span-6 p-5 flex flex-col justify-between">
                     <div>
                       <Link href={`/projects/${proj.slug}`}>
-                        <h3 className="text-lg font-extrabold text-slate-900 hover:text-[#291BB0] transition-colors">
+                        <h3 className="text-lg font-extrabold text-slate-900 hover:text-[#CE0000] transition-colors">
                           {proj.name}
                         </h3>
                       </Link>
                       <p className="mt-1 text-xs text-slate-500 flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-[#F04B42]" />
+                        <MapPin className="w-3.5 h-3.5 text-[#E11D2E]" />
                         {proj.locality}
                       </p>
                       <p className="mt-3 text-xs text-slate-600 leading-relaxed line-clamp-3">
@@ -140,9 +140,9 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
 
             const badgeCls =
               proj.badge === 'New Launch'
-                ? 'bg-[#F04B42] text-white'
+                ? 'bg-[#E11D2E] text-white'
                 : proj.badge === 'Featured'
-                  ? 'bg-[#291BB0] text-white'
+                  ? 'bg-[#CE0000] text-white'
                   : 'bg-[#4F46E5] text-white';
 
             return (
@@ -168,19 +168,19 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
                     className="absolute top-3 right-3 w-7 h-7 rounded-full bg-white/95 hover:scale-110 flex items-center justify-center shadow-sm transition-transform cursor-pointer"
                   >
                     <Heart
-                      className={`w-3.5 h-3.5 ${liked ? 'fill-[#F04B42] text-[#F04B42]' : 'text-slate-600'}`}
+                      className={`w-3.5 h-3.5 ${liked ? 'fill-[#E11D2E] text-[#E11D2E]' : 'text-slate-600'}`}
                     />
                   </button>
                 </div>
                 <div className="p-4 flex-1 flex flex-col justify-between">
                   <div>
                     <Link href={`/projects/${proj.slug}`}>
-                      <h3 className="text-sm font-extrabold text-slate-900 hover:text-[#291BB0] truncate transition-colors">
+                      <h3 className="text-sm font-extrabold text-slate-900 hover:text-[#CE0000] truncate transition-colors">
                         {proj.name}
                       </h3>
                     </Link>
                     <p className="mt-1 text-xs text-slate-500 flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-[#F04B42]" />
+                      <MapPin className="w-3.5 h-3.5 text-[#E11D2E]" />
                       {proj.locality}
                     </p>
                   </div>
@@ -199,7 +199,7 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
           type="button"
           onClick={() => scrollByAmount(1)}
           aria-label="Next project"
-          className="hidden md:flex absolute -right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#291BB0] hover:scale-105 active:scale-95 transition-all cursor-pointer"
+          className="hidden md:flex absolute -right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#CE0000] hover:scale-105 active:scale-95 transition-all cursor-pointer"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
@@ -213,7 +213,7 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
               onClick={() => scrollToDot(idx)}
               aria-label={`Slide ${idx + 1}`}
               className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                activeDot === idx ? 'w-6 bg-[#291BB0]' : 'w-2 bg-slate-300 hover:bg-slate-400'
+                activeDot === idx ? 'w-6 bg-[#CE0000]' : 'w-2 bg-slate-300 hover:bg-slate-400'
               }`}
             />
           ))}

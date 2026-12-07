@@ -55,7 +55,7 @@ export function AIConversationalSearch({
         id: 'welcome',
         role: 'assistant',
         content:
-          "Hi! 👋 I'm your AlwarMap property advisor. Tell me what kind of property you're looking for. You can describe it in your own words.",
+          "Hi! 👋 I'm your Propira property advisor. Tell me what kind of property you're looking for. You can describe it in your own words.",
         suggestions: initialQuery
           ? []
           : ['2 BHK flat in Tijara Road', '3 BHK under ₹80 Lakh', 'Rent flat in Alwar', 'Plot in Tapukara'],
@@ -206,7 +206,7 @@ export function AIConversationalSearch({
         id: 'welcome',
         role: 'assistant',
         content:
-          "Hi! 👋 I'm your AlwarMap property advisor. Tell me what kind of property you're looking for. You can describe it in your own words.",
+          "Hi! 👋 I'm your Propira property advisor. Tell me what kind of property you're looking for. You can describe it in your own words.",
         suggestions: ['2 BHK flat in Tijara Road', '3 BHK under ₹80 Lakh', 'Rent flat in Alwar', 'Plot in Tapukara'],
       },
     ]);
@@ -222,13 +222,13 @@ export function AIConversationalSearch({
 
   return (
     <div className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      {/* Header matching AlwarMap AI Advisor Live style */}
+      {/* Header matching Propira AI Advisor Live style */}
       <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-50 text-purple-700">
             <Bot className="h-4 w-4" />
           </div>
-          <span className="text-sm font-bold text-slate-900">AlwarMap AI Advisor</span>
+          <span className="text-sm font-bold text-slate-900">Propira AI Advisor</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">

@@ -647,3 +647,29 @@ export async function verifyFeedbackOtp(payload: {
   if (!res.ok) throw new Error(await parseApiError(res, 'Invalid OTP'));
   return res.json();
 }
+
+export interface PublicSitePage {
+  id: number;
+  slug: string;
+  badge: string;
+  title: string;
+  highlight: string;
+  subtitle: string;
+  meta_line: string;
+  content_html: string;
+  is_active: number;
+  updated_by: string;
+  updated_at: string | null;
+}
+
+export async function fetchPublicSitePage(slug: string): Promise<PublicSitePage | null> {
+  try {
+    const res = await fetch(`${API_BASE}/v1/public/pages/${encodeURIComponent(slug)}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as PublicSitePage;
+  } catch {
+    return null;
+  }
+}

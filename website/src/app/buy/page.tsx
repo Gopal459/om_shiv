@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { PropertiesListingView } from '@/components/PropertiesListingView';
 
 export const metadata: Metadata = {
-  title: 'Buy Properties in Alwar — Flats, Villas, Plots & Commercial | AlwarMap.com',
+  title: 'Buy Properties in Alwar — Flats, Villas, Plots & Commercial | Propira.com',
   description:
     'Explore verified residential flats, independent villas, plots, and commercial properties for sale in Alwar.',
 };

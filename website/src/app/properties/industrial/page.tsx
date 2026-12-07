@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { PropertiesListingView } from '@/components/PropertiesListingView';
 
 export const metadata: Metadata = {
-  title: 'Industrial Properties & RIICO Warehouses in Alwar | AlwarMap.com',
+  title: 'Industrial Properties & RIICO Warehouses in Alwar | Propira.com',
   description: 'Find verified industrial plots, factories, sheds, and warehouses in Alwar & RIICO.',
 };
 

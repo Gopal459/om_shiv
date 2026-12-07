@@ -824,7 +824,7 @@ class PropertySearchAgent:
         history: Optional[List[Dict[str, str]]] = None,
         search_state: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        """Production Conversational AI Property Search pipeline for AlwarMap.com website:
+        """Production Conversational AI Property Search pipeline for Propira.com website:
         - Prompt-injection sanitization & strict filter allowlist
         - Multi-turn conversation understanding + structured state merge
         - Fast-path for simple keywords + 15-min TTL cache + per-client rate limit

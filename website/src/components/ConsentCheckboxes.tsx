@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 
 interface ConsentCheckboxesProps {
   termsAccepted: boolean;
@@ -32,18 +33,30 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
           required
           checked={termsAccepted}
           onChange={(e) => onTermsChange(e.target.checked)}
-          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#291BB0] focus:ring-[#291BB0] shrink-0"
+          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#CE0000] focus:ring-[#CE0000] shrink-0"
         />
         <span>
           I agree to the{' '}
-          <span className="font-semibold text-slate-800 underline underline-offset-2">
+          <Link
+            href="/terms-of-use"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="font-semibold text-slate-800 hover:text-[#CE0000] underline underline-offset-2"
+          >
             Terms of Use
-          </span>{' '}
+          </Link>{' '}
           and{' '}
-          <span className="font-semibold text-slate-800 underline underline-offset-2">
+          <Link
+            href="/privacy-policy"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="font-semibold text-slate-800 hover:text-[#CE0000] underline underline-offset-2"
+          >
             Privacy Policy
-          </span>{' '}
-          <span className="text-[#F04B42]">*</span>
+          </Link>{' '}
+          <span className="text-[#E11D2E]">*</span>
         </span>
       </label>
 
@@ -52,7 +65,7 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
           type="checkbox"
           checked={marketingConsent}
           onChange={(e) => onMarketingChange(e.target.checked)}
-          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#291BB0] focus:ring-[#291BB0] shrink-0"
+          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#CE0000] focus:ring-[#CE0000] shrink-0"
         />
         <span>
           Send me property updates and offers{' '}

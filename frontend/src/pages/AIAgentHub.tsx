@@ -206,7 +206,7 @@ export const AIAgentHub: React.FC = () => {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
         <div>
           <h2 className="text-xl font-display font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <Bot className="w-6 h-6 text-[#291BB0] dark:text-indigo-400" />
+            <Bot className="w-6 h-6 text-[#CE0000] dark:text-indigo-400" />
             <span>AI Agents Control Center</span>
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -295,7 +295,7 @@ export const AIAgentHub: React.FC = () => {
               onClick={() => setSelectedCategory(cat)}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                 selectedCategory === cat
-                  ? 'bg-[#291BB0] text-white shadow-xs'
+                  ? 'bg-[#CE0000] text-white shadow-xs'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
@@ -389,7 +389,7 @@ export const AIAgentHub: React.FC = () => {
                       title={agent.is_active ? 'Click to Deactivate (Disable)' : 'Click to Activate (Shadow Mode)'}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer flex-shrink-0 ${
                         agent.is_active
-                          ? 'bg-[#291BB0] hover:bg-[#1f138e] text-white shadow-xs'
+                          ? 'bg-[#CE0000] hover:bg-[#A60000] text-white shadow-xs'
                           : 'bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300'
                       }`}
                     >
@@ -417,7 +417,7 @@ export const AIAgentHub: React.FC = () => {
                         onClick={() => updateAgent(agent.agent_name, { mode: 'DISABLED' })}
                         className={`py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
                           agent.mode === 'DISABLED'
-                            ? 'bg-[#F04B42] text-white shadow-xs'
+                            ? 'bg-[#E11D2E] text-white shadow-xs'
                             : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'
                         }`}
                       >
@@ -445,7 +445,7 @@ export const AIAgentHub: React.FC = () => {
                         onClick={() => updateAgent(agent.agent_name, { mode: 'LIVE' })}
                         className={`py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
                           agent.mode === 'LIVE'
-                            ? 'bg-[#291BB0] text-white shadow-xs'
+                            ? 'bg-[#CE0000] text-white shadow-xs'
                             : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'
                         }`}
                       >

@@ -26,7 +26,7 @@ export const Footer: React.FC = () => {
       setMessage('Subscribed! Market insights will arrive in your inbox.');
       setEmail('');
     } catch {
-      setMessage('Subscribed to AlwarMap updates.');
+      setMessage('Subscribed to Propira updates.');
       setEmail('');
     } finally {
       setSubmitting(false);
@@ -34,29 +34,29 @@ export const Footer: React.FC = () => {
   };
 
   return (
-    <footer className="bg-[#150D5E] text-white mt-auto">
+    <footer className="bg-[#1E1E1E] text-white mt-auto">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8">
         {/* Brand */}
         <div className="lg:col-span-3 space-y-4">
           <Link href="/" className="inline-flex items-center bg-white rounded-xl px-3 py-1.5 shadow-sm">
             <img
               src="/images/logo1.png"
-              alt="AlwarMap.com"
+              alt="Propira — Your Local Property Expert"
               className="h-10 w-auto object-contain"
             />
           </Link>
-          <p className="text-xs leading-relaxed text-indigo-200/85">
+          <p className="text-xs leading-relaxed text-slate-300">
             Alwar&apos;s trusted property platform for buying, selling, renting and investing in
             residential and commercial properties.
           </p>
-          <div className="flex items-center gap-3 pt-1 text-indigo-200 text-xs font-semibold">
-            <a href="#facebook" aria-label="Facebook" className="w-7 h-7 rounded-full bg-white/10 hover:bg-[#F04B42] flex items-center justify-center transition-colors">f</a>
-            <a href="#instagram" aria-label="Instagram" className="w-7 h-7 rounded-full bg-white/10 hover:bg-[#F04B42] flex items-center justify-center transition-colors">ig</a>
-            <a href="#youtube" aria-label="YouTube" className="w-7 h-7 rounded-full bg-white/10 hover:bg-[#F04B42] flex items-center justify-center transition-colors">yt</a>
-            <a href="#linkedin" aria-label="LinkedIn" className="w-7 h-7 rounded-full bg-white/10 hover:bg-[#F04B42] flex items-center justify-center transition-colors">in</a>
+          <div className="flex items-center gap-3 pt-1 text-slate-300 text-xs font-semibold">
+            <a href="#facebook" aria-label="Facebook" className="w-7 h-7 rounded-full bg-white/10 hover:bg-[#CE0000] flex items-center justify-center transition-colors">f</a>
+            <a href="#instagram" aria-label="Instagram" className="w-7 h-7 rounded-full bg-white/10 hover:bg-[#CE0000] flex items-center justify-center transition-colors">ig</a>
+            <a href="#youtube" aria-label="YouTube" className="w-7 h-7 rounded-full bg-white/10 hover:bg-[#CE0000] flex items-center justify-center transition-colors">yt</a>
+            <a href="#linkedin" aria-label="LinkedIn" className="w-7 h-7 rounded-full bg-white/10 hover:bg-[#CE0000] flex items-center justify-center transition-colors">in</a>
           </div>
-          <p className="text-[11px] text-indigo-200/75 flex items-center gap-1.5 pt-2">
-            <MapPin className="w-3.5 h-3.5 text-[#F04B42]" />
+          <p className="text-[11px] text-slate-400 flex items-center gap-1.5 pt-2">
+            <MapPin className="w-3.5 h-3.5 text-[#CE0000]" />
             Alwar, Rajasthan, India
           </p>
         </div>
@@ -64,7 +64,7 @@ export const Footer: React.FC = () => {
         {/* Quick Links */}
         <div className="lg:col-span-2 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-white">Quick Links</h3>
-          <ul className="space-y-2 text-xs text-indigo-200/85">
+          <ul className="space-y-2 text-xs text-slate-300">
             <li><Link href="/" className="hover:text-white">Home</Link></li>
             <li><Link href="/buy" className="hover:text-white">Buy</Link></li>
             <li><Link href="/rent" className="hover:text-white">Rent</Link></li>
@@ -76,7 +76,7 @@ export const Footer: React.FC = () => {
         {/* Services */}
         <div className="lg:col-span-2 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-white">Services</h3>
-          <ul className="space-y-2 text-xs text-indigo-200/85">
+          <ul className="space-y-2 text-xs text-slate-300">
             <li><Link href="/list-property" className="hover:text-white">List Your Property</Link></li>
             <li><Link href="/franchisee-request" className="hover:text-white">Franchisee Request</Link></li>
             <li><Link href="/contact" className="hover:text-white">Find an Agent</Link></li>
@@ -89,7 +89,7 @@ export const Footer: React.FC = () => {
         {/* Resources */}
         <div className="lg:col-span-2 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-white">Resources</h3>
-          <ul className="space-y-2 text-xs text-indigo-200/85">
+          <ul className="space-y-2 text-xs text-slate-300">
             <li><Link href="/blogs" className="hover:text-white">Blogs</Link></li>
             <li><Link href="/blogs" className="hover:text-white">Real Estate Guide</Link></li>
             <li><Link href="/blogs" className="hover:text-white">Market Updates</Link></li>
@@ -101,7 +101,7 @@ export const Footer: React.FC = () => {
         {/* Stay Updated */}
         <div className="lg:col-span-3 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-white">Stay Updated</h3>
-          <p className="text-xs text-indigo-200/85 leading-relaxed">
+          <p className="text-xs text-slate-300 leading-relaxed">
             Get the latest property updates, new projects and market insights.
           </p>
           <form onSubmit={handleSubscribe} className="flex items-stretch">
@@ -117,24 +117,28 @@ export const Footer: React.FC = () => {
               type="submit"
               disabled={submitting}
               aria-label="Subscribe"
-              className="px-3.5 bg-[#F04B42] hover:bg-[#D93B32] text-white rounded-r-lg flex items-center justify-center transition-colors cursor-pointer"
+              className="px-3.5 bg-[#E11D2E] hover:bg-[#B80000] text-white rounded-r-lg flex items-center justify-center transition-colors cursor-pointer"
             >
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
           {message && <p className="text-[11px] text-emerald-300">{message}</p>}
-          <div className="pt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-indigo-200/75">
+          <div className="pt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-slate-400">
             <Link href="/about" className="hover:text-white">About Us</Link>
+            <Link href="/terms-of-use" className="hover:text-white">Terms of Use</Link>
+            <Link href="/privacy-policy" className="hover:text-white">Privacy Policy</Link>
+            <Link href="/disclaimer" className="hover:text-white">Disclaimer</Link>
+            <Link href="/grievance" className="hover:text-white">Grievance Officer</Link>
+            <Link href="/deal-verification" className="hover:text-white">Deal Verification</Link>
             <Link href="/contact" className="hover:text-white">Contact Us</Link>
             <Link href="/report-problem" className="hover:text-white">Report Problem</Link>
             <Link href="/feedback" className="hover:text-white">Feedback</Link>
-            <Link href="/contact" className="hover:text-white">Privacy Policy</Link>
           </div>
         </div>
       </div>
 
-      <div className="border-t border-white/10 py-4 text-center text-[11px] text-indigo-200/75">
-        © {new Date().getFullYear()} AlwarMap.com. All Rights Reserved.
+      <div className="border-t border-white/10 py-4 text-center text-[11px] text-slate-400">
+        © {new Date().getFullYear()} Propira Global Private Limited (www.propira.com). All Rights Reserved.
       </div>
     </footer>
   );

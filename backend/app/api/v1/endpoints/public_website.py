@@ -287,7 +287,7 @@ async def list_public_properties(
     response: Response = None,
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
-    """Return live, verified, non-PII properties for the public AlwarMap.com website."""
+    """Return live, verified, non-PII properties for the public Propira.com website."""
     if response is not None:
         response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=300"
 
@@ -524,8 +524,8 @@ async def verify_whatsapp_otp(
             is_opted_in=True,
             source="WEBSITE_SIGNUP",
         )
-    name = (payload.full_name or record.get("full_name") or f"AlwarMap User {mobile[-4:]}").strip()
-    email_val = (payload.email or f"user{mobile[-4:]}@alwarmap.com").strip()
+    name = (payload.full_name or record.get("full_name") or f"Propira User {mobile[-4:]}").strip()
+    email_val = (payload.email or f"user{mobile[-4:]}@Propira.com").strip()
     user_uid = f"USR-{mobile[-6:]}"
 
     existing_user = (
@@ -585,7 +585,7 @@ async def social_auth_login(
         )
     default_name = "Google User" if provider == "google" else "Facebook User"
     name = (payload.full_name or default_name).strip()
-    email = (payload.email or f"{provider}.member@alwarmap.com").strip()
+    email = (payload.email or f"{provider}.member@Propira.com").strip()
     user_uid = f"USR-{provider[:2].upper()}-{secrets.randbelow(9000) + 1000}"
 
     existing_user = (
@@ -816,7 +816,7 @@ async def submit_public_property(
         "propertyid_no": prop.propertyid_no,
         "property_type": prop.property_type,
         "status": "Pending Admin Verification",
-        "message": "Your property has been submitted to the AlwarMap verification queue.",
+        "message": "Your property has been submitted to the Propira verification queue.",
     }
 
 

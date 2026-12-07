@@ -169,8 +169,8 @@ const LocalityMultiPicker: React.FC<LocalityMultiPickerProps> = ({
               onClick={() => addPreset(city)}
               className={`px-3 py-1 text-xs font-medium rounded-full border transition-all ${
                 isAdded
-                  ? 'bg-[#291BB0]/10 text-[#291BB0] border-[#291BB0]/30 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-400/30 cursor-default'
-                  : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:border-[#291BB0] hover:text-[#291BB0] dark:hover:text-indigo-300'
+                  ? 'bg-[#CE0000]/10 text-[#CE0000] border-[#CE0000]/30 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-400/30 cursor-default'
+                  : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:border-[#CE0000] hover:text-[#CE0000] dark:hover:text-indigo-300'
               } disabled:opacity-50`}
             >
               {isAdded ? '✓ ' : '+ '}
@@ -194,7 +194,7 @@ const LocalityMultiPicker: React.FC<LocalityMultiPickerProps> = ({
             className="p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 space-y-2"
           >
             <div className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-[#291BB0] dark:text-indigo-400 flex-shrink-0" />
+              <MapPin className="h-4 w-4 text-[#CE0000] dark:text-indigo-400 flex-shrink-0" />
               <div className="flex-1 relative">
                 <input
                   ref={(el) => {
@@ -206,14 +206,14 @@ const LocalityMultiPicker: React.FC<LocalityMultiPickerProps> = ({
                   value={loc.locality_name}
                   disabled={disabled}
                   onChange={(e) => updateField(index, 'locality_name', e.target.value)}
-                  className="w-full px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#291BB0]/40 focus:border-[#291BB0] dark:focus:border-indigo-400 disabled:opacity-50"
+                  className="w-full px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#CE0000]/40 focus:border-[#CE0000] dark:focus:border-indigo-400 disabled:opacity-50"
                 />
               </div>
               {!disabled && (
                 <button
                   type="button"
                   onClick={() => removeRow(index)}
-                  className="p-1 text-gray-400 hover:text-[#F04B42] transition-colors"
+                  className="p-1 text-gray-400 hover:text-[#E11D2E] transition-colors"
                   title="Remove"
                 >
                   <X className="h-4 w-4" />
@@ -234,7 +234,7 @@ const LocalityMultiPicker: React.FC<LocalityMultiPickerProps> = ({
                   value={loc.latitude ?? ''}
                   disabled={disabled}
                   onChange={(e) => updateField(index, 'latitude', e.target.value)}
-                  className="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-[#291BB0]/40 disabled:opacity-50"
+                  className="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-[#CE0000]/40 disabled:opacity-50"
                 />
               </div>
               <div>
@@ -248,7 +248,7 @@ const LocalityMultiPicker: React.FC<LocalityMultiPickerProps> = ({
                   value={loc.longitude ?? ''}
                   disabled={disabled}
                   onChange={(e) => updateField(index, 'longitude', e.target.value)}
-                  className="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-[#291BB0]/40 disabled:opacity-50"
+                  className="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-[#CE0000]/40 disabled:opacity-50"
                 />
               </div>
               <div>
@@ -262,7 +262,7 @@ const LocalityMultiPicker: React.FC<LocalityMultiPickerProps> = ({
                   value={loc.radius_km}
                   disabled={disabled}
                   onChange={(e) => updateField(index, 'radius_km', e.target.value)}
-                  className="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-[#291BB0]/40 disabled:opacity-50"
+                  className="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-[#CE0000]/40 disabled:opacity-50"
                 />
               </div>
             </div>
@@ -275,7 +275,7 @@ const LocalityMultiPicker: React.FC<LocalityMultiPickerProps> = ({
         <button
           type="button"
           onClick={addRow}
-          className="flex items-center gap-1.5 text-sm text-[#291BB0] dark:text-indigo-400 hover:underline"
+          className="flex items-center gap-1.5 text-sm text-[#CE0000] dark:text-indigo-400 hover:underline"
         >
           <Plus className="h-4 w-4" />
           Add Locality
