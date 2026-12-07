@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.models.leads import Lead, LeadActivity
 from app.services.ai.agents.meta_lead_agent import MetaLeadAgent
+from app.services.ai.agents.facebook_dm_agent import FacebookDMAgent
 from app.services.ai.agents.whatsapp_agent import WhatsAppAgent
 from app.services.ai.agents.voice_calling_agent import VoiceCallingAgent
 
@@ -57,24 +58,32 @@ async def verify_meta_webhook(
     return _verify_meta_challenge(hub_mode, hub_verify_token, hub_challenge)
 
 
-@router.post("/meta", summary="Meta Ads LeadGen Ingestion Endpoint")
+@router.post("/meta", summary="Meta Ads & Facebook Page DM Webhook Endpoint")
 async def post_meta_lead(
     payload: Dict[str, Any],
     db: AsyncSession = Depends(get_db),
 ):
-    """POST endpoint for Meta Ads inbound lead webhook payload."""
+    """POST endpoint for Meta Ads LeadGen and Facebook Page Messenger DM webhooks."""
+    # Detect Facebook Page Messenger DM structure: entry[0].messaging
+    entries = payload.get("entry")
+    if isinstance(entries, list) and len(entries) > 0:
+        entry = entries[0]
+        messaging = entry.get("messaging")
+        if isinstance(messaging, list) and len(messaging) > 0:
+            return await _process_facebook_dm_event(entry, messaging[0], payload, db)
+
     lead_payload = dict(payload)
 
-    # Check for Meta nested webhook entry structure
-    if "entry" in payload and isinstance(payload["entry"], list) and len(payload["entry"]) > 0:
-        entry = payload["entry"][0]
+    # Check for Meta nested webhook entry structure (LeadGen changes)
+    if isinstance(entries, list) and len(entries) > 0:
+        entry = entries[0]
         changes = entry.get("changes", [])
         if changes and isinstance(changes, list) and len(changes) > 0:
             val = changes[0].get("value", {})
             if isinstance(val, dict):
                 lead_payload = {**val, **payload}
 
-    # Extract creator tracking code (PR-XXXX) from Instagram DM/comment if present
+    # Extract creator tracking code (PR-XXXX) from DM/comment if present
     raw_text = str(lead_payload.get("text") or lead_payload.get("message") or lead_payload.get("comment") or "")
     import re as _re
     code_match = _re.search(r"\b(PR-[A-Z0-9]{3,20})\b", raw_text, _re.IGNORECASE)
@@ -84,6 +93,82 @@ async def post_meta_lead(
     agent = MetaLeadAgent(db)
     result = await agent.process_meta_lead(lead_payload, channel="META_LEAD_ADS")
     return result
+
+
+async def _process_facebook_dm_event(
+    entry: Dict[str, Any],
+    msg_event: Dict[str, Any],
+    raw_payload: Dict[str, Any],
+    db: AsyncSession,
+) -> Dict[str, Any]:
+    """Routes a Facebook Page Messenger DM event to FacebookDMAgent."""
+    msg_obj = msg_event.get("message") if isinstance(msg_event.get("message"), dict) else {}
+    if msg_obj.get("is_echo"):
+        return {"success": True, "status": "IGNORED_ECHO"}
+
+    sender_id = str((msg_event.get("sender") or {}).get("id") or raw_payload.get("sender_id") or "")
+    page_id = str((msg_event.get("recipient") or {}).get("id") or entry.get("id") or "")
+    text = str(
+        msg_obj.get("text")
+        or (msg_event.get("postback") or {}).get("title")
+        or raw_payload.get("text")
+        or raw_payload.get("message")
+        or ""
+    )
+
+    if not sender_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Missing sender.id in Facebook Messenger webhook payload",
+        )
+
+    agent = FacebookDMAgent(db)
+    return await agent.handle_incoming_dm(
+        sender_id=sender_id,
+        text=text,
+        page_id=page_id or None,
+        sender_name=raw_payload.get("sender_name"),
+    )
+
+
+@router.get("/facebook-dm", summary="Facebook Messenger DM Webhook Verification")
+async def verify_facebook_dm_webhook(
+    hub_mode: Optional[str] = Query(None, alias="hub.mode"),
+    hub_verify_token: Optional[str] = Query(None, alias="hub.verify_token"),
+    hub_challenge: Optional[str] = Query(None, alias="hub.challenge"),
+):
+    """GET verification challenge for Facebook Page Messenger webhook."""
+    return _verify_meta_challenge(hub_mode, hub_verify_token, hub_challenge)
+
+
+@router.post("/facebook-dm", summary="Facebook Messenger DM Inbound Webhook")
+async def post_facebook_dm(
+    payload: Dict[str, Any],
+    db: AsyncSession = Depends(get_db),
+):
+    """POST endpoint for Facebook Page Messenger DM events (nested Meta or flat test format)."""
+    entries = payload.get("entry")
+    if isinstance(entries, list) and len(entries) > 0:
+        entry = entries[0]
+        messaging = entry.get("messaging")
+        if isinstance(messaging, list) and len(messaging) > 0:
+            return await _process_facebook_dm_event(entry, messaging[0], payload, db)
+
+    sender_id = str(payload.get("sender_id") or (payload.get("sender") or {}).get("id") or "")
+    text = str(payload.get("text") or payload.get("message") or "")
+    if not sender_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Missing sender_id in Facebook DM payload",
+        )
+
+    agent = FacebookDMAgent(db)
+    return await agent.handle_incoming_dm(
+        sender_id=sender_id,
+        text=text,
+        page_id=payload.get("page_id"),
+        sender_name=payload.get("sender_name"),
+    )
 
 
 @router.get("/instagram", summary="Instagram Webhook Subscription Verification")

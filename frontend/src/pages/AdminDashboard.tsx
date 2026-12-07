@@ -203,20 +203,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   return (
     <div className="space-y-8 animate-fade-in">
       {/* 1. TOP HERO BANNER */}
-      <div className="relative overflow-hidden rounded-3xl border border-[#CE0000]/30 dark:border-slate-800 bg-gradient-to-br from-[#140D5C] via-[#1F1588] to-[#CE0000] text-white p-6 sm:p-8 lg:p-10 shadow-2xl shadow-[#CE0000]/25 group">
-        <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#E01919]/35 blur-3xl pointer-events-none animate-float"></div>
-        <div className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#E11D2E]/25 blur-3xl pointer-events-none animate-float-delayed"></div>
+      <div className="relative overflow-hidden rounded-3xl border border-[#5F5F5F]/30 dark:border-slate-800 bg-gradient-to-br from-[#1A1A1A] via-[#2A2A2A] to-[#3D3D3D] text-white p-6 sm:p-8 lg:p-10 shadow-2xl shadow-black/20 group">
+        <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#CE0000]/20 blur-3xl pointer-events-none animate-float"></div>
+        <div className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#CE0000]/25 blur-3xl pointer-events-none animate-float-delayed"></div>
 
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E11D2E]/20 border border-[#E11D2E]/50 text-rose-200 text-xs font-bold shadow-xs backdrop-blur-md">
-                <span className="w-2 h-2 rounded-full bg-[#E11D2E] animate-ping"></span>
-                <Sparkles className="w-3.5 h-3.5 text-[#E11D2E]" />
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#CE0000]/20 border border-[#CE0000]/50 text-rose-200 text-xs font-bold shadow-xs backdrop-blur-md">
+                <span className="w-2 h-2 rounded-full bg-[#FF3B3B] animate-ping"></span>
+                <Sparkles className="w-3.5 h-3.5 text-[#FF4D4D]" />
                 <span>Propira Command Center</span>
               </div>
 
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/10 text-slate-200 text-xs font-medium backdrop-blur-md">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-200 text-xs font-medium backdrop-blur-md">
                 <Calendar className="w-3 h-3 text-slate-300" />
                 <span>{currentDateString}</span>
               </div>
@@ -224,12 +224,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-display font-black tracking-tight leading-tight">
               {greeting},{' '}
-              <span className="bg-gradient-to-r from-white via-indigo-200 to-[#FF8A80] bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-white via-rose-100 to-[#FF5252] bg-clip-text text-transparent">
                 Propira CRM
               </span>
             </h1>
 
-            <p className="text-xs sm:text-sm text-indigo-100/85 leading-relaxed max-w-xl">
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-xl">
               Enterprise real estate operations, 4-tier Channel Partner governance, AI agent automation, and verified property pipeline.
             </p>
           </div>
@@ -238,7 +238,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
             {hasPermission(getStoredUser(), 'staff', 'create_staff') && (
               <button
                 onClick={() => navigate('/staff')}
-                className="shimmer-effect group flex items-center gap-2.5 px-5 py-3 bg-[#E11D2E] hover:bg-[#B80000] text-white rounded-2xl text-xs font-bold transition-all duration-300 shadow-xl shadow-[#E11D2E]/30 hover:-translate-y-1 active:translate-y-0"
+                className="shimmer-effect group flex items-center gap-2.5 px-5 py-3 bg-[#CE0000] hover:bg-[#A60000] text-white rounded-2xl text-xs font-bold transition-all duration-300 shadow-xl shadow-[#CE0000]/30 hover:-translate-y-1 active:translate-y-0"
               >
                 <PlusCircle className="w-4 h-4 transition-transform group-hover:rotate-90 duration-300" />
                 <span>+ Add Staff Member</span>
@@ -249,7 +249,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               {hasPermission(getStoredUser(), 'leads') && (
                 <button
                   onClick={() => navigate('/leads')}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-slate-800/90 hover:bg-slate-700/90 text-slate-200 hover:text-white rounded-2xl text-xs font-bold border border-slate-700/80 transition-all hover:-translate-y-0.5 active:translate-y-0 shadow-md backdrop-blur-md"
+                  className="flex items-center gap-2 px-4 py-2.5 bg-white/10 hover:bg-white/20 text-slate-100 hover:text-white rounded-2xl text-xs font-bold border border-white/15 transition-all hover:-translate-y-0.5 active:translate-y-0 shadow-md backdrop-blur-md"
                 >
                   <span>Sales Leads Queue</span>
                   <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
@@ -260,7 +260,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 onClick={() => fetchDashboardData(true)}
                 disabled={refreshing}
                 title="Refresh Live Data"
-                className="p-2.5 bg-slate-800/90 hover:bg-slate-700/90 text-slate-300 hover:text-white rounded-2xl border border-slate-700/80 transition-all shadow-md active:scale-95"
+                className="p-2.5 bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white rounded-2xl border border-white/15 transition-all shadow-md active:scale-95"
               >
                 <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-emerald-400' : ''}`} />
               </button>

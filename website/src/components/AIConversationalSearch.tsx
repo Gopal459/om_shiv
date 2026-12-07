@@ -225,7 +225,7 @@ export function AIConversationalSearch({
       {/* Header matching Propira AI Advisor Live style */}
       <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-50 text-purple-700">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#CE0000]/10 text-[#CE0000]">
             <Bot className="h-4 w-4" />
           </div>
           <span className="text-sm font-bold text-slate-900">Propira AI Advisor</span>
@@ -261,13 +261,13 @@ export function AIConversationalSearch({
       {understoodPills.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 bg-slate-50/70 px-5 py-2">
           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 mr-1">
-            <Sparkles className="h-3 w-3 text-purple-600" />
+            <Sparkles className="h-3 w-3 text-[#CE0000]" />
             Understood:
           </span>
           {understoodPills.map((pill) => (
             <span
               key={pill}
-              className="rounded-full border border-purple-200 bg-white px-2.5 py-0.5 text-xs font-medium text-purple-800"
+              className="rounded-full border border-[#CE0000]/25 bg-white px-2.5 py-0.5 text-xs font-medium text-[#CE0000]"
             >
               {pill}
             </span>
@@ -287,7 +287,7 @@ export function AIConversationalSearch({
           if (msg.role === 'user') {
             return (
               <div key={msg.id} className="flex justify-end">
-                <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-purple-700 px-4 py-2.5 text-sm font-medium text-white shadow-sm">
+                <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-[#CE0000] px-4 py-2.5 text-sm font-medium text-white shadow-sm">
                   {msg.content}
                 </div>
               </div>
@@ -304,7 +304,7 @@ export function AIConversationalSearch({
                 <div className="pt-1">
                   <Link
                     href={msg.redirectUrl}
-                    className="inline-flex items-center gap-2 rounded-xl bg-purple-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-purple-800"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#CE0000] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#A60000]"
                   >
                     {msg.actionLabel || 'List Your Property →'}
                   </Link>
@@ -331,7 +331,7 @@ export function AIConversationalSearch({
                       type="button"
                       disabled={isSending}
                       onClick={() => void sendMessage(chip)}
-                      className="rounded-full bg-purple-50 px-3.5 py-1.5 text-xs font-semibold text-purple-700 transition hover:bg-purple-100 disabled:opacity-50"
+                      className="rounded-full bg-[#FFF5F5] px-3.5 py-1.5 text-xs font-semibold text-[#CE0000] transition hover:bg-[#FEE2E2] disabled:opacity-50"
                     >
                       {chip}
                     </button>
@@ -344,9 +344,9 @@ export function AIConversationalSearch({
 
         {isSending && (
           <div className="flex items-center gap-2 text-xs text-slate-400">
-            <span className="h-2 w-2 rounded-full bg-purple-400 animate-bounce" />
-            <span className="h-2 w-2 rounded-full bg-purple-400 animate-bounce [animation-delay:120ms]" />
-            <span className="h-2 w-2 rounded-full bg-purple-400 animate-bounce [animation-delay:240ms]" />
+            <span className="h-2 w-2 rounded-full bg-[#CE0000]/60 animate-bounce" />
+            <span className="h-2 w-2 rounded-full bg-[#CE0000]/60 animate-bounce [animation-delay:120ms]" />
+            <span className="h-2 w-2 rounded-full bg-[#CE0000]/60 animate-bounce [animation-delay:240ms]" />
             <span>Understanding your requirements...</span>
           </div>
         )}
@@ -366,12 +366,12 @@ export function AIConversationalSearch({
           onChange={(e) => setInput(e.target.value)}
           disabled={isSending}
           placeholder="Describe what you want (e.g. 3 BHK apartment in Jaipur under ₹80 lakh)..."
-          className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-500/15"
+          className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#CE0000] focus:outline-none focus:ring-2 focus:ring-[#CE0000]/15"
         />
         <button
           type="submit"
           disabled={isSending || !input.trim()}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-purple-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-purple-800 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#CE0000] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A60000] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Send className="h-4 w-4" />
           <span className="hidden sm:inline">Send</span>

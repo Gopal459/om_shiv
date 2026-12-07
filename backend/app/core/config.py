@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     )
     FAST2SMS_API_KEY: str = os.environ.get("FAST2SMS_API_KEY", "")
     MSG91_AUTH_KEY: str = os.environ.get("MSG91_AUTH_KEY", "")
+    META_VERIFY_TOKEN: str = os.environ.get("META_VERIFY_TOKEN", "omshiv_meta_secret_token")
+    META_PAGE_ACCESS_TOKEN: str = os.environ.get("META_PAGE_ACCESS_TOKEN", "")
 
     # AI / LLM Blog Generation
     OPENAI_API_KEY: str = os.environ.get("OPENAI_API_KEY", "")
