@@ -75,6 +75,8 @@ export const UserDashboardClient: React.FC = () => {
   const initialTab = paramTab && SIDEBAR_ITEMS.some((i) => i.key === paramTab) ? paramTab : 'profile';
   const [activeTab, setActiveTab] = useState<DashboardTab>(initialTab);
   const [editingProfile, setEditingProfile] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [editName, setEditName] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editCity, setEditCity] = useState('');
@@ -433,13 +435,68 @@ export const UserDashboardClient: React.FC = () => {
                         <MapPin className="w-4 h-4 text-[#F04B42]" />
                         <span>{user.city}</span>
                       </div>
+                      <div className="flex flex-wrap items-center gap-4">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('password')}
+                          className="inline-flex items-center gap-1.5 text-[#F04B42] font-bold hover:underline cursor-pointer"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          Change Password
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteOpen(true)}
+                          className="inline-flex items-center gap-1.5 text-red-600 font-bold hover:underline cursor-pointer"
+                        >
+                          Delete Account
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {confirmDeleteOpen && (
+                  <div className="mx-6 mb-6 p-4 rounded-2xl bg-red-50 border border-red-200 space-y-3">
+                    <div className="text-xs font-extrabold text-red-700">
+                      Permanently Delete Your Account?
+                    </div>
+                    <p className="text-[11px] text-red-600 leading-relaxed">
+                      This will deactivate and soft-delete your user account. You will be signed out immediately.
+                    </p>
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setActiveTab('password')}
-                        className="inline-flex items-center gap-1.5 text-[#F04B42] font-bold hover:underline cursor-pointer"
+                        disabled={deletingAccount}
+                        onClick={async () => {
+                          setDeletingAccount(true);
+                          try {
+                            await fetch(`${API_BASE}/v1/public/auth/delete-account`, {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                mobile: user.mobile || undefined,
+                                email: user.email || undefined,
+                              }),
+                            });
+                          } catch {
+                            // Proceed with local logout even if offline
+                          } finally {
+                            setDeletingAccount(false);
+                            logout();
+                            router.push('/');
+                          }
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                       >
-                        <KeyRound className="w-3.5 h-3.5" />
-                        Change Password
+                        {deletingAccount ? 'Deleting...' : 'Yes, Delete My Account'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteOpen(false)}
+                        className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+                      >
+                        Cancel
                       </button>
                     </div>
                   </div>

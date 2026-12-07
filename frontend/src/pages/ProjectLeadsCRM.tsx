@@ -11,6 +11,7 @@ import {
   Search,
   UserCheck,
 } from 'lucide-react';
+import { getStoredUser, isSuperAdmin } from '../utils/permissions';
 
 interface ProjectLeadItem {
   id: number;
@@ -178,13 +179,15 @@ export const ProjectLeadsCRM: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <a
-            href="/v1/projects/leads/export"
-            className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold flex items-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export CSV
-          </a>
+          {isSuperAdmin(getStoredUser()) && (
+            <a
+              href="/v1/projects/leads/export"
+              className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export CSV
+            </a>
+          )}
           <button
             type="button"
             onClick={() => setShowCreate(true)}

@@ -36,6 +36,16 @@ class Lead(Base):
     lead_type: Mapped[str] = mapped_column(String(32), default="BUYER", nullable=False)  # BUYER, SELLER, TENANT, OWNER
     customer_type: Mapped[str] = mapped_column(String(32), default="USER", nullable=False)  # USER, INVESTOR, BROKER
     source: Mapped[str] = mapped_column(String(64), default="MANUAL", nullable=False)
+    function: Mapped[str] = mapped_column(String(32), default="BUY", nullable=False)  # BUY, SELL, RENT, PG, CP_ENQUIRY, OTHER
+    source_channel: Mapped[str] = mapped_column(String(32), default="UNKNOWN", nullable=False)  # WEB_REF_LINK, WHATSAPP, INSTAGRAM, CALL, WALK_IN, CP_PORTAL, CREATOR, OLD_DATA, ORGANIC, UNKNOWN
+    source_owner_type: Mapped[str] = mapped_column(String(32), default="UNKNOWN", nullable=False)  # CREATOR, CP, TEAM, ORGANIC, UNKNOWN
+    source_owner_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    source_detail: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    attributed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    valid_till: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    consent_flag: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    reward_status: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
 
     related_listing_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     related_project_id: Mapped[Optional[int]] = mapped_column(
@@ -101,6 +111,24 @@ class Lead(Base):
     @classmethod
     def select(cls):
         return select(cls)
+
+
+class AttributionEvent(Base):
+    """Append-only log of every attribution touch / repeat-claimant check."""
+    __tablename__ = "attribution_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    lead_id: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    owner_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    owner_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    channel: Mapped[str] = mapped_column(String(32), nullable=False)
+    raw_payload: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON_TYPE, nullable=True)
+    ts: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+        index=True,
+    )
 
 
 class LeadSequence(Base):

@@ -1621,4 +1621,81 @@ async def delete_lead(
         "message": f"Lead '{lead.lead_id}' soft-deleted successfully.",
         "deleted_at": lead.deleted_at.isoformat(),
     }
-    return updated_lead
+
+
+class OwnerOverrideRequest(BaseModel):
+    assigned_to: Optional[str] = Field(None, description="New employee_id owner")
+    source_owner_type: Optional[str] = Field(None, description="CREATOR, CP, TEAM, ORGANIC, UNKNOWN")
+    source_owner_id: Optional[str] = Field(None, description="New source_owner_id")
+    reason: str = Field(..., min_length=3, max_length=500, description="Mandatory reason for Admin override")
+
+
+@router.patch(
+    "/{id}/owner",
+    status_code=status.HTTP_200_OK,
+    summary="Admin-only override of locked lead owner (logged to audit_logs)",
+)
+async def override_lead_owner(
+    id: str,
+    payload: OwnerOverrideRequest,
+    db: AsyncSession = Depends(get_db),
+    actor_id: str = Depends(get_actor_from_token),
+) -> Dict[str, Any]:
+    from app.models.identity import Employee
+    from app.models.settings import AuditLog
+    from app.services.governance_service import is_admin_actor
+
+    actor = (
+        await db.execute(select(Employee).where(Employee.employee_id == actor_id))
+    ).scalar_one_or_none()
+    if not is_admin_actor(actor):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Changing locked lead owner is restricted to Admin only.",
+        )
+
+    lead = await find_lead_by_id_or_lead_id(db, id)
+    if not lead:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Lead '{id}' not found",
+        )
+
+    old_state = {
+        "assigned_to": lead.assigned_to,
+        "source_owner_type": lead.source_owner_type,
+        "source_owner_id": lead.source_owner_id,
+    }
+    if payload.assigned_to is not None:
+        lead.assigned_to = payload.assigned_to
+    if payload.source_owner_type is not None:
+        lead.source_owner_type = payload.source_owner_type.upper()
+    if payload.source_owner_id is not None:
+        lead.source_owner_id = payload.source_owner_id
+
+    now = datetime.now(timezone.utc)
+    db.add(
+        AuditLog(
+            entity_name="leads",
+            entity_id=lead.lead_id,
+            action="OWNER_OVERRIDE",
+            old_state=old_state,
+            new_state={
+                "assigned_to": lead.assigned_to,
+                "source_owner_type": lead.source_owner_type,
+                "source_owner_id": lead.source_owner_id,
+                "reason": payload.reason.strip(),
+            },
+            performed_by=actor.employee_id if actor else actor_id,
+            actor_role=actor.role.code if actor and actor.role else "ADMIN",
+            timestamp=now,
+        )
+    )
+    await db.commit()
+    return {
+        "status": "success",
+        "lead_id": lead.lead_id,
+        "assigned_to": lead.assigned_to,
+        "source_owner_type": lead.source_owner_type,
+        "source_owner_id": lead.source_owner_id,
+    }

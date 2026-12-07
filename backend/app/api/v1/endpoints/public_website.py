@@ -14,7 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.redis_client import cache_delete_prefix, cache_get_json, cache_set_json
+from app.models.identity import WebsiteUser
+from app.models.inquiries import WebsiteInquiry
+from app.models.leads import Lead
 from app.models.properties import TblPayingGuest, TblProperty
+from app.services.ai.safety_guardrails import SafetyGuardrailsService
 from app.services.media_service import optimize_and_store_property_image
 
 router = APIRouter()
@@ -27,6 +31,8 @@ class WhatsAppOtpSendRequest(BaseModel):
     mobile: str = Field(..., min_length=10, max_length=15)
     mode: str = Field(default="login", description="login or signup")
     full_name: Optional[str] = None
+    terms_accepted: bool = False
+    marketing_consent: bool = False
 
 
 class WhatsAppOtpVerifyRequest(BaseModel):
@@ -34,6 +40,8 @@ class WhatsAppOtpVerifyRequest(BaseModel):
     otp: str = Field(..., min_length=4, max_length=8)
     full_name: Optional[str] = None
     email: Optional[str] = None
+    terms_accepted: bool = False
+    marketing_consent: bool = False
 
 
 class SocialAuthRequest(BaseModel):
@@ -42,13 +50,22 @@ class SocialAuthRequest(BaseModel):
     email: Optional[str] = None
 
 
+class AccountDeleteRequest(BaseModel):
+    mobile: Optional[str] = None
+    email: Optional[str] = None
+    reason: Optional[str] = None
+
+
 class PublicPropertySubmitRequest(BaseModel):
     property_type: int = Field(..., ge=1, le=3, description="1=Rent, 2=Sale, 3=PG")
     looking_type: int = Field(default=1, ge=1, le=4)
     looking_subcat_type: int = Field(default=1, ge=0, le=20)
     sub_category_label: Optional[str] = None
     is_exclusive: bool = False
-    whatsapp_opt_in: bool = True
+    hide_owner_phone: bool = False
+    is_associate_listing: bool = False
+    whatsapp_opt_in: bool = False
+    terms_accepted: bool = False
     owner_name: str = Field(..., min_length=2)
     owner_mobile: str = Field(..., min_length=10, max_length=15)
     owner_email: Optional[str] = None
@@ -165,6 +182,8 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
         "price_negociable": prop.price_negociable,
         "possession_status": prop.possession_status,
         "is_exclusive": prop.is_exclusive,
+        "hide_owner_phone": bool(getattr(prop, "hide_owner_phone", 0)),
+        "is_associate_listing": bool(getattr(prop, "is_associate_listing", 0)),
         "images": prop.images,
         "amenities": prop.amenities,
         "created_date": prop.created_date.isoformat() if prop.created_date else None,
@@ -479,7 +498,10 @@ async def send_whatsapp_otp(payload: WhatsAppOtpSendRequest) -> Dict[str, Any]:
 
 
 @router.post("/auth/whatsapp-otp/verify", status_code=status.HTTP_200_OK)
-async def verify_whatsapp_otp(payload: WhatsAppOtpVerifyRequest) -> Dict[str, Any]:
+async def verify_whatsapp_otp(
+    payload: WhatsAppOtpVerifyRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
     """Verify a WhatsApp OTP and return an authenticated website member profile."""
     mobile = _normalize_indian_mobile(payload.mobile)
     record = _OTP_STORE.get(mobile)
@@ -495,15 +517,52 @@ async def verify_whatsapp_otp(payload: WhatsAppOtpVerifyRequest) -> Dict[str, An
         )
 
     _OTP_STORE.pop(mobile, None)
+    if payload.marketing_consent:
+        await SafetyGuardrailsService(db).register_consent(
+            mobile=mobile,
+            channel="WHATSAPP",
+            is_opted_in=True,
+            source="WEBSITE_SIGNUP",
+        )
     name = (payload.full_name or record.get("full_name") or f"AlwarMap User {mobile[-4:]}").strip()
+    email_val = (payload.email or f"user{mobile[-4:]}@alwarmap.com").strip()
+    user_uid = f"USR-{mobile[-6:]}"
+
+    existing_user = (
+        await db.execute(
+            select(WebsiteUser).where(
+                or_(WebsiteUser.mobile == mobile, WebsiteUser.user_uid == user_uid)
+            ).limit(1)
+        )
+    ).scalar_one_or_none()
+    if existing_user:
+        existing_user.name = name
+        existing_user.mobile = mobile
+        existing_user.email = email_val
+        existing_user.is_active = True
+        existing_user.deleted_at = None
+    else:
+        db.add(
+            WebsiteUser(
+                user_uid=user_uid,
+                name=name,
+                mobile=mobile,
+                email=email_val,
+                provider="whatsapp",
+                is_active=True,
+                deleted_at=None,
+            )
+        )
+    await db.commit()
+
     return {
         "authenticated": True,
         "token": f"am_wa_{secrets.token_hex(16)}",
         "user": {
-            "id": f"USR-{mobile[-6:]}",
+            "id": user_uid,
             "name": name,
             "mobile": mobile,
-            "email": (payload.email or f"user{mobile[-4:]}@alwarmap.com").strip(),
+            "email": email_val,
             "city": "Alwar, Rajasthan",
             "gender": "Not Specified",
             "provider": "whatsapp",
@@ -513,7 +572,10 @@ async def verify_whatsapp_otp(payload: WhatsAppOtpVerifyRequest) -> Dict[str, An
 
 
 @router.post("/auth/social", status_code=status.HTTP_200_OK)
-async def social_auth_login(payload: SocialAuthRequest) -> Dict[str, Any]:
+async def social_auth_login(
+    payload: SocialAuthRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
     """Authenticate a website member via Google or Facebook."""
     provider = payload.provider.strip().lower()
     if provider not in {"google", "facebook"}:
@@ -524,11 +586,37 @@ async def social_auth_login(payload: SocialAuthRequest) -> Dict[str, Any]:
     default_name = "Google User" if provider == "google" else "Facebook User"
     name = (payload.full_name or default_name).strip()
     email = (payload.email or f"{provider}.member@alwarmap.com").strip()
+    user_uid = f"USR-{provider[:2].upper()}-{secrets.randbelow(9000) + 1000}"
+
+    existing_user = (
+        await db.execute(
+            select(WebsiteUser).where(func.lower(WebsiteUser.email) == email.lower()).limit(1)
+        )
+    ).scalar_one_or_none()
+    if existing_user:
+        existing_user.name = name
+        existing_user.is_active = True
+        existing_user.deleted_at = None
+        user_uid = existing_user.user_uid
+    else:
+        db.add(
+            WebsiteUser(
+                user_uid=user_uid,
+                name=name,
+                mobile=None,
+                email=email,
+                provider=provider,
+                is_active=True,
+                deleted_at=None,
+            )
+        )
+    await db.commit()
+
     return {
         "authenticated": True,
         "token": f"am_{provider}_{secrets.token_hex(16)}",
         "user": {
-            "id": f"USR-{provider[:2].upper()}-{secrets.randbelow(9000) + 1000}",
+            "id": user_uid,
             "name": name,
             "mobile": "",
             "email": email,
@@ -537,6 +625,62 @@ async def social_auth_login(payload: SocialAuthRequest) -> Dict[str, Any]:
             "provider": provider,
             "whatsapp_verified": False,
         },
+    }
+
+
+@router.post("/auth/delete-account", status_code=status.HTTP_200_OK)
+async def delete_public_account(
+    payload: AccountDeleteRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Soft-delete ONLY the user record in website_users by setting deleted_at.
+    Does not remove or modify any data from leads, inquiries, properties, or consents.
+    """
+    digits = "".join(ch for ch in (payload.mobile or "") if ch.isdigit())
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    email_clean = (payload.email or "").strip().lower()
+
+    if not digits and not email_clean:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Mobile number or email is required to delete account.",
+        )
+
+    clauses = []
+    if digits:
+        clauses.append(WebsiteUser.mobile == digits)
+    if email_clean:
+        clauses.append(func.lower(WebsiteUser.email) == email_clean)
+
+    now = datetime.now(timezone.utc)
+    users = (await db.execute(select(WebsiteUser).where(or_(*clauses)))).scalars().all()
+    if users:
+        for u in users:
+            u.deleted_at = now
+            u.is_active = False
+    else:
+        user_uid = f"USR-{digits[-6:]}" if digits else f"USR-{secrets.token_hex(4).upper()}"
+        db.add(
+            WebsiteUser(
+                user_uid=user_uid,
+                name="Website User",
+                mobile=digits or None,
+                email=email_clean or None,
+                provider="whatsapp" if digits else "email",
+                is_active=False,
+                deleted_at=now,
+            )
+        )
+
+    if digits:
+        _OTP_STORE.pop(digits, None)
+
+    await db.commit()
+    return {
+        "deleted": True,
+        "deleted_at": now.isoformat(),
+        "message": "Your account has been deleted.",
     }
 
 
@@ -629,6 +773,8 @@ async def submit_public_property(
         furnished_type=payload.furnishing or "0",
         expected_price=payload.expected_price,
         is_exclusive=1 if payload.is_exclusive else 0,
+        hide_owner_phone=1 if payload.hide_owner_phone else 0,
+        is_associate_listing=1 if payload.is_associate_listing else 0,
         description=full_desc or None,
         verified_status=0,
         is_active=0,
@@ -655,6 +801,14 @@ async def submit_public_property(
     await db.refresh(prop)
     await cache_delete_prefix("pub:props:")
     await cache_delete_prefix("pub:prop:")
+
+    if payload.whatsapp_opt_in:
+        await SafetyGuardrailsService(db).register_consent(
+            mobile=mobile,
+            channel="WHATSAPP",
+            is_opted_in=True,
+            source="WEBSITE_PROPERTY_SUBMIT",
+        )
 
     return {
         "submitted": True,

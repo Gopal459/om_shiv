@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { getStoredUser, hasPermission } from '../utils/permissions';
+import { getStoredUser, hasPermission, isSuperAdmin } from '../utils/permissions';
 import {
   ResponsiveContainer,
   BarChart,
@@ -1016,7 +1016,7 @@ export const OpportunitiesHub: React.FC = () => {
                 Create Opportunity
               </button>
             )}
-            {hasPermission(getStoredUser(), 'opportunities', 'export') && (
+            {isSuperAdmin(getStoredUser()) && (
               <button
                 type="button"
                 onClick={handleExportXls}

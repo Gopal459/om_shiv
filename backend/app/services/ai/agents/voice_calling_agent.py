@@ -263,6 +263,27 @@ class VoiceCallingAgent:
         lead.last_contacted_at = datetime.now(timezone.utc)
         lead.is_untouched = False
 
+        # Capture spoken Creator tracking code (e.g. "PR-RAHUL21") if unattributed
+        import re as _re
+        code_match = _re.search(r"\b(PR-[A-Z0-9]{3,20})\b", transcript or "", _re.IGNORECASE)
+        if code_match and not lead.partner_id:
+            from app.models.franchise import ChannelPartner
+
+            ref_code = code_match.group(1).upper()
+            creator = (
+                await self.db.execute(
+                    select(ChannelPartner).where(
+                        ChannelPartner.tracking_code == ref_code,
+                        ChannelPartner.deleted_at.is_(None),
+                    )
+                )
+            ).scalar_one_or_none()
+            if creator:
+                lead.partner_id = creator.id
+                lead.referral_code = ref_code
+                lead.source_owner_type = "CREATOR"
+                lead.source_owner_id = str(creator.id)
+
         note_parts = [f"Voice Call Transcript processed ({call_duration}s)"]
         if recording_url:
             note_parts.append(f"Recording: {recording_url}")

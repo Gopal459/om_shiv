@@ -1,0 +1,66 @@
+'use client';
+
+import React from 'react';
+
+interface ConsentCheckboxesProps {
+  termsAccepted: boolean;
+  onTermsChange: (checked: boolean) => void;
+  marketingConsent: boolean;
+  onMarketingChange: (checked: boolean) => void;
+  compact?: boolean;
+}
+
+/**
+ * Dual unchecked-by-default consent checkboxes for Enquiry and Signup forms:
+ * 1. Mandatory Terms of Use & Privacy Policy acceptance
+ * 2. Optional marketing updates & offers consent
+ */
+export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
+  termsAccepted,
+  onTermsChange,
+  marketingConsent,
+  onMarketingChange,
+  compact = false,
+}) => {
+  const textSize = compact ? 'text-[11px]' : 'text-xs';
+
+  return (
+    <div className="space-y-2 pt-0.5">
+      <label className={`flex items-start gap-2 ${textSize} text-slate-600 cursor-pointer select-none`}>
+        <input
+          type="checkbox"
+          required
+          checked={termsAccepted}
+          onChange={(e) => onTermsChange(e.target.checked)}
+          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#291BB0] focus:ring-[#291BB0] shrink-0"
+        />
+        <span>
+          I agree to the{' '}
+          <span className="font-semibold text-slate-800 underline underline-offset-2">
+            Terms of Use
+          </span>{' '}
+          and{' '}
+          <span className="font-semibold text-slate-800 underline underline-offset-2">
+            Privacy Policy
+          </span>{' '}
+          <span className="text-[#F04B42]">*</span>
+        </span>
+      </label>
+
+      <label className={`flex items-start gap-2 ${textSize} text-slate-600 cursor-pointer select-none`}>
+        <input
+          type="checkbox"
+          checked={marketingConsent}
+          onChange={(e) => onMarketingChange(e.target.checked)}
+          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#291BB0] focus:ring-[#291BB0] shrink-0"
+        />
+        <span>
+          Send me property updates and offers{' '}
+          <span className="text-slate-400">(Optional)</span>
+        </span>
+      </label>
+    </div>
+  );
+};
+
+export default ConsentCheckboxes;

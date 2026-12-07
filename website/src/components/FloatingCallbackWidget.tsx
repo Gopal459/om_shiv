@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { submitCallback } from '@/lib/api';
+import { ConsentCheckboxes } from '@/components/ConsentCheckboxes';
 
 const PROMISE_ITEMS = [
   { label: 'Assured\nPrivacy', icon: ShieldCheck },
@@ -30,6 +31,8 @@ export const FloatingCallbackWidget: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,20 +45,35 @@ export const FloatingCallbackWidget: React.FC = () => {
       setErrorMsg('Please enter a valid 10-digit mobile number.');
       return;
     }
+    if (!termsAccepted) {
+      setErrorMsg('Please agree to the Terms of Use and Privacy Policy.');
+      return;
+    }
 
     setSubmitting(true);
     setSuccessMsg(null);
     setErrorMsg(null);
     try {
+      const refMatch =
+        typeof document !== 'undefined'
+          ? document.cookie.match(/(?:^|;\s*)am_ref=([^;]+)/)
+          : null;
+      const refCode = refMatch ? decodeURIComponent(refMatch[1]) : undefined;
+      const noteParts = [message.trim(), refCode ? `[Ref: ${refCode}]` : ''].filter(Boolean);
+
       await submitCallback({
         name: name.trim(),
         mobile_number: cleanMobile,
-        message: message.trim() || undefined,
+        message: noteParts.join(' ') || undefined,
+        terms_accepted: termsAccepted,
+        marketing_consent: marketingConsent,
       });
       setSuccessMsg('Callback requested! Our AlwarMap advisor will call you shortly.');
       setName('');
       setMobile('');
       setMessage('');
+      setTermsAccepted(false);
+      setMarketingConsent(false);
     } catch (err: unknown) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Could not submit callback request. Please try again.'
@@ -170,6 +188,14 @@ export const FloatingCallbackWidget: React.FC = () => {
                   })}
                 </div>
               </div>
+
+              <ConsentCheckboxes
+                termsAccepted={termsAccepted}
+                onTermsChange={setTermsAccepted}
+                marketingConsent={marketingConsent}
+                onMarketingChange={setMarketingConsent}
+                compact
+              />
 
               <button
                 type="submit"

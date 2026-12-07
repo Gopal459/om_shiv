@@ -35,9 +35,10 @@ import {
   RefreshCw,
   PlusCircle,
   Filter,
+  ShieldCheck,
 } from 'lucide-react';
 import { AdminTab } from '../layouts/AdminLayout';
-import { getStoredUser, hasPermission } from '../utils/permissions';
+import { getStoredUser, hasPermission, isSuperAdmin } from '../utils/permissions';
 
 interface AdminDashboardProps {
   onNavigate?: (tab: AdminTab) => void;
@@ -51,6 +52,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     verificationCount: 2,
     recycleCount: 0,
   });
+  const [governance, setGovernance] = useState<any | null>(null);
+  const superAdmin = isSuperAdmin(getStoredUser());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -81,11 +84,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         ? { Authorization: `Bearer ${token}` }
         : {};
 
-      const [staffRes, myWorkRes, recycleRes] = await Promise.all([
+      const [staffRes, myWorkRes, recycleRes, govRes] = await Promise.all([
         fetch('/v1/admin/staff', { headers }).then((r) => (r.ok ? r.json() : [])),
         fetch('/v1/leads/my-work', { headers }).then((r) => (r.ok ? r.json() : [])),
         fetch('/v1/admin/recycle-bin', { headers }).then((r) => (r.ok ? r.json() : [])),
+        superAdmin
+          ? fetch('/v1/auth/admin/governance-tracking', { headers }).then((r) =>
+              r.ok ? r.json() : null
+            )
+          : Promise.resolve(null),
       ]);
+      if (govRes) setGovernance(govRes);
 
       const untouched = Array.isArray(myWorkRes)
         ? myWorkRes.filter((l: any) => l.is_untouched).length
@@ -741,6 +750,177 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
           </div>
         </div>
       </div>
+
+      {/* 6. SUPER ADMIN GOVERNANCE & COMPLIANCE TRACKING (ONLY SUPER_ADMIN) */}
+      {superAdmin && governance && (
+        <div className="bg-white dark:bg-slate-900 border border-[#291BB0]/25 dark:border-indigo-900/60 rounded-3xl p-6 shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-[#291BB0] dark:text-indigo-400" />
+                <span>Super Admin Governance &amp; Compliance Tracking</span>
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Live enforcement across all 8 rules: mandatory lead source, first-recorded owner, Admin-only exports, registry-only payouts, and full audit trail.
+              </p>
+            </div>
+            <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-[#291BB0]/10 text-[#291BB0] dark:text-indigo-300 border border-[#291BB0]/20 w-fit">
+              SUPER_ADMIN ONLY
+            </span>
+          </div>
+
+          {/* 5 Summary Rule Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-1">
+              <div className="text-[11px] font-bold text-slate-500 uppercase">1. Lead Sources</div>
+              <div className="text-2xl font-black text-slate-900 dark:text-white">
+                {governance.lead_sources?.total_leads ?? 0}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Explicit UNKNOWN:{' '}
+                <span className="font-bold text-amber-600">
+                  {governance.lead_sources?.unknown_source_count ?? 0}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-1">
+              <div className="text-[11px] font-bold text-slate-500 uppercase">5. First-Recorded Wins</div>
+              <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                {governance.attribution?.first_recorded_locked_count ?? 0}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Repeat overwrites blocked:{' '}
+                <span className="font-bold text-slate-700 dark:text-slate-300">
+                  {governance.attribution?.repeat_inquiry_blocked_overwrites ?? 0}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-1">
+              <div className="text-[11px] font-bold text-slate-500 uppercase">4. Admin Exports Logged</div>
+              <div className="text-2xl font-black text-[#291BB0] dark:text-indigo-400">
+                {governance.exports?.total_exports ?? 0}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Admin-only export enforced
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-1">
+              <div className="text-[11px] font-bold text-slate-500 uppercase">6-7. Registry Payouts</div>
+              <div className="text-2xl font-black text-slate-900 dark:text-white">
+                {governance.payouts?.settled_count ?? 0}{' '}
+                <span className="text-xs font-semibold text-slate-500">
+                  (Pending: {governance.payouts?.pending_count ?? 0})
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Unknown creator (₹0):{' '}
+                <span className="font-bold text-rose-500">
+                  {governance.payouts?.unknown_creator_no_payout_leads ?? 0}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-1">
+              <div className="text-[11px] font-bold text-slate-500 uppercase">3 &amp; 8. Recovery &amp; Config</div>
+              <div className="text-2xl font-black text-slate-900 dark:text-white">
+                {(governance.security_and_settings?.recoverable_leads ?? 0) +
+                  (governance.security_and_settings?.recoverable_properties ?? 0)}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Dynamic Settings:{' '}
+                <span className="font-bold text-emerald-600">
+                  {governance.security_and_settings?.dynamic_settings_count ?? 0}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Source Breakdown Pills */}
+          {Array.isArray(governance.lead_sources?.breakdown) &&
+            governance.lead_sources.breakdown.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold text-slate-500 uppercase mr-1">
+                  Source Breakdown:
+                </span>
+                {governance.lead_sources.breakdown.map((s: any) => (
+                  <span
+                    key={s.source}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    {s.source}: <strong className="text-[#291BB0] dark:text-indigo-300">{s.count}</strong>
+                  </span>
+                ))}
+              </div>
+            )}
+
+          {/* Recent Movements & Export Audit Logs */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase">
+                2. Recent Lead Movements (Who / What / When)
+              </div>
+              <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                {(governance.movements || []).slice(0, 8).map((m: any) => (
+                  <div
+                    key={m.id}
+                    className="text-[11px] p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-mono font-bold text-[#291BB0] dark:text-indigo-300">
+                        {m.lead_id}
+                      </span>{' '}
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        [{m.action_type}]
+                      </span>{' '}
+                      <span className="text-slate-500 truncate">
+                        {m.note || m.outcome || ''}
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                      {m.who}
+                    </span>
+                  </div>
+                ))}
+                {(!governance.movements || governance.movements.length === 0) && (
+                  <p className="text-xs text-slate-400">No recent movements recorded yet.</p>
+                )}
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase">
+                4. Recent Admin Exports &amp; Config Audit Trail
+              </div>
+              <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                {(governance.audit_logs || []).slice(0, 8).map((log: any) => (
+                  <div
+                    key={log.id}
+                    className="text-[11px] p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                        {log.key}
+                      </span>{' '}
+                      <span className="text-slate-500 truncate">
+                        {log.reason || 'Updated'}
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                      {log.who}
+                    </span>
+                  </div>
+                ))}
+                {(!governance.audit_logs || governance.audit_logs.length === 0) && (
+                  <p className="text-xs text-slate-400">No audit entries yet.</p>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

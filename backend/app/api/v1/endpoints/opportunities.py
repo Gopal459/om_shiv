@@ -12,6 +12,7 @@ from app.core.database import get_db
 from app.models.identity import Employee
 from app.models.opportunities import OPPORTUNITY_STATUSES
 from app.services.callback_service import validate_mobile_input, validate_non_blank_input
+from app.services.governance_service import require_admin_and_log_export
 from app.services.opportunity_service import (
     ALLOWED_CUSTOMER_TYPES,
     ALLOWED_LOANABLE,
@@ -279,6 +280,9 @@ async def export_opportunities(
     db: AsyncSession = Depends(get_db),
     actor: Employee = Depends(get_current_employee),
 ) -> Response:
+    await require_admin_and_log_export(
+        db, actor, module="OPPORTUNITIES", filter_summary=f"tab={tab}, search={search or ''}"
+    )
     xls_html = await opportunity_service.export_opportunities_xls(
         db, actor, tab=tab, search=search
     )

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Loader2, ShieldCheck, UserRound, Zap } from 'lucide-react';
 import { submitProjectLead } from '@/lib/api';
+import { ConsentCheckboxes } from '@/components/ConsentCheckboxes';
 
 export const ProjectEnquiryForm: React.FC<{
   projectId: number;
@@ -13,7 +14,8 @@ export const ProjectEnquiryForm: React.FC<{
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
-  const [agreed, setAgreed] = useState(true);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -29,8 +31,8 @@ export const ProjectEnquiryForm: React.FC<{
       setErrorMsg('Please enter a valid 10-digit mobile number.');
       return;
     }
-    if (!agreed) {
-      setErrorMsg('Please accept the Terms & Conditions to proceed.');
+    if (!termsAccepted) {
+      setErrorMsg('Please agree to the Terms of Use and Privacy Policy to continue.');
       return;
     }
 
@@ -38,16 +40,27 @@ export const ProjectEnquiryForm: React.FC<{
     setSuccessMsg(null);
     setErrorMsg(null);
     try {
+      const refMatch =
+        typeof document !== 'undefined'
+          ? document.cookie.match(/(?:^|;\s*)am_ref=([^;]+)/)
+          : null;
+      const refCode = refMatch ? decodeURIComponent(refMatch[1]) : undefined;
+
       const res = await submitProjectLead({
         project_id: projectId,
         contact_name: name.trim(),
         contact_mobile: digits,
         contact_email: email.trim() || undefined,
+        terms_accepted: termsAccepted,
+        marketing_consent: marketingConsent,
+        ...(refCode ? { referral_code: refCode } : {}),
       });
       setSuccessMsg(res.message);
       setName('');
       setMobile('');
       setEmail('');
+      setTermsAccepted(false);
+      setMarketingConsent(false);
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to submit project enquiry.');
     } finally {
@@ -123,15 +136,13 @@ export const ProjectEnquiryForm: React.FC<{
             />
           </div>
 
-          <label className="flex items-center gap-2 text-[11px] text-slate-500 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={agreed}
-              onChange={(e) => setAgreed(e.target.checked)}
-              className="rounded border-slate-300"
-            />
-            <span>By submitting I accept AlwarMap T&amp;C</span>
-          </label>
+          <ConsentCheckboxes
+            termsAccepted={termsAccepted}
+            onTermsChange={setTermsAccepted}
+            marketingConsent={marketingConsent}
+            onMarketingChange={setMarketingConsent}
+            compact
+          />
 
           <button
             type="submit"

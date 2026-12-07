@@ -116,6 +116,18 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                         <ShieldCheck className="w-3.5 h-3.5" />
                         Verified by AlwarMap.com
                       </span>
+                      {prop.is_associate_listing && (
+                        <div className="mt-1.5">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
+                            Associate Listing
+                          </span>
+                        </div>
+                      )}
+                      {prop.hide_owner_phone && (
+                        <div className="mt-1 text-[11px] font-semibold text-slate-500">
+                          Owner phone number hidden — enquire via AlwarMap
+                        </div>
+                      )}
                     </div>
                   </div>
 

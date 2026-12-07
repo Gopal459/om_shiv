@@ -74,6 +74,13 @@ async def post_meta_lead(
             if isinstance(val, dict):
                 lead_payload = {**val, **payload}
 
+    # Extract creator tracking code (PR-XXXX) from Instagram DM/comment if present
+    raw_text = str(lead_payload.get("text") or lead_payload.get("message") or lead_payload.get("comment") or "")
+    import re as _re
+    code_match = _re.search(r"\b(PR-[A-Z0-9]{3,20})\b", raw_text, _re.IGNORECASE)
+    if code_match and not lead_payload.get("referral_code"):
+        lead_payload["referral_code"] = code_match.group(1).upper()
+
     agent = MetaLeadAgent(db)
     result = await agent.process_meta_lead(lead_payload, channel="META_LEAD_ADS")
     return result
@@ -105,6 +112,13 @@ async def post_instagram_lead(
             msg = messaging[0]
             if isinstance(msg, dict):
                 lead_payload = {**msg, **payload}
+
+    # Extract creator tracking code (PR-XXXX) from Instagram DM/comment if present
+    raw_text = str(lead_payload.get("text") or lead_payload.get("message") or lead_payload.get("comment") or "")
+    import re as _re
+    code_match = _re.search(r"\b(PR-[A-Z0-9]{3,20})\b", raw_text, _re.IGNORECASE)
+    if code_match and not lead_payload.get("referral_code"):
+        lead_payload["referral_code"] = code_match.group(1).upper()
 
     agent = MetaLeadAgent(db)
     result = await agent.process_meta_lead(lead_payload, channel="INSTAGRAM")

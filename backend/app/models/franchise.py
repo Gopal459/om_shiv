@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -127,6 +127,16 @@ class ChannelPartner(Base):
     social_handle: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
     is_top_creator: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     monthly_retainer_amount: Mapped[float] = mapped_column(Numeric(12, 2), default=0.0, nullable=False)
+    terms_accepted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # 5. Lifecycle, Zones & Compliance fields (Spec Section 4.1 & 5)
+    cp_status: Mapped[str] = mapped_column(
+        String(24), default="ACTIVE", index=True, nullable=False
+    )  # APPLIED, SCREENED, TRAINED, CERTIFIED, ACTIVE, INACTIVE, EXITED, SUSPENDED
+    zones: Mapped[List[str]] = mapped_column(JSON, default=list, nullable=False)
+    access_level: Mapped[str] = mapped_column(String(24), default="L1", nullable=False)
+    last_visit_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    agreement_file: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -186,6 +196,11 @@ class PartnerPayout(Base):
         String(32), default="PENDING", nullable=False, index=True
     )  # PENDING, APPROVED, SETTLED
     paid_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    deal_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    due_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    tds_amount: Mapped[float] = mapped_column(Numeric(14, 2), default=0.0, nullable=False)
+    gst_amount: Mapped[float] = mapped_column(Numeric(14, 2), default=0.0, nullable=False)
+    clawback_flag: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -243,5 +258,88 @@ class CPMediatedMeeting(Base):
         "ChannelPartner",
         back_populates="meetings",
         lazy="selectin",
+    )
+
+
+class CPScreening(Base):
+    """CP screening questionnaire and 2 references (APPLIED -> SCREENED)."""
+    __tablename__ = "cp_screening"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    cp_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("channel_partners.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    answers_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    references_json: Mapped[List[Dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    screened_by: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    result: Mapped[str] = mapped_column(String(24), default="PENDING", nullable=False)  # PENDING, APPROVED, REJECTED
+    date: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+
+class CPWarning(Base):
+    """Escalating CP warnings: VERBAL -> WRITTEN -> FORMAL."""
+    __tablename__ = "warnings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    cp_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("channel_partners.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    level: Mapped[str] = mapped_column(String(24), nullable=False)  # VERBAL, WRITTEN, FORMAL
+    note: Mapped[str] = mapped_column(Text, nullable=False)
+    issued_by: Mapped[str] = mapped_column(String(32), nullable=False)
+    ts: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+
+class Deal(Base):
+    """Documented deal / registry record driving partner payouts & clawbacks."""
+    __tablename__ = "deals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    lead_id: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    listing_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    buyer_side_owner: Mapped[str] = mapped_column(String(64), default="TEAM", nullable=False)  # TEAM, CP:<id>, CREATOR:<id>
+    seller_side_owner: Mapped[str] = mapped_column(String(64), default="TEAM", nullable=False)
+    commission_received: Mapped[float] = mapped_column(Numeric(14, 2), default=0.0, nullable=False)
+    registry_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="PENDING", nullable=False, index=True)  # PENDING, REGISTRY_DONE, CANCELLED
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+
+class ListingCreatorMap(Base):
+    """Maps a property listing to creator reels for fallback attribution."""
+    __tablename__ = "listing_creator_map"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    listing_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    creator_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("channel_partners.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    reel_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    ts: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+
+class AttributionClaim(Base):
+    """Creator claim for unattributed leads with proof (within X days)."""
+    __tablename__ = "claims"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    lead_id: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    creator_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("channel_partners.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    proof_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="PENDING", nullable=False, index=True)  # PENDING, APPROVED, REJECTED
+    reviewed_by: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    reviewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )
 

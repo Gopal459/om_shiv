@@ -483,6 +483,28 @@ async def validate_and_create_payout(
     fy = current_fiscal_year()
     final_commission = commission_amount
 
+    # Rule 7: Unknown creator/partner = no payout (full commission stays with Propira)
+    if (partner.partner_code or "").strip().upper() == "UNKNOWN":
+        final_commission = 0.0
+
+    # Rule 6: If a lead is linked to any payout, it must be in a documented registry/converted stage
+    if lead_id and lead_id.strip() and not (partner.cp_type == "REFERRAL_PARTNER" or norm_type == "REFERRAL_FIXED"):
+        linked_lead = (
+            await db.execute(
+                select(Lead).where(
+                    Lead.lead_id == lead_id.strip(),
+                    Lead.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if linked_lead and (linked_lead.stage or "").upper() not in REGISTERED_LEAD_STAGES:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Payout is unlocked ONLY after documented registry/conversion (current stage: {linked_lead.stage}).",
+            )
+        if linked_lead and (linked_lead.source or "").strip().upper() == "UNKNOWN" and not linked_lead.partner_id:
+            final_commission = 0.0
+
     # Referral Partner strict rules: Registry-only + Annual cap
     if partner.cp_type == "REFERRAL_PARTNER" or norm_type == "REFERRAL_FIXED":
         norm_type = "REFERRAL_FIXED"
@@ -521,9 +543,12 @@ async def validate_and_create_payout(
         if final_commission <= 0:
             final_commission = float(partner.fixed_reward_amount or 0)
 
-    # Broker CP default co-broking split calculation if 0 provided
-    elif partner.cp_type == "BROKER_CP" and norm_type in {"CO_BROKING", "COMMISSION"}:
+    # Broker CP & Active CP co-broking split
+    elif partner.cp_type in {"BROKER_CP", "ACTIVE_CP"} and norm_type in {"CO_BROKING", "COMMISSION"}:
         norm_type = "CO_BROKING"
+    # Creator Partner share of Propira commission
+    elif partner.cp_type == "CREATOR_PARTNER" and norm_type == "COMMISSION":
+        norm_type = "CREATOR_ATTRIBUTION"
 
     code = await next_franchise_code(db, PartnerPayout, PartnerPayout.payout_code, "PAY")
     now = datetime.now(timezone.utc)

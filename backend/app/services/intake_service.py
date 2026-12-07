@@ -7,9 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_, desc
 from fastapi import HTTPException, status
 
-from app.models.leads import Lead, LeadSequence, LeadActivity, TblLead
+from app.models.leads import AttributionEvent, Lead, LeadSequence, LeadActivity, TblLead
 from app.models.inquiries import WebsiteInquiry
-from app.models.settings import SystemSetting
+from app.models.settings import AuditLog, SystemSetting
 from app.models.franchise import ChannelPartner
 
 logger = logging.getLogger(__name__)
@@ -102,8 +102,15 @@ class IntakeService:
         referral_code: Optional[str] = None,
         partner_id: Optional[int] = None,
         accompanied_by: Optional[str] = None,
+        function: Optional[str] = None,
+        source_channel: Optional[str] = None,
+        source_owner_type: Optional[str] = None,
+        source_owner_id: Optional[str] = None,
+        source_detail: Optional[str] = None,
+        consent_flag: bool = False,
     ) -> Dict[str, Any]:
         """Ingest an inbound lead with normalization, test suppression, and 24h deduplication."""
+        clean_source = (source or "").strip() or "UNKNOWN"
         normalized_mobile = normalize_phone(mobile)
 
         # 1. Test Number Suppression
@@ -137,10 +144,20 @@ class IntakeService:
                     "is_untouched": existing_idem.is_untouched,
                 }
 
-        # 3. 24-Hour Same-Property Deduplication
-        # Same customer + same property within 24h = update existing request + log activity.
-        # Same customer + different property = create a new request under the same mobile group.
-        cutoff_time = datetime.now(timezone.utc) - timedelta(hours=24)
+        # 3. Configurable N-day Deduplication / Attribution Engine
+        dedup_setting = (
+            await db.execute(
+                select(SystemSetting).where(SystemSetting.key == "lead_dedup_window_days")
+            )
+        ).scalar_one_or_none()
+        dedup_days = 30
+        if dedup_setting and dedup_setting.value is not None:
+            try:
+                dedup_days = max(1, int(dedup_setting.value))
+            except (TypeError, ValueError):
+                dedup_days = 30
+
+        cutoff_time = datetime.now(timezone.utc) - timedelta(days=dedup_days)
         stmt_dedup = (
             select(Lead)
             .where(
@@ -177,7 +194,8 @@ class IntakeService:
                 existing_lead.preferred_city = preferred_city
             if preferred_locality:
                 existing_lead.preferred_locality = preferred_locality
-            if assigned_to:
+            # First-recorded wins: only set assigned_to if lead has no owner yet
+            if assigned_to and not existing_lead.assigned_to:
                 existing_lead.assigned_to = assigned_to
             existing_lead.updated_at = datetime.now(timezone.utc)
 
@@ -186,17 +204,28 @@ class IntakeService:
                 lead_id=existing_lead.lead_id,
                 action_type="REPEAT_INQUIRY",
                 outcome="Existing Request Updated",
-                note=f"Repeat inquiry for {property_label} via source {source}; existing request updated",
+                note=f"Repeat inquiry for {property_label} via source {clean_source}; existing request updated (first-recorded owner preserved)",
                 logged_by="SYSTEM",
             )
             db.add(activity)
+            db.add(
+                AttributionEvent(
+                    lead_id=existing_lead.lead_id,
+                    owner_type=(source_owner_type or existing_lead.source_owner_type or "UNKNOWN").upper(),
+                    owner_id=source_owner_id or existing_lead.source_owner_id,
+                    channel=(source_channel or clean_source or "UNKNOWN").upper()[:32],
+                    raw_payload={"source": clean_source, "referral_code": referral_code},
+                )
+            )
             await db.commit()
 
+            reg_dt = existing_lead.attributed_at or existing_lead.created_at
             return {
                 "lead_id": existing_lead.lead_id,
                 "is_duplicate": True,
                 "is_test": existing_lead.is_test,
                 "status": "duplicate",
+                "already_registered_date": reg_dt.date().isoformat() if reg_dt else None,
                 "full_name": existing_lead.full_name,
                 "mobile": existing_lead.mobile,
                 "stage": existing_lead.stage,
@@ -224,6 +253,22 @@ class IntakeService:
             if cp_obj and cp_obj.cp_type == "ACTIVE_CP" and cp_obj.active_level == "L1" and not accompanied_by:
                 logger.info("L1 Active CP lead created; visit requires accompanied Omshiv staff.")
 
+        fn_map = {"BUYER": "BUY", "SELLER": "SELL", "OWNER": "SELL", "TENANT": "RENT", "PG": "PG"}
+        resolved_function = (function or fn_map.get((lead_type or "").upper(), "OTHER")).upper()[:32]
+        resolved_channel = (source_channel or clean_source or "UNKNOWN").upper()[:32]
+        if source_owner_type:
+            resolved_owner_type = source_owner_type.upper()[:32]
+        elif resolved_partner_id:
+            resolved_owner_type = "CP"
+        elif assigned_to:
+            resolved_owner_type = "TEAM"
+        elif clean_source == "UNKNOWN":
+            resolved_owner_type = "UNKNOWN"
+        else:
+            resolved_owner_type = "ORGANIC"
+        resolved_owner_id = source_owner_id or (str(resolved_partner_id) if resolved_partner_id else assigned_to)
+        now_ts = datetime.now(timezone.utc)
+
         new_lead = Lead(
             lead_id=lead_id,
             idempotency_key=idempotency_key,
@@ -231,7 +276,15 @@ class IntakeService:
             mobile=normalized_mobile,
             email=email,
             lead_type=lead_type,
-            source=source,
+            source=clean_source,
+            function=resolved_function,
+            source_channel=resolved_channel,
+            source_owner_type=resolved_owner_type,
+            source_owner_id=resolved_owner_id,
+            source_detail=source_detail or clean_ref or related_listing_id,
+            attributed_at=now_ts,
+            locked=True,
+            consent_flag=bool(consent_flag),
             related_listing_id=related_listing_id,
             related_project_id=related_project_id,
             assigned_to=assigned_to,
@@ -251,15 +304,43 @@ class IntakeService:
         db.add(new_lead)
         await db.flush()
 
-        # Log intake activity
+        # Log intake activity, attribution_events, and append-only audit_log
         activity = LeadActivity(
             lead_id=new_lead.lead_id,
             action_type="INTAKE",
             outcome="Lead Ingested",
-            note=f"New inbound lead created via {source}",
+            note=f"New inbound lead created via {clean_source}",
             logged_by="SYSTEM",
         )
         db.add(activity)
+        db.add(
+            AttributionEvent(
+                lead_id=new_lead.lead_id,
+                owner_type=resolved_owner_type,
+                owner_id=resolved_owner_id,
+                channel=resolved_channel,
+                raw_payload={"source": clean_source, "function": resolved_function},
+                ts=now_ts,
+            )
+        )
+        db.add(
+            AuditLog(
+                entity_name="leads",
+                entity_id=new_lead.lead_id,
+                action="CREATE",
+                old_state=None,
+                new_state={
+                    "function": resolved_function,
+                    "source_channel": resolved_channel,
+                    "source_owner_type": resolved_owner_type,
+                    "source_owner_id": resolved_owner_id,
+                    "locked": True,
+                },
+                performed_by=assigned_to or "SYSTEM",
+                actor_role="SYSTEM",
+                timestamp=now_ts,
+            )
+        )
         await db.commit()
         await db.refresh(new_lead)
 
@@ -272,6 +353,8 @@ class IntakeService:
             "mobile": new_lead.mobile,
             "stage": new_lead.stage,
             "is_untouched": new_lead.is_untouched,
+            "attributed_at": new_lead.attributed_at.isoformat() if new_lead.attributed_at else None,
+            "locked": new_lead.locked,
         }
 
     async def create_website_inquiry(

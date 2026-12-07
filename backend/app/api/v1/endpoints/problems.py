@@ -11,6 +11,7 @@ from app.api.v1.endpoints.callbacks import get_current_employee
 from app.core.database import get_db
 from app.models.identity import Employee
 from app.services.problem_service import problem_service
+from app.services.governance_service import require_admin_and_log_export
 
 router = APIRouter(prefix="/v1/problems", tags=["problems"])
 
@@ -107,6 +108,9 @@ async def export_problems(
     db: AsyncSession = Depends(get_db),
     actor: Employee = Depends(get_current_employee),
 ) -> Response:
+    await require_admin_and_log_export(
+        db, actor, module="PROBLEMS", filter_summary=f"status={status}, search={search or ''}"
+    )
     xls_html = await problem_service.export_problems_xls(
         db,
         actor,

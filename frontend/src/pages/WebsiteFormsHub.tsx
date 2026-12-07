@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { getStoredUser, hasAnyPermission } from '../utils/permissions';
+import { getStoredUser, hasAnyPermission, isSuperAdmin } from '../utils/permissions';
 import {
   AlertCircle,
   AlertTriangle,
@@ -895,7 +895,7 @@ export const WebsiteFormsHub: React.FC = () => {
                     New Callback
                   </button>
                 )}
-                {hasAnyPermission(getStoredUser(), [['website_forms', 'export'], ['website_forms', 'manage']]) && (
+                {isSuperAdmin(getStoredUser()) && (
                   <button
                     type="button"
                     onClick={handleExportXls}

@@ -269,6 +269,8 @@ class TblProperty(Base):
     document_submit: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     document_approve_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     is_exclusive: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    hide_owner_phone: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    is_associate_listing: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     sold_status: Mapped[int] = mapped_column(Integer, default=0, nullable=False)  # 0=>Available, 1=>Sold, 2=>Expired
     sold_request_sent: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     delete_request_sent: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

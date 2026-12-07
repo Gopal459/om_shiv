@@ -5,6 +5,7 @@ import { WishlistProvider } from '@/context/WishlistContext';
 import { AuthProvider } from '@/context/AuthContext';
 import { FloatingCallbackWidget } from '@/components/FloatingCallbackWidget';
 import { FloatingDocsAIButton } from '@/components/FloatingDocsAIButton';
+import { CookieConsentBanner } from '@/components/CookieConsentBanner';
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -68,6 +69,7 @@ export default function RootLayout({
             {children}
             <FloatingDocsAIButton />
             <FloatingCallbackWidget />
+            <CookieConsentBanner />
           </WishlistProvider>
         </AuthProvider>
       </body>

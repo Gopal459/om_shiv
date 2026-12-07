@@ -32,6 +32,11 @@ from app.workers.ai_scheduler import (
     run_property_alert_queue,
     run_call_retry_cycle,
     run_pii_retention_purge,
+    run_cp_activity_and_expiry_cycle,
+    run_creator_level_upgrade_cycle,
+    run_db_backup_and_verify,
+    run_monthly_partner_statements_cycle,
+    run_quarterly_cp_exit_flag_cycle,
 )
 
 logger = logging.getLogger(__name__)
@@ -67,6 +72,7 @@ async def verify_cron_secret(
 
 class RetentionPurgeRequest(BaseModel):
     retention_days: int = 90
+    recording_retention_days: int = 365
 
 
 # ---------------------------------------------------------------------------
@@ -164,7 +170,11 @@ async def retention_purge(
     """
     try:
         async with db.begin():
-            result = await run_pii_retention_purge(db, retention_days=body.retention_days)
+            result = await run_pii_retention_purge(
+                db,
+                retention_days=body.retention_days,
+                recording_retention_days=body.recording_retention_days,
+            )
         logger.info("[ai_cron] retention-purge completed: %s", result)
         return {"status": "ok", "detail": result}
     except Exception as exc:
@@ -173,3 +183,61 @@ async def retention_purge(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Retention purge failed: {exc}",
         )
+
+
+@router.post(
+    "/cp-lifecycle",
+    summary="Run daily CP inactivity (30d) & lead validity expiry cron",
+    response_model=None,
+    dependencies=[Depends(verify_cron_secret)],
+)
+async def cp_lifecycle_cron(db: AsyncSession = Depends(get_db)):
+    async with db.begin():
+        result = await run_cp_activity_and_expiry_cycle(db)
+    return {"status": "ok", "detail": result}
+
+
+@router.post(
+    "/creator-levels",
+    summary="Run daily Creator Partner L1->L2->L3 level upgrade cron",
+    response_model=None,
+    dependencies=[Depends(verify_cron_secret)],
+)
+async def creator_levels_cron(db: AsyncSession = Depends(get_db)):
+    async with db.begin():
+        result = await run_creator_level_upgrade_cycle(db)
+    return {"status": "ok", "detail": result}
+
+
+@router.post(
+    "/db-backup",
+    summary="Run daily DB backup & restore verification",
+    response_model=None,
+    dependencies=[Depends(verify_cron_secret)],
+)
+async def db_backup_cron():
+    result = run_db_backup_and_verify()
+    return {"status": "ok", "detail": result}
+
+
+@router.post(
+    "/quarterly-cp-exit",
+    summary="Flag CPs inactive for 2 consecutive quarters (180d) as EXITED",
+    response_model=None,
+    dependencies=[Depends(verify_cron_secret)],
+)
+async def quarterly_cp_exit_cron(db: AsyncSession = Depends(get_db)):
+    async with db.begin():
+        result = await run_quarterly_cp_exit_flag_cycle(db)
+    return {"status": "ok", "detail": result}
+
+
+@router.post(
+    "/monthly-statements",
+    summary="Generate monthly payout statements per CP and Creator (1st of month)",
+    response_model=None,
+    dependencies=[Depends(verify_cron_secret)],
+)
+async def monthly_statements_cron(db: AsyncSession = Depends(get_db)):
+    result = await run_monthly_partner_statements_cycle(db)
+    return {"status": "ok", "detail": result}

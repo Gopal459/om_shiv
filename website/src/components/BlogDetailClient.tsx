@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { PublicBlog } from '@/types/website';
 import { API_BASE, submitCallback } from '@/lib/api';
+import { ConsentCheckboxes } from '@/components/ConsentCheckboxes';
 
 interface BlogDetailClientProps {
   blog: PublicBlog;
@@ -66,6 +67,8 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
   const [cbMobile, setCbMobile] = useState('');
   const [cbSubmitting, setCbSubmitting] = useState(false);
   const [cbStatus, setCbStatus] = useState<string | null>(null);
+  const [cbTermsAccepted, setCbTermsAccepted] = useState(false);
+  const [cbMarketingConsent, setCbMarketingConsent] = useState(false);
 
   const shareUrl =
     typeof window !== 'undefined' ? window.location.href : `https://alwarmap.com/blogs/${blog.slug}`;
@@ -121,6 +124,10 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
   const handleSidebarCallback = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cbName.trim() || !cbMobile.trim()) return;
+    if (!cbTermsAccepted) {
+      setCbStatus('Please agree to the Terms of Use and Privacy Policy.');
+      return;
+    }
     setCbSubmitting(true);
     setCbStatus(null);
     try {
@@ -128,11 +135,15 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
         name: cbName.trim(),
         mobile_number: cbMobile.trim(),
         message: `Blog Inquiry (${blog.title}) - Email: ${cbEmail || 'N/A'}`,
+        terms_accepted: cbTermsAccepted,
+        marketing_consent: cbMarketingConsent,
       });
       setCbStatus('Thank you! Our senior Alwar real estate advisor will call you shortly.');
       setCbName('');
       setCbEmail('');
       setCbMobile('');
+      setCbTermsAccepted(false);
+      setCbMarketingConsent(false);
     } catch (err: unknown) {
       setCbStatus(err instanceof Error ? err.message : 'Request submitted!');
     } finally {
@@ -474,6 +485,14 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                   <span>{cbStatus}</span>
                 </p>
               )}
+
+              <ConsentCheckboxes
+                termsAccepted={cbTermsAccepted}
+                onTermsChange={setCbTermsAccepted}
+                marketingConsent={cbMarketingConsent}
+                onMarketingChange={setCbMarketingConsent}
+                compact
+              />
 
               <button
                 type="submit"

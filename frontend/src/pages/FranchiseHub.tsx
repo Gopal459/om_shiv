@@ -39,26 +39,37 @@ interface FranchiseOverview {
   pending_meetings?: number;
 }
 
-const CP_TYPE_META: Record<CPType, { label: string; short: string; color: string }> = {
+const CP_TYPE_META: Record<
+  CPType,
+  { label: string; short: string; color: string; howLeadsCome: string; paidOn: string }
+> = {
+  CREATOR_PARTNER: {
+    label: 'Creator Partner',
+    short: 'Creator Partner',
+    color: 'bg-purple-500/10 text-purple-600 dark:text-purple-300 border-purple-500/20',
+    howLeadsCome: 'Content on their own social account',
+    paidOn: 'Registry done, share of Propira commission',
+  },
   BROKER_CP: {
-    label: 'Broker CP (Co-Broking)',
+    label: 'Broker CP',
     short: 'Broker CP',
     color: 'bg-blue-500/10 text-blue-600 dark:text-blue-300 border-blue-500/20',
+    howLeadsCome: 'CP registers client/property on portal',
+    paidOn: 'Registry done, co-broke split',
   },
   ACTIVE_CP: {
-    label: 'Active CP (L1–L3 Ladder)',
+    label: 'Active CP',
     short: 'Active CP',
     color: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border-emerald-500/20',
+    howLeadsCome: 'Same as Broker CP, staged access',
+    paidOn: 'Registry done, co-broke split',
   },
   REFERRAL_PARTNER: {
-    label: 'Referral Partner (Fixed Reward)',
-    short: 'Referral',
+    label: 'Referral Partner',
+    short: 'Referral Partner',
     color: 'bg-amber-500/10 text-amber-600 dark:text-amber-300 border-amber-500/20',
-  },
-  CREATOR_PARTNER: {
-    label: 'Creator Partner (Influencer)',
-    short: 'Creator',
-    color: 'bg-purple-500/10 text-purple-600 dark:text-purple-300 border-purple-500/20',
+    howLeadsCome: 'Referral via code/link',
+    paidOn: 'Registry done, reward per terms',
   },
 };
 
@@ -81,20 +92,21 @@ export const FranchiseHub: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const typeParam = searchParams.get('type')?.toLowerCase();
 
-  const activeTab = useMemo<'partners' | 'outlets' | 'meetings' | 'leads' | 'payouts' | 'requests'>(() => {
+  const activeTab = useMemo<'partners' | 'outlets' | 'meetings' | 'leads' | 'payouts' | 'requests' | 'deals_claims'>(() => {
     if (
       typeParam === 'outlets' ||
       typeParam === 'meetings' ||
       typeParam === 'leads' ||
       typeParam === 'payouts' ||
-      typeParam === 'requests'
+      typeParam === 'requests' ||
+      typeParam === 'deals_claims'
     ) {
       return typeParam;
     }
     return 'partners';
   }, [typeParam]);
 
-  const setActiveTab = (tab: 'partners' | 'outlets' | 'meetings' | 'leads' | 'payouts' | 'requests') => {
+  const setActiveTab = (tab: 'partners' | 'outlets' | 'meetings' | 'leads' | 'payouts' | 'requests' | 'deals_claims') => {
     setSearchParams({ type: tab }, { replace: true });
   };
 
@@ -111,6 +123,10 @@ export const FranchiseHub: React.FC = () => {
   const [leads, setLeads] = useState<any[]>([]);
   const [payouts, setPayouts] = useState<any[]>([]);
   const [franchiseeRequests, setFranchiseeRequests] = useState<any[]>([]);
+  const [deals, setDeals] = useState<any[]>([]);
+  const [claims, setClaims] = useState<any[]>([]);
+  const [dealLeadId, setDealLeadId] = useState('');
+  const [dealCommission, setDealCommission] = useState('100000');
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [cpTierFilter, setCpTierFilter] = useState<'ALL' | CPType>('ALL');
@@ -175,7 +191,7 @@ export const FranchiseHub: React.FC = () => {
     setLoading(true);
     try {
       const headers = getAuthHeaders();
-      const [ovRes, pRes, oRes, mRes, lRes, payRes, reqRes] = await Promise.all([
+      const [ovRes, pRes, oRes, mRes, lRes, payRes, reqRes, dealsRes, claimsRes] = await Promise.all([
         fetch('/v1/franchise/overview', { headers }),
         fetch('/v1/franchise/partners', { headers }),
         fetch('/v1/franchise/outlets', { headers }),
@@ -183,6 +199,8 @@ export const FranchiseHub: React.FC = () => {
         fetch('/v1/franchise/leads', { headers }),
         fetch('/v1/franchise/payouts', { headers }),
         fetch('/v1/crm/inquiries?inquiry_type=FRANCHISEE_REQUEST', { headers }),
+        fetch('/v1/deals', { headers }),
+        fetch('/v1/claims', { headers }),
       ]);
       if (ovRes.ok) setOverview(await ovRes.json());
       if (pRes.ok) setPartners((await pRes.json()).partners || []);
@@ -190,6 +208,8 @@ export const FranchiseHub: React.FC = () => {
       if (mRes.ok) setMeetings((await mRes.json()).meetings || []);
       if (lRes.ok) setLeads((await lRes.json()).leads || []);
       if (payRes.ok) setPayouts((await payRes.json()).payouts || []);
+      if (dealsRes.ok) setDeals((await dealsRes.json()).deals || []);
+      if (claimsRes.ok) setClaims((await claimsRes.json()).claims || []);
       if (reqRes.ok) {
         const reqData = await reqRes.json();
         setFranchiseeRequests(Array.isArray(reqData) ? reqData : []);
@@ -684,6 +704,7 @@ export const FranchiseHub: React.FC = () => {
               { id: 'meetings', label: `L3 Mediated Meetings (${meetings.length})`, icon: Calendar },
               { id: 'leads', label: `Partner Leads (${leads.length})`, icon: Users },
               { id: 'payouts', label: `Payouts & Retainers (${payouts.length})`, icon: Wallet },
+              { id: 'deals_claims', label: `Deals & Claims (${deals.length + claims.length})`, icon: ShieldAlert },
             ].map((tab) => {
               const Icon = tab.icon;
               return (
@@ -770,7 +791,7 @@ export const FranchiseHub: React.FC = () => {
               >
                 All CPs ({partners.length})
               </button>
-              {(['BROKER_CP', 'ACTIVE_CP', 'REFERRAL_PARTNER', 'CREATOR_PARTNER'] as CPType[]).map((t) => (
+              {(['CREATOR_PARTNER', 'BROKER_CP', 'ACTIVE_CP', 'REFERRAL_PARTNER'] as CPType[]).map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -783,6 +804,26 @@ export const FranchiseHub: React.FC = () => {
                 >
                   {CP_TYPE_META[t].short} ({partners.filter((p) => p.cp_type === t).length})
                 </button>
+              ))}
+            </div>
+
+            {/* 4 Partner Types Reference Strip */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {(['CREATOR_PARTNER', 'BROKER_CP', 'ACTIVE_CP', 'REFERRAL_PARTNER'] as CPType[]).map((t) => (
+                <div
+                  key={t}
+                  className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-1"
+                >
+                  <span className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold border ${CP_TYPE_META[t].color}`}>
+                    {CP_TYPE_META[t].label}
+                  </span>
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                    <strong>Leads:</strong> {CP_TYPE_META[t].howLeadsCome}
+                  </div>
+                  <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                    <strong>Paid on:</strong> {CP_TYPE_META[t].paidOn}
+                  </div>
+                </div>
               ))}
             </div>
 
@@ -946,11 +987,58 @@ export const FranchiseHub: React.FC = () => {
                         </div>
                       )}
 
-                      {/* Bottom Governance Row: Instant Kill Switch */}
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px]">
-                        <span className="text-slate-500">
-                          {p.suspension_reason ? `Suspended: ${p.suspension_reason}` : `Outlet: ${p.outlet_name || 'Central Desk'}`}
-                        </span>
+                      {/* Bottom Governance Row: Lifecycle + Warning + Instant Kill Switch */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px]">
+                        <div className="flex items-center gap-2">
+                          <span className="text-slate-500">
+                            {p.suspension_reason ? `Suspended: ${p.suspension_reason}` : `Outlet: ${p.outlet_name || 'Central Desk'}`}
+                          </span>
+                          <select
+                            aria-label="CP Lifecycle Status"
+                            value={p.cp_status || (p.is_active ? 'ACTIVE' : 'SUSPENDED')}
+                            onChange={async (e) => {
+                              const nextSt = e.target.value;
+                              try {
+                                const res = await fetch(`/v1/cp/${p.id}/lifecycle`, {
+                                  method: 'POST',
+                                  headers: getAuthHeaders(),
+                                  body: JSON.stringify({ status: nextSt }),
+                                });
+                                if (!res.ok) await handleApiError(res, 'Failed to update lifecycle');
+                                setBanner({ type: 'success', text: `${p.full_name} moved to ${nextSt}` });
+                                await fetchAll();
+                              } catch (err: any) {
+                                setBanner({ type: 'error', text: err.message });
+                              }
+                            }}
+                            className="px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px] font-bold"
+                          >
+                            {['APPLIED', 'SCREENED', 'TRAINED', 'CERTIFIED', 'ACTIVE', 'INACTIVE', 'EXITED', 'SUSPENDED'].map((st) => (
+                              <option key={st} value={st}>{st}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const note = window.prompt(`Issue warning to ${p.full_name} (VERBAL):`);
+                              if (!note || note.trim().length < 3) return;
+                              try {
+                                const res = await fetch(`/v1/cp/${p.id}/warnings`, {
+                                  method: 'POST',
+                                  headers: getAuthHeaders(),
+                                  body: JSON.stringify({ level: 'VERBAL', note: note.trim() }),
+                                });
+                                if (!res.ok) await handleApiError(res, 'Failed to issue warning');
+                                setBanner({ type: 'success', text: `Warning logged for ${p.full_name}` });
+                              } catch (err: any) {
+                                setBanner({ type: 'error', text: err.message });
+                              }
+                            }}
+                            className="px-2 py-0.5 rounded-lg border border-amber-300 text-amber-700 dark:text-amber-300 text-[10px] font-bold hover:bg-amber-50 cursor-pointer"
+                          >
+                            Warn
+                          </button>
+                        </div>
                         {p.is_active ? (
                           <button
                             type="button"
@@ -1130,6 +1218,197 @@ export const FranchiseHub: React.FC = () => {
           )
         )}
 
+        {/* TAB 7: Registry Deals & Creator Claims */}
+        {activeTab === 'deals_claims' && (
+          <div className="space-y-6">
+            {/* Quick Record Registry Deal */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!dealLeadId.trim()) return;
+                setSubmitting(true);
+                setBanner(null);
+                try {
+                  const res = await fetch('/v1/deals', {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    body: JSON.stringify({
+                      lead_id: dealLeadId.trim(),
+                      commission_received: Number(dealCommission) || 0,
+                      status: 'REGISTRY_DONE',
+                    }),
+                  });
+                  if (!res.ok) await handleApiError(res, 'Failed to record deal');
+                  const data = await res.json();
+                  setBanner({
+                    type: 'success',
+                    text: `Registry Deal #${data.deal_id} recorded (${(data.payouts || []).length} payout(s) generated).`,
+                  });
+                  setDealLeadId('');
+                  await fetchAll();
+                } catch (err: any) {
+                  setBanner({ type: 'error', text: err.message });
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+              className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex flex-wrap items-end gap-3"
+            >
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  Lead ID (for REGISTRY_DONE)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={dealLeadId}
+                  onChange={(e) => setDealLeadId(e.target.value)}
+                  placeholder="OB-2026-000001"
+                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  Propira Commission Received (INR)
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={dealCommission}
+                  onChange={(e) => setDealCommission(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold cursor-pointer"
+              >
+                Record Registry Deal &amp; Payout
+              </button>
+            </form>
+
+            {/* Deals Table */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold uppercase text-slate-500">Registry Deals ({deals.length})</h4>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 uppercase text-[10px]">
+                    <tr>
+                      <th className="p-2.5">Deal</th>
+                      <th className="p-2.5">Lead</th>
+                      <th className="p-2.5">Commission</th>
+                      <th className="p-2.5">Status</th>
+                      <th className="p-2.5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {deals.map((d) => (
+                      <tr key={d.id}>
+                        <td className="p-2.5 font-mono font-bold">#{d.id}</td>
+                        <td className="p-2.5 font-mono">{d.lead_id}</td>
+                        <td className="p-2.5 font-bold">{formatINR(d.commission_received)}</td>
+                        <td className="p-2.5 font-semibold">{d.status}</td>
+                        <td className="p-2.5 text-right">
+                          {d.status !== 'CANCELLED' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await fetch(`/v1/deals/${d.id}/cancel`, {
+                                  method: 'POST',
+                                  headers: getAuthHeaders(),
+                                });
+                                if (res.ok) {
+                                  setBanner({ type: 'success', text: `Deal #${d.id} cancelled & clawback flagged.` });
+                                  await fetchAll();
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer"
+                            >
+                              Cancel (Clawback)
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Creator Claims Table */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold uppercase text-slate-500">Creator Attribution Claims ({claims.length})</h4>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 uppercase text-[10px]">
+                    <tr>
+                      <th className="p-2.5">Claim</th>
+                      <th className="p-2.5">Lead</th>
+                      <th className="p-2.5">Creator ID</th>
+                      <th className="p-2.5">Proof</th>
+                      <th className="p-2.5">Status</th>
+                      <th className="p-2.5 text-right">Review</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {claims.map((c) => (
+                      <tr key={c.id}>
+                        <td className="p-2.5 font-mono font-bold">#{c.id}</td>
+                        <td className="p-2.5 font-mono">{c.lead_id}</td>
+                        <td className="p-2.5">#{c.creator_id}</td>
+                        <td className="p-2.5 truncate max-w-[180px]">{c.proof_url}</td>
+                        <td className="p-2.5 font-bold">{c.status}</td>
+                        <td className="p-2.5 text-right space-x-1.5">
+                          {c.status === 'PENDING' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await fetch(`/v1/claims/${c.id}`, {
+                                    method: 'PATCH',
+                                    headers: getAuthHeaders(),
+                                    body: JSON.stringify({ decision: 'APPROVED' }),
+                                  });
+                                  if (res.ok) {
+                                    setBanner({ type: 'success', text: `Claim #${c.id} APPROVED.` });
+                                    await fetchAll();
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await fetch(`/v1/claims/${c.id}`, {
+                                    method: 'PATCH',
+                                    headers: getAuthHeaders(),
+                                    body: JSON.stringify({ decision: 'REJECTED' }),
+                                  });
+                                  if (res.ok) {
+                                    setBanner({ type: 'success', text: `Claim #${c.id} REJECTED.` });
+                                    await fetchAll();
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* TAB 6: Website Franchisee Requests */}
         {activeTab === 'requests' && (
           franchiseeRequests.length === 0 ? (
@@ -1245,6 +1524,197 @@ export const FranchiseHub: React.FC = () => {
           )
         )}
 
+        {/* TAB 7: Registry Deals & Creator Claims */}
+        {activeTab === 'deals_claims' && (
+          <div className="space-y-6">
+            {/* Quick Record Registry Deal */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!dealLeadId.trim()) return;
+                setSubmitting(true);
+                setBanner(null);
+                try {
+                  const res = await fetch('/v1/deals', {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    body: JSON.stringify({
+                      lead_id: dealLeadId.trim(),
+                      commission_received: Number(dealCommission) || 0,
+                      status: 'REGISTRY_DONE',
+                    }),
+                  });
+                  if (!res.ok) await handleApiError(res, 'Failed to record deal');
+                  const data = await res.json();
+                  setBanner({
+                    type: 'success',
+                    text: `Registry Deal #${data.deal_id} recorded (${(data.payouts || []).length} payout(s) generated).`,
+                  });
+                  setDealLeadId('');
+                  await fetchAll();
+                } catch (err: any) {
+                  setBanner({ type: 'error', text: err.message });
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+              className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex flex-wrap items-end gap-3"
+            >
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  Lead ID (for REGISTRY_DONE)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={dealLeadId}
+                  onChange={(e) => setDealLeadId(e.target.value)}
+                  placeholder="OB-2026-000001"
+                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  Propira Commission Received (INR)
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={dealCommission}
+                  onChange={(e) => setDealCommission(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold cursor-pointer"
+              >
+                Record Registry Deal &amp; Payout
+              </button>
+            </form>
+
+            {/* Deals Table */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold uppercase text-slate-500">Registry Deals ({deals.length})</h4>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 uppercase text-[10px]">
+                    <tr>
+                      <th className="p-2.5">Deal</th>
+                      <th className="p-2.5">Lead</th>
+                      <th className="p-2.5">Commission</th>
+                      <th className="p-2.5">Status</th>
+                      <th className="p-2.5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {deals.map((d) => (
+                      <tr key={d.id}>
+                        <td className="p-2.5 font-mono font-bold">#{d.id}</td>
+                        <td className="p-2.5 font-mono">{d.lead_id}</td>
+                        <td className="p-2.5 font-bold">{formatINR(d.commission_received)}</td>
+                        <td className="p-2.5 font-semibold">{d.status}</td>
+                        <td className="p-2.5 text-right">
+                          {d.status !== 'CANCELLED' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await fetch(`/v1/deals/${d.id}/cancel`, {
+                                  method: 'POST',
+                                  headers: getAuthHeaders(),
+                                });
+                                if (res.ok) {
+                                  setBanner({ type: 'success', text: `Deal #${d.id} cancelled & clawback flagged.` });
+                                  await fetchAll();
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer"
+                            >
+                              Cancel (Clawback)
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Creator Claims Table */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold uppercase text-slate-500">Creator Attribution Claims ({claims.length})</h4>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 uppercase text-[10px]">
+                    <tr>
+                      <th className="p-2.5">Claim</th>
+                      <th className="p-2.5">Lead</th>
+                      <th className="p-2.5">Creator ID</th>
+                      <th className="p-2.5">Proof</th>
+                      <th className="p-2.5">Status</th>
+                      <th className="p-2.5 text-right">Review</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {claims.map((c) => (
+                      <tr key={c.id}>
+                        <td className="p-2.5 font-mono font-bold">#{c.id}</td>
+                        <td className="p-2.5 font-mono">{c.lead_id}</td>
+                        <td className="p-2.5">#{c.creator_id}</td>
+                        <td className="p-2.5 truncate max-w-[180px]">{c.proof_url}</td>
+                        <td className="p-2.5 font-bold">{c.status}</td>
+                        <td className="p-2.5 text-right space-x-1.5">
+                          {c.status === 'PENDING' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await fetch(`/v1/claims/${c.id}`, {
+                                    method: 'PATCH',
+                                    headers: getAuthHeaders(),
+                                    body: JSON.stringify({ decision: 'APPROVED' }),
+                                  });
+                                  if (res.ok) {
+                                    setBanner({ type: 'success', text: `Claim #${c.id} APPROVED.` });
+                                    await fetchAll();
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await fetch(`/v1/claims/${c.id}`, {
+                                    method: 'PATCH',
+                                    headers: getAuthHeaders(),
+                                    body: JSON.stringify({ decision: 'REJECTED' }),
+                                  });
+                                  if (res.ok) {
+                                    setBanner({ type: 'success', text: `Claim #${c.id} REJECTED.` });
+                                    await fetchAll();
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* TAB 5: Payouts & Retainers */}
         {activeTab === 'payouts' && (
           payouts.length === 0 ? (
@@ -1314,6 +1784,197 @@ export const FranchiseHub: React.FC = () => {
               </table>
             </div>
           )
+        )}
+
+        {/* TAB 7: Registry Deals & Creator Claims */}
+        {activeTab === 'deals_claims' && (
+          <div className="space-y-6">
+            {/* Quick Record Registry Deal */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!dealLeadId.trim()) return;
+                setSubmitting(true);
+                setBanner(null);
+                try {
+                  const res = await fetch('/v1/deals', {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    body: JSON.stringify({
+                      lead_id: dealLeadId.trim(),
+                      commission_received: Number(dealCommission) || 0,
+                      status: 'REGISTRY_DONE',
+                    }),
+                  });
+                  if (!res.ok) await handleApiError(res, 'Failed to record deal');
+                  const data = await res.json();
+                  setBanner({
+                    type: 'success',
+                    text: `Registry Deal #${data.deal_id} recorded (${(data.payouts || []).length} payout(s) generated).`,
+                  });
+                  setDealLeadId('');
+                  await fetchAll();
+                } catch (err: any) {
+                  setBanner({ type: 'error', text: err.message });
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+              className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex flex-wrap items-end gap-3"
+            >
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  Lead ID (for REGISTRY_DONE)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={dealLeadId}
+                  onChange={(e) => setDealLeadId(e.target.value)}
+                  placeholder="OB-2026-000001"
+                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  Propira Commission Received (INR)
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={dealCommission}
+                  onChange={(e) => setDealCommission(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold cursor-pointer"
+              >
+                Record Registry Deal &amp; Payout
+              </button>
+            </form>
+
+            {/* Deals Table */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold uppercase text-slate-500">Registry Deals ({deals.length})</h4>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 uppercase text-[10px]">
+                    <tr>
+                      <th className="p-2.5">Deal</th>
+                      <th className="p-2.5">Lead</th>
+                      <th className="p-2.5">Commission</th>
+                      <th className="p-2.5">Status</th>
+                      <th className="p-2.5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {deals.map((d) => (
+                      <tr key={d.id}>
+                        <td className="p-2.5 font-mono font-bold">#{d.id}</td>
+                        <td className="p-2.5 font-mono">{d.lead_id}</td>
+                        <td className="p-2.5 font-bold">{formatINR(d.commission_received)}</td>
+                        <td className="p-2.5 font-semibold">{d.status}</td>
+                        <td className="p-2.5 text-right">
+                          {d.status !== 'CANCELLED' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await fetch(`/v1/deals/${d.id}/cancel`, {
+                                  method: 'POST',
+                                  headers: getAuthHeaders(),
+                                });
+                                if (res.ok) {
+                                  setBanner({ type: 'success', text: `Deal #${d.id} cancelled & clawback flagged.` });
+                                  await fetchAll();
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold cursor-pointer"
+                            >
+                              Cancel (Clawback)
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Creator Claims Table */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold uppercase text-slate-500">Creator Attribution Claims ({claims.length})</h4>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 uppercase text-[10px]">
+                    <tr>
+                      <th className="p-2.5">Claim</th>
+                      <th className="p-2.5">Lead</th>
+                      <th className="p-2.5">Creator ID</th>
+                      <th className="p-2.5">Proof</th>
+                      <th className="p-2.5">Status</th>
+                      <th className="p-2.5 text-right">Review</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {claims.map((c) => (
+                      <tr key={c.id}>
+                        <td className="p-2.5 font-mono font-bold">#{c.id}</td>
+                        <td className="p-2.5 font-mono">{c.lead_id}</td>
+                        <td className="p-2.5">#{c.creator_id}</td>
+                        <td className="p-2.5 truncate max-w-[180px]">{c.proof_url}</td>
+                        <td className="p-2.5 font-bold">{c.status}</td>
+                        <td className="p-2.5 text-right space-x-1.5">
+                          {c.status === 'PENDING' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await fetch(`/v1/claims/${c.id}`, {
+                                    method: 'PATCH',
+                                    headers: getAuthHeaders(),
+                                    body: JSON.stringify({ decision: 'APPROVED' }),
+                                  });
+                                  if (res.ok) {
+                                    setBanner({ type: 'success', text: `Claim #${c.id} APPROVED.` });
+                                    await fetchAll();
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await fetch(`/v1/claims/${c.id}`, {
+                                    method: 'PATCH',
+                                    headers: getAuthHeaders(),
+                                    body: JSON.stringify({ decision: 'REJECTED' }),
+                                  });
+                                  if (res.ok) {
+                                    setBanner({ type: 'success', text: `Claim #${c.id} REJECTED.` });
+                                    await fetchAll();
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         )}
       </div>
 

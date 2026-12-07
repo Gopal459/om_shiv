@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { API_BASE, parseApiError } from '@/lib/api';
 import { useAuth, type WebsiteUser } from '@/context/AuthContext';
+import { ConsentCheckboxes } from '@/components/ConsentCheckboxes';
 
 interface AuthCardProps {
   initialMode?: 'login' | 'signup';
@@ -39,6 +40,8 @@ export const AuthCard: React.FC<AuthCardProps> = ({
   const [loading, setLoading] = useState(false);
   const [socialLoading, setSocialLoading] = useState<'google' | 'facebook' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -53,6 +56,10 @@ export const AuthCard: React.FC<AuthCardProps> = ({
 
   const handleSendWhatsAppOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (mode === 'signup' && !termsAccepted) {
+      setError('Please agree to the Terms of Use and Privacy Policy to continue.');
+      return;
+    }
     setError(null);
     setLoading(true);
     try {
@@ -63,6 +70,8 @@ export const AuthCard: React.FC<AuthCardProps> = ({
           mobile: mobile.trim(),
           mode,
           full_name: fullName.trim() || undefined,
+          terms_accepted: mode === 'signup' ? termsAccepted : true,
+          marketing_consent: marketingConsent,
         }),
       });
       if (!res.ok) throw new Error(await parseApiError(res, 'Could not send WhatsApp OTP.'));
@@ -90,6 +99,8 @@ export const AuthCard: React.FC<AuthCardProps> = ({
           otp: otp.trim(),
           full_name: fullName.trim() || undefined,
           email: email.trim() || undefined,
+          terms_accepted: mode === 'signup' ? termsAccepted : true,
+          marketing_consent: marketingConsent,
         }),
       });
       if (!res.ok) throw new Error(await parseApiError(res, 'Invalid OTP. Please try again.'));
@@ -221,6 +232,16 @@ export const AuthCard: React.FC<AuthCardProps> = ({
               </div>
             </div>
 
+            {mode === 'signup' && (
+              <ConsentCheckboxes
+                termsAccepted={termsAccepted}
+                onTermsChange={setTermsAccepted}
+                marketingConsent={marketingConsent}
+                onMarketingChange={setMarketingConsent}
+                compact
+              />
+            )}
+
             <button
               type="submit"
               disabled={loading}
@@ -265,6 +286,16 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                 className="w-full px-4 py-3 text-center text-lg font-extrabold tracking-[0.4em] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/30 focus:border-[#291BB0]"
               />
             </div>
+
+            {mode === 'signup' && (
+              <ConsentCheckboxes
+                termsAccepted={termsAccepted}
+                onTermsChange={setTermsAccepted}
+                marketingConsent={marketingConsent}
+                onMarketingChange={setMarketingConsent}
+                compact
+              />
+            )}
 
             <button
               type="submit"

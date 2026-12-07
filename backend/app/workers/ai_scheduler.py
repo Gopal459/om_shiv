@@ -28,7 +28,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.ai_agents import AIAgentConfig, AIAgentExecutionLog, PropertyAlertHistory
-from app.models.leads import Lead
+from app.models.leads import Lead, LeadActivity
 from app.services.ai.safety_guardrails import SafetyGuardrailsService
 from app.services.ai.agents.followup_journey_agent import FollowupJourneyAgent, TERMINAL_LEAD_STAGES
 from app.services.ai.agents.new_property_alert_agent import NewPropertyAlertAgent
@@ -408,33 +408,30 @@ async def run_call_retry_cycle(db: AsyncSession) -> Dict[str, Any]:
 # 4. PII Retention Purge Runner
 # ---------------------------------------------------------------------------
 
+_RECORDING_PURGE_PLACEHOLDER = "[RECORDING_PURGED_PER_12M_POLICY]"
+
+
 async def run_pii_retention_purge(
     db: AsyncSession,
     retention_days: int = 90,
+    recording_retention_days: int = 365,
 ) -> Dict[str, Any]:
-    """Scrub PII fields in AIAgentExecutionLog entries older than retention_days.
-
-    Replaces ``input_summary`` and ``output_response`` with the placeholder
-    ``[PURGED_PER_PII_POLICY]`` for all logs whose ``created_at`` is older than
-    the retention window, and that have not already been purged (purged_at IS NULL
-    guard applied where the column exists — gracefully skipped on SQLite test DB).
-
-    Args:
-        db: Async database session.
-        retention_days: Number of days after which PII is purged (default 90).
-
-    Returns:
-        dict with keys: purged_count, cutoff_date, retention_days, errors.
+    """Scrub PII fields in AIAgentExecutionLog entries older than retention_days
+    and purge call recording links from LeadActivity older than recording_retention_days (12 months).
     """
     summary: Dict[str, Any] = {
         "runner": "pii_retention_purge",
         "retention_days": retention_days,
+        "recording_retention_days": recording_retention_days,
         "purged_count": 0,
+        "recordings_purged_count": 0,
         "errors": 0,
     }
 
     cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+    recording_cutoff = datetime.now(timezone.utc) - timedelta(days=recording_retention_days)
     summary["cutoff_date"] = cutoff.isoformat()
+    summary["recording_cutoff_date"] = recording_cutoff.isoformat()
 
     try:
         # Select old logs that still contain data (at least one field not yet purged)
@@ -470,9 +467,37 @@ async def run_pii_retention_purge(
                 summary["errors"] += 1
 
         await db.flush()
+
+        # Purge call recording URLs/notes older than recording_retention_days (12 months)
+        rec_stmt = (
+            select(LeadActivity)
+            .where(
+                LeadActivity.created_at < recording_cutoff,
+                LeadActivity.note.is_not(None),
+                LeadActivity.note != _RECORDING_PURGE_PLACEHOLDER,
+                LeadActivity.note.ilike("%Recording:%"),
+            )
+            .limit(500)
+        )
+        old_recordings = (await db.execute(rec_stmt)).scalars().all()
+        for act in old_recordings:
+            try:
+                act.note = _RECORDING_PURGE_PLACEHOLDER
+                db.add(act)
+                summary["recordings_purged_count"] += 1
+            except Exception as rec_exc:
+                logger.error(
+                    "[ai_scheduler] recording purge row error (id=%s): %s",
+                    act.id,
+                    rec_exc,
+                )
+                summary["errors"] += 1
+
+        await db.flush()
         logger.info(
-            "[ai_scheduler] pii_retention_purge: purged %d records.",
+            "[ai_scheduler] pii_retention_purge: purged %d logs, %d recordings.",
             summary["purged_count"],
+            summary["recordings_purged_count"],
         )
 
     except Exception as exc:
@@ -481,3 +506,262 @@ async def run_pii_retention_purge(
 
     summary["status"] = "COMPLETED"
     return summary
+
+
+# ---------------------------------------------------------------------------
+# 5. CP Activity & Validity Expiry Runner (Phase 2/4 Cron)
+# ---------------------------------------------------------------------------
+
+
+async def run_cp_activity_and_expiry_cycle(db: AsyncSession) -> Dict[str, Any]:
+    """Downgrade CPs with 0 site visits in 30 days to INACTIVE and release expired CP lead locks."""
+    from app.models.franchise import ChannelPartner
+    from app.models.settings import AuditLog
+
+    now = datetime.now(timezone.utc)
+    inactive_cutoff = now - timedelta(days=30)
+    downgraded = 0
+    released_leads = 0
+
+    cps = (
+        await db.execute(
+            select(ChannelPartner).where(
+                ChannelPartner.cp_type.in_(["BROKER_CP", "ACTIVE_CP"]),
+                ChannelPartner.cp_status == "ACTIVE",
+                ChannelPartner.deleted_at.is_(None),
+            )
+        )
+    ).scalars().all()
+    for cp in cps:
+        ref_dt = cp.last_visit_at or cp.certified_at or cp.joined_at
+        if ref_dt:
+            if ref_dt.tzinfo is None:
+                ref_dt = ref_dt.replace(tzinfo=timezone.utc)
+            if ref_dt < inactive_cutoff:
+                cp.cp_status = "INACTIVE"
+                cp.access_level = "L1"
+                downgraded += 1
+                db.add(
+                    AuditLog(
+                        entity_name="channel_partners",
+                        entity_id=str(cp.id),
+                        action="AUTO_INACTIVE_30D",
+                        old_state={"cp_status": "ACTIVE"},
+                        new_state={"cp_status": "INACTIVE"},
+                        performed_by="SYSTEM_CRON",
+                        actor_role="SYSTEM",
+                        timestamp=now,
+                    )
+                )
+
+    expired_leads = (
+        await db.execute(
+            select(Lead).where(
+                Lead.valid_till.is_not(None),
+                Lead.valid_till < now,
+                Lead.partner_id.is_not(None),
+                Lead.deleted_at.is_(None),
+            ).limit(500)
+        )
+    ).scalars().all()
+    for ld in expired_leads:
+        old_partner = ld.partner_id
+        ld.partner_id = None
+        ld.locked = False
+        ld.valid_till = None
+        released_leads += 1
+        db.add(
+            AuditLog(
+                entity_name="leads",
+                entity_id=ld.lead_id,
+                action="VALIDITY_EXPIRED_RELEASE",
+                old_state={"partner_id": old_partner},
+                new_state={"partner_id": None, "locked": False},
+                performed_by="SYSTEM_CRON",
+                actor_role="SYSTEM",
+                timestamp=now,
+            )
+        )
+
+    await db.flush()
+    return {
+        "runner": "cp_activity_and_expiry",
+        "downgraded_inactive": downgraded,
+        "released_expired_leads": released_leads,
+        "status": "COMPLETED",
+    }
+
+
+# ---------------------------------------------------------------------------
+# 6. Creator Level Auto-Upgrade Runner (Phase 3/4 Cron)
+# ---------------------------------------------------------------------------
+
+
+async def run_creator_level_upgrade_cycle(db: AsyncSession) -> Dict[str, Any]:
+    """Count REGISTRY_DONE leads per creator and auto-upgrade L1 -> L2 -> L3."""
+    from sqlalchemy import func
+    from app.models.franchise import ChannelPartner
+
+    creators = (
+        await db.execute(
+            select(ChannelPartner).where(
+                ChannelPartner.cp_type == "CREATOR_PARTNER",
+                ChannelPartner.is_active.is_(True),
+                ChannelPartner.deleted_at.is_(None),
+            )
+        )
+    ).scalars().all()
+
+    upgraded = 0
+    for cr in creators:
+        reg_count = int(
+            (
+                await db.execute(
+                    select(func.count(Lead.id)).where(
+                        Lead.partner_id == cr.id,
+                        Lead.stage == "REGISTRY_DONE",
+                        Lead.deleted_at.is_(None),
+                    )
+                )
+            ).scalar()
+            or 0
+        )
+        new_level = cr.active_level
+        if reg_count >= 10:
+            new_level = "L3"
+        elif reg_count >= 3 and cr.active_level == "L1":
+            new_level = "L2"
+
+        if new_level != cr.active_level:
+            cr.active_level = new_level
+            upgraded += 1
+
+    await db.flush()
+    return {"runner": "creator_level_upgrade", "upgraded": upgraded, "status": "COMPLETED"}
+
+
+# ---------------------------------------------------------------------------
+# 7. Daily DB Backup & Restore Verification Runner (Phase 4)
+# ---------------------------------------------------------------------------
+
+
+def run_db_backup_and_verify(backup_dir: str = "backups") -> Dict[str, Any]:
+    """Create a timestamped DB backup copy and verify it is readable & non-empty."""
+    import os
+    import shutil
+    import sqlite3
+
+    os.makedirs(backup_dir, exist_ok=True)
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    candidates = ["omshiv_dev.db", "../omshiv_dev.db"]
+    src = next((c for c in candidates if os.path.exists(c)), None)
+    if not src:
+        return {"runner": "db_backup", "status": "SKIPPED", "reason": "No local SQLite DB file found (use pg_dump in PostgreSQL prod)."}
+
+    dest = os.path.join(backup_dir, f"omshiv_backup_{ts}.db")
+    shutil.copy2(src, dest)
+    size_bytes = os.path.getsize(dest)
+    conn = sqlite3.connect(dest)
+    integrity = conn.execute("PRAGMA integrity_check;").fetchone()
+    conn.close()
+    return {
+        "runner": "db_backup",
+        "status": "VERIFIED",
+        "backup_file": dest,
+        "size_bytes": size_bytes,
+        "integrity_check": integrity[0] if integrity else "ok",
+    }
+
+
+# ---------------------------------------------------------------------------
+# 8. Quarterly CP Exit Flag & Monthly Statements (Phase 4 Crons)
+# ---------------------------------------------------------------------------
+
+
+async def run_quarterly_cp_exit_flag_cycle(db: AsyncSession) -> Dict[str, Any]:
+    """Flag CPs who remain INACTIVE for 2 consecutive quarters (180 days) as EXITED."""
+    from app.models.franchise import ChannelPartner
+    from app.models.settings import AuditLog
+
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=180)
+    flagged = 0
+
+    inactive_cps = (
+        await db.execute(
+            select(ChannelPartner).where(
+                ChannelPartner.cp_type.in_(["BROKER_CP", "ACTIVE_CP"]),
+                ChannelPartner.cp_status == "INACTIVE",
+                ChannelPartner.deleted_at.is_(None),
+            )
+        )
+    ).scalars().all()
+    for cp in inactive_cps:
+        ref_dt = cp.last_visit_at or cp.updated_at or cp.joined_at
+        if ref_dt:
+            if ref_dt.tzinfo is None:
+                ref_dt = ref_dt.replace(tzinfo=timezone.utc)
+            if ref_dt < cutoff:
+                cp.cp_status = "EXITED"
+                cp.is_active = False
+                flagged += 1
+                db.add(
+                    AuditLog(
+                        entity_name="channel_partners",
+                        entity_id=str(cp.id),
+                        action="QUARTERLY_EXIT_FLAG",
+                        old_state={"cp_status": "INACTIVE"},
+                        new_state={"cp_status": "EXITED"},
+                        performed_by="SYSTEM_CRON",
+                        actor_role="SYSTEM",
+                        timestamp=now,
+                    )
+                )
+
+    await db.flush()
+    return {"runner": "quarterly_cp_exit", "exited_count": flagged, "status": "COMPLETED"}
+
+
+async def run_monthly_partner_statements_cycle(db: AsyncSession) -> Dict[str, Any]:
+    """Generate monthly payout statement summaries per active CP and Creator."""
+    from sqlalchemy import func
+    from app.models.franchise import ChannelPartner, PartnerPayout
+
+    partners = (
+        await db.execute(
+            select(ChannelPartner).where(ChannelPartner.deleted_at.is_(None))
+        )
+    ).scalars().all()
+
+    statements: List[Dict[str, Any]] = []
+    for p in partners:
+        payouts = (
+            await db.execute(
+                select(PartnerPayout).where(PartnerPayout.partner_id == p.id)
+            )
+        ).scalars().all()
+        if not payouts:
+            continue
+        total_amt = sum(float(x.commission_amount or 0) for x in payouts)
+        settled_amt = sum(float(x.commission_amount or 0) for x in payouts if x.status == "SETTLED")
+        pending_amt = sum(float(x.commission_amount or 0) for x in payouts if x.status != "SETTLED" and not x.clawback_flag)
+        clawback_amt = sum(float(x.commission_amount or 0) for x in payouts if x.clawback_flag)
+        statements.append(
+            {
+                "partner_id": p.id,
+                "partner_code": p.partner_code,
+                "cp_type": p.cp_type,
+                "total_amount": round(total_amt, 2),
+                "settled_amount": round(settled_amt, 2),
+                "pending_amount": round(pending_amt, 2),
+                "clawback_amount": round(clawback_amt, 2),
+                "payout_count": len(payouts),
+            }
+        )
+
+    return {
+        "runner": "monthly_partner_statements",
+        "statements_generated": len(statements),
+        "statements": statements,
+        "status": "COMPLETED",
+    }

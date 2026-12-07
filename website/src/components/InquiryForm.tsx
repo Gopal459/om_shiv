@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Loader2, Send } from 'lucide-react';
 import { submitCallback, submitLeadIntake, submitWebsiteInquiry } from '@/lib/api';
+import { ConsentCheckboxes } from '@/components/ConsentCheckboxes';
 
 interface InquiryFormProps {
   mode: 'property_lead' | 'list_property' | 'service' | 'contact';
@@ -34,24 +35,39 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!termsAccepted) {
+      setErrorMsg('Please agree to the Terms of Use and Privacy Policy to continue.');
+      return;
+    }
     setSubmitting(true);
     setErrorMsg(null);
     setSuccessMsg(null);
 
     try {
       if (mode === 'property_lead') {
+        const refMatch =
+          typeof document !== 'undefined'
+            ? document.cookie.match(/(?:^|;\s*)am_ref=([^;]+)/)
+            : null;
+        const refCode = refMatch ? decodeURIComponent(refMatch[1]) : undefined;
+
         await Promise.all([
           submitLeadIntake({
-            source: 'ALWARMAP_PROPERTY_DETAIL',
+            source: refCode ? 'WEB_REF_LINK' : 'ALWARMAP_PROPERTY_DETAIL',
             full_name: fullName.trim(),
             mobile: mobile.trim(),
             email: email.trim() || undefined,
             lead_type: 'BUYER',
             related_listing_id: propertyCode,
             preferred_locality: locality.trim() || undefined,
+            referral_code: refCode,
+            terms_accepted: termsAccepted,
+            marketing_consent: marketingConsent,
           }),
           submitCallback({
             name: fullName.trim(),
@@ -59,6 +75,8 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
             property_id: propertyId,
             property_code: propertyCode,
             message: message.trim() || `Interested in ${propertyTitle || propertyCode || 'property'}`,
+            terms_accepted: termsAccepted,
+            marketing_consent: marketingConsent,
           }),
         ]);
         setSuccessMsg('Thank you! Our AlwarMap property expert will call you shortly.');
@@ -68,6 +86,8 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
           full_name: fullName.trim(),
           mobile: mobile.trim(),
           email: email.trim() || undefined,
+          terms_accepted: termsAccepted,
+          marketing_consent: marketingConsent,
           details: {
             transaction_type: transactionType,
             property_category: propertyCategory,
@@ -83,6 +103,8 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
           full_name: fullName.trim(),
           mobile: mobile.trim(),
           email: email.trim() || undefined,
+          terms_accepted: termsAccepted,
+          marketing_consent: marketingConsent,
           details: {
             locality: locality.trim() || undefined,
             message: message.trim(),
@@ -97,6 +119,8 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
       setLocality('');
       setExpectedPrice('');
       setMessage('');
+      setTermsAccepted(false);
+      setMarketingConsent(false);
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
     } finally {
@@ -223,6 +247,13 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
             className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25 resize-none"
           />
         </div>
+
+        <ConsentCheckboxes
+          termsAccepted={termsAccepted}
+          onTermsChange={setTermsAccepted}
+          marketingConsent={marketingConsent}
+          onMarketingChange={setMarketingConsent}
+        />
 
         <button
           type="submit"

@@ -49,6 +49,11 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
         >
           {badge}
         </span>
+        {property.is_associate_listing && (
+          <span className="absolute bottom-3 left-3 px-2.5 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-400 text-slate-950 shadow-sm">
+            Associate Listing
+          </span>
+        )}
         <button
           type="button"
           onClick={() => toggleWishlist(property.property_id)}

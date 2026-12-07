@@ -201,6 +201,27 @@ class WhatsAppAgent:
                 source="WHATSAPP_INCOMING",
             )
 
+        # 3b. Creator Tracking Code Capture (e.g. "Hi Propira PR-RAHUL21")
+        code_match = re.search(r"\b(PR-[A-Z0-9]{3,20})\b", clean_text, re.IGNORECASE)
+        if code_match:
+            ref_code = code_match.group(1).upper()
+            try:
+                from app.services.intake_service import intake_service
+
+                intake_res = await intake_service.create_or_dedup_lead(
+                    db=self.db,
+                    source="WHATSAPP",
+                    full_name=f"WhatsApp Lead {clean_mobile[-4:]}",
+                    mobile=clean_mobile,
+                    referral_code=ref_code,
+                    source_channel="WHATSAPP",
+                    source_owner_type="CREATOR",
+                    source_detail=clean_text[:200],
+                )
+                lead_id = lead_id or intake_res.get("lead_id")
+            except Exception as exc:
+                logger.warning("WhatsApp creator code attribution skipped: %s", exc)
+
         # 4. Sliding-window Rate Limit Check in LIVE mode
         if mode == "LIVE":
             within_limit = await self.guardrails.check_rate_limit(

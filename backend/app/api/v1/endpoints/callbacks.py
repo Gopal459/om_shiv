@@ -18,6 +18,7 @@ from app.services.callback_service import (
     validate_mobile_input,
     validate_non_blank_input,
 )
+from app.services.governance_service import require_admin_and_log_export
 
 router = APIRouter(prefix="/v1/callbacks", tags=["callbacks"])
 security = HTTPBearer(auto_error=False)
@@ -301,6 +302,9 @@ async def export_callbacks(
     db: AsyncSession = Depends(get_db),
     actor: Employee = Depends(get_current_employee),
 ) -> Response:
+    await require_admin_and_log_export(
+        db, actor, module="CALLBACKS", filter_summary=f"tab={tab}, search={search or ''}"
+    )
     xls_html = await callback_service.export_callbacks_xls(
         db,
         actor,

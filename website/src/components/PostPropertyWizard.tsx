@@ -167,8 +167,10 @@ export const PostPropertyWizard: React.FC<{
   const [propTypeId, setPropTypeId] = useState<string>('res_apt');
   const [subCategory, setSubCategory] = useState<string>('Apartment');
   const [isExclusive, setIsExclusive] = useState<boolean>(true);
-  const [agreeTerms, setAgreeTerms] = useState<boolean>(true);
-  const [whatsappConsent, setWhatsappConsent] = useState<boolean>(true);
+  const [agreeTerms, setAgreeTerms] = useState<boolean>(false);
+  const [whatsappConsent, setWhatsappConsent] = useState<boolean>(false);
+  const [hideOwnerPhone, setHideOwnerPhone] = useState<boolean>(false);
+  const [isAssociateListing, setIsAssociateListing] = useState<boolean>(false);
 
   // Guest OTP Gate
   const [guestName, setGuestName] = useState('');
@@ -422,6 +424,8 @@ export const PostPropertyWizard: React.FC<{
           looking_subcat_type: purpose === 3 ? 1 : selectedPropObj?.subcatId ?? 1,
           sub_category_label: subLabel,
           is_exclusive: isExclusive,
+          hide_owner_phone: hideOwnerPhone,
+          is_associate_listing: isAssociateListing,
           whatsapp_opt_in: whatsappConsent,
           owner_name: ownerName,
           owner_mobile: ownerMobile,
@@ -626,6 +630,30 @@ export const PostPropertyWizard: React.FC<{
                   I want to receive responses on{' '}
                   <MessageCircle className="w-3.5 h-3.5 text-[#291BB0]" />
                   <strong>WhatsApp</strong>
+                </span>
+              </label>
+
+              <label className="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={hideOwnerPhone}
+                  onChange={(e) => setHideOwnerPhone(e.target.checked)}
+                  className="w-4 h-4 accent-[#F04B42] rounded"
+                />
+                <span>
+                  Hide my phone number on public listing (receive enquiries via AlwarMap only)
+                </span>
+              </label>
+
+              <label className="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isAssociateListing}
+                  onChange={(e) => setIsAssociateListing(e.target.checked)}
+                  className="w-4 h-4 accent-[#F04B42] rounded"
+                />
+                <span>
+                  Mark as <strong>Associate Listing</strong>
                 </span>
               </label>
             </div>

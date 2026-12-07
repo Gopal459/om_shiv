@@ -14,6 +14,7 @@ from app.services.callback_service import (
     validate_non_blank_input,
 )
 from app.services.intake_service import intake_service
+from app.services.ai.safety_guardrails import SafetyGuardrailsService
 
 router = APIRouter()
 security = HTTPBearer(auto_error=False)
@@ -37,6 +38,8 @@ class LeadIntakeRequest(BaseModel):
     referral_code: Optional[str] = Field(None, description="Creator tracking code or CP code")
     partner_id: Optional[int] = Field(None, description="Explicit ChannelPartner ID")
     accompanied_by: Optional[str] = Field(None, description="Omshiv employee ID for L1 accompanied visit")
+    terms_accepted: bool = Field(default=False, description="User accepted Terms of Use and Privacy Policy")
+    marketing_consent: bool = Field(default=False, description="Optional opt-in for property updates and offers")
 
 
 class LeadIntakeResponse(BaseModel):
@@ -59,6 +62,8 @@ class WebsiteInquiryCreateRequest(BaseModel):
     mobile: str = Field(..., description="Mobile number")
     email: Optional[str] = Field(None, description="Email address")
     details: Optional[Dict[str, Any]] = Field(None, description="Custom form payload/specifications")
+    terms_accepted: bool = Field(default=False, description="User accepted Terms of Use and Privacy Policy")
+    marketing_consent: bool = Field(default=False, description="Optional opt-in for property updates and offers")
 
 
 class CallbackIntakeRequest(BaseModel):
@@ -73,6 +78,8 @@ class CallbackIntakeRequest(BaseModel):
     message: Optional[str] = Field(default=None, description="Optional callback note")
     property_id: Optional[int] = Field(default=None, description="Optional numeric property ID")
     property_code: Optional[str] = Field(default=None, max_length=32, description="Optional property code OP-YYYY-NNNNN")
+    terms_accepted: bool = Field(default=False, description="User accepted Terms of Use and Privacy Policy")
+    marketing_consent: bool = Field(default=False, description="Optional opt-in for property updates and offers")
 
     @field_validator("name")
     @classmethod
@@ -196,6 +203,14 @@ async def intake_lead(
         partner_id=payload.partner_id,
         accompanied_by=payload.accompanied_by,
     )
+    if payload.marketing_consent and payload.mobile:
+        await SafetyGuardrailsService(db).register_consent(
+            mobile=payload.mobile,
+            channel="WHATSAPP",
+            is_opted_in=True,
+            source="WEBSITE_LEAD_INTAKE",
+        )
+
     if result.get("status") == "created":
         response.status_code = status.HTTP_201_CREATED
     else:
@@ -224,6 +239,13 @@ async def submit_callback_request(
         property_id=payload.property_id,
         property_code=payload.property_code,
     )
+    if payload.marketing_consent and payload.mobile_number:
+        await SafetyGuardrailsService(db).register_consent(
+            mobile=payload.mobile_number,
+            channel="WHATSAPP",
+            is_opted_in=True,
+            source="WEBSITE_CALLBACK",
+        )
     return callback
 
 
@@ -246,6 +268,13 @@ async def submit_website_inquiry(
         email=payload.email,
         details=payload.details,
     )
+    if payload.marketing_consent and payload.mobile:
+        await SafetyGuardrailsService(db).register_consent(
+            mobile=payload.mobile,
+            channel="WHATSAPP",
+            is_opted_in=True,
+            source=f"WEBSITE_{payload.inquiry_type}",
+        )
     return inquiry
 
 

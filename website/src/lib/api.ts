@@ -441,6 +441,8 @@ export async function submitProjectLead(payload: {
   phone_code?: string;
   contact_mobile: string;
   contact_email?: string;
+  terms_accepted?: boolean;
+  marketing_consent?: boolean;
 }): Promise<{ enquiry_id: number; lead_id: number; lead_code: string; message: string }> {
   const res = await fetch(`${API_BASE}/v1/public/projects/lead`, {
     method: 'POST',
@@ -565,6 +567,9 @@ export async function submitLeadIntake(payload: {
   related_listing_id?: string;
   preferred_locality?: string;
   budget_max?: number;
+  referral_code?: string;
+  terms_accepted?: boolean;
+  marketing_consent?: boolean;
 }) {
   const res = await fetch(`${API_BASE}/v1/intake/lead`, {
     method: 'POST',
@@ -585,6 +590,8 @@ export async function submitCallback(payload: {
   message?: string;
   property_id?: number;
   property_code?: string;
+  terms_accepted?: boolean;
+  marketing_consent?: boolean;
 }) {
   const res = await fetch(`${API_BASE}/v1/intake/callback`, {
     method: 'POST',
@@ -601,6 +608,8 @@ export async function submitWebsiteInquiry(payload: {
   mobile: string;
   email?: string;
   details?: Record<string, unknown>;
+  terms_accepted?: boolean;
+  marketing_consent?: boolean;
 }) {
   const res = await fetch(`${API_BASE}/v1/intake/inquiry`, {
     method: 'POST',

@@ -20,6 +20,9 @@ from sqlalchemy import and_, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
+from app.api.v1.endpoints.callbacks import get_current_employee
+from app.services.governance_service import require_admin_and_log_export
+from app.services.ai.safety_guardrails import SafetyGuardrailsService
 from app.models.identity import Employee
 from app.models.projects import (
     TblLeadActivityProject,
@@ -162,6 +165,8 @@ class ProjectLeadSubmitRequest(BaseModel):
     phone_code: str = "+91"
     contact_mobile: str
     contact_email: Optional[str] = None
+    terms_accepted: bool = False
+    marketing_consent: bool = False
 
     @field_validator("contact_mobile")
     @classmethod
@@ -627,6 +632,14 @@ async def save_project_lead(
     db.add(activity)
     await db.commit()
 
+    if payload.marketing_consent and payload.contact_mobile:
+        await SafetyGuardrailsService(db).register_consent(
+            mobile=payload.contact_mobile,
+            channel="WHATSAPP",
+            is_opted_in=True,
+            source="WEBSITE_PROJECT_ENQUIRY",
+        )
+
     logger.info(
         "Project Lead %s created for project %s. SMS notification queued for customer %s and builder %s.",
         lead.lead_code,
@@ -996,7 +1009,11 @@ async def import_project_leads(
 
 
 @router.get("/projects/leads/export", status_code=status.HTTP_200_OK)
-async def export_project_leads_csv(db: AsyncSession = Depends(get_db)) -> StreamingResponse:
+async def export_project_leads_csv(
+    db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(get_current_employee),
+) -> StreamingResponse:
+    await require_admin_and_log_export(db, actor, module="PROJECT_LEADS", filter_summary="csv")
     rows = (
         await db.execute(
             select(TblLeadProject, TblProject.project_name)

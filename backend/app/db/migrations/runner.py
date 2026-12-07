@@ -27,6 +27,10 @@ MIGRATION_STEPS = [
     "app.db.migrations.0017_projects_module_schema",
     "app.db.migrations.0018_tbl_testimonials",
     "app.db.migrations.0019_tbl_property_facilities",
+    "app.db.migrations.0020_property_hide_phone_associate",
+    "app.db.migrations.0021_website_users_table",
+    "app.db.migrations.0022_phase1_attribution_and_exports",
+    "app.db.migrations.0023_phases_2_3_4_creator_cp_schema",
 ]
 
 

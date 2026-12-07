@@ -22,6 +22,8 @@ export interface PublicProperty {
   price_negociable: number;
   possession_status: number;
   is_exclusive: number;
+  hide_owner_phone?: boolean;
+  is_associate_listing?: boolean;
   images: string | null;
   amenities: string | null;
   created_date: string | null;
