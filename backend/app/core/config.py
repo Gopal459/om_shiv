@@ -33,6 +33,14 @@ class Settings(BaseSettings):
     MSG91_AUTH_KEY: str = os.environ.get("MSG91_AUTH_KEY", "")
     META_VERIFY_TOKEN: str = os.environ.get("META_VERIFY_TOKEN", "omshiv_meta_secret_token")
     META_PAGE_ACCESS_TOKEN: str = os.environ.get("META_PAGE_ACCESS_TOKEN", "")
+    ENABLE_BACKGROUND_SCHEDULER: bool = True
+
+    # Social OAuth (Website Member Login)
+    GOOGLE_CLIENT_ID: str = os.environ.get("GOOGLE_CLIENT_ID", "")
+    GOOGLE_CLIENT_SECRET: str = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+    FACEBOOK_APP_ID: str = os.environ.get("FACEBOOK_APP_ID", "")
+    FACEBOOK_APP_SECRET: str = os.environ.get("FACEBOOK_APP_SECRET", "")
+    PUBLIC_WEBSITE_URL: str = os.environ.get("PUBLIC_WEBSITE_URL", "http://localhost:3000")
 
     # AI / LLM Blog Generation
     OPENAI_API_KEY: str = os.environ.get("OPENAI_API_KEY", "")

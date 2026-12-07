@@ -1,10 +1,13 @@
 import os
+import re
 import uuid
 import math
 from typing import Dict, Any, Optional, List
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.services.blog_service import BlogService
 from app.services.ai_blog_service import AIBlogGeneratorService
@@ -423,3 +426,75 @@ async def post_blog_comment(
         return await service.add_comment(blog_id, data)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+# ==================== Publish Blog to Facebook Page ====================
+@router.post("/{blog_id}/publish-facebook", status_code=status.HTTP_200_OK)
+async def publish_blog_to_facebook(
+    blog_id: int,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Publishes a blog article directly to the connected Facebook Page via Meta Graph API."""
+    service = BlogService(db)
+    blog = await service.get_blog_by_id_or_slug(str(blog_id), increment_view=False)
+    if not blog:
+        raise HTTPException(status_code=404, detail="Blog article not found.")
+
+    token = (
+        getattr(settings, "META_PAGE_ACCESS_TOKEN", "")
+        or os.environ.get("META_PAGE_ACCESS_TOKEN", "")
+    ).strip()
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="META_PAGE_ACCESS_TOKEN is not configured in backend/.env. Please add your Facebook Page Access Token.",
+        )
+
+    page_id = os.environ.get("META_PAGE_ID", "me").strip() or "me"
+    site_url = (getattr(settings, "PUBLIC_WEBSITE_URL", "https://propira.com") or "https://propira.com").rstrip("/")
+    blog_url = f"{site_url}/blogs/{blog.slug}"
+
+    excerpt = (blog.short_description or "").strip()
+    if not excerpt and blog.description:
+        excerpt = re.sub(r"<[^>]+>", " ", blog.description)
+        excerpt = re.sub(r"\s+", " ", excerpt).strip()[:280]
+
+    message_parts = [blog.blog_title]
+    if excerpt:
+        message_parts.append(excerpt)
+    message_parts.append(f"Read more: {blog_url}")
+    post_message = "\n\n".join(message_parts)
+
+    fb_payload: Dict[str, Any] = {
+        "message": post_message,
+        "access_token": token,
+    }
+    # Meta Graph API rejects localhost URLs in the 'link' parameter
+    if "localhost" not in blog_url and "127.0.0.1" not in blog_url:
+        fb_payload["link"] = blog_url
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(
+                f"https://graph.facebook.com/v21.0/{page_id}/feed",
+                data=fb_payload,
+            )
+        data = resp.json() if resp.content else {}
+        if 200 <= resp.status_code < 300 and data.get("id"):
+            return {
+                "success": True,
+                "facebook_post_id": data["id"],
+                "message": "Blog published to Facebook Page successfully.",
+            }
+        err_msg = (data.get("error") or {}).get("message") or resp.text[:300] or "Facebook Graph API error"
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Facebook Page publish failed: {err_msg}",
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Could not reach Facebook Graph API: {exc}",
+        )

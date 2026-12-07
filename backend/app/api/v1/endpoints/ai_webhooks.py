@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query, Response, HTTPException, Request,
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.leads import Lead, LeadActivity
 from app.services.ai.agents.meta_lead_agent import MetaLeadAgent
@@ -28,7 +29,11 @@ def _verify_meta_challenge(
     hub_challenge: Optional[str],
 ) -> Response:
     """Verifies standard Meta/Instagram webhook subscription challenge."""
-    expected_token = os.environ.get("META_VERIFY_TOKEN", DEFAULT_VERIFY_TOKEN)
+    expected_token = (
+        os.environ.get("META_VERIFY_TOKEN")
+        or getattr(settings, "META_VERIFY_TOKEN", None)
+        or DEFAULT_VERIFY_TOKEN
+    )
     if hub_mode == "subscribe":
         if expected_token and hub_verify_token != expected_token:
             raise HTTPException(

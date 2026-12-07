@@ -11,7 +11,7 @@ from app.services.settings_service import get_system_setting
 logger = logging.getLogger(__name__)
 
 
-def is_quiet_hours(start_str: str, end_str: str, check_time: Optional[datetime] = None) -> bool:
+def is_quiet_hours(start_str: str = "21:00", end_str: str = "09:00", check_time: Optional[datetime] = None) -> bool:
     """Checks whether the given UTC/local time falls inside the configured quiet hours window."""
     current_time = (check_time or datetime.now(timezone.utc)).time()
     try:

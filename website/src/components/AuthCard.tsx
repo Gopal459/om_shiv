@@ -117,24 +117,23 @@ export const AuthCard: React.FC<AuthCardProps> = ({
     setError(null);
     setSocialLoading(provider);
     try {
-      const res = await fetch(`${API_BASE}/v1/public/auth/social`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          provider,
-          full_name:
-            fullName.trim() || (provider === 'google' ? 'Rohit Sharma' : 'Priya Meena'),
-          email:
-            email.trim() ||
-            (provider === 'google' ? 'rohit.alwar@gmail.com' : 'priya.alwar@fb.com'),
-        }),
-      });
-      if (!res.ok) throw new Error(await parseApiError(res, 'Social login failed.'));
+      const redirectUri = `${window.location.origin}/auth/callback`;
+      const res = await fetch(
+        `${API_BASE}/v1/public/auth/oauth/${provider}/start?redirect_uri=${encodeURIComponent(redirectUri)}`
+      );
+      if (!res.ok) throw new Error(await parseApiError(res, 'Could not start social login.'));
       const data = await res.json();
-      finishAuth(data.user, data.token);
+      if (!data.configured || !data.auth_url) {
+        throw new Error(
+          data.detail ||
+            `${provider === 'google' ? 'Google' : 'Facebook'} OAuth is not configured yet.`
+        );
+      }
+      sessionStorage.setItem('propira_oauth_provider', provider);
+      sessionStorage.setItem('propira_oauth_next', redirectTo);
+      window.location.href = data.auth_url;
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unable to connect right now.');
-    } finally {
       setSocialLoading(null);
     }
   };

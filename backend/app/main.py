@@ -15,6 +15,7 @@ from app.services.ai.llm_client import close_shared_http_client
 from app.db import engine
 from app.db.base import Base  # Ensures all models registered
 from app.db.migrations import run_all_migrations
+from app.workers.background_runner import start_background_scheduler, stop_background_scheduler
 from app.api.v1.endpoints import (
     auth,
     admin_auth,
@@ -49,14 +50,16 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Initializes tables, applies schema migrations, and seeds defaults on startup."""
+    """Initializes tables, applies schema migrations, and starts background AI scheduler."""
     try:
         logger.info("Running database migrations and model registrations...")
         await run_all_migrations(engine)
         logger.info("Database migrations and seeds completed successfully.")
     except Exception as exc:
         logger.warning(f"Startup database initialization notice: {exc}")
+    scheduler_task = start_background_scheduler()
     yield
+    await stop_background_scheduler(scheduler_task)
     await close_shared_http_client()
     await close_redis()
 

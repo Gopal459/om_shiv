@@ -28,6 +28,7 @@ import {
   RefreshCw,
   Sparkles,
   Bot,
+  Loader2,
   Wand2,
   Cpu,
   Key,
@@ -151,6 +152,7 @@ export const BlogManager: React.FC = () => {
   const [articleHomepage, setArticleHomepage] = useState<number>(0);
   const [isSavingArticle, setIsSavingArticle] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [postingFbId, setPostingFbId] = useState<number | null>(null);
   const [editorTab, setEditorTab] = useState<'content' | 'seo'>('content');
 
   // Comments State
@@ -458,6 +460,26 @@ export const BlogManager: React.FC = () => {
       showToast('Network error saving article', 'error');
     } finally {
       setIsSavingArticle(false);
+    }
+  };
+
+  const handlePublishToFacebook = async (item: BlogItem) => {
+    setPostingFbId(item.blog_id);
+    try {
+      const res = await fetch(`/v1/blogs/${item.blog_id}/publish-facebook`, {
+        method: 'POST',
+        headers: authHeaders,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        showToast(`"${item.blog_title}" published to Facebook Page!`);
+      } else {
+        showToast(data.detail || 'Failed to publish to Facebook Page', 'error');
+      }
+    } catch {
+      showToast('Network error publishing to Facebook Page', 'error');
+    } finally {
+      setPostingFbId(null);
     }
   };
 
@@ -1097,6 +1119,20 @@ export const BlogManager: React.FC = () => {
                         {/* Actions */}
                         <td className="py-3.5 px-4 text-right">
                           <div className="flex items-center justify-end gap-1">
+                            <button
+                              onClick={() => handlePublishToFacebook(item)}
+                              disabled={postingFbId === item.blog_id}
+                              className="p-1.5 rounded hover:bg-[#1877F2]/10 text-[#1877F2] transition disabled:opacity-50"
+                              title="Post to Facebook Page"
+                            >
+                              {postingFbId === item.blog_id ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                                  <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.99 3.66 9.12 8.44 9.88v-6.99H7.9v-2.89h2.54V9.8c0-2.5 1.49-3.89 3.77-3.89 1.09 0 2.23.2 2.23.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56v1.87h2.78l-.44 2.89h-2.34v6.99C18.34 21.12 22 16.99 22 12z" />
+                                </svg>
+                              )}
+                            </button>
                             <button
                               onClick={() => handleStartEdit(item)}
                               className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition"
