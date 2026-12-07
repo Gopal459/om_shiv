@@ -1,0 +1,1479 @@
+'use client';
+
+import React, { useState } from 'react';
+import {
+  ArrowLeft,
+  Camera,
+  CheckCircle2,
+  Loader2,
+  MapPin,
+  MessageCircle,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { API_BASE, parseApiError } from '@/lib/api';
+
+const PURPOSE_OPTIONS = [
+  { id: 2, label: 'Sale' },
+  { id: 1, label: 'Rent' },
+  { id: 3, label: 'Paying Guest (PG)' },
+] as const;
+
+const CATEGORY_OPTIONS = [
+  { id: 1, label: 'Residential' },
+  { id: 2, label: 'Commercial' },
+  { id: 3, label: 'Agriculture' },
+  { id: 4, label: 'Industrial' },
+] as const;
+
+// Spec Section 2 codes preserved verbatim
+const PROPERTY_TYPES_BY_CATEGORY: Record<
+  number,
+  { id: string; subcatId: number; label: string }[]
+> = {
+  1: [
+    { id: 'res_apt', subcatId: 1, label: 'Apartment/Flat /Builder Floor' },
+    { id: 'res_house', subcatId: 2, label: 'Independent House' },
+    { id: 'res_plot', subcatId: 4, label: 'Plot/Land' },
+  ],
+  2: [
+    { id: 'com_shop', subcatId: 5, label: 'Shops/Showroom' },
+    { id: 'com_office', subcatId: 6, label: 'Office/Space' },
+    { id: 'com_plot', subcatId: 7, label: 'Plot/Land' },
+  ],
+  3: [
+    { id: 'agr_land', subcatId: 8, label: 'Agricultural Land' },
+    { id: 'agr_farm', subcatId: 9, label: 'Farmhouse' },
+  ],
+  4: [
+    { id: 'ind_plot', subcatId: 10, label: 'Industrial Plot' },
+    { id: 'ind_wh', subcatId: 11, label: 'Warehouse' },
+    { id: 'ind_cold', subcatId: 12, label: 'Cold Storage' },
+    { id: 'ind_fact', subcatId: 13, label: 'Factory' },
+  ],
+};
+
+const SUBCATEGORIES_BY_PROP_TYPE: Record<string, string[]> = {
+  res_apt: [
+    'Flat',
+    'Apartment',
+    'Independent Floor',
+    'Studio',
+    'Service Apartment',
+    'Penthouse',
+    'Builder Floor',
+  ],
+  res_house: ['Independent House', 'Villa'],
+  res_plot: ['Plot', 'Land'],
+  com_shop: ['Shop', 'Showroom'],
+  com_office: ['Office', 'Space'],
+  com_plot: ['Plot', 'Land'],
+  ind_plot: ['Plot', 'Land'],
+};
+
+const FACING_OPTIONS = [
+  { id: 1, label: 'East' },
+  { id: 2, label: 'West' },
+  { id: 3, label: 'North' },
+  { id: 4, label: 'South' },
+  { id: 5, label: 'North-East' },
+  { id: 6, label: 'North-West' },
+  { id: 7, label: 'South-East' },
+  { id: 8, label: 'South-West' },
+];
+
+const FLOORING_OPTIONS = [
+  { id: 1, label: 'Tiles' },
+  { id: 2, label: 'Wood' },
+  { id: 3, label: 'Marble' },
+  { id: 4, label: 'Granite' },
+  { id: 5, label: 'Cement' },
+];
+
+const OWNERSHIP_OPTIONS = [
+  { id: 1, label: 'Agreement' },
+  { id: 2, label: 'Registry' },
+  { id: 3, label: 'Society Patta' },
+  { id: 4, label: 'Agriculture Patta' },
+  { id: 5, label: 'UIT' },
+  { id: 6, label: 'RHB' },
+  { id: 7, label: 'RIICO' },
+  { id: 8, label: 'Registry by Builder' },
+  { id: 9, label: 'Other' },
+];
+
+function getAmenitiesForPropType(propId: string): string[] {
+  if (propId === 'res_apt') {
+    return [
+      'Power Backup',
+      'Water Supply',
+      'Lift',
+      'Park',
+      'Own Parking',
+      'Visitor Parking',
+      'Intercom',
+      'Security',
+      'Club House',
+      'Swimming Pool',
+      'Gym',
+      'Gated Society',
+    ];
+  }
+  if (propId === 'res_house') {
+    // Spec 5.2: Do NOT show lift or swimming pool
+    return ['Power Backup', 'Water Supply', 'Park', 'Parking', 'Intercom', 'Security', 'Club House', 'Gated Society'];
+  }
+  if (propId === 'res_plot' || propId === 'com_plot') {
+    // Spec 5.3 / 6.2: Remove club house, swimming pool, gym
+    return ['Electricity Connection', 'Water Supply', 'Park', 'Parking', 'Security', 'Gated Colony'];
+  }
+  if (propId === 'com_shop' || propId === 'com_office') {
+    return ['Power Backup', 'Water Supply', 'Lift', 'Own Parking', 'Visitor Parking', 'Intercom', 'Security'];
+  }
+  if (propId === 'agr_land') {
+    return ['Electricity Connection', 'Water Supply'];
+  }
+  if (propId === 'agr_farm') {
+    return ['Water Supply', 'Power Backup', 'Park', 'Parking', 'Security', 'Club House', 'Swimming Pool', 'Gated'];
+  }
+  if (propId === 'ind_fact') {
+    return ['Power Backup', 'Water Supply', 'Lift', 'Park', 'Parking', 'Security'];
+  }
+  return ['Electricity Connection', 'Water Supply', 'Power Backup', 'Parking', 'Security'];
+}
+
+const inputCls =
+  'w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25 focus:border-[#291BB0]';
+
+const Label: React.FC<{ text: string; required?: boolean }> = ({ text, required }) => (
+  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+    {text}
+    {required && <span className="text-[#F04B42] ml-0.5">*</span>}
+  </label>
+);
+
+export const PostPropertyWizard: React.FC<{
+  onCompleted?: (refCode?: string) => void;
+  onViewMyProperties?: () => void;
+}> = ({ onCompleted, onViewMyProperties }) => {
+  const { user, loginSuccess, addListing } = useAuth();
+
+  const [step, setStep] = useState<'step1' | 'otp' | 'step2' | 'done'>('step1');
+
+  // Step 1 state
+  const [purpose, setPurpose] = useState<number>(2);
+  const [category, setCategory] = useState<number>(1);
+  const [propTypeId, setPropTypeId] = useState<string>('res_apt');
+  const [subCategory, setSubCategory] = useState<string>('Apartment');
+  const [isExclusive, setIsExclusive] = useState<boolean>(true);
+  const [agreeTerms, setAgreeTerms] = useState<boolean>(false);
+  const [whatsappConsent, setWhatsappConsent] = useState<boolean>(false);
+  const [hideOwnerPhone, setHideOwnerPhone] = useState<boolean>(false);
+  const [isAssociateListing, setIsAssociateListing] = useState<boolean>(false);
+
+  // Guest OTP Gate
+  const [guestName, setGuestName] = useState('');
+  const [guestMobile, setGuestMobile] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
+
+  // Step 2 dynamic details
+  const [projectName, setProjectName] = useState('');
+  const [city, setCity] = useState('Alwar');
+  const [locality, setLocality] = useState('');
+  const [lat, setLat] = useState('');
+  const [lng, setLng] = useState('');
+  const [expectedPrice, setExpectedPrice] = useState('');
+  const [bhk, setBhk] = useState('2');
+  const [rooms, setRooms] = useState('3');
+  const [kitchen, setKitchen] = useState('1');
+  const [bathrooms, setBathrooms] = useState('2');
+  const [balconies, setBalconies] = useState('1');
+  const [totalFloors, setTotalFloors] = useState('4');
+  const [floorNo, setFloorNo] = useState('1');
+  const [superArea, setSuperArea] = useState('');
+  const [carpetArea, setCarpetArea] = useState('');
+  const [areaUnit, setAreaUnit] = useState('1');
+  const [furnishing, setFurnishing] = useState('Semi-Furnished');
+  const [flooring, setFlooring] = useState('1');
+  const [facing, setFacing] = useState('1');
+  const [corner, setCorner] = useState('0');
+  const [ownership, setOwnership] = useState('2');
+  const [transactionType, setTransactionType] = useState('2');
+  const [possession, setPossession] = useState('1');
+  const [dimensions, setDimensions] = useState('');
+  const [boundary, setBoundary] = useState('1');
+  const [roadWidth, setRoadWidth] = useState('30');
+  const [shed, setShed] = useState('Yes');
+  const [storageCapacity, setStorageCapacity] = useState('');
+  const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
+  const [description, setDescription] = useState('');
+  const [uploadedPhotos, setUploadedPhotos] = useState<
+    { url: string; preview: string; sizeKb: number; format: string; storage: string }[]
+  >([]);
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+
+  // PG fields
+  const [pgName, setPgName] = useState('');
+  const [pgGender, setPgGender] = useState('3');
+  const [pgRoomType, setPgRoomType] = useState('3');
+  const [pgFood, setPgFood] = useState('1');
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submittedCode, setSubmittedCode] = useState<string | null>(null);
+
+  const availablePropTypes = PROPERTY_TYPES_BY_CATEGORY[category] || [];
+  const selectedPropObj =
+    availablePropTypes.find((p) => p.id === propTypeId) || availablePropTypes[0];
+  const currentPropId = selectedPropObj?.id || 'res_apt';
+
+  const isPlotType =
+    purpose !== 3 &&
+    (currentPropId === 'res_plot' ||
+      currentPropId === 'com_plot' ||
+      currentPropId === 'ind_plot' ||
+      currentPropId === 'agr_land');
+
+  const isIndustrialBuilding =
+    purpose !== 3 &&
+    (currentPropId === 'ind_wh' || currentPropId === 'ind_cold' || currentPropId === 'ind_fact');
+
+  const isHouseOrFarm =
+    purpose !== 3 && (currentPropId === 'res_house' || currentPropId === 'agr_farm');
+
+  const isFlatOrCommercial =
+    purpose !== 3 &&
+    (currentPropId === 'res_apt' ||
+      currentPropId === 'com_shop' ||
+      currentPropId === 'com_office');
+
+  const handleCategoryChange = (nextCat: number) => {
+    setCategory(nextCat);
+    const list = PROPERTY_TYPES_BY_CATEGORY[nextCat] || [];
+    if (list[0]) {
+      setPropTypeId(list[0].id);
+      const subList = SUBCATEGORIES_BY_PROP_TYPE[list[0].id];
+      if (subList?.[0]) setSubCategory(subList[0]);
+    }
+    setSelectedAmenities([]);
+  };
+
+  const handlePropTypeChange = (nextPropTypeId: string) => {
+    setPropTypeId(nextPropTypeId);
+    const subList = SUBCATEGORIES_BY_PROP_TYPE[nextPropTypeId];
+    if (subList?.[0]) setSubCategory(subList[0]);
+    setSelectedAmenities([]);
+  };
+
+  const toggleAmenity = (am: string) => {
+    setSelectedAmenities((prev) =>
+      prev.includes(am) ? prev.filter((x) => x !== am) : [...prev, am]
+    );
+  };
+
+  const handleStep1Continue = () => {
+    setError(null);
+    if (!agreeTerms) {
+      setError('Please agree to AlwarMap.com T&C, Privacy Policy & Cookie Policy to continue.');
+      return;
+    }
+    setStep(user ? 'step2' : 'otp');
+  };
+
+  const handleSendGuestOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${API_BASE}/v1/public/auth/whatsapp-otp/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mobile: guestMobile.trim(),
+          mode: 'signup',
+          full_name: guestName.trim() || undefined,
+        }),
+      });
+      if (!res.ok) throw new Error(await parseApiError(res, 'Failed to send WhatsApp OTP.'));
+      const data = await res.json();
+      setDevOtpHint(data.dev_otp || null);
+      setOtpSent(true);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to send OTP.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifyGuestOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${API_BASE}/v1/public/auth/whatsapp-otp/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mobile: guestMobile.trim(),
+          otp: otpCode.trim(),
+          full_name: guestName.trim() || undefined,
+        }),
+      });
+      if (!res.ok) throw new Error(await parseApiError(res, 'Invalid OTP.'));
+      const data = await res.json();
+      loginSuccess(data.user, data.token);
+      setStep('step2');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'OTP verification failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).slice(0, 5 - uploadedPhotos.length);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    setError(null);
+    setUploadingPhotos(true);
+    try {
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append('file', file);
+        const res = await fetch(`${API_BASE}/v1/public/properties/upload-image`, {
+          method: 'POST',
+          body: fd,
+        });
+        if (!res.ok) {
+          throw new Error(await parseApiError(res, `Failed to upload ${file.name}`));
+        }
+        const data = await res.json();
+        const previewUrl = URL.createObjectURL(file);
+        setUploadedPhotos((prev) => [
+          ...prev,
+          {
+            url: data.url,
+            preview: previewUrl,
+            sizeKb: Math.max(1, Math.round((data.size || 0) / 1024)),
+            format: (data.format || 'webp').toUpperCase(),
+            storage: data.storage || 'r2',
+          },
+        ]);
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Image upload failed.');
+    } finally {
+      setUploadingPhotos(false);
+    }
+  };
+
+  const removePhoto = (index: number) => {
+    setUploadedPhotos((prev) => {
+      const target = prev[index];
+      if (target?.preview?.startsWith('blob:')) {
+        URL.revokeObjectURL(target.preview);
+      }
+      return prev.filter((_, idx) => idx !== index);
+    });
+  };
+
+  const handleFinalSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!locality.trim()) {
+      setError('Please enter property locality in Alwar.');
+      return;
+    }
+
+    // Spec Section 11 Client Validations
+    const supVal = parseFloat(superArea || '0');
+    const carpVal = parseFloat(carpetArea || '0');
+    if (supVal > 0 && carpVal > 0 && carpVal >= supVal) {
+      setError('Carpet Area must be strictly less than Super Area.');
+      return;
+    }
+    const tf = parseInt(totalFloors || '0', 10);
+    const fn = parseInt(floorNo || '0', 10);
+    if (isFlatOrCommercial && tf > 0 && fn > tf) {
+      setError('Property Floor cannot be greater than Total Floors.');
+      return;
+    }
+
+    setSubmitting(true);
+    const ownerName = user?.name || guestName.trim() || 'Property Owner';
+    const ownerMobile = user?.mobile || guestMobile.trim() || '9829012345';
+    const subLabel =
+      purpose === 3
+        ? 'Paying Guest (PG)'
+        : SUBCATEGORIES_BY_PROP_TYPE[currentPropId]
+          ? subCategory
+          : selectedPropObj?.label || 'Property';
+
+    try {
+      const res = await fetch(`${API_BASE}/v1/public/properties/submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          property_type: purpose,
+          looking_type: purpose === 3 ? 1 : category,
+          looking_subcat_type: purpose === 3 ? 1 : selectedPropObj?.subcatId ?? 1,
+          sub_category_label: subLabel,
+          is_exclusive: isExclusive,
+          hide_owner_phone: hideOwnerPhone,
+          is_associate_listing: isAssociateListing,
+          whatsapp_opt_in: whatsappConsent,
+          owner_name: ownerName,
+          owner_mobile: ownerMobile,
+          owner_email: user?.email,
+          project_name: projectName.trim() || pgName.trim() || `${subLabel} in ${locality.trim()}`,
+          city: city.trim() || 'Alwar',
+          locality: locality.trim(),
+          location_lat: lat.trim() || null,
+          location_long: lng.trim() || null,
+          noof_bhk: isPlotType || purpose === 3 || subCategory === 'Studio' ? 0 : Number(bhk) || 0,
+          baathroom: isPlotType || purpose === 3 ? 0 : Number(bathrooms) || 0,
+          balcony: isPlotType || purpose === 3 ? 0 : Number(balconies) || 0,
+          room: isHouseOrFarm || currentPropId === 'ind_fact' ? Number(rooms) || 0 : 0,
+          kitchen: isHouseOrFarm ? Number(kitchen) || 0 : 0,
+          total_floors: Number(totalFloors) || 0,
+          floor_no: floorNo,
+          area: superArea || '0',
+          carpet_area: carpetArea || '0',
+          area_unit: Number(areaUnit) || 1,
+          furnishing: isPlotType ? null : furnishing,
+          flooring: Number(flooring) || 1,
+          facing: Number(facing) || 1,
+          corner: Number(corner) || 0,
+          ownership: Number(ownership) || 2,
+          transaction_type: Number(transactionType) || 2,
+          possession_status: Number(possession) || 1,
+          boundary: Number(boundary) || 0,
+          road_width: roadWidth,
+          dimensions: dimensions.trim() || null,
+          shed: isIndustrialBuilding || currentPropId === 'ind_plot' ? shed : null,
+          storage_capacity_mt: currentPropId === 'ind_cold' ? storageCapacity.trim() || null : null,
+          amenities: selectedAmenities.join(','),
+          images: uploadedPhotos.map((p) => p.url),
+          expected_price: Number(expectedPrice) || 0,
+          description: description.trim() || null,
+          pg_name: pgName.trim() || null,
+          pg_gender: Number(pgGender) || 3,
+          pg_room_type: Number(pgRoomType) || 3,
+          pg_food_option: Number(pgFood) || 1,
+        }),
+      });
+      if (!res.ok) throw new Error(await parseApiError(res, 'Could not submit property.'));
+      const data = await res.json();
+      setSubmittedCode(data.propertyid_no);
+
+      addListing({
+        title: projectName.trim() || pgName.trim() || `${subLabel} in ${locality.trim()}`,
+        transactionType: purpose === 1 ? 'Rent' : purpose === 3 ? 'PG' : 'Sale',
+        category: subLabel,
+        locality: locality.trim(),
+        expectedPrice: expectedPrice
+          ? `₹ ${Number(expectedPrice).toLocaleString('en-IN')}`
+          : 'Price on Request',
+      });
+
+      setStep('done');
+      if (onCompleted) onCompleted(data.propertyid_no);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Submission failed. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const amenitiesList = getAmenitiesForPropType(currentPropId);
+
+  return (
+    <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xl p-6 sm:p-8 animate-fade-up">
+      {/* Step 1 */}
+      {step === 'step1' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div className="lg:col-span-8 space-y-5">
+            <div>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+                Post Your Property <span className="text-[#291BB0]">Here</span>
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Step 1 of 2 — Choose your property purpose and category
+              </p>
+            </div>
+
+            <div>
+              <Label text="Select Your Purpose" required />
+              <div className="flex flex-wrap gap-2.5">
+                {PURPOSE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setPurpose(opt.id)}
+                    className={`px-5 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                      purpose === opt.id
+                        ? 'bg-[#F04B42] text-white shadow-md scale-[1.02]'
+                        : 'bg-slate-100 text-slate-700 hover:bg-[#291BB0]/10 hover:text-[#291BB0]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {purpose !== 3 && (
+              <>
+                <div>
+                  <Label text="Select Type of Your Property" required />
+                  <div className="flex flex-wrap gap-2.5">
+                    {CATEGORY_OPTIONS.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => handleCategoryChange(cat.id)}
+                        className={`px-5 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                          category === cat.id
+                            ? 'bg-[#F04B42] text-white shadow-md scale-[1.02]'
+                            : 'bg-slate-100 text-slate-700 hover:bg-[#291BB0]/10 hover:text-[#291BB0]'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <Label text="Property Type" required />
+                  <div className="flex flex-wrap gap-2.5">
+                    {availablePropTypes.map((pt) => (
+                      <button
+                        key={pt.id}
+                        type="button"
+                        onClick={() => handlePropTypeChange(pt.id)}
+                        className={`px-5 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                          currentPropId === pt.id
+                            ? 'bg-[#F04B42] text-white shadow-md scale-[1.02]'
+                            : 'bg-slate-100 text-slate-700 hover:bg-[#291BB0]/10 hover:text-[#291BB0]'
+                        }`}
+                      >
+                        {pt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {SUBCATEGORIES_BY_PROP_TYPE[currentPropId] && (
+                  <div>
+                    <Label text="Property Sub-Category" required />
+                    <div className="flex flex-wrap gap-2.5">
+                      {SUBCATEGORIES_BY_PROP_TYPE[currentPropId].map((sc) => (
+                        <button
+                          key={sc}
+                          type="button"
+                          onClick={() => setSubCategory(sc)}
+                          className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                            subCategory === sc
+                              ? 'bg-[#F04B42] text-white shadow-md scale-[1.02]'
+                              : 'bg-slate-100 text-slate-700 hover:bg-[#291BB0]/10 hover:text-[#291BB0]'
+                          }`}
+                        >
+                          {sc}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            <div className="space-y-2.5 pt-2 text-xs text-slate-700">
+              <label className="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isExclusive}
+                  onChange={(e) => setIsExclusive(e.target.checked)}
+                  className="w-4 h-4 accent-[#F04B42] rounded"
+                />
+                <span>
+                  I am posting this property <strong>&apos;exclusively&apos;</strong> on AlwarMap.com
+                </span>
+              </label>
+
+              <label className="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={agreeTerms}
+                  onChange={(e) => setAgreeTerms(e.target.checked)}
+                  className="w-4 h-4 accent-[#F04B42] rounded"
+                />
+                <span>
+                  I agree to <strong>AlwarMap.com</strong> T&amp;C, Privacy Policy &amp; Cookie Policy{' '}
+                  <span className="text-[#F04B42]">*</span>
+                </span>
+              </label>
+
+              <label className="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={whatsappConsent}
+                  onChange={(e) => setWhatsappConsent(e.target.checked)}
+                  className="w-4 h-4 accent-[#F04B42] rounded"
+                />
+                <span className="inline-flex items-center gap-1">
+                  I want to receive responses on{' '}
+                  <MessageCircle className="w-3.5 h-3.5 text-[#291BB0]" />
+                  <strong>WhatsApp</strong>
+                </span>
+              </label>
+
+              <label className="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={hideOwnerPhone}
+                  onChange={(e) => setHideOwnerPhone(e.target.checked)}
+                  className="w-4 h-4 accent-[#F04B42] rounded"
+                />
+                <span>
+                  Hide my phone number on public listing (receive enquiries via AlwarMap only)
+                </span>
+              </label>
+
+              <label className="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isAssociateListing}
+                  onChange={(e) => setIsAssociateListing(e.target.checked)}
+                  className="w-4 h-4 accent-[#F04B42] rounded"
+                />
+                <span>
+                  Mark as <strong>Associate Listing</strong>
+                </span>
+              </label>
+            </div>
+
+            {error && (
+              <p className="text-xs font-semibold text-[#F04B42] bg-red-50 p-3 rounded-xl">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={handleStep1Continue}
+              className="w-full sm:w-80 py-3 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all cursor-pointer"
+            >
+              Post property
+            </button>
+          </div>
+
+          <div className="lg:col-span-4 hidden lg:flex flex-col items-center justify-center p-6 rounded-2xl bg-[#F5F6FB] border border-slate-100 text-center space-y-3">
+            <svg viewBox="0 0 220 260" className="w-44 h-52 animate-float-slow" aria-hidden="true">
+              <ellipse cx="110" cy="245" rx="65" ry="10" fill="#CBD5E1" opacity="0.5" />
+              <rect x="85" y="155" width="22" height="82" rx="8" fill="#150D5E" />
+              <rect x="113" y="155" width="22" height="82" rx="8" fill="#150D5E" />
+              <rect x="75" y="88" width="70" height="75" rx="16" fill="#F04B42" />
+              <polygon points="110,92 100,118 110,128 120,118" fill="#291BB0" />
+              <circle cx="110" cy="54" r="24" fill="#FDE68A" />
+              <path d="M88 48 Q110 20 132 48" fill="#334155" />
+              <rect x="142" y="102" width="46" height="60" rx="6" fill="#ffffff" stroke="#291BB0" strokeWidth="3" />
+              <rect x="149" y="112" width="32" height="14" rx="3" fill="#F04B42" opacity="0.85" />
+              <rect x="149" y="132" width="32" height="6" rx="2" fill="#CBD5E1" />
+              <rect x="149" y="143" width="22" height="6" rx="2" fill="#CBD5E1" />
+            </svg>
+            <div className="text-xs font-extrabold text-[#291BB0]">AlwarMap Verified Listing</div>
+            <p className="text-[11px] text-slate-500">
+              Exclusive listings get 3x faster buyer &amp; tenant responses across Alwar.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Guest OTP Gate */}
+      {step === 'otp' && (
+        <div className="max-w-md mx-auto space-y-5 animate-fade-up">
+          <button
+            type="button"
+            onClick={() => setStep('step1')}
+            className="inline-flex items-center gap-1 text-xs font-bold text-[#291BB0] hover:underline cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Back to Property Purpose
+          </button>
+          <div>
+            <h2 className="text-xl font-extrabold text-slate-900">
+              Verify Your Mobile on <span className="text-[#F04B42]">WhatsApp</span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Quick 1-time verification to save your property and create your owner account.
+            </p>
+          </div>
+
+          {!otpSent ? (
+            <form onSubmit={handleSendGuestOtp} className="space-y-3.5">
+              <div>
+                <Label text="Your Full Name" required />
+                <input
+                  type="text"
+                  required
+                  value={guestName}
+                  onChange={(e) => setGuestName(e.target.value)}
+                  placeholder="e.g. Ramesh Sharma"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="WhatsApp Mobile Number" required />
+                <div className="flex items-stretch rounded-xl border border-slate-200 overflow-hidden">
+                  <span className="px-3.5 bg-[#F5F6FB] border-r border-slate-200 text-xs font-bold text-slate-700 flex items-center">
+                    +91
+                  </span>
+                  <input
+                    type="tel"
+                    required
+                    value={guestMobile}
+                    onChange={(e) => setGuestMobile(e.target.value)}
+                    placeholder="10-digit WhatsApp Mobile"
+                    className="w-full px-3.5 py-2.5 text-sm focus:outline-none"
+                  />
+                </div>
+              </div>
+              {error && <p className="text-xs text-[#F04B42] font-semibold">{error}</p>}
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-sm font-extrabold cursor-pointer"
+              >
+                {submitting ? 'Sending OTP...' : 'Send OTP on WhatsApp'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyGuestOtp} className="space-y-3.5">
+              {devOtpHint && (
+                <div className="p-3 rounded-xl bg-[#F5F6FB] border border-[#291BB0]/20 text-xs text-[#291BB0] font-semibold">
+                  Test OTP: <span className="font-extrabold tracking-widest">{devOtpHint}</span>
+                </div>
+              )}
+              <div>
+                <Label text="Enter 6-Digit WhatsApp OTP" required />
+                <input
+                  type="text"
+                  required
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  placeholder="• • • • • •"
+                  className="w-full px-4 py-3 text-center text-base font-extrabold tracking-[0.35em] border border-slate-200 rounded-xl"
+                />
+              </div>
+              {error && <p className="text-xs text-[#F04B42] font-semibold">{error}</p>}
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3 rounded-xl bg-[#291BB0] hover:bg-[#1E138B] text-white text-sm font-extrabold cursor-pointer"
+              >
+                {submitting ? 'Verifying...' : 'Verify & Continue to Step 2'}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
+      {/* Step 2: Category-Aware Labeled Specifications */}
+      {step === 'step2' && (
+        <form onSubmit={handleFinalSubmit} className="space-y-6 animate-fade-up">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+            <div>
+              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#291BB0] uppercase">
+                <Sparkles className="w-3.5 h-3.5 text-[#F04B42]" />
+                Step 2 of 2 — Property Specifications
+              </span>
+              <h2 className="text-xl font-extrabold text-slate-900 mt-0.5">
+                {purpose === 3
+                  ? 'Paying Guest (PG) Details'
+                  : `${selectedPropObj?.label || 'Property'} (${subCategory}) Details`}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStep('step1')}
+              className="text-xs font-bold text-[#291BB0] hover:underline cursor-pointer"
+            >
+              Change Type
+            </button>
+          </div>
+
+          {/* 9. PG Form */}
+          {purpose === 3 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <Label text="PG / Hostel Name" required />
+                <input
+                  type="text"
+                  required
+                  value={pgName}
+                  onChange={(e) => setPgName(e.target.value)}
+                  placeholder="e.g. Shanti Residency PG"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="Available For (Gender)" required />
+                <select value={pgGender} onChange={(e) => setPgGender(e.target.value)} className={inputCls}>
+                  <option value="1">Boys Only</option>
+                  <option value="2">Girls Only</option>
+                  <option value="3">Boys &amp; Girls / Working Professionals</option>
+                </select>
+              </div>
+              <div>
+                <Label text="Room Type" required />
+                <select value={pgRoomType} onChange={(e) => setPgRoomType(e.target.value)} className={inputCls}>
+                  <option value="1">Private Room</option>
+                  <option value="2">Sharing Room</option>
+                  <option value="3">Both Private &amp; Sharing</option>
+                </select>
+              </div>
+              <div>
+                <Label text="Food Option" required />
+                <select value={pgFood} onChange={(e) => setPgFood(e.target.value)} className={inputCls}>
+                  <option value="1">With Food (Veg / Meals Included)</option>
+                  <option value="2">Without Food</option>
+                </select>
+              </div>
+            </div>
+          )}
+
+          {/* Plot / Land / Agricultural Land */}
+          {isPlotType && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <Label text="Plot Area" required />
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={superArea}
+                  onChange={(e) => setSuperArea(e.target.value)}
+                  placeholder="e.g. 200"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="Area Unit" required />
+                <select value={areaUnit} onChange={(e) => setAreaUnit(e.target.value)} className={inputCls}>
+                  <option value="2">Sq.Yd.</option>
+                  <option value="1">Sq.Ft.</option>
+                  <option value="3">Gaj</option>
+                  <option value="4">Sq.Mtr</option>
+                  <option value="5">Acre</option>
+                  <option value="6">Bigha</option>
+                </select>
+              </div>
+              <div>
+                <Label text="Dimensions (Length x Width)" />
+                <input
+                  type="text"
+                  value={dimensions}
+                  onChange={(e) => setDimensions(e.target.value)}
+                  placeholder="e.g. 30 x 60 Ft"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="Boundary Wall" required />
+                <select value={boundary} onChange={(e) => setBoundary(e.target.value)} className={inputCls}>
+                  <option value="1">Yes (Boundary Wall Built)</option>
+                  <option value="0">No</option>
+                </select>
+              </div>
+              <div>
+                <Label text="Width of Facing Road (Ft)" required />
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={roadWidth}
+                  onChange={(e) => setRoadWidth(e.target.value)}
+                  placeholder="e.g. 30"
+                  className={inputCls}
+                />
+              </div>
+              {currentPropId === 'ind_plot' && (
+                <div>
+                  <Label text="Shed Available" />
+                  <select value={shed} onChange={(e) => setShed(e.target.value)} className={inputCls}>
+                    <option value="Yes">Yes</option>
+                    <option value="No">No</option>
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 5.1 Flat/Apartment/Builder Floor & 6.1 Commercial Shop/Office */}
+          {isFlatOrCommercial && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="sm:col-span-3">
+                <Label text="Colony / Society / Project Name" required />
+                <input
+                  type="text"
+                  required
+                  value={projectName}
+                  onChange={(e) => setProjectName(e.target.value)}
+                  placeholder="e.g. Alwar Greens Residency"
+                  className={inputCls}
+                />
+              </div>
+              {currentPropId === 'res_apt' && subCategory !== 'Studio' && (
+                <div>
+                  <Label text="BHK Configuration" required />
+                  <select value={bhk} onChange={(e) => setBhk(e.target.value)} className={inputCls}>
+                    <option value="1">1 BHK</option>
+                    <option value="2">2 BHK</option>
+                    <option value="3">3 BHK</option>
+                    <option value="4">4+ BHK</option>
+                  </select>
+                </div>
+              )}
+              <div>
+                <Label text="Bathrooms" required />
+                <select value={bathrooms} onChange={(e) => setBathrooms(e.target.value)} className={inputCls}>
+                  <option value="1">1 Bathroom</option>
+                  <option value="2">2 Bathrooms</option>
+                  <option value="3">3 Bathrooms</option>
+                  <option value="4">4+ Bathrooms</option>
+                </select>
+              </div>
+              <div>
+                <Label text="Balconies" />
+                <select value={balconies} onChange={(e) => setBalconies(e.target.value)} className={inputCls}>
+                  <option value="0">0</option>
+                  <option value="1">1 Balcony</option>
+                  <option value="2">2 Balconies</option>
+                  <option value="3">3+ Balconies</option>
+                </select>
+              </div>
+              <div>
+                <Label text="Total Floors in Building" required />
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={totalFloors}
+                  onChange={(e) => setTotalFloors(e.target.value)}
+                  placeholder="e.g. 5"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="Property on Which Floor" required />
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  value={floorNo}
+                  onChange={(e) => setFloorNo(e.target.value)}
+                  placeholder="0 = Ground, 1, 2..."
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="Super Area (Sq.Ft.)" required />
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={superArea}
+                  onChange={(e) => setSuperArea(e.target.value)}
+                  placeholder="e.g. 1250"
+                  className={inputCls}
+                />
+              </div>
+              {purpose === 2 && (
+                <div>
+                  <Label text="Carpet Area (Sq.Ft.)" />
+                  <input
+                    type="number"
+                    min={1}
+                    value={carpetArea}
+                    onChange={(e) => setCarpetArea(e.target.value)}
+                    placeholder="Must be < Super Area"
+                    className={inputCls}
+                  />
+                </div>
+              )}
+              <div>
+                <Label text="Furnishing Status" required />
+                <select value={furnishing} onChange={(e) => setFurnishing(e.target.value)} className={inputCls}>
+                  <option value="Furnished">Furnished</option>
+                  <option value="Semi-Furnished">Semi-Furnished</option>
+                  <option value="Unfurnished">Unfurnished</option>
+                </select>
+              </div>
+              <div>
+                <Label text="Flooring Type" />
+                <select value={flooring} onChange={(e) => setFlooring(e.target.value)} className={inputCls}>
+                  {FLOORING_OPTIONS.map((fl) => (
+                    <option key={fl.id} value={fl.id}>
+                      {fl.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {/* 5.2 Independent House / Villa & 7.2 Farmhouse */}
+          {isHouseOrFarm && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="sm:col-span-3">
+                <Label text="House / Villa / Colony Name" required />
+                <input
+                  type="text"
+                  required
+                  value={projectName}
+                  onChange={(e) => setProjectName(e.target.value)}
+                  placeholder="e.g. 3 BHK Independent Villa, Scheme No. 3"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="BHK / Rooms" required />
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={rooms}
+                  onChange={(e) => {
+                    setRooms(e.target.value);
+                    setBhk(e.target.value);
+                  }}
+                  placeholder="e.g. 3"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="Bathrooms" required />
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={bathrooms}
+                  onChange={(e) => setBathrooms(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="Constructed Floors" required />
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={totalFloors}
+                  onChange={(e) => setTotalFloors(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="Plot / Built-up Area" required />
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={superArea}
+                  onChange={(e) => setSuperArea(e.target.value)}
+                  placeholder="e.g. 1650"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="Area Unit" />
+                <select value={areaUnit} onChange={(e) => setAreaUnit(e.target.value)} className={inputCls}>
+                  <option value="1">Sq.Ft.</option>
+                  <option value="2">Sq.Yd.</option>
+                  <option value="3">Gaj</option>
+                </select>
+              </div>
+              <div>
+                <Label text="Width of Facing Road (Ft)" required />
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={roadWidth}
+                  onChange={(e) => setRoadWidth(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="Kitchens" />
+                <input
+                  type="number"
+                  min={1}
+                  value={kitchen}
+                  onChange={(e) => setKitchen(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="Furnishing" />
+                <select value={furnishing} onChange={(e) => setFurnishing(e.target.value)} className={inputCls}>
+                  <option value="Furnished">Furnished</option>
+                  <option value="Semi-Furnished">Semi-Furnished</option>
+                  <option value="Unfurnished">Unfurnished</option>
+                </select>
+              </div>
+            </div>
+          )}
+
+          {/* 8.2-8.4 Industrial Warehouse / Cold Storage / Factory */}
+          {isIndustrialBuilding && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="sm:col-span-3">
+                <Label text="Industrial Unit / Park Name" required />
+                <input
+                  type="text"
+                  required
+                  value={projectName}
+                  onChange={(e) => setProjectName(e.target.value)}
+                  placeholder="e.g. MIA Phase-1 Logistics Warehouse"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="Plot Area (Sq.Ft.)" required />
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={superArea}
+                  onChange={(e) => setSuperArea(e.target.value)}
+                  placeholder="e.g. 6500"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="Covered / Constructed Area" />
+                <input
+                  type="number"
+                  min={1}
+                  value={carpetArea}
+                  onChange={(e) => setCarpetArea(e.target.value)}
+                  placeholder="Must be < Plot Area"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="Width of Facing Road (Ft)" required />
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={roadWidth}
+                  onChange={(e) => setRoadWidth(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <Label text="Boundary Wall" />
+                <select value={boundary} onChange={(e) => setBoundary(e.target.value)} className={inputCls}>
+                  <option value="1">Yes</option>
+                  <option value="0">No</option>
+                </select>
+              </div>
+              <div>
+                <Label text="Shed" />
+                <select value={shed} onChange={(e) => setShed(e.target.value)} className={inputCls}>
+                  <option value="Yes">Yes</option>
+                  <option value="No">No</option>
+                </select>
+              </div>
+              {currentPropId === 'ind_cold' && (
+                <div>
+                  <Label text="Storage Capacity (MT)" />
+                  <input
+                    type="number"
+                    value={storageCapacity}
+                    onChange={(e) => setStorageCapacity(e.target.value)}
+                    placeholder="e.g. 1500"
+                    className={inputCls}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Common Pricing, Ownership, Facing & Location */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
+            <div>
+              <Label
+                text={purpose === 1 || purpose === 3 ? 'Expected Monthly Rent (₹)' : 'Expected Price (₹)'}
+                required
+              />
+              <input
+                type="number"
+                required
+                min={1}
+                value={expectedPrice}
+                onChange={(e) => setExpectedPrice(e.target.value)}
+                placeholder={purpose === 1 || purpose === 3 ? 'e.g. 18000' : 'e.g. 5500000'}
+                className={inputCls}
+              />
+            </div>
+
+            <div>
+              <Label text="City" required />
+              <input
+                type="text"
+                required
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+
+            <div>
+              <Label text="Locality / Sector" required />
+              <div className="relative">
+                <MapPin className="w-4 h-4 text-[#F04B42] absolute left-3.5 top-3" />
+                <input
+                  type="text"
+                  required
+                  value={locality}
+                  onChange={(e) => setLocality(e.target.value)}
+                  placeholder="e.g. Scheme No. 3, Tapukara"
+                  className={`${inputCls} pl-9`}
+                />
+              </div>
+            </div>
+
+            {purpose !== 3 && (
+              <>
+                <div>
+                  <Label text="Facing" />
+                  <select value={facing} onChange={(e) => setFacing(e.target.value)} className={inputCls}>
+                    {FACING_OPTIONS.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <Label text="Corner Property" />
+                  <select value={corner} onChange={(e) => setCorner(e.target.value)} className={inputCls}>
+                    <option value="0">No</option>
+                    <option value="1">Yes</option>
+                  </select>
+                </div>
+                {purpose === 2 && (
+                  <div>
+                    <Label text="Ownership Type" required />
+                    <select value={ownership} onChange={(e) => setOwnership(e.target.value)} className={inputCls}>
+                      {OWNERSHIP_OPTIONS.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {purpose === 2 && !isPlotType && (
+                  <>
+                    <div>
+                      <Label text="Transaction Type" />
+                      <select
+                        value={transactionType}
+                        onChange={(e) => setTransactionType(e.target.value)}
+                        className={inputCls}
+                      >
+                        <option value="2">New Property</option>
+                        <option value="1">Resale</option>
+                      </select>
+                    </div>
+                    <div>
+                      <Label text="Possession Status" />
+                      <select
+                        value={possession}
+                        onChange={(e) => setPossession(e.target.value)}
+                        className={inputCls}
+                      >
+                        <option value="1">Ready to Move</option>
+                        <option value="2">Under Construction</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+
+            <div>
+              <Label text="Google Map Pin Lat (Optional)" />
+              <input
+                type="text"
+                value={lat}
+                onChange={(e) => setLat(e.target.value)}
+                placeholder="e.g. 27.5530"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <Label text="Google Map Pin Lng (Optional)" />
+              <input
+                type="text"
+                value={lng}
+                onChange={(e) => setLng(e.target.value)}
+                placeholder="e.g. 76.6346"
+                className={inputCls}
+              />
+            </div>
+            <div className="flex items-end">
+              <label className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-[#291BB0]/40 bg-[#F5F6FB] text-xs font-bold text-[#291BB0] cursor-pointer hover:bg-[#291BB0]/5">
+                {uploadingPhotos ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Camera className="w-4 h-4" />
+                )}
+                {uploadingPhotos
+                  ? 'Optimizing WebP...'
+                  : `Upload Photos (${uploadedPhotos.length}/5)`}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  multiple
+                  disabled={uploadingPhotos || uploadedPhotos.length >= 5}
+                  onChange={handlePhotoSelect}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
+
+          {uploadedPhotos.length > 0 && (
+            <div className="flex flex-wrap gap-3 pt-1">
+              {uploadedPhotos.map((photo, i) => (
+                <div
+                  key={photo.url + i}
+                  className="relative group w-28 h-24 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shadow-sm"
+                >
+                  <img
+                    src={photo.preview}
+                    alt={`Uploaded ${i + 1}`}
+                    className="w-full h-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removePhoto(i)}
+                    aria-label="Remove photo"
+                    className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[#F04B42] hover:bg-[#D93B32] text-white flex items-center justify-center shadow-md cursor-pointer transition-transform hover:scale-110"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[9px] font-bold">
+                    {photo.sizeKb} KB • {photo.format}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Amenities Checkboxes per Category */}
+          {purpose !== 3 && (
+            <div className="pt-2">
+              <Label text="Amenities & Facilities" />
+              <div className="flex flex-wrap gap-2">
+                {amenitiesList.map((am) => {
+                  const checked = selectedAmenities.includes(am);
+                  return (
+                    <button
+                      key={am}
+                      type="button"
+                      onClick={() => toggleAmenity(am)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                        checked
+                          ? 'bg-[#291BB0] text-white border-[#291BB0]'
+                          : 'bg-[#F5F6FB] text-slate-700 border-slate-200 hover:border-[#291BB0]/40'
+                      }`}
+                    >
+                      {checked ? '✓ ' : '+ '}
+                      {am}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <Label text="Property Description" />
+            <textarea
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Additional description, nearby landmarks, or special highlights..."
+              className={`${inputCls} resize-none`}
+            />
+          </div>
+
+          {error && (
+            <p className="text-xs font-semibold text-[#F04B42] bg-red-50 p-3 rounded-xl">{error}</p>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="inline-flex items-center justify-center gap-2 px-8 py-3 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-sm font-extrabold shadow-md cursor-pointer"
+          >
+            {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+            {submitting ? 'Submitting to Verification Queue...' : 'Submit Property for Verification'}
+          </button>
+        </form>
+      )}
+
+      {/* Done */}
+      {step === 'done' && (
+        <div className="py-10 text-center space-y-4 animate-fade-up">
+          <div className="w-16 h-16 rounded-full bg-[#291BB0]/10 text-[#291BB0] flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-9 h-9 text-[#F04B42]" />
+          </div>
+          <h2 className="text-2xl font-extrabold text-slate-900">
+            Property Submitted Successfully!
+          </h2>
+          {submittedCode && (
+            <span className="inline-block px-4 py-1 rounded-full bg-[#F5F6FB] border border-[#291BB0]/20 text-xs font-extrabold text-[#291BB0]">
+              Reference ID: {submittedCode}
+            </span>
+          )}
+          <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
+            Your property has been saved to <strong>tbl_property</strong> and sent to our Admin
+            Verification Team. Once verified, it will go Live on AlwarMap.com!
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            {onViewMyProperties && (
+              <button
+                type="button"
+                onClick={onViewMyProperties}
+                className="px-5 py-2.5 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-xs font-bold shadow-sm cursor-pointer"
+              >
+                View My Properties →
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setStep('step1')}
+              className="px-5 py-2.5 rounded-xl bg-[#291BB0] hover:bg-[#1E138B] text-white text-xs font-bold cursor-pointer"
+            >
+              Post Another Property
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

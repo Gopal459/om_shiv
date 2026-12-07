@@ -6,6 +6,9 @@ import {
   FileSpreadsheet,
   Kanban,
   Table as TableIcon,
+  Users,
+  Layers,
+  Search,
   RefreshCw,
   Clock,
   Flame,
@@ -14,8 +17,10 @@ import {
 } from 'lucide-react';
 import { LeadKanbanBoard, KanbanLeadItem } from '../components/leads/LeadKanbanBoard';
 import { LeadTableView } from '../components/leads/LeadTableView';
+import { GroupedLeadsView, CustomerGroup } from '../components/leads/GroupedLeadsView';
 import { CreateLeadModal } from '../components/leads/CreateLeadModal';
 import { ImportLeadModal } from '../components/leads/ImportLeadModal';
+import { getStoredUser, hasPermission } from '../utils/permissions';
 
 interface MyWorkProps {
   onSelectLead: (leadId: string) => void;
@@ -31,12 +36,17 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
   const urlAction = searchParams.get('action');
 
   // UI States
-  const [viewMode, setViewMode] = useState<'KANBAN' | 'TABLE'>('KANBAN');
+  const [viewMode, setViewMode] = useState<'KANBAN' | 'TABLE' | 'GROUPED'>('KANBAN');
   const [activeType, setActiveType] = useState<string>(urlType.toUpperCase());
   const [isCreateOpen, setIsCreateOpen] = useState(urlAction === 'create');
   const [isImportOpen, setIsImportOpen] = useState(urlAction === 'import');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Grouped view state
+  const [groupedData, setGroupedData] = useState<CustomerGroup[]>([]);
+  const [groupedLoading, setGroupedLoading] = useState(false);
+  const [groupSearch, setGroupSearch] = useState('');
 
   // Kanban Data State
   const [boardData, setBoardData] = useState<{
@@ -92,6 +102,38 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
   useEffect(() => {
     fetchKanbanData();
   }, [activeType]);
+
+  const fetchGroupedData = async () => {
+    setGroupedLoading(true);
+    try {
+      const token = localStorage.getItem('access_token');
+      const paramType = activeType.toLowerCase();
+      const query = new URLSearchParams({ limit: '200' });
+      if (paramType !== 'all') query.set('type', paramType);
+
+      const res = await fetch(`/v1/leads/grouped?${query.toString()}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setGroupedData(data.items || []);
+      } else {
+        setGroupedData([]);
+      }
+    } catch (err) {
+      console.error('Failed to load grouped customer requests', err);
+      setGroupedData([]);
+    } finally {
+      setGroupedLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (viewMode === 'GROUPED') {
+      fetchGroupedData();
+    }
+  }, [viewMode, activeType]);
 
   const handleStageChange = async (
     leadId: string,
@@ -171,10 +213,10 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="p-2 rounded-xl bg-rose-500/10 text-rose-500 border border-rose-500/20">
+            <span className="p-2 rounded-xl bg-[#291BB0]/10 text-[#291BB0] dark:text-indigo-300 border border-[#291BB0]/20">
               <Rocket className="w-5 h-5" />
             </span>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-display font-black text-slate-900 dark:text-white tracking-tight">
               Enterprise Leads Command Center
             </h1>
           </div>
@@ -192,7 +234,7 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
               onClick={() => setViewMode('KANBAN')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                 viewMode === 'KANBAN'
-                  ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-xs'
+                  ? 'bg-white dark:bg-slate-900 text-[#291BB0] dark:text-indigo-300 shadow-xs'
                   : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -205,42 +247,61 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
               onClick={() => setViewMode('TABLE')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                 viewMode === 'TABLE'
-                  ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-xs'
+                  ? 'bg-white dark:bg-slate-900 text-[#291BB0] dark:text-indigo-300 shadow-xs'
                   : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <TableIcon className="w-3.5 h-3.5" />
               <span>Table</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setViewMode('GROUPED')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                viewMode === 'GROUPED'
+                  ? 'bg-white dark:bg-slate-900 text-[#291BB0] dark:text-indigo-300 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Customer Groups</span>
+            </button>
           </div>
 
           {/* Quick Refresh */}
           <button
-            onClick={() => fetchKanbanData(true)}
-            disabled={refreshing}
+            onClick={() => {
+              fetchKanbanData(true);
+              if (viewMode === 'GROUPED') fetchGroupedData();
+            }}
+            disabled={refreshing || groupedLoading}
             title="Refresh Leads"
-            className="p-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:text-rose-500 transition-colors shadow-xs"
+            className="p-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:text-[#291BB0] transition-colors shadow-xs"
           >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-rose-500' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${refreshing || groupedLoading ? 'animate-spin text-[#291BB0]' : ''}`} />
           </button>
 
-          {/* Bulk Import */}
-          <button
-            onClick={() => setIsImportOpen(true)}
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all shadow-xs"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-blue-500" />
-            <span>Import Leads</span>
-          </button>
+          {/* Bulk Import & Create Lead */}
+          {hasPermission(getStoredUser(), 'leads', 'create') && (
+            <>
+              <button
+                onClick={() => setIsImportOpen(true)}
+                className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all shadow-xs"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-[#291BB0] dark:text-indigo-400" />
+                <span>Import Leads</span>
+              </button>
 
-          {/* Create Lead */}
-          <button
-            onClick={() => setIsCreateOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-600 hover:to-rose-700 text-white text-xs font-bold transition-all shadow-md shadow-rose-500/20 active:scale-95"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>+ Create Lead</span>
-          </button>
+              <button
+                onClick={() => setIsCreateOpen(true)}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold transition-all shadow-md shadow-[#291BB0]/25 active:scale-95"
+              >
+                <PlusCircle className="w-4 h-4 text-[#F04B42]" />
+                <span>+ Create Lead</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -258,8 +319,8 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
               onClick={() => handleTypeTabChange(tab.id)}
               className={`flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-bold transition-all border ${
                 activeType === tab.id
-                  ? 'bg-rose-500 text-white border-rose-500 shadow-sm'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-slate-300'
+                  ? 'bg-[#291BB0] text-white border-[#291BB0] shadow-sm shadow-[#291BB0]/20'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-[#291BB0]/40'
               }`}
             >
               <span>{tab.label}</span>
@@ -283,7 +344,7 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
         </div>
       </div>
 
-      {/* View Content (Kanban or Table) */}
+      {/* View Content (Kanban / Table / Customer Groups) */}
       {viewMode === 'KANBAN' ? (
         <LeadKanbanBoard
           boardData={boardData}
@@ -291,12 +352,38 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
           onStageChange={handleStageChange}
           loading={loading}
         />
-      ) : (
+      ) : viewMode === 'TABLE' ? (
         <LeadTableView
           leads={allLeadsList}
           onSelectLead={onSelectLead}
           loading={loading}
         />
+      ) : (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-lg">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+              <input
+                type="text"
+                value={groupSearch}
+                onChange={(e) => setGroupSearch(e.target.value)}
+                placeholder="Search customer by name, mobile, property code or locality..."
+                className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20"
+              />
+            </div>
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#291BB0]/10 text-[#291BB0] dark:text-indigo-300 border border-[#291BB0]/20 text-[11px] font-bold">
+              <Layers className="w-3.5 h-3.5" />
+              <span>{groupedData.length} customer groups</span>
+            </div>
+          </div>
+
+          <GroupedLeadsView
+            groups={groupedData}
+            loading={groupedLoading}
+            searchTerm={groupSearch}
+            onSelectLead={onSelectLead}
+          />
+        </div>
       )}
 
       {/* Inflow Modals */}
@@ -306,7 +393,10 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
           setIsCreateOpen(false);
           if (urlAction === 'create') navigate('/leads', { replace: true });
         }}
-        onCreated={() => fetchKanbanData(true)}
+        onCreated={() => {
+          fetchKanbanData(true);
+          if (viewMode === 'GROUPED') fetchGroupedData();
+        }}
         defaultType={activeType !== 'ALL' ? activeType : 'BUY'}
       />
 

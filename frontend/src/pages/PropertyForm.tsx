@@ -46,6 +46,7 @@ import { useTheme } from '../context/ThemeContext';
 interface PropertyFormProps {
   propertyId?: number | null;
   initialType?: number; // 1=Rent, 2=Sale, 3=PG
+  fromLeadId?: string | null;
   onBack: () => void;
   onSuccess: (savedProperty: any) => void;
 }
@@ -117,6 +118,7 @@ function numberToIndianWords(num: number): string {
 export const PropertyForm: React.FC<PropertyFormProps> = ({
   propertyId,
   initialType = 2,
+  fromLeadId = null,
   onBack,
   onSuccess,
 }) => {
@@ -253,6 +255,50 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
     fetchMasterSchema();
   }, []);
 
+  // Pre-fill property form when converting from a Lead
+  useEffect(() => {
+    if (!fromLeadId || propertyId) return;
+    let active = true;
+    const prefillFromLead = async () => {
+      try {
+        const token = localStorage.getItem('access_token');
+        const res = await fetch(`/v1/leads/${encodeURIComponent(fromLeadId)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        const leadTypeStr = String(data.lead_type || 'BUY').toUpperCase();
+        setPropertyType(leadTypeStr === 'RENT' ? 1 : leadTypeStr === 'PG' ? 3 : 2);
+        setOwnerName(data.full_name || data.contact_name || '');
+        setOwnerEmail(data.email || '');
+        const cleanDigits = String(data.mobile || '').replace(/\D/g, '');
+        if (cleanDigits.length >= 10) {
+          setOwnerMobile(cleanDigits.slice(-10));
+        } else if (cleanDigits) {
+          setOwnerMobile(cleanDigits);
+        }
+        const addr = data.indv_property_address || data.preferred_locality || data.preferred_city || '';
+        if (addr) {
+          setLocationText(addr);
+          setSublocality(addr);
+        }
+        const priceCandidate = Number(data.deal_final_price || data.budget_max || 0);
+        if (priceCandidate > 0) {
+          setExpectedPrice(String(priceCandidate));
+        }
+        if (data.lead_remark && data.lead_remark !== 'N/A') {
+          setDescription(data.lead_remark);
+        }
+      } catch {
+        // Non-blocking fallback to form defaults
+      }
+    };
+    prefillFromLead();
+    return () => {
+      active = false;
+    };
+  }, [fromLeadId, propertyId]);
+
   // Computed Amount In Words
   const amountInWords = useMemo(() => {
     const val = parseFloat(expectedPrice) || 0;
@@ -282,85 +328,158 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         if (!res.ok) throw new Error('Failed to load property details');
         const data = await res.json();
 
-        setPropertyType(data.property_type || 2);
-        setLookingType(data.looking_type || 1);
-        setSubcatType(data.looking_subcat_type || 1);
+        setPropertyType(data.property_type != null ? Number(data.property_type) : 2);
+        setLookingType(data.looking_type != null ? Number(data.looking_type) : 1);
+        setSubcatType(data.looking_subcat_type != null ? Number(data.looking_subcat_type) : 1);
         setOwnerName(data.source_owner_name || '');
         setOwnerEmail(data.source_owner_email || '');
         setOwnerMobile(data.source_owner_mobile || '');
-        setSourceType(data.source_type || 2);
+        setSourceType(data.source_type != null ? Number(data.source_type) : 2);
+        if (data.created_date) setPostedDate(String(data.created_date).split('T')[0]);
+        if (data.expire_date) setExpireDate(String(data.expire_date).split('T')[0]);
         setSublocality(data.sublocality_address || '');
         setLocationText(data.location || '');
         setNearbyArea(data.nearby_area || '');
-        setPincode(data.pincode || '301001');
+        setPincode(data.pincode && data.pincode !== '0' ? String(data.pincode) : '301001');
         setLat(data.location_lat || '27.5530');
         setLong(data.location_long || '76.6346');
         setUnitStreet(data.street_no || '');
-        setArea(data.area || '1000');
-        setExpectedPrice(String(data.expected_price || 0));
-        setPriceNegotiable(data.price_negociable === 1);
-        setExtraCharge(data.extra_charge_apply === 1);
-        setTransactionType(data.transaction_type || 1);
-        setPropertyOwnership(data.property_ownership || 2);
-        setPossessionStatus(data.possession_status || 1);
+        const rawArea = data.area && data.area !== '0' ? String(data.area) : '';
+        const rawSuperArea = data.super_area && data.super_area !== '0' ? String(data.super_area) : rawArea;
+        const rawCarpetArea = data.carpet_area && data.carpet_area !== '0' ? String(data.carpet_area) : '';
+        setArea(rawArea || rawSuperArea || '');
+        setSuperArea(rawSuperArea || '');
+        setCarpetArea(rawCarpetArea || '');
+        setExpectedPrice(data.expected_price != null ? String(data.expected_price) : '0');
+        setPricePerUnit(data.priceper_unitvalue != null ? String(data.priceper_unitvalue) : '0');
+        setPriceNegotiable(Number(data.price_negociable) === 1);
+        setExtraCharge(Number(data.extra_charge_apply) === 1);
+        setTransactionType(data.transaction_type != null && Number(data.transaction_type) > 0 ? Number(data.transaction_type) : 1);
+        setPropertyOwnership(data.property_ownership != null ? Number(data.property_ownership) : 2);
+        setPossessionStatus(data.possession_status != null ? Number(data.possession_status) : 1);
         setConstructionAge(data.construction_age || '0-1 Year');
-        setSuperArea(data.super_area || '1200');
-        setCarpetArea(data.carpet_area || '950');
-        setNoofBhk(data.noof_bhk || 2);
+        setNoofBhk(data.noof_bhk != null ? Number(data.noof_bhk) : 2);
+        setConstructedFloors(data.constructed_floors != null ? Number(data.constructed_floors) : 1);
+        setTotalFloors(data.noof_floors != null ? Number(data.noof_floors) : 4);
+        setWhichFloor(data.property_which_floors != null && data.property_which_floors !== '' ? String(data.property_which_floors) : '2');
+        setBalconies(data.balcony != null ? Number(data.balcony) : 1);
         setProjectName(data.project_name || '');
-        setRoadWidth(data.width_facing_road || '40');
-        setFacing(data.facing || 1);
-        setIsCorner(data.corner === 1);
-        setBoundary(data.boundary === 1);
+        setRoadWidth(data.width_facing_road != null && data.width_facing_road !== '' ? String(data.width_facing_road) : '40');
+        setFacing(data.facing != null && Number(data.facing) > 0 ? Number(data.facing) : 1);
+        setIsCorner(Number(data.corner) === 1);
+        setBoundary(Number(data.boundary) === 1);
         setRentalAllowFor(data.rentalallow_forid || 'Family');
-        setWhichPartToRent(data.whichpart_torent || 1);
-        setFloorToRent(data.floor_torent || 0);
+        setWhichPartToRent(data.whichpart_torent != null ? Number(data.whichpart_torent) : 1);
+        setFloorToRent(data.floor_torent != null ? Number(data.floor_torent) : 0);
         setDescription(data.description || '');
 
         if (data.images) {
-          try {
-            const parsed = JSON.parse(data.images);
-            if (Array.isArray(parsed)) setImages(parsed);
-          } catch {
-            setImages([data.images]);
+          let parsedImages: string[] = [];
+          if (Array.isArray(data.images)) {
+            parsedImages = data.images;
+          } else if (typeof data.images === 'string') {
+            const trimmed = data.images.trim();
+            if (trimmed.startsWith('[')) {
+              try {
+                const parsed = JSON.parse(trimmed);
+                if (Array.isArray(parsed)) parsedImages = parsed;
+              } catch {
+                parsedImages = trimmed.split(',').map((s: string) => s.trim()).filter(Boolean);
+              }
+            } else {
+              parsedImages = trimmed.split(',').map((s: string) => s.trim()).filter(Boolean);
+            }
           }
+          setImages(
+            parsedImages
+              .map((u) => String(u).trim())
+              .filter(Boolean)
+              .map((u) => (u.startsWith('uploads/') ? `/${u}` : u))
+          );
+        } else {
+          setImages([]);
         }
 
         if (data.pg_details) {
           setPgName(data.pg_details.pg_name || '');
-          setPgCategory(data.pg_details.available_category || 1);
-          setPgGender(data.pg_details.gender || 1);
-          setPgRoomType(data.pg_details.room_type || 1);
-          setPgFoodOption(data.pg_details.food_option || 2);
-          setPgFoodType(data.pg_details.food_type || 1);
-          if (data.pg_details.meal_type) {
-            setPgMeals(data.pg_details.meal_type.split(',').map((s: string) => s.trim()));
-          }
+          setPgCategory(data.pg_details.available_category != null ? Number(data.pg_details.available_category) : 1);
+          setPgGender(data.pg_details.gender != null ? Number(data.pg_details.gender) : 1);
+          setPgRoomType(data.pg_details.room_type != null ? Number(data.pg_details.room_type) : 1);
+          setPgFoodOption(data.pg_details.food_option != null ? Number(data.pg_details.food_option) : 2);
+          setPgFoodType(data.pg_details.food_type != null ? Number(data.pg_details.food_type) : 1);
+          setPgSmoking(Number(data.pg_details.smoking) === 1);
+          setPgAlcohol(Number(data.pg_details.alcohol) === 1);
+          setPgMeals(
+            data.pg_details.meal_type
+              ? String(data.pg_details.meal_type).split(',').map((s: string) => s.trim()).filter(Boolean)
+              : []
+          );
         }
 
-        // Parse amenities from saved flags and amenities JSON
+        // Parse amenities from saved flags and amenities JSON or comma-separated labels
         const selected = new Set<string>();
-        if (data.feature_watersupply === 1) selected.add('WATER_SUPPLY');
-        if (data.feature_electricityconnection === 1) selected.add('ELECTRICITY');
-        if (data.featurepowerbackup === 1) selected.add('POWER_BACKUP');
-        if (data.feature_lift === 1) selected.add('LIFT');
-        if (data.feature_park === 1) selected.add('PARK');
-        if (data.feature_ownparking === 1) selected.add('OWN_PARKING');
-        if (data.feature_visitparking === 1) selected.add('VISITOR_PARKING');
-        if (data.feature_intercomfac === 1) selected.add('INTERCOM');
-        if (data.feature_clubhosue === 1) selected.add('CLUB_HOUSE');
-        if (data.feature_swimming === 1) selected.add('SWIMMING_POOL');
-        if (data.feature_fitness === 1) selected.add('GYM');
-        if (data.feature_gatedcomm === 1) selected.add('GATED_COMMUNITY');
-        if (data.feature_security === 1) selected.add('SECURITY');
+        if (Number(data.feature_watersupply) === 1) selected.add('WATER_SUPPLY');
+        if (Number(data.feature_electricityconnection) === 1) selected.add('ELECTRICITY');
+        if (Number(data.featurepowerbackup) === 1) selected.add('POWER_BACKUP');
+        if (Number(data.feature_lift) === 1) selected.add('LIFT');
+        if (Number(data.feature_park) === 1) selected.add('PARK');
+        if (Number(data.feature_ownparking) === 1) selected.add('OWN_PARKING');
+        if (Number(data.feature_visitparking) === 1) selected.add('VISITOR_PARKING');
+        if (Number(data.feature_intercomfac) === 1) selected.add('INTERCOM');
+        if (Number(data.feature_clubhosue) === 1) selected.add('CLUB_HOUSE');
+        if (Number(data.feature_swimming) === 1) selected.add('SWIMMING_POOL');
+        if (Number(data.feature_fitness) === 1) selected.add('GYM');
+        if (Number(data.feature_gatedcomm) === 1) selected.add('GATED_COMMUNITY');
+        if (Number(data.feature_security) === 1) selected.add('SECURITY');
 
         if (data.amenities) {
-          try {
-            const parsedAmenities = JSON.parse(data.amenities);
-            if (Array.isArray(parsedAmenities)) {
-              parsedAmenities.forEach((a: string) => selected.add(a));
+          let rawAmenities: string[] = [];
+          if (Array.isArray(data.amenities)) {
+            rawAmenities = data.amenities;
+          } else if (typeof data.amenities === 'string') {
+            const trimmed = data.amenities.trim();
+            if (trimmed.startsWith('[')) {
+              try {
+                const parsedAmenities = JSON.parse(trimmed);
+                if (Array.isArray(parsedAmenities)) rawAmenities = parsedAmenities;
+              } catch {
+                rawAmenities = trimmed.split(',').map((s: string) => s.trim()).filter(Boolean);
+              }
+            } else {
+              rawAmenities = trimmed.split(',').map((s: string) => s.trim()).filter(Boolean);
             }
-          } catch {}
+          }
+          const labelToCode: Record<string, string> = {
+            'water supply': 'WATER_SUPPLY',
+            'electricity': 'ELECTRICITY',
+            'electricity con.': 'ELECTRICITY',
+            'power backup': 'POWER_BACKUP',
+            '100% power backup': 'POWER_BACKUP',
+            'lift': 'LIFT',
+            'elevator / lift': 'LIFT',
+            'park': 'PARK',
+            'park / green zone': 'PARK',
+            'own parking': 'OWN_PARKING',
+            'covered car parking': 'OWN_PARKING',
+            'visitor parking': 'VISITOR_PARKING',
+            'intercom': 'INTERCOM',
+            'intercom facility': 'INTERCOM',
+            'club house': 'CLUB_HOUSE',
+            'club house / hall': 'CLUB_HOUSE',
+            'swimming pool': 'SWIMMING_POOL',
+            'gym': 'GYM',
+            'fitness gym center': 'GYM',
+            'security': 'SECURITY',
+            '24x7 security & cctv': 'SECURITY',
+            'gated community': 'GATED_COMMUNITY',
+            'gated township': 'GATED_COMMUNITY',
+          };
+          rawAmenities.forEach((a: string) => {
+            const val = String(a).trim();
+            if (!val) return;
+            const mapped = labelToCode[val.toLowerCase()];
+            selected.add(mapped || val);
+          });
         }
         setSelectedAmenities(Array.from(selected));
       } catch (err: any) {
@@ -637,10 +756,12 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
       construction_age: constructionAge,
       super_area: superArea,
       carpet_area: carpetArea,
+      area: area || superArea || '0',
       noof_bhk: noofBhk,
       constructed_floors: constructedFloors,
       noof_floors: totalFloors,
       property_which_floors: whichFloor,
+      balcony: balconies,
       project_name: projectName.trim() || null,
       rentalallow_forid: rentalAllowFor,
       whichpart_torent: whichPartToRent,
@@ -685,7 +806,11 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
 
     try {
       const token = localStorage.getItem('access_token');
-      const url = propertyId ? `/v1/properties/tbl/${propertyId}` : '/v1/properties/create';
+      const url = propertyId
+        ? `/v1/properties/tbl/${propertyId}`
+        : fromLeadId
+        ? `/v1/leads/${encodeURIComponent(fromLeadId)}/convert-to-property`
+        : '/v1/properties/create';
       const method = propertyId ? 'PUT' : 'POST';
 
       const res = await fetch(url, {
@@ -702,7 +827,11 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         throw new Error(data.detail || 'Failed to save property listing');
       }
 
-      setSuccess(`Property ${data.propertyid_no || 'listing'} successfully saved to inventory!`);
+      setSuccess(
+        fromLeadId
+          ? `Lead ${fromLeadId} converted to Property ${data.propertyid_no || ''} successfully!`
+          : `Property ${data.propertyid_no || 'listing'} successfully saved to inventory!`
+      );
       setTimeout(() => {
         onSuccess(data);
       }, 1200);
@@ -752,11 +881,20 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               <span>/</span>
               <span className="text-white font-bold">124-Attribute Schema</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-3">
-              {propertyId ? 'Edit Property Listing' : 'Register New Property'}
-              <span className="text-xs px-3 py-1 rounded-full font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex flex-wrap items-center gap-3">
+              {propertyId
+                ? 'Edit Property Listing'
+                : fromLeadId
+                ? `Convert Lead ${fromLeadId} → Property`
+                : 'Register New Property'}
+              <span className="text-xs px-3 py-1 rounded-full font-bold bg-[#F04B42]/20 text-rose-200 border border-[#F04B42]/40">
                 {propertyType === 2 ? 'For Sale' : propertyType === 1 ? 'For Rent' : 'PG Stay'}
               </span>
+              {fromLeadId && !propertyId && (
+                <span className="text-xs px-3 py-1 rounded-full font-bold bg-[#291BB0]/40 text-indigo-100 border border-indigo-400/40">
+                  Pre-filled from Lead {fromLeadId}
+                </span>
+              )}
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 max-w-xl">
               Enterprise property ingestion engine with real-time statutory validation, automatic Indian rupee conversion, and dual-layer database mapping.
@@ -770,7 +908,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               onClick={() => setPropertyType(2)}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
                 propertyType === 2
-                  ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-lg shadow-rose-500/30'
+                  ? 'bg-[#291BB0] text-white shadow-lg shadow-[#291BB0]/30'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -782,7 +920,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               onClick={() => setPropertyType(1)}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
                 propertyType === 1
-                  ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-lg shadow-rose-500/30'
+                  ? 'bg-[#291BB0] text-white shadow-lg shadow-[#291BB0]/30'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -794,7 +932,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               onClick={() => setPropertyType(3)}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
                 propertyType === 3
-                  ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-lg shadow-rose-500/30'
+                  ? 'bg-[#291BB0] text-white shadow-lg shadow-[#291BB0]/30'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -820,13 +958,13 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                 }}
                 className={`text-left p-2.5 rounded-xl transition-all border flex items-center gap-2.5 ${
                   isCurrent
-                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                    ? 'bg-[#291BB0]/20 border-[#291BB0]/50 text-white'
                     : 'bg-slate-800/30 border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
                 }`}
               >
                 <div
                   className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold ${
-                    isCurrent ? 'bg-rose-500 text-white' : 'bg-slate-700/60 text-slate-300'
+                    isCurrent ? 'bg-[#F04B42] text-white' : 'bg-slate-700/60 text-slate-300'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -895,14 +1033,14 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                   onClick={() => setSourceType(s.id)}
                   className={`p-3.5 rounded-2xl border text-left transition-all ${
                     sourceType === s.id
-                      ? 'border-rose-500 bg-rose-50/50 dark:bg-rose-950/20 shadow-xs'
+                      ? 'border-[#291BB0] bg-[#291BB0]/5 dark:bg-[#291BB0]/20 shadow-xs'
                       : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:border-slate-300 dark:hover:border-slate-700'
                   }`}
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-900 dark:text-white">{s.label}</span>
                     {sourceType === s.id && (
-                      <span className="w-4 h-4 rounded-full bg-rose-500 text-white flex items-center justify-center text-[10px]">
+                      <span className="w-4 h-4 rounded-full bg-[#291BB0] text-white flex items-center justify-center text-[10px]">
                         ✓
                       </span>
                     )}
@@ -1098,7 +1236,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                 href={`https://www.google.com/maps?q=${lat},${long}`}
                 target="_blank"
                 rel="noreferrer"
-                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all"
+                className="px-3.5 py-1.5 rounded-lg bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 Google Maps
@@ -1250,7 +1388,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                 type="button"
                 onClick={() => setBoundary(!boundary)}
                 className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ${
-                  boundary ? 'bg-rose-500 justify-end' : 'bg-slate-300 dark:bg-slate-600 justify-start'
+                  boundary ? 'bg-[#291BB0] justify-end' : 'bg-slate-300 dark:bg-slate-600 justify-start'
                 }`}
               >
                 <span className="w-4 h-4 rounded-full bg-white shadow-md"></span>
@@ -1279,7 +1417,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                         onClick={() => setTransactionType(t.id)}
                         className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-all ${
                           transactionType === t.id
-                            ? 'bg-rose-500 text-white border-rose-500 shadow-xs'
+                            ? 'bg-[#291BB0] text-white border-[#291BB0] shadow-xs'
                             : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
                         }`}
                       >
@@ -1302,7 +1440,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                         onClick={() => setPossessionStatus(p.id)}
                         className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-all ${
                           possessionStatus === p.id
-                            ? 'bg-rose-500 text-white border-rose-500 shadow-xs'
+                            ? 'bg-[#291BB0] text-white border-[#291BB0] shadow-xs'
                             : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
                         }`}
                       >
@@ -1456,7 +1594,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                       onClick={() => handleToggleMeal(m)}
                       className={`px-3 py-1 rounded-lg text-xs font-bold border transition-all ${
                         pgMeals.includes(m)
-                          ? 'bg-rose-500 text-white border-rose-500'
+                          ? 'bg-[#291BB0] text-white border-[#291BB0]'
                           : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600'
                       }`}
                     >
@@ -1492,7 +1630,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                       onClick={() => setNoofBhk(bhk)}
                       className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-all ${
                         noofBhk === bhk
-                          ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                          ? 'bg-[#291BB0] text-white border-[#291BB0] shadow-xs'
                           : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
                       }`}
                     >
@@ -1627,7 +1765,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                 type="button"
                 onClick={() => setPriceNegotiable(!priceNegotiable)}
                 className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ${
-                  priceNegotiable ? 'bg-rose-500 justify-end' : 'bg-slate-300 dark:bg-slate-600 justify-start'
+                  priceNegotiable ? 'bg-[#291BB0] justify-end' : 'bg-slate-300 dark:bg-slate-600 justify-start'
                 }`}
               >
                 <span className="w-4 h-4 rounded-full bg-white shadow-md"></span>
@@ -1645,7 +1783,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                 type="button"
                 onClick={() => setExtraCharge(!extraCharge)}
                 className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ${
-                  extraCharge ? 'bg-rose-500 justify-end' : 'bg-slate-300 dark:bg-slate-600 justify-start'
+                  extraCharge ? 'bg-[#291BB0] justify-end' : 'bg-slate-300 dark:bg-slate-600 justify-start'
                 }`}
               >
                 <span className="w-4 h-4 rounded-full bg-white shadow-md"></span>
@@ -1732,7 +1870,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                 type="button"
                 onClick={() => setIsCorner(!isCorner)}
                 className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ${
-                  isCorner ? 'bg-rose-500 justify-end' : 'bg-slate-300 dark:bg-slate-600 justify-start'
+                  isCorner ? 'bg-[#291BB0] justify-end' : 'bg-slate-300 dark:bg-slate-600 justify-start'
                 }`}
               >
                 <span className="w-4 h-4 rounded-full bg-white shadow-md"></span>
@@ -1762,7 +1900,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                       setSelectedAmenities(allCodes);
                     }
                   }}
-                  className="text-xs font-bold text-rose-500 hover:underline"
+                  className="text-xs font-bold text-[#291BB0] hover:underline"
                 >
                   {selectedAmenities.length === dynamicAmenitiesList.length ? 'Clear All' : 'Select All'}
                 </button>
@@ -1785,19 +1923,19 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                     onClick={() => handleToggleAmenity(item.code)}
                     className={`relative p-4 rounded-2xl border text-center flex flex-col items-center justify-center gap-2.5 transition-all group ${
                       active
-                        ? 'border-rose-500/60 bg-rose-50/70 dark:bg-rose-950/25 shadow-sm ring-1 ring-rose-500/20'
+                        ? 'border-[#291BB0]/60 bg-[#291BB0]/5 dark:bg-[#291BB0]/25 shadow-sm ring-1 ring-[#291BB0]/20'
                         : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 opacity-60 hover:opacity-100 hover:border-slate-300'
                     }`}
                   >
                     {active && (
-                      <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-rose-500 text-white flex items-center justify-center text-[9px] shadow-xs">
+                      <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-[#291BB0] text-white flex items-center justify-center text-[9px] shadow-xs">
                         ✓
                       </span>
                     )}
                     <div
                       className={`w-10 h-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-110 ${
                         active
-                          ? 'bg-rose-500 text-white shadow-sm shadow-rose-500/30'
+                          ? 'bg-[#291BB0] text-white shadow-sm shadow-[#291BB0]/30'
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
                       }`}
                     >
@@ -2003,11 +2141,12 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                     }`}
                   >
                     <img
-                      src={img}
+                      src={img.startsWith('uploads/') ? `/${img}` : img}
                       alt={`Property ${idx + 1}`}
                       className="w-full h-full object-cover"
                       onError={(e) => {
-                        (e.target as any).src = 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=400&q=80';
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=400&q=80';
                       }}
                     />
 
@@ -2033,7 +2172,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                       <button
                         type="button"
                         onClick={() => handleRemoveImage(idx)}
-                        className="p-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white shadow-sm transition-all cursor-pointer"
+                        className="p-1.5 rounded-lg bg-[#F04B42] hover:bg-[#d93b32] text-white shadow-sm transition-all cursor-pointer"
                         title="Delete photo"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -2067,7 +2206,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="px-8 py-3 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-extrabold text-xs shadow-lg shadow-rose-500/25 disabled:opacity-50 transition-all flex items-center gap-2 cursor-pointer"
+              className="px-8 py-3 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-extrabold text-xs shadow-lg shadow-[#291BB0]/25 disabled:opacity-50 transition-all flex items-center gap-2 cursor-pointer"
             >
               {loading ? (
                 <>
@@ -2077,7 +2216,11 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               ) : (
                 <>
                   <Save className="w-4 h-4" />
-                  {propertyId ? 'Update Property Dossier' : 'Save & Publish Property Listing'}
+                  {propertyId
+                    ? 'Update Property Dossier'
+                    : fromLeadId
+                    ? 'Convert Lead & Publish Property'
+                    : 'Save & Publish Property Listing'}
                 </>
               )}
             </button>

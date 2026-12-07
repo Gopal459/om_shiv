@@ -4,6 +4,7 @@ from typing import Optional, Dict, Any
 import uuid
 
 from sqlalchemy import (
+    Integer,
     String,
     DateTime,
     ForeignKey,
@@ -57,6 +58,7 @@ class AuditLog(Base):
     old_state: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON_TYPE, nullable=True)
     new_state: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON_TYPE, nullable=True)
     performed_by: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    actor_role: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     ip_address: Mapped[Optional[str]] = mapped_column(String(45), nullable=True)
     timestamp: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -68,6 +70,27 @@ class AuditLog(Base):
     @property
     def old_values(self) -> Optional[Dict[str, Any]]:
         return self.old_state
+
+    @property
+    def new_values(self) -> Optional[Dict[str, Any]]:
+        return self.new_state
+
+
+class ExportLog(Base):
+    """Audit record for every Admin-only CSV/Excel export."""
+    __tablename__ = "exports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    admin_id: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    module: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    filters_json: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON_TYPE, nullable=True)
+    row_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    ts: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+        index=True,
+    )
 
     @property
     def new_values(self) -> Optional[Dict[str, Any]]:

@@ -1,0 +1,78 @@
+import type { Metadata } from 'next';
+import { Inter, Plus_Jakarta_Sans } from 'next/font/google';
+import './globals.css';
+import { WishlistProvider } from '@/context/WishlistContext';
+import { AuthProvider } from '@/context/AuthContext';
+import { FloatingCallbackWidget } from '@/components/FloatingCallbackWidget';
+import { FloatingDocsAIButton } from '@/components/FloatingDocsAIButton';
+import { CookieConsentBanner } from '@/components/CookieConsentBanner';
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  variable: '--font-plus-jakarta',
+  weight: ['400', '500', '600', '700', '800'],
+});
+
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-inter',
+});
+
+export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://alwarmap.com'),
+  title: {
+    default: "AlwarMap.com — Find, Buy, Rent & Invest Properties in Alwar",
+    template: '%s | AlwarMap.com',
+  },
+  description:
+    "Alwar's Trusted Property Platform. Explore verified flats, villas, residential plots, commercial shops, PG/co-living, and new projects in Alwar, Tapukara, RIICO, Neemrana & Bhiwadi.",
+  keywords: [
+    'Alwar real estate',
+    'property in Alwar',
+    'flats in Alwar',
+    'plots in Tapukara',
+    'RIICO Alwar properties',
+    'Neemrana real estate',
+    'Bhiwadi property',
+    'AlwarMap',
+  ],
+  openGraph: {
+    type: 'website',
+    locale: 'en_IN',
+    url: 'https://alwarmap.com',
+    siteName: 'AlwarMap.com',
+    title: "AlwarMap.com — Alwar's Trusted Real Estate Platform",
+    description:
+      'Homes, plots, commercial spaces and verified projects in Alwar — all in one place.',
+    images: [{ url: '/images/hero-alwar-palace.jpg', width: 1200, height: 630, alt: 'AlwarMap.com Real Estate' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'AlwarMap.com — Find, Buy, Rent & Invest Properties in Alwar',
+    description: 'Verified residential, commercial, plot & project listings across Alwar, Rajasthan.',
+  },
+  alternates: {
+    canonical: '/',
+  },
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en" className={`${plusJakarta.variable} ${inter.variable}`}>
+      <body className="antialiased min-h-screen flex flex-col bg-white text-slate-900">
+        <AuthProvider>
+          <WishlistProvider>
+            {children}
+            <FloatingDocsAIButton />
+            <FloatingCallbackWidget />
+            <CookieConsentBanner />
+          </WishlistProvider>
+        </AuthProvider>
+      </body>
+    </html>
+  );
+}

@@ -93,3 +93,36 @@ async def test_admin_login_inactive_user(test_client, db_session: AsyncSession):
     assert resp.status_code == 403
     assert "deactivated" in resp.json()["detail"].lower()
 
+
+@pytest.mark.asyncio
+async def test_admin_me_returns_fresh_role_permissions(test_client, db_session: AsyncSession):
+    await seed_departments_and_roles(db_session)
+    await seed_admin_user(db_session)
+
+    # Unauthenticated request should fail with 401
+    unauth = await test_client.get("/v1/auth/admin/me")
+    assert unauth.status_code == 401
+
+    # Login as admin
+    login_resp = await test_client.post(
+        "/v1/auth/admin/login",
+        json={"username": "admin", "password": "Admin@123"},
+    )
+    assert login_resp.status_code == 200
+    token = login_resp.json()["access_token"]
+
+    # Fetch /v1/auth/admin/me
+    me_resp = await test_client.get(
+        "/v1/auth/admin/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert me_resp.status_code == 200
+    me_data = me_resp.json()
+    assert me_data["username"] == "admin"
+    assert me_data["role"] == "SUPER_ADMIN"
+    assert "website_forms" in me_data["permissions"]
+    assert "leads" in me_data["permissions"]
+    assert "opportunities" in me_data["permissions"]
+    assert "ai_agents" in me_data["permissions"]
+
+

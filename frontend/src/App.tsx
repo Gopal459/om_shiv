@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
-import { Routes, Route, Navigate, useNavigate, useParams, useLocation } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Routes, Route, Navigate, useNavigate, useParams, useLocation, useSearchParams } from 'react-router-dom';
+import { ShieldAlert } from 'lucide-react';
+import { canAccessRoute } from './utils/permissions';
 import Login from './pages/Login';
 import AdminLayout, { AdminTab } from './layouts/AdminLayout';
 import AdminDashboard from './pages/AdminDashboard';
@@ -14,6 +16,18 @@ import ModuleHub from './pages/ModuleHub';
 import PropertyHub from './pages/PropertyHub';
 import PropertyForm from './pages/PropertyForm';
 import BlogManager from './pages/BlogManager';
+import AIAgentHub from './pages/AIAgentHub';
+import AIApprovalsQueue from './pages/AIApprovalsQueue';
+import FranchiseHub from './pages/FranchiseHub';
+import WebsiteFormsHub from './pages/WebsiteFormsHub';
+import OpportunitiesHub from './pages/OpportunitiesHub';
+import FeedbackList from './pages/FeedbackList';
+import ProjectsHub from './pages/ProjectsHub';
+import ProjectForm from './pages/ProjectForm';
+import ProjectLeadsCRM from './pages/ProjectLeadsCRM';
+import TestimonialsManager from './pages/TestimonialsManager';
+import FacilitiesManager from './pages/FacilitiesManager';
+import DocumentsManager from './pages/DocumentsManager';
 import { ThemeProvider } from './context/ThemeContext';
 
 const LeadDetailPage: React.FC = () => {
@@ -25,6 +39,38 @@ const LeadDetailPage: React.FC = () => {
   return <LeadDetail leadId={leadId} onBack={() => navigate('/leads')} />;
 };
 
+const PropertyCreatePage: React.FC = () => {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const fromLead = searchParams.get('fromLead');
+  const targetBack = fromLead ? `/leads/${encodeURIComponent(fromLead)}` : '/properties';
+  return (
+    <PropertyForm
+      fromLeadId={fromLead}
+      onBack={() => navigate(targetBack)}
+      onSuccess={() => navigate(targetBack)}
+    />
+  );
+};
+
+const PropertyEditPage: React.FC = () => {
+  const { propertyId } = useParams<{ propertyId: string }>();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const parsedId = Number(propertyId);
+  if (!propertyId || Number.isNaN(parsedId) || parsedId <= 0) {
+    return <Navigate to="/properties" replace />;
+  }
+  const targetBack = (location.state as { from?: string } | null)?.from || '/properties';
+  return (
+    <PropertyForm
+      propertyId={parsedId}
+      onBack={() => navigate(targetBack)}
+      onSuccess={() => navigate(targetBack)}
+    />
+  );
+};
+
 const AppContent: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -33,6 +79,37 @@ const AppContent: React.FC = () => {
     const saved = localStorage.getItem('user');
     return saved ? JSON.parse(saved) : null;
   });
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    fetch('/v1/auth/admin/me', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(async (res) => {
+        if (res.status === 401) {
+          if (!cancelled) {
+            localStorage.removeItem('access_token');
+            localStorage.removeItem('user');
+            setToken(null);
+            setUser(null);
+          }
+          return;
+        }
+        if (!res.ok) return;
+        const freshUser = await res.json();
+        if (!cancelled && freshUser) {
+          setUser(freshUser);
+          localStorage.setItem('user', JSON.stringify(freshUser));
+        }
+      })
+      .catch(() => {
+        // Ignore transient network errors; keep cached user
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   const handleLoginSuccess = (userData: any, userToken: string) => {
     setUser(userData);
@@ -68,6 +145,10 @@ const AppContent: React.FC = () => {
       PROPIRA_USERS: '/users',
       PAGES: '/pages',
       FRANCHISE: '/franchise',
+      AI_AGENTS: '/ai-agents',
+      AI_APPROVALS: '/ai-approvals',
+      INFORMATION: '/feedback',
+      PROJECTS: '/projects',
     };
     navigate(pathToTab[tab] || '/dashboard');
   };
@@ -81,8 +162,31 @@ const AppContent: React.FC = () => {
     );
   }
 
+  const routeAllowed = canAccessRoute(user, location.pathname);
+
   return (
     <AdminLayout user={user} onLogout={handleLogout}>
+      {!routeAllowed ? (
+        <div className="min-h-[60vh] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center shadow-lg space-y-4">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 flex items-center justify-center">
+              <ShieldAlert className="w-7 h-7 text-rose-500" />
+            </div>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              Access Restricted
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              Your current role (<span className="font-mono font-bold text-slate-700 dark:text-slate-200">{user?.role || 'STAFF'}</span>) does not have permission to access this module. Contact your administrator to request access.
+            </p>
+            <button
+              onClick={() => navigate('/dashboard', { replace: true })}
+              className="px-4 py-2 bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold rounded-xl transition-colors"
+            >
+              Back to Dashboard
+            </button>
+          </div>
+        </div>
+      ) : (
       <Routes>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route
@@ -99,58 +203,16 @@ const AppContent: React.FC = () => {
         <Route path="/recycle-bin" element={<RecycleBinView />} />
         <Route path="/masters" element={<DynamicMastersEditor />} />
         <Route path="/settings" element={<SettingsEditor />} />
+        <Route path="/documents" element={<DocumentsManager />} />
+        <Route path="/ai-agents" element={<AIAgentHub />} />
+        <Route path="/ai-approvals" element={<AIApprovalsQueue />} />
 
         {/* 11 Enterprise Module Hub Routes */}
-        <Route
-          path="/website-forms"
-          element={
-            <ModuleHub
-              title="Website Inbound Forms & Submissions"
-              subtitle="Real-time intake stream from buyer inquiries, contact requests, and property valuation calculators."
-              badge="Inbound Intake Hub"
-              stats={[
-                { label: 'Inbound Inquiries', value: 142, change: '+18% this week' },
-                { label: 'Contact Requests', value: 48, change: '100% processed' },
-                { label: 'Valuation Calculator', value: 29, change: 'Automated estimate' },
-                { label: 'Pending Conversion', value: 17, change: '1-Click Convert ready' },
-              ]}
-              shortcuts={[
-                { label: '1-Click Inquiry Conversion Queue', desc: 'Promote website visitors to active pipeline leads in 1 click', path: '/leads' },
-                { label: 'Manage Form Fields & Notifications', desc: 'Configure WhatsApp & SMS notifications for incoming forms', path: '/settings' },
-              ]}
-            />
-          }
-        />
-        <Route
-          path="/opportunities"
-          element={
-            <ModuleHub
-              title="Opportunities & Pipeline Conversion"
-              subtitle="Stage progression tracking, scheduled site visits, negotiations, and closed won property transactions."
-              badge="Deal Conversion"
-              stats={[
-                { label: 'Active Opportunities', value: 52, change: 'Stage in discussion' },
-                { label: 'Site Visits Scheduled', value: 19, change: 'Today & tomorrow' },
-                { label: 'In Negotiation', value: 8, change: 'High closing prob.' },
-                { label: 'Closed Won (This Month)', value: 14, change: 'Verified deals' },
-              ]}
-              shortcuts={[
-                { label: 'Prioritized Lead & Opportunity Queue', desc: 'Review leads organized by temperature and follow-up SLA', path: '/leads' },
-                { label: 'Property Inventory Cross-Match', desc: 'Match qualified buyer requirements with active properties', path: '/properties' },
-              ]}
-            />
-          }
-        />
+        <Route path="/website-forms" element={<WebsiteFormsHub />} />
+        <Route path="/opportunities" element={<OpportunitiesHub />} />
         <Route path="/properties" element={<PropertyHub />} />
-        <Route
-          path="/properties/create"
-          element={
-            <PropertyForm
-              onBack={() => navigate('/properties')}
-              onSuccess={() => navigate('/properties')}
-            />
-          }
-        />
+        <Route path="/properties/create" element={<PropertyCreatePage />} />
+        <Route path="/properties/:propertyId/edit" element={<PropertyEditPage />} />
         <Route
           path="/homepage"
           element={
@@ -172,6 +234,14 @@ const AppContent: React.FC = () => {
           }
         />
         <Route path="/blogs" element={<BlogManager />} />
+        <Route path="/feedback" element={<FeedbackList />} />
+        <Route path="/testimonials" element={<TestimonialsManager />} />
+        <Route path="/facilities" element={<FacilitiesManager />} />
+        <Route path="/projects" element={<ProjectsHub />} />
+        <Route path="/projects/new" element={<ProjectForm />} />
+        <Route path="/projects/:projectId/edit" element={<ProjectForm />} />
+        <Route path="/projects/enquiries" element={<ProjectsHub initialMode="enquiries" />} />
+        <Route path="/projects/leads" element={<ProjectLeadsCRM />} />
         <Route
           path="/users"
           element={
@@ -212,30 +282,12 @@ const AppContent: React.FC = () => {
             />
           }
         />
-        <Route
-          path="/franchise"
-          element={
-            <ModuleHub
-              title="Franchise & Channel Partner Network"
-              subtitle="Manage authorized real estate channel partners, franchise branch outlets, and commission structures."
-              badge="Partner Ecosystem"
-              stats={[
-                { label: 'Channel Partners', value: 32, change: 'Active brokers' },
-                { label: 'Franchise Outlets', value: 5, change: 'Jaipur locations' },
-                { label: 'Partner Sourced Leads', value: 88, change: 'Converted to pipeline' },
-                { label: 'Settled Payouts', value: 12, change: 'Commission cleared' },
-              ]}
-              shortcuts={[
-                { label: 'Assign Franchise Dynamic Roles', desc: 'Configure permissions for franchisee staff members', path: '/staff?tab=roles' },
-                { label: 'Prioritized Sales Lead Queue', desc: 'Review partner submitted customer inquiries', path: '/leads' },
-              ]}
-            />
-          }
-        />
+        <Route path="/franchise" element={<FranchiseHub />} />
 
         <Route path="/login" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
+      )}
     </AdminLayout>
   );
 };

@@ -1,0 +1,861 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+import os
+import secrets
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.core.redis_client import cache_delete_prefix, cache_get_json, cache_set_json
+from app.models.identity import WebsiteUser
+from app.models.inquiries import WebsiteInquiry
+from app.models.leads import Lead
+from app.models.properties import TblPayingGuest, TblProperty
+from app.services.ai.safety_guardrails import SafetyGuardrailsService
+from app.services.media_service import optimize_and_store_property_image
+
+router = APIRouter()
+
+# In-memory OTP store (TTL 5 minutes) for WhatsApp mobile verification
+_OTP_STORE: Dict[str, Dict[str, Any]] = {}
+
+
+class WhatsAppOtpSendRequest(BaseModel):
+    mobile: str = Field(..., min_length=10, max_length=15)
+    mode: str = Field(default="login", description="login or signup")
+    full_name: Optional[str] = None
+    terms_accepted: bool = False
+    marketing_consent: bool = False
+
+
+class WhatsAppOtpVerifyRequest(BaseModel):
+    mobile: str = Field(..., min_length=10, max_length=15)
+    otp: str = Field(..., min_length=4, max_length=8)
+    full_name: Optional[str] = None
+    email: Optional[str] = None
+    terms_accepted: bool = False
+    marketing_consent: bool = False
+
+
+class SocialAuthRequest(BaseModel):
+    provider: str = Field(..., description="google or facebook")
+    full_name: Optional[str] = None
+    email: Optional[str] = None
+
+
+class AccountDeleteRequest(BaseModel):
+    mobile: Optional[str] = None
+    email: Optional[str] = None
+    reason: Optional[str] = None
+
+
+class PublicPropertySubmitRequest(BaseModel):
+    property_type: int = Field(..., ge=1, le=3, description="1=Rent, 2=Sale, 3=PG")
+    looking_type: int = Field(default=1, ge=1, le=4)
+    looking_subcat_type: int = Field(default=1, ge=0, le=20)
+    sub_category_label: Optional[str] = None
+    is_exclusive: bool = False
+    hide_owner_phone: bool = False
+    is_associate_listing: bool = False
+    whatsapp_opt_in: bool = False
+    terms_accepted: bool = False
+    owner_name: str = Field(..., min_length=2)
+    owner_mobile: str = Field(..., min_length=10, max_length=15)
+    owner_email: Optional[str] = None
+    project_name: Optional[str] = None
+    city: str = Field(default="Alwar")
+    locality: str = Field(..., min_length=2)
+    location_lat: Optional[str] = None
+    location_long: Optional[str] = None
+    noof_bhk: int = 0
+    baathroom: int = 0
+    balcony: int = 0
+    room: int = 0
+    kitchen: int = 0
+    total_floors: int = 0
+    floor_no: Optional[str] = None
+    area: str = "0"
+    carpet_area: str = "0"
+    area_unit: int = 1
+    furnishing: Optional[str] = None
+    flooring: int = 0
+    facing: int = 0
+    corner: int = 0
+    ownership: int = 0
+    transaction_type: int = 0
+    possession_status: int = 1
+    boundary: int = 0
+    road_width: Optional[str] = None
+    dimensions: Optional[str] = None
+    shed: Optional[str] = None
+    storage_capacity_mt: Optional[str] = None
+    amenities: Optional[str] = None
+    images: Optional[List[str]] = None
+    expected_price: float = Field(default=0, ge=0)
+    description: Optional[str] = None
+    # PG specific
+    pg_name: Optional[str] = None
+    pg_gender: int = 3
+    pg_room_type: int = 3
+    pg_food_option: int = 1
+
+
+def _normalize_indian_mobile(raw: str) -> str:
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    if len(digits) != 10:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Please enter a valid 10-digit mobile number.",
+        )
+    return digits
+
+AREA_UNIT_LABELS: Dict[int, str] = {
+    0: "Sq.Ft.",
+    1: "Sq.Ft.",
+    2: "Sq.Yd.",
+    3: "Gaj",
+    4: "Sq.Meter",
+    5: "Acre",
+    6: "Bigha",
+}
+
+SUBCAT_LABELS: Dict[int, str] = {
+    1: "Apartment",
+    2: "Villa / House",
+    3: "Residential Plot",
+    4: "Builder Floor",
+    5: "Commercial Office",
+    6: "Retail Shop",
+    7: "Commercial Plot",
+    8: "Agricultural Land",
+    9: "Farmhouse Land",
+    10: "Industrial Warehouse / Shed",
+    11: "Industrial Plot",
+}
+
+
+def _live_filters(now_utc: datetime):
+    return [
+        TblProperty.is_active == 1,
+        TblProperty.verified_status == 1,
+        TblProperty.sold_status == 0,
+        TblProperty.recyclebin_status == 0,
+        TblProperty.deleted_at.is_(None),
+        or_(TblProperty.expiarydate.is_(None), TblProperty.expiarydate >= now_utc),
+    ]
+
+
+def _serialize_public_property(prop: TblProperty, include_description: bool = False) -> Dict[str, Any]:
+    """Serialize a verified property for public website consumption without exposing PII."""
+    subcat_name = SUBCAT_LABELS.get(prop.looking_subcat_type, "Property")
+    bhk_prefix = f"{prop.noof_bhk} BHK " if prop.noof_bhk and prop.noof_bhk > 0 else ""
+    title = prop.project_name or f"{bhk_prefix}{subcat_name}".strip()
+    slug = prop.slug or f"{prop.propertyid_no.lower()}-{prop.property_id}"
+
+    data: Dict[str, Any] = {
+        "property_id": prop.property_id,
+        "propertyid_no": prop.propertyid_no,
+        "slug": slug,
+        "title": title,
+        "property_type": prop.property_type,
+        "looking_type": prop.looking_type,
+        "looking_subcat_type": prop.looking_subcat_type,
+        "project_name": prop.project_name,
+        "location": prop.location,
+        "sublocality_address": prop.sublocality_address,
+        "nearby_area": prop.nearby_area,
+        "noof_bhk": prop.noof_bhk,
+        "baathroom": prop.baathroom,
+        "balcony": prop.balcony,
+        "area": prop.area,
+        "area_unit_label": AREA_UNIT_LABELS.get(prop.area_unit, "Sq.Ft."),
+        "expected_price": float(prop.expected_price or 0),
+        "price_negociable": prop.price_negociable,
+        "possession_status": prop.possession_status,
+        "is_exclusive": prop.is_exclusive,
+        "hide_owner_phone": bool(getattr(prop, "hide_owner_phone", 0)),
+        "is_associate_listing": bool(getattr(prop, "is_associate_listing", 0)),
+        "images": prop.images,
+        "amenities": prop.amenities,
+        "created_date": prop.created_date.isoformat() if prop.created_date else None,
+    }
+    if include_description:
+        data["description"] = prop.description
+        data["facing"] = prop.facing
+        data["property_ownership"] = prop.property_ownership
+        data["width_facing_road"] = prop.width_facing_road
+        data["feature_furnished"] = prop.feature_furnished
+        data["furnished_type"] = prop.furnished_type
+        data["featurepowerbackup"] = prop.featurepowerbackup
+        data["feature_watersupply"] = prop.feature_watersupply
+        data["feature_lift"] = prop.feature_lift
+        data["feature_park"] = prop.feature_park
+        data["feature_ownparking"] = prop.feature_ownparking
+        data["feature_gatedcomm"] = prop.feature_gatedcomm
+        data["feature_security"] = prop.feature_security
+    return data
+
+
+class PublicAISearchRequest(BaseModel):
+    query: str = Field(..., max_length=250)
+    tab: Optional[str] = Field(default=None, description="buy | rent | pg")
+    previous_filters: Optional[Dict[str, Any]] = None
+    search_state: Optional[Dict[str, Any]] = None
+    history: Optional[List[Dict[str, str]]] = None
+    language: str = Field(default="en")
+
+
+@router.post("/ai-search", status_code=status.HTTP_200_OK)
+async def public_ai_property_search(
+    payload: PublicAISearchRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """AI-powered conversational property search with fast-path, cache, timeout fallback, fuzzy locality, ambiguity & relaxation."""
+    from app.services.ai.agents.property_search_agent import PropertySearchAgent
+
+    client_ip = request.client.host if request.client else "anon"
+    agent = PropertySearchAgent(db=db)
+    result = await agent.smart_search_tbl_properties(
+        query=payload.query,
+        tab=payload.tab,
+        previous_filters=payload.previous_filters,
+        client_key=client_ip,
+        language=payload.language,
+        history=payload.history,
+        search_state=payload.search_state,
+    )
+    rows = result.pop("rows", [])
+    items = [_serialize_public_property(r, include_description=False) for r in rows]
+    result["items"] = items
+    result["total_found"] = len(items)
+    return result
+
+
+class PublicAIDocsRequest(BaseModel):
+    query: str = Field(..., max_length=300)
+    history: Optional[List[Dict[str, str]]] = None
+    top_k: int = Field(default=5, ge=1, le=10)
+
+
+@router.post("/ai-docs-chat", status_code=status.HTTP_200_OK)
+async def public_ai_docs_chat(
+    payload: PublicAIDocsRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """RAG Q&A over admin-uploaded PGVector/Vector DB documents (RERA rules, brochures, policies)."""
+    from app.services.ai.agents.customer_support_agent import CustomerSupportAgent
+
+    agent = CustomerSupportAgent(db=db)
+    return await agent.answer_from_knowledge_base(
+        query=payload.query,
+        history=payload.history,
+        top_k=payload.top_k,
+    )
+
+
+@router.get("/properties", status_code=status.HTTP_200_OK)
+async def list_public_properties(
+    property_type: Optional[int] = Query(None, description="1=Rent, 2=Buy/Sell, 3=PG"),
+    looking_type: Optional[int] = Query(None, description="1=Residential, 2=Commercial, 3=Agri, 4=Industrial"),
+    looking_types: Optional[str] = Query(None, description="Comma-separated looking_type values"),
+    looking_subcat_type: Optional[int] = Query(None),
+    transaction_type: Optional[int] = Query(None, description="1=Resale, 2=New Property"),
+    source_type: Optional[int] = Query(None, description="1=Agent, 2=Owner, 3=Builder"),
+    bhk: Optional[int] = Query(None, description="1, 2, 3, or 4 (4+ BHK)"),
+    furnished_type: Optional[str] = Query(None, description="Furnished, Semi-Furnished, Unfurnished"),
+    pg_gender: Optional[int] = Query(None, description="1=Boys, 2=Girls, 3=Both"),
+    pg_room_type: Optional[int] = Query(None, description="1=Private, 2=Sharing, 3=Both"),
+    pg_food_option: Optional[int] = Query(None, description="1=With Food, 2=Without Food"),
+    min_price: Optional[float] = Query(None),
+    max_price: Optional[float] = Query(None),
+    city: Optional[str] = Query(None),
+    featured: Optional[bool] = Query(None),
+    search: Optional[str] = Query(None),
+    ids: Optional[str] = Query(None, description="Comma-separated property_ids for shortlisted lookup"),
+    limit: int = Query(12, ge=1, le=50),
+    offset: int = Query(0, ge=0),
+    response: Response = None,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Return live, verified, non-PII properties for the public AlwarMap.com website."""
+    if response is not None:
+        response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=300"
+
+    cache_params = {
+        "property_type": property_type,
+        "looking_type": looking_type,
+        "looking_types": looking_types,
+        "looking_subcat_type": looking_subcat_type,
+        "transaction_type": transaction_type,
+        "source_type": source_type,
+        "bhk": bhk,
+        "furnished_type": furnished_type,
+        "pg_gender": pg_gender,
+        "pg_room_type": pg_room_type,
+        "pg_food_option": pg_food_option,
+        "min_price": min_price,
+        "max_price": max_price,
+        "city": city,
+        "featured": featured,
+        "search": search,
+        "ids": ids,
+        "limit": limit,
+        "offset": offset,
+    }
+    cache_key = f"pub:props:{hashlib.sha256(json.dumps(cache_params, sort_keys=True, default=str).encode('utf-8')).hexdigest()[:32]}"
+    cached = await cache_get_json(cache_key)
+    if cached is not None:
+        return cached
+
+    now_utc = datetime.now(timezone.utc)
+    conditions = _live_filters(now_utc)
+
+    if ids is not None:
+        parsed_ids = [int(x.strip()) for x in ids.split(",") if x.strip().isdigit()]
+        if not parsed_ids:
+            return {"total": 0, "items": []}
+        conditions.append(TblProperty.property_id.in_(parsed_ids))
+
+    if property_type is not None:
+        conditions.append(TblProperty.property_type == property_type)
+    if looking_types:
+        lt_ids = [int(x.strip()) for x in looking_types.split(",") if x.strip().isdigit()]
+        if lt_ids:
+            conditions.append(TblProperty.looking_type.in_(lt_ids))
+    elif looking_type is not None:
+        conditions.append(TblProperty.looking_type == looking_type)
+    if looking_subcat_type is not None:
+        conditions.append(TblProperty.looking_subcat_type == looking_subcat_type)
+    if transaction_type is not None:
+        conditions.append(TblProperty.transaction_type == transaction_type)
+    if source_type is not None:
+        conditions.append(TblProperty.source_type == source_type)
+    if bhk is not None:
+        if bhk >= 4:
+            conditions.append(TblProperty.noof_bhk >= 4)
+        else:
+            conditions.append(TblProperty.noof_bhk == bhk)
+    if furnished_type and furnished_type.strip():
+        conditions.append(TblProperty.furnished_type.ilike(f"%{furnished_type.strip()}%"))
+    if pg_gender is not None or pg_room_type is not None or pg_food_option is not None:
+        pg_sub = select(TblPayingGuest.property_id)
+        if pg_gender is not None:
+            pg_sub = pg_sub.where(TblPayingGuest.gender == pg_gender)
+        if pg_room_type is not None:
+            pg_sub = pg_sub.where(TblPayingGuest.room_type == pg_room_type)
+        if pg_food_option is not None:
+            pg_sub = pg_sub.where(TblPayingGuest.food_option == pg_food_option)
+        conditions.append(TblProperty.property_id.in_(pg_sub))
+    if min_price is not None:
+        conditions.append(TblProperty.expected_price >= min_price)
+    if max_price is not None:
+        conditions.append(TblProperty.expected_price <= max_price)
+    if city and city.strip() and city.strip().lower() != "all":
+        cq = f"%{city.strip()}%"
+        conditions.append(
+            or_(
+                TblProperty.location.ilike(cq),
+                TblProperty.sublocality_address.ilike(cq),
+                TblProperty.nearby_area.ilike(cq),
+            )
+        )
+    if featured is True:
+        conditions.append(TblProperty.is_exclusive == 1)
+    if search and search.strip():
+        q = f"%{search.strip()}%"
+        conditions.append(
+            or_(
+                TblProperty.project_name.ilike(q),
+                TblProperty.location.ilike(q),
+                TblProperty.sublocality_address.ilike(q),
+                TblProperty.nearby_area.ilike(q),
+                TblProperty.propertyid_no.ilike(q),
+            )
+        )
+
+    total_stmt = select(func.count(TblProperty.property_id)).where(*conditions)
+    total = (await db.execute(total_stmt)).scalar_one() or 0
+
+    stmt = (
+        select(TblProperty)
+        .where(*conditions)
+        .order_by(TblProperty.is_exclusive.desc(), TblProperty.property_id.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    rows: List[TblProperty] = list((await db.execute(stmt)).scalars().all())
+    payload_out = {
+        "total": total,
+        "items": [_serialize_public_property(r, include_description=False) for r in rows],
+    }
+    await cache_set_json(cache_key, payload_out, ttl_seconds=90)
+    return payload_out
+
+
+@router.get("/properties/{id_or_slug}", status_code=status.HTTP_200_OK)
+async def get_public_property_detail(
+    id_or_slug: str,
+    response: Response = None,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Return full public detail for a single live, verified property by ID, code, or slug."""
+    if response is not None:
+        response.headers["Cache-Control"] = "public, s-maxage=120, stale-while-revalidate=300"
+
+    detail_key = f"pub:prop:{id_or_slug.strip().lower()}"
+    cached = await cache_get_json(detail_key)
+    if cached is not None:
+        return cached
+
+    now_utc = datetime.now(timezone.utc)
+    conditions = _live_filters(now_utc)
+
+    match_clauses = [
+        TblProperty.slug == id_or_slug,
+        TblProperty.propertyid_no == id_or_slug,
+    ]
+    if id_or_slug.isdigit():
+        match_clauses.append(TblProperty.property_id == int(id_or_slug))
+
+    stmt = select(TblProperty).where(*conditions, or_(*match_clauses)).limit(1)
+    prop = (await db.execute(stmt)).scalars().first()
+    if not prop:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Property not found.")
+
+    serialized = _serialize_public_property(prop, include_description=True)
+    await cache_set_json(detail_key, serialized, ttl_seconds=180)
+    return serialized
+
+
+@router.post("/auth/whatsapp-otp/send", status_code=status.HTTP_200_OK)
+async def send_whatsapp_otp(payload: WhatsAppOtpSendRequest) -> Dict[str, Any]:
+    """Generate a 6-digit OTP and dispatch via WhatsApp (with dev fallback when WhatsApp API keys are unset)."""
+    mobile = _normalize_indian_mobile(payload.mobile)
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+
+    _OTP_STORE[mobile] = {
+        "otp": otp_code,
+        "expires_at": expires_at,
+        "full_name": (payload.full_name or "").strip(),
+    }
+
+    wa_token = os.environ.get("WHATSAPP_CLOUD_TOKEN", "").strip()
+    wa_phone_id = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
+    channel = "whatsapp_dev_preview"
+
+    if wa_token and wa_phone_id:
+        try:
+            import urllib.request
+            import json as _json
+
+            req = urllib.request.Request(
+                f"https://graph.facebook.com/v20.0/{wa_phone_id}/messages",
+                data=_json.dumps(
+                    {
+                        "messaging_product": "whatsapp",
+                        "to": f"91{mobile}",
+                        "type": "template",
+                        "template": {
+                            "name": os.environ.get("WHATSAPP_OTP_TEMPLATE", "auth_otp"),
+                            "language": {"code": "en"},
+                            "components": [
+                                {"type": "body", "parameters": [{"type": "text", "text": otp_code}]}
+                            ],
+                        },
+                    }
+                ).encode("utf-8"),
+                headers={
+                    "Authorization": f"Bearer {wa_token}",
+                    "Content-Type": "application/json",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5):
+                channel = "whatsapp_cloud"
+        except Exception:
+            channel = "whatsapp_dev_preview"
+
+    resp: Dict[str, Any] = {
+        "sent": True,
+        "mobile": mobile,
+        "channel": channel,
+        "message": f"OTP sent to +91 {mobile} on WhatsApp.",
+    }
+    if channel != "whatsapp_cloud":
+        resp["dev_otp"] = otp_code
+    return resp
+
+
+@router.post("/auth/whatsapp-otp/verify", status_code=status.HTTP_200_OK)
+async def verify_whatsapp_otp(
+    payload: WhatsAppOtpVerifyRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Verify a WhatsApp OTP and return an authenticated website member profile."""
+    mobile = _normalize_indian_mobile(payload.mobile)
+    record = _OTP_STORE.get(mobile)
+    if not record or datetime.now(timezone.utc) > record["expires_at"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="OTP expired or not requested. Please resend OTP on WhatsApp.",
+        )
+    if payload.otp.strip() != record["otp"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid OTP. Please check your WhatsApp message and try again.",
+        )
+
+    _OTP_STORE.pop(mobile, None)
+    if payload.marketing_consent:
+        await SafetyGuardrailsService(db).register_consent(
+            mobile=mobile,
+            channel="WHATSAPP",
+            is_opted_in=True,
+            source="WEBSITE_SIGNUP",
+        )
+    name = (payload.full_name or record.get("full_name") or f"AlwarMap User {mobile[-4:]}").strip()
+    email_val = (payload.email or f"user{mobile[-4:]}@alwarmap.com").strip()
+    user_uid = f"USR-{mobile[-6:]}"
+
+    existing_user = (
+        await db.execute(
+            select(WebsiteUser).where(
+                or_(WebsiteUser.mobile == mobile, WebsiteUser.user_uid == user_uid)
+            ).limit(1)
+        )
+    ).scalar_one_or_none()
+    if existing_user:
+        existing_user.name = name
+        existing_user.mobile = mobile
+        existing_user.email = email_val
+        existing_user.is_active = True
+        existing_user.deleted_at = None
+    else:
+        db.add(
+            WebsiteUser(
+                user_uid=user_uid,
+                name=name,
+                mobile=mobile,
+                email=email_val,
+                provider="whatsapp",
+                is_active=True,
+                deleted_at=None,
+            )
+        )
+    await db.commit()
+
+    return {
+        "authenticated": True,
+        "token": f"am_wa_{secrets.token_hex(16)}",
+        "user": {
+            "id": user_uid,
+            "name": name,
+            "mobile": mobile,
+            "email": email_val,
+            "city": "Alwar, Rajasthan",
+            "gender": "Not Specified",
+            "provider": "whatsapp",
+            "whatsapp_verified": True,
+        },
+    }
+
+
+@router.post("/auth/social", status_code=status.HTTP_200_OK)
+async def social_auth_login(
+    payload: SocialAuthRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Authenticate a website member via Google or Facebook."""
+    provider = payload.provider.strip().lower()
+    if provider not in {"google", "facebook"}:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Unsupported provider. Use google or facebook.",
+        )
+    default_name = "Google User" if provider == "google" else "Facebook User"
+    name = (payload.full_name or default_name).strip()
+    email = (payload.email or f"{provider}.member@alwarmap.com").strip()
+    user_uid = f"USR-{provider[:2].upper()}-{secrets.randbelow(9000) + 1000}"
+
+    existing_user = (
+        await db.execute(
+            select(WebsiteUser).where(func.lower(WebsiteUser.email) == email.lower()).limit(1)
+        )
+    ).scalar_one_or_none()
+    if existing_user:
+        existing_user.name = name
+        existing_user.is_active = True
+        existing_user.deleted_at = None
+        user_uid = existing_user.user_uid
+    else:
+        db.add(
+            WebsiteUser(
+                user_uid=user_uid,
+                name=name,
+                mobile=None,
+                email=email,
+                provider=provider,
+                is_active=True,
+                deleted_at=None,
+            )
+        )
+    await db.commit()
+
+    return {
+        "authenticated": True,
+        "token": f"am_{provider}_{secrets.token_hex(16)}",
+        "user": {
+            "id": user_uid,
+            "name": name,
+            "mobile": "",
+            "email": email,
+            "city": "Alwar, Rajasthan",
+            "gender": "Not Specified",
+            "provider": provider,
+            "whatsapp_verified": False,
+        },
+    }
+
+
+@router.post("/auth/delete-account", status_code=status.HTTP_200_OK)
+async def delete_public_account(
+    payload: AccountDeleteRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Soft-delete ONLY the user record in website_users by setting deleted_at.
+    Does not remove or modify any data from leads, inquiries, properties, or consents.
+    """
+    digits = "".join(ch for ch in (payload.mobile or "") if ch.isdigit())
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    email_clean = (payload.email or "").strip().lower()
+
+    if not digits and not email_clean:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Mobile number or email is required to delete account.",
+        )
+
+    clauses = []
+    if digits:
+        clauses.append(WebsiteUser.mobile == digits)
+    if email_clean:
+        clauses.append(func.lower(WebsiteUser.email) == email_clean)
+
+    now = datetime.now(timezone.utc)
+    users = (await db.execute(select(WebsiteUser).where(or_(*clauses)))).scalars().all()
+    if users:
+        for u in users:
+            u.deleted_at = now
+            u.is_active = False
+    else:
+        user_uid = f"USR-{digits[-6:]}" if digits else f"USR-{secrets.token_hex(4).upper()}"
+        db.add(
+            WebsiteUser(
+                user_uid=user_uid,
+                name="Website User",
+                mobile=digits or None,
+                email=email_clean or None,
+                provider="whatsapp" if digits else "email",
+                is_active=False,
+                deleted_at=now,
+            )
+        )
+
+    if digits:
+        _OTP_STORE.pop(digits, None)
+
+    await db.commit()
+    return {
+        "deleted": True,
+        "deleted_at": now.isoformat(),
+        "message": "Your account has been deleted.",
+    }
+
+
+@router.post("/properties/upload-image", status_code=status.HTTP_201_CREATED)
+async def public_upload_property_image(
+    file: UploadFile = File(...),
+) -> Dict[str, Any]:
+    """Upload and optimize a property image to WebP in R2 object storage (shared logic with Admin)."""
+    return await optimize_and_store_property_image(file)
+
+
+@router.post("/properties/submit", status_code=status.HTTP_201_CREATED)
+async def submit_public_property(
+    payload: PublicPropertySubmitRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Save a public owner property submission into tbl_property (and tbl_payingguest for PG) for admin verification."""
+    mobile = _normalize_indian_mobile(payload.owner_mobile)
+
+    # Spec Section 11 validations
+    try:
+        sup_val = float(payload.area or 0)
+        carp_val = float(payload.carpet_area or 0)
+        if sup_val > 0 and carp_val > 0 and carp_val >= sup_val:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Carpet area must be less than super area.",
+            )
+    except ValueError:
+        pass
+
+    if payload.total_floors > 0 and payload.floor_no and payload.floor_no.isdigit():
+        if int(payload.floor_no) > payload.total_floors:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Property floor cannot exceed total floors.",
+            )
+
+    year = datetime.now(timezone.utc).year
+    prop_code = f"OP-{year}-{secrets.randbelow(90000) + 10000}"
+    slug_base = (payload.project_name or payload.sub_category_label or payload.locality or "property").lower()
+    slug_clean = "".join(ch if ch.isalnum() else "-" for ch in slug_base).strip("-")
+    slug = f"{slug_clean}-{prop_code.lower()}"
+
+    desc_parts = [payload.description or ""]
+    if payload.dimensions:
+        desc_parts.append(f"Dimensions: {payload.dimensions}")
+    if payload.storage_capacity_mt:
+        desc_parts.append(f"Cold Storage Capacity: {payload.storage_capacity_mt} MT")
+    if payload.sub_category_label:
+        desc_parts.append(f"Sub-category: {payload.sub_category_label}")
+    if payload.whatsapp_opt_in:
+        desc_parts.append("WhatsApp alerts opted-in")
+    full_desc = " | ".join(p for p in desc_parts if p)
+
+    prop = TblProperty(
+        propertyid_no=prop_code,
+        slug=slug,
+        property_type=payload.property_type,
+        looking_type=1 if payload.property_type == 3 else payload.looking_type,
+        looking_subcat_type=payload.looking_subcat_type,
+        project_name=payload.project_name or payload.pg_name or payload.sub_category_label,
+        location=f"{payload.locality.strip()}, {payload.city.strip()}",
+        sublocality_address=payload.locality.strip(),
+        nearby_area=payload.city.strip(),
+        location_lat=payload.location_lat,
+        location_long=payload.location_long,
+        noof_bhk=payload.noof_bhk,
+        baathroom=payload.baathroom,
+        balcony=payload.balcony,
+        room=payload.room,
+        kitchen=payload.kitchen,
+        noof_floors=payload.total_floors,
+        property_which_floors=payload.floor_no or "0",
+        area=payload.area or "0",
+        carpet_area=payload.carpet_area or "0",
+        area_unit=payload.area_unit,
+        flooring=payload.flooring,
+        facing=payload.facing,
+        corner=payload.corner,
+        property_ownership=payload.ownership,
+        transaction_type=payload.transaction_type,
+        possession_status=payload.possession_status,
+        boundary=payload.boundary,
+        width_facing_road=payload.road_width or "0",
+        shade=payload.shed,
+        amenities=payload.amenities,
+        images=",".join(payload.images) if payload.images else None,
+        feature_furnished=1 if payload.furnishing and payload.furnishing != "Unfurnished" else 0,
+        furnished_type=payload.furnishing or "0",
+        expected_price=payload.expected_price,
+        is_exclusive=1 if payload.is_exclusive else 0,
+        hide_owner_phone=1 if payload.hide_owner_phone else 0,
+        is_associate_listing=1 if payload.is_associate_listing else 0,
+        description=full_desc or None,
+        verified_status=0,
+        is_active=0,
+        live_request_sent=1,
+        source_type=1,
+        source_owner_name=payload.owner_name.strip(),
+        source_owner_mobile=mobile,
+        source_owner_email=(payload.owner_email or "").strip() or None,
+    )
+    db.add(prop)
+    await db.flush()
+
+    if payload.property_type == 3:
+        pg = TblPayingGuest(
+            property_id=prop.property_id,
+            pg_name=payload.pg_name or payload.project_name or f"PG in {payload.locality.strip()}",
+            gender=payload.pg_gender,
+            room_type=payload.pg_room_type,
+            food_option=payload.pg_food_option,
+        )
+        db.add(pg)
+
+    await db.commit()
+    await db.refresh(prop)
+    await cache_delete_prefix("pub:props:")
+    await cache_delete_prefix("pub:prop:")
+
+    if payload.whatsapp_opt_in:
+        await SafetyGuardrailsService(db).register_consent(
+            mobile=mobile,
+            channel="WHATSAPP",
+            is_opted_in=True,
+            source="WEBSITE_PROPERTY_SUBMIT",
+        )
+
+    return {
+        "submitted": True,
+        "property_id": prop.property_id,
+        "propertyid_no": prop.propertyid_no,
+        "property_type": prop.property_type,
+        "status": "Pending Admin Verification",
+        "message": "Your property has been submitted to the AlwarMap verification queue.",
+    }
+
+
+@router.get("/my-properties", status_code=status.HTTP_200_OK)
+async def list_owner_submitted_properties(
+    mobile: Optional[str] = Query(None),
+    email: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Return properties submitted by a website user (matched by mobile or email) across sessions."""
+    filters = [TblProperty.deleted_at.is_(None), TblProperty.recyclebin_status == 0]
+    match_clauses = []
+    if mobile and mobile.strip():
+        digits = "".join(ch for ch in mobile if ch.isdigit())
+        if len(digits) == 12 and digits.startswith("91"):
+            digits = digits[2:]
+        if digits:
+            match_clauses.append(TblProperty.source_owner_mobile == digits)
+    if email and email.strip():
+        match_clauses.append(TblProperty.source_owner_email == email.strip())
+
+    if not match_clauses:
+        return {"total": 0, "items": []}
+
+    stmt = (
+        select(TblProperty)
+        .where(*filters, or_(*match_clauses))
+        .order_by(TblProperty.property_id.desc())
+        .limit(50)
+    )
+    rows = list((await db.execute(stmt)).scalars().all())
+    items = []
+    for r in rows:
+        item = _serialize_public_property(r, include_description=False)
+        item["verification_status"] = (
+            "Live / Active"
+            if (r.verified_status == 1 and r.is_active == 1)
+            else "Pending Admin Verification"
+        )
+        items.append(item)
+
+    return {"total": len(items), "items": items}

@@ -6,6 +6,7 @@ const isWin = process.platform === 'win32';
 const rootDir = process.cwd();
 const backendDir = path.join(rootDir, 'backend');
 const frontendDir = path.join(rootDir, 'frontend');
+const websiteDir = path.join(rootDir, 'website');
 
 // Detect Python executable in .venv or PATH
 function findPython(): string {
@@ -27,6 +28,7 @@ const pythonPath = findPython();
 const args = process.argv.slice(2);
 const backendOnly = args.includes('--backend-only');
 const frontendOnly = args.includes('--frontend-only');
+const websiteOnly = args.includes('--website-only');
 
 console.log('\x1b[34m==============================================================\x1b[0m');
 console.log('\x1b[1m\x1b[36m   OMSHIV BUILDVISION CRM — UNIFIED DEV ENVIRONMENT\x1b[0m');
@@ -35,8 +37,9 @@ console.log(`\x1b[32m✔ Runtime:\x1b[0m      Bun ${Bun.version} (${process.plat
 console.log(`\x1b[32m✔ Python:\x1b[0m       ${pythonPath}`);
 console.log(`\x1b[32m✔ Backend API:\x1b[0m  http://127.0.0.1:8000 (Swagger: /docs)`);
 console.log(`\x1b[32m✔ Frontend UI:\x1b[0m  http://localhost:3000 (Proxies /v1 -> :8000)`);
+console.log(`\x1b[32m✔ Website UI:\x1b[0m   http://localhost:3001 (AlwarMap.com Next.js)`);
 console.log('\x1b[34m--------------------------------------------------------------\x1b[0m');
-console.log('\x1b[33mPress Ctrl+C to stop both backend and frontend servers.\x1b[0m\n');
+console.log('\x1b[33mPress Ctrl+C to stop all running servers.\x1b[0m\n');
 
 const runningProcesses: ChildProcess[] = [];
 
@@ -74,6 +77,24 @@ function startBackend(): ChildProcess {
   return proc;
 }
 
+function startWebsite(): ChildProcess {
+  console.log('\x1b[32m[website]\x1b[0m Starting Next.js AlwarMap.com dev server on port 3001...');
+  const proc = spawn('bun', ['run', 'dev'], {
+    cwd: websiteDir,
+    env: process.env,
+    shell: isWin,
+  });
+
+  pipeOutput(proc.stdout, '[website] ', '\x1b[32m');
+  pipeOutput(proc.stderr, '[website] ', '\x1b[32m');
+
+  proc.on('close', (code) => {
+    console.log(`\x1b[32m[website] \x1b[0m Process exited with code ${code}`);
+  });
+
+  return proc;
+}
+
 function startFrontend(): ChildProcess {
   console.log('\x1b[35m[frontend]\x1b[0m Starting Vite development server on port 3000...');
   // Bun on Windows can run bun directly
@@ -93,6 +114,24 @@ function startFrontend(): ChildProcess {
   return proc;
 }
 
+function startWebsite(): ChildProcess {
+  console.log('\x1b[32m[website]\x1b[0m Starting Next.js AlwarMap.com dev server on port 3001...');
+  const proc = spawn('bun', ['run', 'dev'], {
+    cwd: websiteDir,
+    env: process.env,
+    shell: isWin,
+  });
+
+  pipeOutput(proc.stdout, '[website] ', '\x1b[32m');
+  pipeOutput(proc.stderr, '[website] ', '\x1b[32m');
+
+  proc.on('close', (code) => {
+    console.log(`\x1b[32m[website] \x1b[0m Process exited with code ${code}`);
+  });
+
+  return proc;
+}
+
 async function waitForBackend(maxRetries = 40, delayMs = 250): Promise<boolean> {
   for (let i = 0; i < maxRetries; i++) {
     try {
@@ -107,17 +146,22 @@ async function waitForBackend(maxRetries = 40, delayMs = 250): Promise<boolean> 
 }
 
 async function boot() {
+  if (websiteOnly) {
+    runningProcesses.push(startWebsite());
+    return;
+  }
   if (!frontendOnly) {
     runningProcesses.push(startBackend());
     if (!backendOnly) {
       console.log('\x1b[33m[dev]\x1b[0m Waiting for FastAPI backend to initialize on port 8000...');
       const ready = await waitForBackend();
       if (ready) {
-        console.log('\x1b[32m[dev]\x1b[0m FastAPI backend is ready! Starting Vite frontend server...');
+        console.log('\x1b[32m[dev]\x1b[0m FastAPI backend is ready! Starting Vite frontend & Next.js website...');
       } else {
-        console.log('\x1b[33m[dev]\x1b[0m Backend startup delayed, starting Vite frontend anyway...');
+        console.log('\x1b[33m[dev]\x1b[0m Backend startup delayed, starting Vite frontend & Next.js website anyway...');
       }
       runningProcesses.push(startFrontend());
+      runningProcesses.push(startWebsite());
     }
   } else {
     runningProcesses.push(startFrontend());

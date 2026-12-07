@@ -23,6 +23,25 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import PropertyForm from './PropertyForm';
+import { getStoredUser, hasPermission, hasSubmenuAccess } from '../utils/permissions';
+
+interface StaffMember {
+  id: number;
+  employee_id: string;
+  name: string;
+  role_name?: string | null;
+  role_code?: string | null;
+}
+
+interface ConfirmActionState {
+  property: PropertyItem;
+  actionType: 'LIVE' | 'OFFLINE' | 'DELETE' | 'RESTORE';
+  title: string;
+  description: string;
+  confirmLabel: string;
+  payload: Record<string, number>;
+  successMsg: string;
+}
 
 interface PropertyItem {
   property_id: number;
@@ -103,6 +122,12 @@ export const PropertyHub: React.FC = () => {
   const currentTab = searchParams.get('tab') || 'new_assign';
   const tabInfo = TAB_CONFIG[currentTab] || TAB_CONFIG.new_assign;
 
+  const currentUser = getStoredUser();
+  const canPostProperty = hasPermission(currentUser, 'properties', 'post_listing');
+  const canVerifyProperty = hasPermission(currentUser, 'properties', 'verify');
+  const canApproveProperty = hasPermission(currentUser, 'properties', 'approve_reject');
+  const canRecycleProperty = hasPermission(currentUser, 'properties', 'recycle_bin');
+
   // View state: 'LIST' | 'CREATE' | 'EDIT'
   const [viewMode, setViewMode] = useState<'LIST' | 'CREATE' | 'EDIT'>('LIST');
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -117,8 +142,36 @@ export const PropertyHub: React.FC = () => {
 
   // Quick Action Modal (Staff Assignment)
   const [assignModalProp, setAssignModalProp] = useState<PropertyItem | null>(null);
-  const [selectedStaffId, setSelectedStaffId] = useState<number>(1);
+  const [confirmAction, setConfirmAction] = useState<ConfirmActionState | null>(null);
+  const [staffList, setStaffList] = useState<StaffMember[]>([]);
+  const [loadingStaff, setLoadingStaff] = useState(false);
+  const [selectedStaffId, setSelectedStaffId] = useState<number>(0);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  // Fetch active staff members from DB
+  const fetchStaff = useCallback(async () => {
+    setLoadingStaff(true);
+    try {
+      const token = localStorage.getItem('access_token');
+      const res = await fetch('/v1/admin/staff', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) return;
+      const data: StaffMember[] = await res.json();
+      if (Array.isArray(data)) {
+        setStaffList(data);
+        setSelectedStaffId((prev) => (prev > 0 ? prev : data[0]?.id || 0));
+      }
+    } catch {
+      // Keep empty list on transient error
+    } finally {
+      setLoadingStaff(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchStaff();
+  }, [fetchStaff]);
 
   // Fetch properties from backend
   const fetchProperties = useCallback(async () => {
@@ -173,6 +226,7 @@ export const PropertyHub: React.FC = () => {
       setNotification({ type: 'success', message: successMsg });
       fetchProperties();
       setAssignModalProp(null);
+      setConfirmAction(null);
     } catch (err: any) {
       setNotification({ type: 'error', message: err.message || 'Status update error' });
     } finally {
@@ -271,20 +325,40 @@ export const PropertyHub: React.FC = () => {
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('CREATE')}
-            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-bold text-xs shadow-md shadow-rose-500/20 flex items-center gap-2 transition-all"
-          >
-            <Plus className="w-4 h-4" />
-            Add Property
-          </button>
+          {canPostProperty && (
+            <button
+              type="button"
+              onClick={() => setViewMode('CREATE')}
+              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-bold text-xs shadow-md shadow-rose-500/20 flex items-center gap-2 transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              Add Property
+            </button>
+          )}
         </div>
       </div>
 
-      {/* 7-Tab Navigation Bar Matching Screenshot 7 */}
+      {/* Permission-Filtered Tab Navigation Bar */}
       <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-slate-200 dark:border-slate-800">
-        {Object.entries(TAB_CONFIG).map(([tabKey, config]) => {
+        {Object.entries(TAB_CONFIG)
+          .filter(([tabKey]) => {
+            const legacyFallbacks: Record<string, string[]> = {
+              new_assign: ['view_all', 'post_listing'],
+              verify_live: ['view_all', 'verify', 'approve_reject'],
+              verification_done: ['view_all', 'verify'],
+              expired: ['view_all'],
+              deleted: ['recycle_bin'],
+              sold: ['view_all'],
+              request_live: ['view_all', 'approve_reject'],
+            };
+            return hasSubmenuAccess(
+              currentUser,
+              'properties',
+              `menu_${tabKey}`,
+              legacyFallbacks[tabKey] || ['view_all']
+            );
+          })
+          .map(([tabKey, config]) => {
           const isActive = currentTab === tabKey;
           return (
             <button
@@ -293,7 +367,7 @@ export const PropertyHub: React.FC = () => {
               onClick={() => handleTabChange(tabKey)}
               className={`px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-2 ${
                 isActive
-                  ? 'bg-rose-500 text-white shadow-sm'
+                  ? 'bg-[#291BB0] text-white shadow-sm shadow-[#291BB0]/25'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
@@ -350,7 +424,7 @@ export const PropertyHub: React.FC = () => {
             </p>
             <button
               onClick={() => setViewMode('CREATE')}
-              className="mt-2 px-4 py-2 rounded-lg bg-rose-500 text-white text-xs font-bold hover:bg-rose-600 transition-colors inline-flex items-center gap-1.5"
+              className="mt-2 px-4 py-2 rounded-lg bg-[#291BB0] text-white text-xs font-bold hover:bg-[#1f138e] transition-colors inline-flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" />
               Add First Property
@@ -450,7 +524,12 @@ export const PropertyHub: React.FC = () => {
                           <div className="text-[11px] text-slate-400 flex items-center gap-1">
                             <UserCheck className="w-3 h-3 text-slate-400" />
                             {prop.assigned_user_id > 0
-                              ? `Assigned (User #${prop.assigned_user_id})`
+                              ? (() => {
+                                  const assigned = staffList.find((s) => s.id === prop.assigned_user_id);
+                                  return assigned
+                                    ? `Assigned: ${assigned.name}`
+                                    : `Assigned (User #${prop.assigned_user_id})`;
+                                })()
                               : 'Unassigned Staff'}
                           </div>
                         </div>
@@ -460,25 +539,38 @@ export const PropertyHub: React.FC = () => {
                       <td className="px-5 py-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           {/* Assign Staff Button */}
-                          <button
-                            type="button"
-                            onClick={() => setAssignModalProp(prop)}
-                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-                            title="Assign Telecaller / Field Staff"
-                          >
-                            <UserCheck className="w-3.5 h-3.5" />
-                          </button>
+                          {(canVerifyProperty || canApproveProperty) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedStaffId(
+                                  prop.assigned_user_id > 0
+                                    ? prop.assigned_user_id
+                                    : staffList[0]?.id || 0
+                                );
+                                setAssignModalProp(prop);
+                              }}
+                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+                              title="Assign Telecaller / Field Staff"
+                            >
+                              <UserCheck className="w-3.5 h-3.5" />
+                            </button>
+                          )}
 
                           {/* Quick Verify & Live toggle */}
-                          {prop.is_active === 0 ? (
+                          {canApproveProperty && (prop.is_active === 0 ? (
                             <button
                               type="button"
                               onClick={() =>
-                                handleQuickStatusChange(
-                                  prop.property_id,
-                                  { is_active: 1, verified_status: 1 },
-                                  `Property ${prop.propertyid_no} is now LIVE on portal!`
-                                )
+                                setConfirmAction({
+                                  property: prop,
+                                  actionType: 'LIVE',
+                                  title: 'Make Property Live on Portal?',
+                                  description: `Are you sure you want to verify and publish ${prop.propertyid_no} (${prop.title}) live on the AlwarMap portal?`,
+                                  confirmLabel: 'Yes, Make Live',
+                                  payload: { is_active: 1, verified_status: 1 },
+                                  successMsg: `Property ${prop.propertyid_no} is now LIVE on portal!`,
+                                })
                               }
                               className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100"
                               title="Make Live on Portal"
@@ -489,42 +581,53 @@ export const PropertyHub: React.FC = () => {
                             <button
                               type="button"
                               onClick={() =>
-                                handleQuickStatusChange(
-                                  prop.property_id,
-                                  { is_active: 0 },
-                                  `Property ${prop.propertyid_no} set to Offline.`
-                                )
+                                setConfirmAction({
+                                  property: prop,
+                                  actionType: 'OFFLINE',
+                                  title: 'Set Property Offline?',
+                                  description: `Are you sure you want to take ${prop.propertyid_no} (${prop.title}) offline from the portal?`,
+                                  confirmLabel: 'Yes, Set Offline',
+                                  payload: { is_active: 0 },
+                                  successMsg: `Property ${prop.propertyid_no} set to Offline.`,
+                                })
                               }
                               className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 hover:bg-amber-100"
                               title="Deactivate / Offline"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
-                          )}
+                          ))}
 
                           {/* Edit Details */}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingId(prop.property_id);
-                              setViewMode('EDIT');
-                            }}
-                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-blue-600 dark:text-blue-400"
-                            title="Edit Property Listing"
-                          >
-                            <Edit className="w-3.5 h-3.5" />
-                          </button>
+                          {canPostProperty && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigate(`/properties/${prop.property_id}/edit`, {
+                                  state: { from: `/properties?tab=${currentTab}` },
+                                });
+                              }}
+                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-blue-600 dark:text-blue-400"
+                              title="Edit Property Listing"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                            </button>
+                          )}
 
                           {/* Soft Delete or Restore */}
-                          {prop.recyclebin_status === 1 ? (
+                          {canRecycleProperty && (prop.recyclebin_status === 1 ? (
                             <button
                               type="button"
                               onClick={() =>
-                                handleQuickStatusChange(
-                                  prop.property_id,
-                                  { recyclebin_status: 0, delete_request_sent: 0 },
-                                  `Property ${prop.propertyid_no} restored from Recycle Bin!`
-                                )
+                                setConfirmAction({
+                                  property: prop,
+                                  actionType: 'RESTORE',
+                                  title: 'Restore Property?',
+                                  description: `Are you sure you want to restore ${prop.propertyid_no} (${prop.title}) from the Recycle Bin?`,
+                                  confirmLabel: 'Yes, Restore',
+                                  payload: { recyclebin_status: 0, delete_request_sent: 0 },
+                                  successMsg: `Property ${prop.propertyid_no} restored from Recycle Bin!`,
+                                })
                               }
                               className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
                               title="Restore Property"
@@ -535,18 +638,22 @@ export const PropertyHub: React.FC = () => {
                             <button
                               type="button"
                               onClick={() =>
-                                handleQuickStatusChange(
-                                  prop.property_id,
-                                  { recyclebin_status: 1, delete_request_sent: 1 },
-                                  `Property ${prop.propertyid_no} moved to Recycle Bin.`
-                                )
+                                setConfirmAction({
+                                  property: prop,
+                                  actionType: 'DELETE',
+                                  title: 'Move Property to Recycle Bin?',
+                                  description: `Are you sure you want to delete ${prop.propertyid_no} (${prop.title})? It will be moved to the Recycle Bin.`,
+                                  confirmLabel: 'Yes, Delete Property',
+                                  payload: { recyclebin_status: 1, delete_request_sent: 1 },
+                                  successMsg: `Property ${prop.propertyid_no} moved to Recycle Bin.`,
+                                })
                               }
                               className="p-1.5 rounded-lg hover:bg-red-50 text-red-500 hover:text-red-700"
                               title="Move to Recycle Bin"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
-                          )}
+                          ))}
                         </div>
                       </td>
                     </tr>
@@ -590,11 +697,20 @@ export const PropertyHub: React.FC = () => {
               <select
                 value={selectedStaffId}
                 onChange={(e) => setSelectedStaffId(Number(e.target.value))}
+                disabled={loadingStaff || staffList.length === 0}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:ring-2 focus:ring-rose-500"
               >
-                <option value={1}>Gopal Saini (Lead Telecaller - EMP-0001)</option>
-                <option value={2}>Priya Sharma (Verification Executive - EMP-0002)</option>
-                <option value={3}>Rahul Meena (Alwar Franchise Manager - EMP-0003)</option>
+                {loadingStaff ? (
+                  <option value={0}>Loading staff members...</option>
+                ) : staffList.length === 0 ? (
+                  <option value={0}>No active staff found</option>
+                ) : (
+                  staffList.map((staff) => (
+                    <option key={staff.id} value={staff.id}>
+                      {staff.name} ({staff.role_name || staff.role_code || 'Staff'} - {staff.employee_id})
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
@@ -608,17 +724,79 @@ export const PropertyHub: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={updatingStatus}
-                onClick={() =>
+                disabled={updatingStatus || !selectedStaffId}
+                onClick={() => {
+                  const chosen = staffList.find((s) => s.id === selectedStaffId);
                   handleQuickStatusChange(
                     assignModalProp.property_id,
                     { assigned_user_id: selectedStaffId },
-                    `Property successfully assigned to Staff #${selectedStaffId}`
-                  )
-                }
-                className="px-5 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5"
+                    `Property successfully assigned to ${chosen ? chosen.name : `Staff #${selectedStaffId}`}`
+                  );
+                }}
+                className="px-5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50"
               >
                 {updatingStatus ? 'Assigning...' : 'Confirm Assignment'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Confirm Action Modal (Make Live / Offline / Delete / Restore) */}
+      {confirmAction && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl max-w-md w-full p-6 space-y-4 animate-scale-up">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                {confirmAction.actionType === 'DELETE' ? (
+                  <Trash2 className="w-5 h-5 text-rose-500" />
+                ) : confirmAction.actionType === 'OFFLINE' ? (
+                  <AlertCircle className="w-5 h-5 text-amber-500" />
+                ) : (
+                  <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                )}
+                {confirmAction.title}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setConfirmAction(null)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              {confirmAction.description}
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={updatingStatus}
+                onClick={() => setConfirmAction(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={updatingStatus}
+                onClick={() =>
+                  handleQuickStatusChange(
+                    confirmAction.property.property_id,
+                    confirmAction.payload,
+                    confirmAction.successMsg
+                  )
+                }
+                className={`px-5 py-2 rounded-xl text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50 ${
+                  confirmAction.actionType === 'DELETE'
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : confirmAction.actionType === 'OFFLINE'
+                    ? 'bg-amber-600 hover:bg-amber-700'
+                    : 'bg-emerald-600 hover:bg-emerald-700'
+                }`}
+              >
+                {updatingStatus ? 'Processing...' : confirmAction.confirmLabel}
               </button>
             </div>
           </div>

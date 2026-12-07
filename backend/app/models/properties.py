@@ -9,6 +9,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Index,
     JSON,
     Text,
 )
@@ -143,6 +144,19 @@ class PropPG(Base):
 class TblProperty(Base):
     """Legacy 124-column tbl_property model providing 100% database schema parity."""
     __tablename__ = "tbl_property"
+    __table_args__ = (
+        Index(
+            "ix_tbl_property_live_search",
+            "is_active",
+            "verified_status",
+            "sold_status",
+            "recyclebin_status",
+            "property_type",
+            "looking_type",
+            "expected_price",
+        ),
+        Index("ix_tbl_property_slug", "slug"),
+    )
 
     property_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     assigned_user_id: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -255,6 +269,8 @@ class TblProperty(Base):
     document_submit: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     document_approve_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     is_exclusive: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    hide_owner_phone: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    is_associate_listing: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     sold_status: Mapped[int] = mapped_column(Integer, default=0, nullable=False)  # 0=>Available, 1=>Sold, 2=>Expired
     sold_request_sent: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     delete_request_sent: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

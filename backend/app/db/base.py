@@ -8,7 +8,16 @@ import app.models.leads  # noqa: F401
 import app.models.properties  # noqa: F401
 import app.models.property_master  # noqa: F401
 import app.models.inquiries  # noqa: F401
+import app.models.callbacks  # noqa: F401
 import app.models.property_verification  # noqa: F401
 import app.models.owner_requests  # noqa: F401
+import app.models.ai_agents  # noqa: F401
+import app.models.franchise  # noqa: F401
+import app.models.opportunities  # noqa: F401
+import app.models.feedback  # noqa: F401
+import app.models.projects  # noqa: F401
+import app.models.testimonials  # noqa: F401
+import app.models.facilities  # noqa: F401
+import app.models.documents  # noqa: F401
 
 __all__ = ["Base"]

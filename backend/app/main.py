@@ -5,10 +5,13 @@ from typing import Dict, Any
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app.core.config import settings
+from app.core.redis_client import close_redis
+from app.services.ai.llm_client import close_shared_http_client
 from app.db import engine
 from app.db.base import Base  # Ensures all models registered
 from app.db.migrations import run_all_migrations
@@ -24,6 +27,20 @@ from app.api.v1.endpoints import (
     property_verification,
     owner_operations,
     blogs,
+    ai_webhooks,
+    ai_cron,
+    ai_admin,
+    franchise,
+    callbacks,
+    problems,
+    opportunities,
+    public_website,
+    feedback,
+    projects,
+    testimonials,
+    facilities,
+    documents,
+    cp_creator,
 )
 
 logger = logging.getLogger(__name__)
@@ -39,6 +56,8 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         logger.warning(f"Startup database initialization notice: {exc}")
     yield
+    await close_shared_http_client()
+    await close_redis()
 
 
 app = FastAPI(
@@ -62,6 +81,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # Mount Static Files & Media Uploads
 os.makedirs("uploads/properties", exist_ok=True)
@@ -80,6 +100,20 @@ app.include_router(properties.router, prefix="/v1", tags=["properties"])
 app.include_router(property_verification.router, prefix="/v1", tags=["property-verification"])
 app.include_router(owner_operations.router, prefix="/v1", tags=["owner-operations"])
 app.include_router(blogs.router, prefix="/v1/blogs", tags=["blogs"])
+app.include_router(ai_webhooks.router, prefix="/v1/ai/webhooks", tags=["ai-webhooks"])
+app.include_router(ai_cron.router)  # prefix="/v1/ai/cron" defined in the router itself
+app.include_router(ai_admin.router)  # prefix="/v1/ai" defined in the router itself
+app.include_router(franchise.router)  # prefix="/v1/franchise" defined in the router itself
+app.include_router(callbacks.router)  # prefix="/v1/callbacks" defined in the router itself
+app.include_router(problems.router)  # prefix="/v1/problems" defined in the router itself
+app.include_router(opportunities.router, prefix="/v1/opportunities", tags=["opportunities"])
+app.include_router(public_website.router, prefix="/v1/public", tags=["public-website"])
+app.include_router(feedback.router, prefix="/v1", tags=["feedback"])
+app.include_router(projects.router, prefix="/v1", tags=["projects"])
+app.include_router(testimonials.router, prefix="/v1", tags=["testimonials"])
+app.include_router(facilities.router, prefix="/v1", tags=["facilities"])
+app.include_router(documents.router, prefix="/v1/documents", tags=["documents"])
+app.include_router(cp_creator.router)
 
 
 @app.get("/", status_code=status.HTTP_200_OK, tags=["root"])

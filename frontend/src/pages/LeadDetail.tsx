@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   Phone,
@@ -18,6 +19,7 @@ import {
   Tag,
   DollarSign,
   User,
+  Users,
   Flame,
   Sun,
   Snowflake,
@@ -27,11 +29,14 @@ import {
   Building,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   UserCheck,
   FileText,
   Check,
   PhoneCall,
+  Bot,
 } from 'lucide-react';
+import { getStoredUser, hasPermission } from '../utils/permissions';
 
 interface LeadDetailProps {
   leadId: string;
@@ -49,7 +54,9 @@ const STAGE_OPTIONS = [
 ];
 
 export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
+  const navigate = useNavigate();
   const [lead, setLead] = useState<any>(null);
+  const [customerGroup, setCustomerGroup] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -78,6 +85,11 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
   // Inline quick note state
   const [inlineNote, setInlineNote] = useState('');
   const [inlineActionType, setInlineActionType] = useState('NOTE');
+
+  // AI Assistant & Consent state
+  const [aiLogs, setAiLogs] = useState<any[]>([]);
+  const [consentChannels, setConsentChannels] = useState<Record<string, any>>({});
+  const [togglingConsent, setTogglingConsent] = useState(false);
 
   // Helper to generate a sensible future follow-up default (Tomorrow 10:00 AM)
   const getDefaultFollowUpDate = () => {
@@ -148,6 +160,27 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
         setSelectedStage(data.stage || 'NEW');
         if (data.temperature) setTemperature(data.temperature);
         if (data.assigned_to) setSelectedAssignee(data.assigned_to);
+
+        // Fetch AI execution history and consent status for this lead
+        try {
+          const authHdr: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+          const [logsRes, consentRes] = await Promise.all([
+            fetch(`/v1/ai/logs?lead_id=${encodeURIComponent(leadId)}&limit=10`, { headers: authHdr }),
+            data.mobile
+              ? fetch(`/v1/ai/consent/${encodeURIComponent(data.mobile)}`, { headers: authHdr })
+              : Promise.resolve(null),
+          ]);
+          if (logsRes.ok) {
+            const lData = await logsRes.json();
+            setAiLogs(lData.logs || []);
+          }
+          if (consentRes && consentRes.ok) {
+            const cData = await consentRes.json();
+            setConsentChannels(cData.channels || {});
+          }
+        } catch {
+          // Non-blocking AI panel enrichment
+        }
       } else {
         setError('Lead profile not found in database');
       }
@@ -162,6 +195,55 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
   useEffect(() => {
     fetchLead();
   }, [leadId]);
+
+  useEffect(() => {
+    const mobile = lead?.mobile;
+    if (!mobile) {
+      setCustomerGroup(null);
+      return;
+    }
+    let active = true;
+    const token = localStorage.getItem('access_token');
+    fetch(`/v1/leads/grouped/${encodeURIComponent(mobile)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active) setCustomerGroup(data);
+      })
+      .catch(() => {
+        if (active) setCustomerGroup(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [lead?.mobile]);
+
+  const handleToggleConsent = async (channel: 'WHATSAPP' | 'VOICE', currentlyOptedIn: boolean) => {
+    if (!lead?.mobile) return;
+    setTogglingConsent(true);
+    try {
+      const token = localStorage.getItem('access_token');
+      const endpoint = currentlyOptedIn ? '/v1/ai/consent/opt-out' : '/v1/ai/consent/opt-in';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          mobile: lead.mobile,
+          channel,
+          reason: currentlyOptedIn ? 'Staff toggled opt-out on LeadDetail' : 'Staff toggled opt-in on LeadDetail',
+        }),
+      });
+      if (res.ok) {
+        await fetchLead();
+      }
+    } finally {
+      setTogglingConsent(false);
+    }
+  };
 
   const formatDate = (dateStr?: string | null) => {
     if (!dateStr) return 'Not Specified';
@@ -346,17 +428,29 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
 
   // Pure dynamic values from API / DB (no hardcoded static placeholders)
   const customerName = lead.full_name || lead.contact_name || 'Valued Client';
-  const leadUid = lead.lead_id || lead.lead_unique_id || `LEAD-${lead.id}`;
+  const leadUid = (lead.lead_id && !String(lead.lead_id).startsWith('LEAD-')) ? lead.lead_id : (lead.lead_unique_id || leadId);
+  const otherCustomerRequests = (customerGroup?.requests || []).filter(
+    (request: any) => !(request.lead_id && request.lead_id === leadUid)
+  );
   const phone = lead.mobile ? lead.mobile.replace(/\D/g, '').slice(-10) : '';
   const displayPhone = phone ? `+91 ${phone.slice(0, 5)} ${phone.slice(5)}` : 'Not Provided';
   const altPhone = lead.alternate_contact_mobile || '';
   const email = lead.email || '';
   const clientAddress = lead.preferred_city || lead.address || '';
   const propertyAddress = lead.indv_property_address || lead.preferred_locality || '';
-  const propertyCode = lead.property_idno || (lead.property_id > 0 ? `PROP-${lead.property_id}` : '');
+  const propertyCode = lead.property_idno || lead.related_listing_id || (lead.property_id > 0 ? `PROP-${lead.property_id}` : '');
+  const isPropertyLinked = Boolean(propertyCode);
   const dealPrice = Number(lead.deal_final_price || 0);
   const formattedDealPrice = dealPrice > 0 ? `₹ ${dealPrice.toLocaleString('en-IN')}` : 'Negotiable / Open';
   const leadType = (lead.lead_type || 'BUY').toUpperCase();
+  const isSellLead = leadType === 'SELL' || leadType === 'SELLER' || leadType === 'OWNER';
+  const rawCustomerType = (lead.customer_type || '').toUpperCase();
+  const customerTypeLabel =
+    rawCustomerType === 'BROKER' || lead.dealer_have === 1
+      ? 'Broker / Dealer'
+      : rawCustomerType === 'INVESTOR'
+      ? 'Investor'
+      : 'Direct User';
   const sourceName = lead.lead_source_name || lead.source || 'Website Inbound';
   const assignedDesk = lead.assigned_to ? `Staff (${lead.assigned_to})` : 'Om Shiv Central Desk';
   const supervisorRemark = lead.lead_remark || (lead.activities && lead.activities[0]?.note) || '';
@@ -501,9 +595,9 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                   <span>{sourceName}</span>
                 </span>
 
-                {/* Dealer Status */}
+                {/* Customer Type Status */}
                 <span className="px-2.5 py-0.5 rounded-lg text-[11px] font-medium bg-white/10 border border-white/10 text-slate-300">
-                  {lead.dealer_have === 1 ? 'Channel Dealer' : 'Direct Customer'}
+                  {customerTypeLabel}
                 </span>
               </div>
             </div>
@@ -563,68 +657,141 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
             <span className="text-emerald-400 lowercase text-[11px] font-normal font-mono">1-click interactions</span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2.5">
             {/* 1. Call */}
-            <button
-              type="button"
-              onClick={() => openActionModal('CALL')}
-              className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md shadow-indigo-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-            >
-              <Phone className="w-4 h-4 transition-transform group-hover:rotate-12" />
-              <span>Call / Log</span>
-            </button>
+            {hasPermission(getStoredUser(), 'leads', 'call_log') && (
+              <button
+                type="button"
+                onClick={() => openActionModal('CALL')}
+                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md shadow-[#291BB0]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              >
+                <Phone className="w-4 h-4 transition-transform group-hover:rotate-12" />
+                <span>Call / Log</span>
+              </button>
+            )}
 
             {/* 2. WhatsApp Direct */}
-            <button
-              type="button"
-              onClick={() => openActionModal('SHARE')}
-              className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-            >
-              <MessageSquare className="w-4 h-4 transition-transform group-hover:scale-110" />
-              <span>WhatsApp</span>
-            </button>
+            {hasPermission(getStoredUser(), 'leads', 'whatsapp') && (
+              <button
+                type="button"
+                onClick={() => openActionModal('SHARE')}
+                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md shadow-[#291BB0]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              >
+                <MessageSquare className="w-4 h-4 transition-transform group-hover:scale-110" />
+                <span>WhatsApp</span>
+              </button>
+            )}
 
             {/* 3. Follow-up */}
-            <button
-              type="button"
-              onClick={() => openActionModal('FOLLOWUP')}
-              className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-md shadow-rose-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-            >
-              <Clock className="w-4 h-4 transition-transform group-hover:scale-110" />
-              <span>Follow-up</span>
-            </button>
+            {hasPermission(getStoredUser(), 'leads', 'follow_up') && (
+              <button
+                type="button"
+                onClick={() => openActionModal('FOLLOWUP')}
+                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-[#F04B42] hover:bg-[#d93b32] text-white font-bold text-xs shadow-md shadow-[#F04B42]/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              >
+                <Clock className="w-4 h-4 transition-transform group-hover:scale-110" />
+                <span>Follow-up</span>
+              </button>
+            )}
 
             {/* 4. Stage Switcher */}
-            <button
-              type="button"
-              onClick={() => openActionModal('STATUS')}
-              className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md shadow-amber-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-            >
-              <Sliders className="w-4 h-4 transition-transform group-hover:rotate-45" />
-              <span>Set Stage</span>
-            </button>
+            {hasPermission(getStoredUser(), 'leads', 'edit_stage') && (
+              <button
+                type="button"
+                onClick={() => openActionModal('STATUS')}
+                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md shadow-amber-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              >
+                <Sliders className="w-4 h-4 transition-transform group-hover:rotate-45" />
+                <span>Set Stage</span>
+              </button>
+            )}
 
             {/* 5. Reassign */}
-            <button
-              type="button"
-              onClick={() => openActionModal('ASSIGN')}
-              className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-md shadow-purple-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-            >
-              <Shuffle className="w-4 h-4 transition-transform group-hover:scale-110" />
-              <span>Reassign</span>
-            </button>
+            {hasPermission(getStoredUser(), 'leads', 'reassign') && (
+              <button
+                type="button"
+                onClick={() => openActionModal('ASSIGN')}
+                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-md shadow-purple-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              >
+                <Shuffle className="w-4 h-4 transition-transform group-hover:scale-110" />
+                <span>Reassign</span>
+              </button>
+            )}
 
             {/* 6. Property */}
-            <button
-              type="button"
-              onClick={() => openActionModal('PROPERTY')}
-              className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs shadow-md shadow-sky-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-            >
-              <Home className="w-4 h-4 transition-transform group-hover:scale-110" />
-              <span>Property</span>
-            </button>
+            {hasPermission(getStoredUser(), 'leads', 'link_property') && (
+              <button
+                type="button"
+                onClick={() => openActionModal('PROPERTY')}
+                className="group flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs shadow-md shadow-sky-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              >
+                <Home className="w-4 h-4 transition-transform group-hover:scale-110" />
+                <span>Property</span>
+              </button>
+            )}
 
-            {/* 7. History */}
+            {/* 7. Convert to Property (Sell leads only) */}
+            {isSellLead &&
+              (isPropertyLinked ? (
+                <button
+                  type="button"
+                  onClick={() => navigate('/properties')}
+                  className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                  title={`Linked Property: ${propertyCode}`}
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{propertyCode}</span>
+                </button>
+              ) : (
+                hasPermission(getStoredUser(), 'leads', 'convert_inquiries') && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/properties/create?fromLead=${encodeURIComponent(leadUid)}`)}
+                    className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md shadow-[#291BB0]/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                  >
+                    <Building className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" />
+                    <span className="truncate">Convert Property</span>
+                  </button>
+                )
+              ))}
+
+            {/* 7b. Convert / View Opportunity (Buy leads only) */}
+            {!isSellLead &&
+              (lead.opportunity_converted === 1 ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      lead.opportunity_id
+                        ? `/opportunities?id=${lead.opportunity_id}`
+                        : '/opportunities'
+                    )
+                  }
+                  className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                  title="View Linked Opportunity"
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span className="truncate">View Opportunity</span>
+                </button>
+              ) : (
+                lead.lead_status_num !== 2 &&
+                lead.lead_status_num !== 5 &&
+                hasPermission(getStoredUser(), 'leads', 'convert_inquiries') && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(`/opportunities?fromLead=${encodeURIComponent(leadUid)}`)
+                    }
+                    className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#F04B42] hover:bg-[#d93d35] text-white font-bold text-xs shadow-md shadow-[#F04B42]/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                    title="Convert Lead to Opportunity"
+                  >
+                    <Sparkles className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" />
+                    <span className="truncate">Convert to Opportunity</span>
+                  </button>
+                )
+              ))}
+
+            {/* 8. History */}
             <button
               type="button"
               onClick={() => openActionModal('HISTORY')}
@@ -636,6 +803,86 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
           </div>
         </div>
       </div>
+
+      {/* OTHER REQUESTS BY SAME CUSTOMER */}
+      {otherCustomerRequests.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                <Users className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                  Other Requests by this Customer
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Same mobile number &middot; {customerGroup?.request_count || otherCustomerRequests.length + 1} total requests
+                </p>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-[#291BB0]/10 text-[#291BB0] dark:text-indigo-300 text-[11px] font-bold">
+              {displayPhone}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {otherCustomerRequests.map((request: any) => (
+              <div
+                key={`${request.source}-${request.request_id}`}
+                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 p-3.5 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                      {request.source === 'LEAD' ? 'Lead' : request.source === 'CALLBACK' ? 'Callback' : 'Website Inquiry'}
+                    </span>
+                    <span className="font-mono text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                      {request.request_id}
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                    {request.status_label || 'New'}
+                  </span>
+                </div>
+
+                <div className="flex items-start gap-2">
+                  <Building className="w-3.5 h-3.5 text-sky-500 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      {request.property_code || 'General requirement'}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {request.property_title || request.property_locality || 'No property linked'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400">
+                    <Clock className="w-3 h-3" />
+                    {request.follow_up_date
+                      ? formatDate(request.follow_up_date)
+                      : 'No follow-up'}
+                  </span>
+                  {request.lead_id ? (
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/leads/${encodeURIComponent(request.lead_id)}`)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#291BB0] hover:bg-[#1f138e] text-white text-[10px] font-bold cursor-pointer"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      Open Request
+                    </button>
+                  ) : (
+                    <span className="text-[10px] text-slate-400 italic">Not converted yet</span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 4. THREE-COLUMN MODERN EXECUTIVE DOSSIER */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -657,7 +904,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
               </div>
 
               <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                {lead.dealer_have === 1 ? 'Dealer' : 'Customer'}
+                {customerTypeLabel}
               </span>
             </div>
 
@@ -721,14 +968,19 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
 
               <div>
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Referral Info</span>
-                <p className="font-medium text-slate-700 dark:text-slate-300 mt-0.5">
-                  {lead.refer_by_name ? (
-                    <span>
-                      {lead.refer_by_name} {lead.refer_by_mobile ? `(${lead.refer_by_mobile})` : ''}
+                <p className="font-medium text-slate-700 dark:text-slate-300 mt-0.5 flex flex-wrap items-center gap-1.5">
+                  {lead.reference_relation_by && (
+                    <span className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
+                      {lead.reference_relation_by}
                     </span>
-                  ) : (
-                    <span className="text-slate-400 italic">Direct Organic Inbound</span>
                   )}
+                  {lead.refer_by_name || lead.refer_by_mobile ? (
+                    <span>
+                      {lead.refer_by_name || 'Reference'} {lead.refer_by_mobile ? `(${lead.refer_by_mobile})` : ''}
+                    </span>
+                  ) : !lead.reference_relation_by ? (
+                    <span className="text-slate-400 italic">Direct Organic Inbound</span>
+                  ) : null}
                 </p>
               </div>
             </div>
@@ -822,10 +1074,20 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Opportunity Conversion</span>
                 <p className="font-medium text-slate-700 dark:text-slate-300 mt-0.5">
                   {lead.opportunity_converted === 1 ? (
-                    <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(
+                          lead.opportunity_id
+                            ? `/opportunities?id=${lead.opportunity_id}`
+                            : '/opportunities'
+                        )
+                      }
+                      className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold hover:underline cursor-pointer"
+                    >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      Converted to Opportunity
-                    </span>
+                      View Opportunity
+                    </button>
                   ) : (
                     <span className="text-slate-500">In Active Sales Funnel</span>
                   )}
@@ -834,14 +1096,58 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
             <button
               onClick={() => openActionModal('PROPERTY')}
-              className="w-full py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              className="flex-1 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Home className="w-3.5 h-3.5 text-sky-500" />
-              <span>View Property Dossier</span>
+              <span>Property Dossier</span>
             </button>
+            {isSellLead ? (
+              isPropertyLinked ? (
+                <button
+                  onClick={() => navigate('/properties')}
+                  className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>View Property</span>
+                </button>
+              ) : (
+                <button
+                  onClick={() => navigate(`/properties/create?fromLead=${encodeURIComponent(leadUid)}`)}
+                  className="flex-1 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Building className="w-3.5 h-3.5" />
+                  <span>Convert to Property</span>
+                </button>
+              )
+            ) : lead.opportunity_converted === 1 ? (
+              <button
+                onClick={() =>
+                  navigate(
+                    lead.opportunity_id
+                      ? `/opportunities?id=${lead.opportunity_id}`
+                      : '/opportunities'
+                  )
+                }
+                className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>View Opportunity</span>
+              </button>
+            ) : (
+              lead.lead_status_num !== 2 &&
+              lead.lead_status_num !== 5 && (
+                <button
+                  onClick={() => navigate(`/opportunities?fromLead=${encodeURIComponent(leadUid)}`)}
+                  className="flex-1 py-2 rounded-xl bg-[#F04B42] hover:bg-[#d93d35] text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Convert to Opportunity</span>
+                </button>
+              )
+            )}
           </div>
         </div>
 
@@ -927,6 +1233,73 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
         </div>
       </div>
 
+      {/* 4B. AI ASSISTANT & TRAI CONSENT INSIGHTS */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 sm:p-7 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Bot className="w-4 h-4 text-emerald-500" />
+              <span>AI Assistant, Consent & Execution History</span>
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              TRAI opt-in/opt-out controls and recent automated AI actions for this lead.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {(['WHATSAPP', 'VOICE'] as const).map((ch) => {
+              const optedIn = Boolean(consentChannels[ch]?.is_opted_in);
+              return (
+                <button
+                  key={ch}
+                  type="button"
+                  disabled={togglingConsent}
+                  onClick={() => handleToggleConsent(ch, optedIn)}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
+                    optedIn
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+                  }`}
+                >
+                  {ch}: {optedIn ? 'Opted-In' : 'Opted-Out'}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {aiLogs.length > 0 ? (
+          <div className="space-y-2">
+            {aiLogs.slice(0, 5).map((log: any) => (
+              <div
+                key={log.id}
+                className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-slate-800 dark:text-slate-200">{log.agent_name}</span>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 dark:bg-slate-700">
+                      {log.status}
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">{log.mode}</span>
+                  </div>
+                  {log.output_response && (
+                    <div className="text-slate-600 dark:text-slate-400">{log.output_response}</div>
+                  )}
+                </div>
+                <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                  {formatDate(log.created_at)}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-xs text-slate-400">
+            No AI agent runs recorded for this lead yet.
+          </div>
+        )}
+      </div>
+
       {/* 5. INTERACTIVE ACTIVITY TIMELINE & INLINE QUICK NOTE */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 sm:p-7 shadow-sm space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
@@ -942,7 +1315,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
 
           <button
             onClick={() => openActionModal('CALL')}
-            className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+            className="px-3.5 py-1.5 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
           >
             <Phone className="w-3.5 h-3.5" />
             <span>Log Call Event</span>
@@ -1107,7 +1480,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                       )}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-emerald-950/30 transition-all cursor-pointer"
+                      className="w-full py-3 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-[#291BB0]/25 transition-all cursor-pointer"
                     >
                       <MessageSquare className="w-4 h-4" />
                       <span>Launch WhatsApp Web / App</span>
@@ -1149,7 +1522,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end pt-2">
+                <div className="flex items-center justify-end gap-2 pt-2">
                   <button
                     type="button"
                     onClick={() => setActiveModal(null)}
@@ -1157,6 +1530,31 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                   >
                     Close
                   </button>
+                  {isPropertyLinked ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveModal(null);
+                        navigate('/properties');
+                      }}
+                      className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Open Property Hub</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveModal(null);
+                        navigate(`/properties/create?fromLead=${encodeURIComponent(leadUid)}`);
+                      }}
+                      className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
+                    >
+                      <Building className="w-3.5 h-3.5" />
+                      <span>Convert Lead → New Property</span>
+                    </button>
+                  )}
                 </div>
               </div>
             ) : activeModal === 'ASSIGN' ? (
@@ -1206,7 +1604,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold cursor-pointer transition-colors"
+                    className="px-5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold cursor-pointer transition-colors"
                   >
                     {submitting ? 'Reassigning...' : 'Confirm Reassignment'}
                   </button>
@@ -1252,7 +1650,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                         </div>
                         <a
                           href={`tel:${phone}`}
-                          className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs transition-colors"
+                          className="px-3 py-1.5 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-xs transition-colors"
                         >
                           Dial Now
                         </a>
@@ -1342,7 +1740,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                       onClick={() => setTemperature('HOT')}
                       className={`py-2 rounded-xl border font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
                         temperature === 'HOT'
-                          ? 'bg-rose-500 text-white border-rose-500 shadow-sm'
+                          ? 'bg-[#F04B42] text-white border-[#F04B42] shadow-sm'
                           : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50'
                       }`}
                     >
@@ -1400,7 +1798,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition-colors shadow-xs cursor-pointer"
+                    className="px-5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold transition-colors shadow-xs cursor-pointer"
                   >
                     {submitting ? 'Saving...' : 'Save & Record Action'}
                   </button>

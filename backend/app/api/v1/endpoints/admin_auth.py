@@ -1,20 +1,29 @@
+import csv
+import io
 import logging
 from typing import Dict, Any, Optional
 from datetime import timedelta
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from sqlalchemy import select, func, or_
+from sqlalchemy import desc, select, func, or_
 
 from app.core.database import get_db
 from app.repositories import staff_repo
 from app.core.passwords import verify_password
-from app.core.security import create_access_token
+from app.core.security import create_access_token, decode_access_token
+from app.services.governance_service import (
+    get_super_admin_governance_summary,
+    is_admin_actor,
+    require_admin_and_log_export,
+)
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 class AdminLoginRequest(BaseModel):
@@ -98,4 +107,137 @@ async def admin_login(
             role=role_code,
             permissions=permissions,
         ),
+    )
+
+
+@router.get(
+    "/admin/me",
+    response_model=AdminUserDetail,
+    status_code=status.HTTP_200_OK,
+    summary="Get current authenticated staff profile and latest role permissions",
+)
+async def get_admin_me(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> AdminUserDetail:
+    if not credentials or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing authentication token",
+        )
+    payload = decode_access_token(credentials.credentials)
+    if not payload or not payload.get("sub"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+        )
+
+    employee = await staff_repo.get_by_username_or_email(db, str(payload["sub"]))
+    if not employee or not employee.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Staff account not found or inactive",
+        )
+
+    role_code = employee.role.code if employee.role else "STAFF"
+    permissions = employee.role.permissions if employee.role else {}
+    department_name = employee.department.name if employee.department else None
+
+    return AdminUserDetail(
+        employee_id=employee.employee_id,
+        name=employee.name,
+        username=employee.username,
+        email=employee.email,
+        mobile=employee.mobile,
+        department=department_name,
+        role=role_code,
+        permissions=permissions,
+    )
+
+
+@router.get(
+    "/admin/governance-tracking",
+    status_code=status.HTTP_200_OK,
+    summary="Super Admin Governance & Compliance Tracking Summary",
+)
+async def get_governance_tracking(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    if not credentials or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing authentication token",
+        )
+    payload = decode_access_token(credentials.credentials)
+    if not payload or not payload.get("sub"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+        )
+    employee = await staff_repo.get_by_username_or_email(db, str(payload["sub"]))
+    if not employee or not employee.is_active or not is_admin_actor(employee):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Governance tracking dashboard is restricted to Super Admin only.",
+        )
+    return await get_super_admin_governance_summary(db)
+
+
+@router.get(
+    "/admin/export/{module}",
+    status_code=status.HTTP_200_OK,
+    summary="Unified Admin-only CSV export for leads, payouts, audit_log, exports",
+)
+async def unified_admin_export(
+    module: str,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    if not credentials or not credentials.credentials:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing authentication token")
+    payload = decode_access_token(credentials.credentials)
+    if not payload or not payload.get("sub"):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
+    employee = await staff_repo.get_by_username_or_email(db, str(payload["sub"]))
+    if not employee or not employee.is_active:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Staff account not found or inactive")
+
+    mod = module.strip().lower()
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    row_count = 0
+
+    if mod == "leads":
+        from app.models.leads import Lead
+
+        rows = (await db.execute(select(Lead).order_by(desc(Lead.id)).limit(5000))).scalars().all()
+        writer.writerow(["lead_id", "full_name", "mobile", "function", "source_channel", "source_owner_type", "source_owner_id", "stage", "attributed_at", "locked"])
+        for r in rows:
+            writer.writerow([r.lead_id, r.full_name, r.mobile, r.function, r.source_channel, r.source_owner_type, r.source_owner_id or "", r.stage, r.attributed_at.isoformat() if r.attributed_at else "", r.locked])
+        row_count = len(rows)
+    elif mod == "payouts":
+        from app.models.franchise import PartnerPayout
+
+        rows = (await db.execute(select(PartnerPayout).order_by(desc(PartnerPayout.id)).limit(5000))).scalars().all()
+        writer.writerow(["payout_code", "partner_id", "payout_type", "lead_id", "deal_amount", "commission_amount", "status"])
+        for r in rows:
+            writer.writerow([r.payout_code, r.partner_id, r.payout_type, r.lead_id or "", float(r.deal_amount or 0), float(r.commission_amount or 0), r.status])
+        row_count = len(rows)
+    elif mod == "audit_log":
+        from app.models.settings import AuditLog
+
+        rows = (await db.execute(select(AuditLog).order_by(desc(AuditLog.timestamp)).limit(5000))).scalars().all()
+        writer.writerow(["id", "entity_name", "entity_id", "action", "performed_by", "actor_role", "timestamp"])
+        for r in rows:
+            writer.writerow([r.id, r.entity_name, r.entity_id, r.action, r.performed_by, r.actor_role or "", r.timestamp.isoformat() if r.timestamp else ""])
+        row_count = len(rows)
+    else:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Unsupported export module '{module}'")
+
+    await require_admin_and_log_export(db, employee, module=mod, filter_summary="unified_csv", row_count=row_count)
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{mod}_export.csv"'},
     )

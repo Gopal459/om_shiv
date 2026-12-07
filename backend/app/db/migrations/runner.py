@@ -16,6 +16,21 @@ MIGRATION_STEPS = [
     "app.db.migrations.0006_tbl_property_schema",
     "app.db.migrations.0007_tbl_property_amenities_column",
     "app.db.migrations.0008_tbl_blog_schema",
+    "app.db.migrations.0009_ai_agents_safety_schema",
+    "app.db.migrations.0010_franchise_network_schema",
+    "app.db.migrations.0011_cp_4_tier_governance",
+    "app.db.migrations.0012_link_cp_employee",
+    "app.db.migrations.0013_website_forms_callback_schema",
+    "app.db.migrations.0014_lead_customer_type",
+    "app.db.migrations.0015_opportunities_schema",
+    "app.db.migrations.0016_tbl_feedback",
+    "app.db.migrations.0017_projects_module_schema",
+    "app.db.migrations.0018_tbl_testimonials",
+    "app.db.migrations.0019_tbl_property_facilities",
+    "app.db.migrations.0020_property_hide_phone_associate",
+    "app.db.migrations.0021_website_users_table",
+    "app.db.migrations.0022_phase1_attribution_and_exports",
+    "app.db.migrations.0023_phases_2_3_4_creator_cp_schema",
 ]
 
 

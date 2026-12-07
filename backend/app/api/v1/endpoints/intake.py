@@ -3,12 +3,18 @@ from datetime import datetime
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, Query, Request, Response, status, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import decode_access_token
+from app.services.callback_service import (
+    callback_service,
+    validate_mobile_input,
+    validate_non_blank_input,
+)
 from app.services.intake_service import intake_service
+from app.services.ai.safety_guardrails import SafetyGuardrailsService
 
 router = APIRouter()
 security = HTTPBearer(auto_error=False)
@@ -29,6 +35,11 @@ class LeadIntakeRequest(BaseModel):
     preferred_city: Optional[str] = Field("Alwar", description="Preferred city")
     preferred_locality: Optional[str] = Field(None, description="Preferred locality / sector")
     idempotency_key: Optional[str] = Field(None, description="Unique idempotency token")
+    referral_code: Optional[str] = Field(None, description="Creator tracking code or CP code")
+    partner_id: Optional[int] = Field(None, description="Explicit ChannelPartner ID")
+    accompanied_by: Optional[str] = Field(None, description="Omshiv employee ID for L1 accompanied visit")
+    terms_accepted: bool = Field(default=False, description="User accepted Terms of Use and Privacy Policy")
+    marketing_consent: bool = Field(default=False, description="Optional opt-in for property updates and offers")
 
 
 class LeadIntakeResponse(BaseModel):
@@ -51,6 +62,52 @@ class WebsiteInquiryCreateRequest(BaseModel):
     mobile: str = Field(..., description="Mobile number")
     email: Optional[str] = Field(None, description="Email address")
     details: Optional[Dict[str, Any]] = Field(None, description="Custom form payload/specifications")
+    terms_accepted: bool = Field(default=False, description="User accepted Terms of Use and Privacy Policy")
+    marketing_consent: bool = Field(default=False, description="Optional opt-in for property updates and offers")
+
+
+class CallbackIntakeRequest(BaseModel):
+    name: str = Field(..., max_length=255, description="Customer name")
+    mobile_number: str = Field(
+        ...,
+        max_length=32,
+        validation_alias=AliasChoices("mobile_number", "phone"),
+        description="Customer mobile number",
+    )
+    phone_code: str = Field(default="+91", max_length=16, description="Country calling code")
+    message: Optional[str] = Field(default=None, description="Optional callback note")
+    property_id: Optional[int] = Field(default=None, description="Optional numeric property ID")
+    property_code: Optional[str] = Field(default=None, max_length=32, description="Optional property code OP-YYYY-NNNNN")
+    terms_accepted: bool = Field(default=False, description="User accepted Terms of Use and Privacy Policy")
+    marketing_consent: bool = Field(default=False, description="Optional opt-in for property updates and offers")
+
+    @field_validator("name")
+    @classmethod
+    def validate_name_non_blank(cls, v: str) -> str:
+        return validate_non_blank_input(v, "Name")
+
+    @field_validator("mobile_number")
+    @classmethod
+    def validate_mobile_digits(cls, v: str) -> str:
+        return validate_mobile_input(v)
+
+
+class CallbackIntakeResponse(BaseModel):
+    callback_id: int
+    lead_unique_id: Optional[str] = None
+    name: str
+    mobile_number: str
+    phone_code: str
+    message: Optional[str] = None
+    property_id: Optional[int] = None
+    property_code: Optional[str] = None
+    assigned_user_id: Optional[str] = None
+    lead_status: int
+    calls_status: int
+    lead_open: int
+    created_date: datetime
+
+    model_config = {"from_attributes": True}
 
 
 class WebsiteInquiryResponse(BaseModel):
@@ -142,13 +199,54 @@ async def intake_lead(
         preferred_city=payload.preferred_city,
         preferred_locality=payload.preferred_locality,
         idempotency_key=payload.idempotency_key,
+        referral_code=payload.referral_code,
+        partner_id=payload.partner_id,
+        accompanied_by=payload.accompanied_by,
     )
+    if payload.marketing_consent and payload.mobile:
+        await SafetyGuardrailsService(db).register_consent(
+            mobile=payload.mobile,
+            channel="WHATSAPP",
+            is_opted_in=True,
+            source="WEBSITE_LEAD_INTAKE",
+        )
+
     if result.get("status") == "created":
         response.status_code = status.HTTP_201_CREATED
     else:
         response.status_code = status.HTTP_200_OK
 
     return result
+
+
+@router.post(
+    "/intake/callback",
+    response_model=CallbackIntakeResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Public Request A Callback Form Intake",
+)
+async def submit_callback_request(
+    payload: CallbackIntakeRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Submit a public Request A Callback form with automatic TELECALLER round-robin."""
+    callback = await callback_service.create_callback(
+        db,
+        name=payload.name,
+        mobile_number=payload.mobile_number,
+        phone_code=payload.phone_code,
+        message=payload.message,
+        property_id=payload.property_id,
+        property_code=payload.property_code,
+    )
+    if payload.marketing_consent and payload.mobile_number:
+        await SafetyGuardrailsService(db).register_consent(
+            mobile=payload.mobile_number,
+            channel="WHATSAPP",
+            is_opted_in=True,
+            source="WEBSITE_CALLBACK",
+        )
+    return callback
 
 
 @router.post(
@@ -170,6 +268,13 @@ async def submit_website_inquiry(
         email=payload.email,
         details=payload.details,
     )
+    if payload.marketing_consent and payload.mobile:
+        await SafetyGuardrailsService(db).register_consent(
+            mobile=payload.mobile,
+            channel="WHATSAPP",
+            is_opted_in=True,
+            source=f"WEBSITE_{payload.inquiry_type}",
+        )
     return inquiry
 
 
@@ -181,6 +286,7 @@ async def submit_website_inquiry(
 )
 async def list_crm_inquiries(
     is_converted: Optional[bool] = Query(False, description="Filter by conversion status"),
+    inquiry_type: Optional[str] = Query(None, description="Filter by inquiry_type e.g. FRANCHISEE_REQUEST"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -189,6 +295,7 @@ async def list_crm_inquiries(
     inquiries = await intake_service.list_unconverted_inquiries(
         db=db,
         is_converted=is_converted,
+        inquiry_type=inquiry_type,
         limit=limit,
         offset=offset,
     )
