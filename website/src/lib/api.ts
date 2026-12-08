@@ -78,6 +78,7 @@ export interface PublicPropertiesQuery {
   looking_type?: number;
   looking_types?: number[];
   looking_subcat_type?: number;
+  looking_subcat_types?: number[];
   transaction_type?: number;
   source_type?: number;
   bhk?: number;
@@ -105,7 +106,11 @@ export async function fetchPublicPropertiesPaged(
     } else if (params?.looking_type) {
       qs.set('looking_type', String(params.looking_type));
     }
-    if (params?.looking_subcat_type) qs.set('looking_subcat_type', String(params.looking_subcat_type));
+    if (params?.looking_subcat_types && params.looking_subcat_types.length > 0) {
+      qs.set('looking_subcat_types', params.looking_subcat_types.join(','));
+    } else if (params?.looking_subcat_type) {
+      qs.set('looking_subcat_type', String(params.looking_subcat_type));
+    }
     if (params?.transaction_type) qs.set('transaction_type', String(params.transaction_type));
     if (params?.source_type) qs.set('source_type', String(params.source_type));
     if (params?.bhk) qs.set('bhk', String(params.bhk));

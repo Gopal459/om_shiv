@@ -274,6 +274,7 @@ async def list_public_properties(
     looking_type: Optional[int] = Query(None, description="1=Residential, 2=Commercial, 3=Agri, 4=Industrial"),
     looking_types: Optional[str] = Query(None, description="Comma-separated looking_type values"),
     looking_subcat_type: Optional[int] = Query(None),
+    looking_subcat_types: Optional[str] = Query(None, description="Comma-separated looking_subcat_type values"),
     transaction_type: Optional[int] = Query(None, description="1=Resale, 2=New Property"),
     source_type: Optional[int] = Query(None, description="1=Agent, 2=Owner, 3=Builder"),
     bhk: Optional[int] = Query(None, description="1, 2, 3, or 4 (4+ BHK)"),
@@ -301,6 +302,7 @@ async def list_public_properties(
         "looking_type": looking_type,
         "looking_types": looking_types,
         "looking_subcat_type": looking_subcat_type,
+        "looking_subcat_types": looking_subcat_types,
         "transaction_type": transaction_type,
         "source_type": source_type,
         "bhk": bhk,
@@ -339,7 +341,11 @@ async def list_public_properties(
             conditions.append(TblProperty.looking_type.in_(lt_ids))
     elif looking_type is not None:
         conditions.append(TblProperty.looking_type == looking_type)
-    if looking_subcat_type is not None:
+    if looking_subcat_types:
+        sc_ids = [int(x.strip()) for x in looking_subcat_types.split(",") if x.strip().isdigit()]
+        if sc_ids:
+            conditions.append(TblProperty.looking_subcat_type.in_(sc_ids))
+    elif looking_subcat_type is not None:
         conditions.append(TblProperty.looking_subcat_type == looking_subcat_type)
     if transaction_type is not None:
         conditions.append(TblProperty.transaction_type == transaction_type)
