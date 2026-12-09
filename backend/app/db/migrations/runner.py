@@ -74,10 +74,10 @@ async def run_all_migrations(engine: AsyncEngine) -> None:
             else:
                 await mod.upgrade(engine)
 
-        # Record as applied
+        # Record as applied (schema_migrations.applied_at is TIMESTAMP WITHOUT TIME ZONE)
         async with engine.begin() as conn:
             await conn.execute(
                 text("INSERT INTO schema_migrations (version, applied_at) VALUES (:ver, :at)"),
-                {"ver": version_name, "at": datetime.now(timezone.utc)},
+                {"ver": version_name, "at": datetime.now(timezone.utc).replace(tzinfo=None)},
             )
         logger.info(f"Migration {version_name} applied successfully.")

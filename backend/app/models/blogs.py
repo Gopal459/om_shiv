@@ -11,6 +11,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
 
+def _utcnow_naive() -> datetime:
+    """Return naive UTC datetime matching TIMESTAMP WITHOUT TIME ZONE columns."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 class TblBlogCategory(Base):
     """Legacy tbl_blog_category table."""
     __tablename__ = "tbl_blog_category"
@@ -22,8 +27,8 @@ class TblBlogCategory(Base):
     meta_keyword: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     meta_description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[int] = mapped_column(Integer, default=1, nullable=False)  # 1=>Active, 0=>Inactive
-    created_date: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    modified_date: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    created_date: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, nullable=False)
+    modified_date: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, onupdate=_utcnow_naive, nullable=False)
 
 
 class TblBlogAuthor(Base):
@@ -35,8 +40,8 @@ class TblBlogAuthor(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[int] = mapped_column(Integer, default=0, nullable=False)  # 0=>Inactive, 1=>Active
     image: Mapped[str] = mapped_column(String(264), default="", nullable=False)
-    created_date: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    modified_date: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    created_date: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, nullable=False)
+    modified_date: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, onupdate=_utcnow_naive, nullable=False)
 
 
 class TblBlogTag(Base):
@@ -47,8 +52,8 @@ class TblBlogTag(Base):
     name: Mapped[str] = mapped_column(String(264), unique=True, nullable=False)
     slug: Mapped[str] = mapped_column(String(264), unique=True, nullable=False)
     status: Mapped[int] = mapped_column(Integer, default=1, nullable=False)  # 1=>Active, 0=>Inactive
-    created_date: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    modified_date: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    created_date: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, nullable=False)
+    modified_date: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, onupdate=_utcnow_naive, nullable=False)
 
 
 class TblBlog(Base):
@@ -61,7 +66,7 @@ class TblBlog(Base):
     blog_title_hindi: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     slug: Mapped[str] = mapped_column(String(264), unique=True, nullable=False)
     author_name: Mapped[int] = mapped_column(Integer, default=0, nullable=False)  # author_id from tbl_blog_author
-    blog_date: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    blog_date: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, nullable=False)
     short_description: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     description_hindi: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -74,8 +79,8 @@ class TblBlog(Base):
     feature: Mapped[int] = mapped_column(Integer, default=0, nullable=False)  # 1=>Featured, 0=>Normal
     homepage_status: Mapped[int] = mapped_column(Integer, default=0, nullable=False)  # 1=>Show on home, 0=>No
     total_view: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    created_date: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    modified_date: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    created_date: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, nullable=False)
+    modified_date: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, onupdate=_utcnow_naive, nullable=False)
 
 
 class TblBlogComment(Base):
@@ -91,5 +96,5 @@ class TblBlogComment(Base):
     total_like: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     status: Mapped[int] = mapped_column(Integer, default=0, nullable=False)  # 0=>Pending, 1=>Approved
     comment_by: Mapped[str] = mapped_column(String(264), default="user", nullable=False)  # 'user' or 'admin'
-    created_date: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
-    modified_date: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    created_date: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, nullable=False)
+    modified_date: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, onupdate=_utcnow_naive, nullable=False)
