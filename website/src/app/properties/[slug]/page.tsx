@@ -49,7 +49,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
     '@type': 'RealEstateListing',
     name: prop.project_name || prop.title,
     description: prop.description || prop.title,
-    url: `https://alwarmap.com/properties/${prop.slug}`,
+    url: `https://Propira.com/properties/${prop.slug}`,
     offers: {
       '@type': 'Offer',
       price: prop.expected_price,
@@ -64,11 +64,11 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <Navbar />
-      <main className="flex-1 bg-[#F5F6FB] py-8">
+      <main className="flex-1 bg-[#F7F7F8] py-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
           <Link
             href="/properties"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#291BB0] hover:underline"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#CE0000] hover:underline"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to All Properties
@@ -84,7 +84,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                     alt={prop.title}
                     className="w-full h-full object-cover"
                   />
-                  <span className="absolute top-4 left-4 px-3 py-1 rounded-lg bg-[#291BB0] text-white text-xs font-bold">
+                  <span className="absolute top-4 left-4 px-3 py-1 rounded-lg bg-[#CE0000] text-white text-xs font-bold">
                     {prop.badge || 'For Sale'}
                   </span>
                 </div>
@@ -92,19 +92,19 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                 <div className="p-6">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#291BB0]">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#CE0000]">
                         {prop.propertyid_no}
                       </span>
                       <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900">
                         {prop.project_name || prop.title}
                       </h1>
                       <p className="mt-1.5 text-sm text-slate-600 flex items-center gap-1.5">
-                        <MapPin className="w-4 h-4 text-[#F04B42]" />
+                        <MapPin className="w-4 h-4 text-[#E11D2E]" />
                         {prop.location || 'Alwar, Rajasthan'}
                       </p>
                     </div>
                     <div className="text-left sm:text-right">
-                      <div className="text-2xl font-extrabold text-[#291BB0]">
+                      <div className="text-2xl font-extrabold text-[#CE0000]">
                         {formatInrPrice(prop.expected_price)}
                         {prop.priceSuffix ? (
                           <span className="text-sm font-medium text-slate-500 ml-1">
@@ -114,7 +114,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                       </div>
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 mt-1">
                         <ShieldCheck className="w-3.5 h-3.5" />
-                        Verified by AlwarMap.com
+                        Verified by Propira.com
                       </span>
                       {prop.is_associate_listing && (
                         <div className="mt-1.5">
@@ -125,16 +125,16 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                       )}
                       {prop.hide_owner_phone && (
                         <div className="mt-1 text-[11px] font-semibold text-slate-500">
-                          Owner phone number hidden — enquire via AlwarMap
+                          Owner phone number hidden — enquire via Propira
                         </div>
                       )}
                     </div>
                   </div>
 
                   {/* Specs */}
-                  <div className="mt-6 grid grid-cols-3 gap-3 p-4 rounded-xl bg-[#F5F6FB]">
+                  <div className="mt-6 grid grid-cols-3 gap-3 p-4 rounded-xl bg-[#F7F7F8]">
                     <div className="flex items-center gap-2">
-                      <BedDouble className="w-5 h-5 text-[#291BB0]" />
+                      <BedDouble className="w-5 h-5 text-[#CE0000]" />
                       <div>
                         <div className="text-xs font-bold text-slate-900">
                           {prop.noof_bhk > 0 ? `${prop.noof_bhk} BHK` : 'Open'}
@@ -143,7 +143,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Bath className="w-5 h-5 text-[#291BB0]" />
+                      <Bath className="w-5 h-5 text-[#CE0000]" />
                       <div>
                         <div className="text-xs font-bold text-slate-900">
                           {prop.baathroom > 0 ? `${prop.baathroom} Baths` : 'Standard'}
@@ -152,7 +152,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Maximize2 className="w-5 h-5 text-[#291BB0]" />
+                      <Maximize2 className="w-5 h-5 text-[#CE0000]" />
                       <div>
                         <div className="text-xs font-bold text-slate-900">
                           {prop.area} {prop.area_unit_label}
@@ -167,7 +167,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                     <h2 className="text-base font-extrabold text-slate-900">Property Overview</h2>
                     <p className="mt-2 text-sm text-slate-600 leading-relaxed">
                       {prop.description ||
-                        `Well-located ${prop.title} in ${prop.location || 'Alwar'} with verified title documents and immediate site visit availability through AlwarMap.com.`}
+                        `Well-located ${prop.title} in ${prop.location || 'Alwar'} with verified title documents and immediate site visit availability through Propira.com.`}
                     </p>
                   </div>
 
@@ -179,7 +179,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                         {amenitiesList.map((am) => (
                           <span
                             key={am}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F5F6FB] text-xs font-semibold text-slate-700"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F7F7F8] text-xs font-semibold text-slate-700"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                             {am}

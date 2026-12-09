@@ -27,7 +27,7 @@ import {
   Info,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
-import alwarMapLogo from '../image/logo1.png';
+import propiraLogo from '../image/logo1.png';
 import { canAccessNavItem, canAccessSubItem } from '../utils/permissions';
 
 export type AdminTab =
@@ -147,7 +147,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       label: 'Leads',
       icon: Rocket,
       badge: 'Active',
-      badgeColor: 'bg-[#F04B42]/10 text-[#F04B42] border border-[#F04B42]/25',
+      badgeColor: 'bg-[#E11D2E]/10 text-[#E11D2E] border border-[#E11D2E]/25',
       subItems: [
         { label: 'Buy', path: '/leads?type=buy' },
         { label: 'Rent', path: '/leads?type=rent' },
@@ -268,8 +268,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       path: '/ai-agents',
       label: 'AI Agents',
       icon: Bot,
-      badge: '13 AI',
-      badgeColor: 'bg-[#291BB0]/10 text-[#291BB0] dark:text-indigo-300 border border-[#291BB0]/25',
+      badge: '15 AI',
+      badgeColor: 'bg-[#CE0000]/10 text-[#CE0000] dark:text-indigo-300 border border-[#CE0000]/25',
       subItems: [
         { label: 'All Agents Control', path: '/ai-agents' },
         { label: 'HITL Approvals Queue', path: '/ai-approvals' },
@@ -281,6 +281,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       label: 'Information',
       icon: Info,
       subItems: [
+        { label: 'Website Pages', path: '/website-pages' },
         { label: 'Feedback', path: '/feedback' },
         { label: 'Testimonials', path: '/testimonials' },
         { label: 'Property Facilities', path: '/facilities' },
@@ -373,17 +374,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             className="flex items-center justify-center overflow-hidden cursor-pointer w-full"
           >
             {(!isCollapsed || isMobileOpen) ? (
-              <div className="w-full bg-white rounded-2xl px-2 py-1 border border-slate-200/90 shadow-sm flex items-center justify-center overflow-hidden">
+              <div className="w-full bg-white rounded-2xl px-3 py-1.5 border border-slate-200/90 shadow-sm flex items-center justify-center overflow-hidden">
                 <img
-                  src={alwarMapLogo}
-                  alt="AlwarMap.com"
-                  className="h-14 w-full object-contain scale-125"
+                  src={propiraLogo}
+                  alt="Propira — Your Local Property Expert"
+                  className="h-12 w-full object-contain"
                 />
               </div>
             ) : (
-              <div className="relative mx-auto w-10 h-10 rounded-xl bg-[#291BB0] border-2 border-[#F04B42] flex items-center justify-center shadow-md shadow-[#291BB0]/30">
+              <div className="relative mx-auto w-10 h-10 rounded-xl bg-[#262626] border-2 border-[#CE0000] flex items-center justify-center shadow-md shadow-[#CE0000]/25">
                 <span className="text-white font-display font-black text-base tracking-tight">
-                  A<span className="text-[#F04B42]">.</span>
+                  P<span className="text-[#CE0000]">.</span>
                 </span>
               </div>
             )}
@@ -424,7 +425,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                       : 'justify-between px-3.5 py-2.5'
                   } ${
                     active
-                      ? 'bg-[#291BB0]/10 dark:bg-[#291BB0]/25 text-[#291BB0] dark:text-indigo-300 border-l-4 border-[#F04B42] font-bold shadow-xs'
+                      ? 'bg-[#CE0000]/10 dark:bg-[#CE0000]/25 text-[#CE0000] dark:text-indigo-300 border-l-4 border-[#E11D2E] font-bold shadow-xs'
                       : isDark
                       ? 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -434,10 +435,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                     <Icon
                       className={`w-4 h-4 flex-shrink-0 transition-transform duration-200 group-hover:scale-110 ${
                         active
-                          ? 'text-[#F04B42]'
+                          ? 'text-[#E11D2E]'
                           : isDark
                           ? 'text-slate-400 group-hover:text-indigo-300'
-                          : 'text-slate-500 group-hover:text-[#291BB0]'
+                          : 'text-slate-500 group-hover:text-[#CE0000]'
                       }`}
                     />
                     {(!isCollapsed || isMobileOpen) && (
@@ -451,7 +452,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                         <span
                           className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
                             active
-                              ? 'bg-[#F04B42] text-white'
+                              ? 'bg-[#E11D2E] text-white'
                               : item.badgeColor || 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                           }`}
                         >
@@ -472,7 +473,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
                   {/* Collapsed Glow Accent */}
                   {isCollapsed && !isMobileOpen && active && (
-                    <span className="absolute left-1 top-2 bottom-2 w-1 bg-[#F04B42] rounded-full"></span>
+                    <span className="absolute left-1 top-2 bottom-2 w-1 bg-[#E11D2E] rounded-full"></span>
                   )}
                 </button>
 
@@ -508,19 +509,19 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                           }}
                           className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center justify-between group/sub ${
                             isSubActive
-                              ? 'text-[#291BB0] dark:text-indigo-300 font-bold bg-[#291BB0]/10 dark:bg-[#291BB0]/25'
+                              ? 'text-[#CE0000] dark:text-indigo-300 font-bold bg-[#CE0000]/10 dark:bg-[#CE0000]/25'
                               : 'text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/50'
                           }`}
                         >
                           <div className="flex items-center gap-2 truncate">
-                            <Circle className={`w-3 h-3 flex-shrink-0 stroke-[2.5] ${isSubActive ? 'text-[#F04B42]' : 'text-slate-400 group-hover/sub:text-slate-200'}`} />
+                            <Circle className={`w-3 h-3 flex-shrink-0 stroke-[2.5] ${isSubActive ? 'text-[#E11D2E]' : 'text-slate-400 group-hover/sub:text-slate-200'}`} />
                             <span className="truncate">{sub.label}</span>
                           </div>
                           <div className="flex items-center gap-1.5">
                             {(sub.label.includes('Delete Property') || sub.label.includes('Sell Property')) && (
                               <ChevronRight className="w-3 h-3 text-slate-400/70 group-hover/sub:text-slate-300" />
                             )}
-                            {isSubActive && <span className="w-1.5 h-1.5 rounded-full bg-[#F04B42]"></span>}
+                            {isSubActive && <span className="w-1.5 h-1.5 rounded-full bg-[#E11D2E]"></span>}
                           </div>
                         </button>
                       );
@@ -565,7 +566,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             } pt-1`}
           >
             <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#291BB0] to-[#F04B42] flex items-center justify-center text-white font-bold text-xs flex-shrink-0 shadow-sm">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#CE0000] to-[#E11D2E] flex items-center justify-center text-white font-bold text-xs flex-shrink-0 shadow-sm">
                 {user?.name ? user.name.slice(0, 2).toUpperCase() : 'AD'}
               </div>
               {(!isCollapsed || isMobileOpen) && (
@@ -577,8 +578,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   >
                     {user?.name || 'Super Admin'}
                   </div>
-                  <div className="flex items-center gap-1 text-[10px] text-[#3b2cc9] dark:text-indigo-400 font-mono font-semibold">
-                    <Shield className="w-2.5 h-2.5 text-[#F04B42]" />
+                  <div className="flex items-center gap-1 text-[10px] text-[#E01919] dark:text-indigo-400 font-mono font-semibold">
+                    <Shield className="w-2.5 h-2.5 text-[#E11D2E]" />
                     <span>{user?.role || 'SUPER_ADMIN'}</span>
                   </div>
                 </div>
@@ -647,12 +648,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
             {/* Breadcrumb Module Badge */}
             <div className="flex items-center gap-2">
-              <span className="hidden sm:inline text-xs text-slate-400 font-medium">AlwarMap &gt;</span>
+              <span className="hidden sm:inline text-xs text-slate-400 font-medium">Propira &gt;</span>
               <span
                 className={`text-xs font-bold px-3 py-1 rounded-lg border ${
                   isDark
-                    ? 'bg-[#291BB0]/20 border-[#291BB0]/40 text-indigo-300'
-                    : 'bg-[#eef0ff] border-[#dce0ff] text-[#291BB0]'
+                    ? 'bg-[#CE0000]/20 border-[#CE0000]/40 text-indigo-300'
+                    : 'bg-[#eef0ff] border-[#dce0ff] text-[#CE0000]'
                 }`}
               >
                 {currentNav.label}

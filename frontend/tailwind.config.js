@@ -13,17 +13,19 @@ export default {
       },
       colors: {
         primary: {
-          50: '#eef0ff',
-          100: '#dce0ff',
-          500: '#3b2cc9',
-          600: '#291bb0',
-          700: '#1f138e',
+          50: '#fef2f2',
+          100: '#fee2e2',
+          500: '#e01919',
+          600: '#ce0000',
+          700: '#a60000',
         },
         brand: {
-          blue: '#291bb0',
-          blueDark: '#1d1287',
-          coral: '#f04b42',
-          coralDark: '#d93b32',
+          red: '#ce0000',
+          redDark: '#a60000',
+          charcoal: '#5f5f5f',
+          charcoalDark: '#262626',
+          coral: '#e11d2e',
+          coralDark: '#b80000',
         },
         navy: {
           800: '#1e293b',

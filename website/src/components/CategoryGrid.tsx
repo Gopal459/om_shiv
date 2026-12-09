@@ -15,43 +15,43 @@ const CATEGORIES = [
     label: 'Residential Properties',
     href: '/properties/residential',
     icon: Home,
-    color: 'text-[#F04B42]',
+    color: 'text-[#E11D2E]',
   },
   {
     label: 'Commercial Properties',
     href: '/properties/commercial',
     icon: Building2,
-    color: 'text-[#291BB0]',
+    color: 'text-[#CE0000]',
   },
   {
     label: 'Plots & Land',
     href: '/properties/plots-land',
     icon: MapPinned,
-    color: 'text-[#291BB0]',
+    color: 'text-[#CE0000]',
   },
   {
     label: 'New Projects',
     href: '/projects',
     icon: Landmark,
-    color: 'text-[#F04B42]',
+    color: 'text-[#E11D2E]',
   },
   {
     label: 'PG / Co-Living',
     href: '/pg',
     icon: BedDouble,
-    color: 'text-[#291BB0]',
+    color: 'text-[#CE0000]',
   },
   {
     label: 'Shops & Showrooms',
     href: '/properties/shops-showrooms',
     icon: Store,
-    color: 'text-[#F04B42]',
+    color: 'text-[#E11D2E]',
   },
   {
     label: 'Industrial & Warehouses',
     href: '/properties/industrial',
     icon: Factory,
-    color: 'text-[#291BB0]',
+    color: 'text-[#CE0000]',
   },
 ];
 
@@ -65,12 +65,12 @@ export const CategoryGrid: React.FC = () => {
             <Link
               key={cat.label}
               href={cat.href}
-              className="group bg-white rounded-xl border border-slate-200/80 hover:border-[#291BB0]/40 p-4 flex flex-col items-center text-center shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300"
+              className="group bg-white rounded-xl border border-slate-200/80 hover:border-[#CE0000]/40 p-4 flex flex-col items-center text-center shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300"
             >
-              <div className="w-11 h-11 rounded-xl bg-[#F5F6FB] group-hover:bg-[#291BB0]/10 flex items-center justify-center mb-2.5 transition-colors">
+              <div className="w-11 h-11 rounded-xl bg-[#F7F7F8] group-hover:bg-[#CE0000]/10 flex items-center justify-center mb-2.5 transition-colors">
                 <Icon className={`w-5 h-5 ${cat.color}`} />
               </div>
-              <span className="text-xs font-bold text-slate-800 group-hover:text-[#291BB0] leading-snug">
+              <span className="text-xs font-bold text-slate-800 group-hover:text-[#CE0000] leading-snug">
                 {cat.label}
               </span>
             </Link>

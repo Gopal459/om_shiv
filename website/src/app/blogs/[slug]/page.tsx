@@ -36,11 +36,11 @@ export default async function BlogDetailPage({ params }: BlogDetailProps) {
     description: blog.excerpt,
     author: {
       '@type': 'Organization',
-      name: blog.author_name || 'AlwarMap.com',
+      name: blog.author_name || 'Propira.com',
     },
     publisher: {
       '@type': 'Organization',
-      name: 'AlwarMap.com',
+      name: 'Propira.com',
     },
   };
 
@@ -51,7 +51,7 @@ export default async function BlogDetailPage({ params }: BlogDetailProps) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <Navbar />
-      <main className="flex-1 bg-[#F5F6FB] py-8">
+      <main className="flex-1 bg-[#F7F7F8] py-8">
         <BlogDetailClient blog={blog} relatedBlogs={allBlogs} />
         <CtaBanner />
       </main>

@@ -6,18 +6,18 @@ import { Footer } from '@/components/Footer';
 import { AIDocumentAdvisor } from '@/components/AIDocumentAdvisor';
 
 export const metadata = {
-  title: 'Property & RERA Guide | AlwarMap.com',
+  title: 'Property & RERA Guide | Propira.com',
   description:
     'Get instant answers on Rajasthan RERA rules, property documentation, and buyer/seller guidelines.',
 };
 
 export default function DocsAIPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#F5F6FB]">
+    <div className="min-h-screen flex flex-col bg-[#F7F7F8]">
       <Navbar />
 
       {/* Top Banner */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#191265] via-[#291BB0] to-[#3B28CC] py-10 text-white">
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#1E1E1E] via-[#2D2D2D] to-[#4A4A4A] py-10 text-white">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
           <div className="mb-3 flex items-center gap-1.5 text-xs font-medium text-indigo-200">
             <Link href="/" className="hover:text-white transition">
@@ -32,10 +32,10 @@ export default function DocsAIPage() {
             Verified Legal &amp; RERA Helpdesk
           </div>
           <h1 className="mt-3 text-2xl sm:text-3xl font-extrabold tracking-tight">
-            AlwarMap Property &amp; RERA Guide
+            Propira Property &amp; RERA Guide
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm text-indigo-100/90">
-            Ask anything about Rajasthan RERA rules, property documentation, carpet area, or AlwarMap policies in English, Hindi, or Hinglish.
+            Ask anything about Rajasthan RERA rules, property documentation, carpet area, or Propira policies in English, Hindi, or Hinglish.
           </p>
         </div>
       </section>

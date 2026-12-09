@@ -22,7 +22,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
       id: 'welcome',
       role: 'assistant',
       content:
-        "Hi! 👋 I'm the AlwarMap Docs & RERA AI Assistant. Ask me anything from our uploaded RERA rules, brochures, and policy documents (English, Hindi or Hinglish).",
+        "Hi! 👋 I'm the Propira Docs & RERA AI Assistant. Ask me anything from our uploaded RERA rules, brochures, and policy documents (English, Hindi or Hinglish).",
       suggestions: [
         'RERA registration rules in Rajasthan',
         'Carpet area definition',
@@ -94,7 +94,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
         id: 'welcome',
         role: 'assistant',
         content:
-          "Hi! 👋 I'm the AlwarMap Docs & RERA AI Assistant. Ask me anything from our uploaded RERA rules, brochures, and policy documents.",
+          "Hi! 👋 I'm the Propira Docs & RERA AI Assistant. Ask me anything from our uploaded RERA rules, brochures, and policy documents.",
         suggestions: [
           'RERA registration rules in Rajasthan',
           'Carpet area definition',
@@ -105,15 +105,15 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
   };
 
   return (
-    <div className="mb-6 overflow-hidden rounded-2xl border border-indigo-200 bg-white shadow-sm">
-      {/* Header matching AlwarMap AI Advisor Live style */}
+    <div className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      {/* Header matching Propira AI Advisor Live style */}
       <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#CE0000]/10 text-[#CE0000]">
             <BookOpen className="h-4 w-4" />
           </div>
           <div>
-            <span className="text-sm font-bold text-slate-900">AlwarMap Property &amp; RERA Guide</span>
+            <span className="text-sm font-bold text-slate-900">Propira Property &amp; RERA Guide</span>
             <p className="text-[11px] text-slate-400">Instant answers from verified RERA &amp; property guides</p>
           </div>
         </div>
@@ -151,7 +151,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
           if (msg.role === 'user') {
             return (
               <div key={msg.id} className="flex justify-end">
-                <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-indigo-700 px-4 py-2.5 text-sm font-medium text-white shadow-sm">
+                <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-[#CE0000] px-4 py-2.5 text-sm font-medium text-white shadow-sm">
                   {msg.content}
                 </div>
               </div>
@@ -170,7 +170,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
                   {msg.sources.map((src) => (
                     <span
                       key={src.document_id}
-                      className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50/70 px-2.5 py-0.5 text-[11px] font-medium text-indigo-800"
+                      className="inline-flex items-center gap-1 rounded-full border border-[#CE0000]/25 bg-[#FFF5F5] px-2.5 py-0.5 text-[11px] font-medium text-[#CE0000]"
                     >
                       <FileText className="h-3 w-3" />
                       {src.document_title}
@@ -187,7 +187,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
                       type="button"
                       disabled={isSending}
                       onClick={() => void sendMessage(chip)}
-                      className="rounded-full bg-indigo-50 px-3.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-50 cursor-pointer"
+                      className="rounded-full bg-[#FFF5F5] px-3.5 py-1.5 text-xs font-semibold text-[#CE0000] transition hover:bg-[#FEE2E2] disabled:opacity-50 cursor-pointer"
                     >
                       {chip}
                     </button>
@@ -200,9 +200,9 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
 
         {isSending && (
           <div className="flex items-center gap-2 text-xs text-slate-400">
-            <span className="h-2 w-2 rounded-full bg-indigo-400 animate-bounce" />
-            <span className="h-2 w-2 rounded-full bg-indigo-400 animate-bounce [animation-delay:120ms]" />
-            <span className="h-2 w-2 rounded-full bg-indigo-400 animate-bounce [animation-delay:240ms]" />
+            <span className="h-2 w-2 rounded-full bg-[#CE0000]/60 animate-bounce" />
+            <span className="h-2 w-2 rounded-full bg-[#CE0000]/60 animate-bounce [animation-delay:120ms]" />
+            <span className="h-2 w-2 rounded-full bg-[#CE0000]/60 animate-bounce [animation-delay:240ms]" />
             <span>Searching Vector DB documents...</span>
           </div>
         )}
@@ -222,12 +222,12 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
           onChange={(e) => setInput(e.target.value)}
           disabled={isSending}
           placeholder="Ask about RERA rules, registration, carpet area, or policies..."
-          className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+          className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#CE0000] focus:outline-none focus:ring-2 focus:ring-[#CE0000]/15"
         />
         <button
           type="submit"
           disabled={isSending || !input.trim()}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-800 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#CE0000] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A60000] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
         >
           <Send className="h-4 w-4" />
           <span className="hidden sm:inline">Ask</span>

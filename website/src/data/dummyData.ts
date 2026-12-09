@@ -387,7 +387,7 @@ export const DUMMY_TESTIMONIALS: PublicTestimonial[] = [
     role: 'Home Buyer',
     location: 'Alwar',
     quote:
-      'AlwarMap.com made it so easy to find and buy my dream home in Alwar. The listings are genuine and the support team is very helpful.',
+      'Propira.com made it so easy to find and buy my dream home in Alwar. The listings are genuine and the support team is very helpful.',
     rating: 5,
     avatarUrl: '/images/avatar-1.svg',
   },
@@ -407,7 +407,7 @@ export const DUMMY_TESTIMONIALS: PublicTestimonial[] = [
     role: 'Investor',
     location: 'RIICO',
     quote:
-      'The project listings and local insights on AlwarMap.com are excellent. It saved me a lot of time and gave me the right options to invest.',
+      'The project listings and local insights on Propira.com are excellent. It saved me a lot of time and gave me the right options to invest.',
     rating: 5,
     avatarUrl: '/images/avatar-3.svg',
   },
@@ -417,7 +417,7 @@ export const DUMMY_TESTIMONIALS: PublicTestimonial[] = [
     role: 'Property Owner',
     location: 'Vaishali Nagar, Alwar',
     quote:
-      'Listed my 3 BHK builder floor on AlwarMap.com and received verified buyer inquiries within 48 hours. Transparent pricing and zero hassle.',
+      'Listed my 3 BHK builder floor on Propira.com and received verified buyer inquiries within 48 hours. Transparent pricing and zero hassle.',
     rating: 5,
     avatarUrl: '/images/avatar-2.svg',
   },
@@ -447,7 +447,7 @@ export const DUMMY_BLOGS: PublicBlog[] = [
     published_at: 'Jan 20, 2025',
     read_time: '5 min read',
     featured_image: '/images/blog-localities.svg',
-    author_name: 'AlwarMap Editorial',
+    author_name: 'Propira Editorial',
   },
   {
     blog_id: 2,
@@ -461,7 +461,7 @@ export const DUMMY_BLOGS: PublicBlog[] = [
     published_at: 'Jan 15, 2025',
     read_time: '6 min read',
     featured_image: '/images/blog-investment.svg',
-    author_name: 'AlwarMap Research',
+    author_name: 'Propira Research',
   },
   {
     blog_id: 3,
@@ -475,7 +475,7 @@ export const DUMMY_BLOGS: PublicBlog[] = [
     published_at: 'Jan 10, 2025',
     read_time: '5 min read',
     featured_image: '/images/blog-plot-vs-flat.svg',
-    author_name: 'AlwarMap Advisory',
+    author_name: 'Propira Advisory',
   },
   {
     blog_id: 4,
@@ -489,7 +489,7 @@ export const DUMMY_BLOGS: PublicBlog[] = [
     published_at: 'Jan 05, 2025',
     read_time: '4 min read',
     featured_image: '/images/blog-market.svg',
-    author_name: 'AlwarMap Desk',
+    author_name: 'Propira Desk',
   },
   {
     blog_id: 5,
@@ -498,11 +498,11 @@ export const DUMMY_BLOGS: PublicBlog[] = [
     excerpt:
       'Essential documents to verify before buying a plot or flat in Alwar: UIT/JDA patta, 90B conversion, RERA ID, and encumbrance certificate.',
     content:
-      'Before finalizing any property purchase in Alwar, verify the 90B land conversion order, UIT patta or freehold registry chain, RERA registration for new projects, and bank-approved title search report. AlwarMap.com’s legal desk helps buyers verify every document end-to-end.',
+      'Before finalizing any property purchase in Alwar, verify the 90B land conversion order, UIT patta or freehold registry chain, RERA registration for new projects, and bank-approved title search report. Propira.com’s legal desk helps buyers verify every document end-to-end.',
     category_name: 'Legal & Finance',
     published_at: 'Jan 02, 2025',
     read_time: '7 min read',
     featured_image: '/images/blog-localities.svg',
-    author_name: 'AlwarMap Legal Desk',
+    author_name: 'Propira Legal Desk',
   },
 ];

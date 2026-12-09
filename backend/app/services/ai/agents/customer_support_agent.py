@@ -307,7 +307,7 @@ class CustomerSupportAgent:
             return {
                 "success": True,
                 "query": "",
-                "answer": "Please ask a question about RERA rules, property documentation, or AlwarMap policies.",
+                "answer": "Please ask a question about RERA rules, property documentation, or Propira policies.",
                 "sources": [],
                 "suggestions": ["RERA registration rules", "Carpet area definition", "Booking & allotment rules"],
                 "cache_hit": False,
@@ -315,21 +315,59 @@ class CustomerSupportAgent:
             }
 
         low = clean_query.lower()
-        if re.fullmatch(
-            r"(?:hi+|hello+|hey+|hlo+|namaste|how\s+are\s+you|hey\s+how\s+are\s+you)[!?. ]*",
-            low,
-        ):
+        recent_history = (history or [])[-6:]
+
+        is_casual_or_greeting = bool(
+            re.fullmatch(
+                r"(?:hi+|hello+|hey+|hlo+|namaste|how\s+are\s+you|hey\s+how\s+are\s+you|"
+                r"kaise\s+ho|kya\s+haal(?:\s+hai)?|what\s+happened|what['’]?s\s+up|sup|"
+                r"thanks?|thank\s+you|ok+|okay|cool|great|good\s+(?:morning|afternoon|evening)|bye+)[!?. ]*",
+                low,
+            )
+        )
+
+        if is_casual_or_greeting:
+            casual_system = (
+                "You are Propira Docs & RERA AI Assistant. The user sent a casual greeting or conversational message. "
+                "Reply naturally, warmly, and concisely (1-2 sentences) matching their tone and language (English/Hindi/Hinglish), "
+                "without repeating the exact same canned introduction from earlier turns. "
+                "Respond strictly in JSON: {\"answer\": \"string\", \"suggestions\": [\"up to 3 short helpful topic suggestions\"]}."
+            )
+            casual_user = (
+                f"<conversation_history>{json.dumps(recent_history)}</conversation_history>\n"
+                f"<user_message>{clean_query}</user_message>"
+            )
+            fallback_ans = (
+                "Doing great, thanks for asking! Ask me anything about RERA rules, property documents, or Propira policies."
+                if "how" in low or "what" in low
+                else "Hello! 👋 How can I help you today with RERA rules, property documents, or Propira policies?"
+            )
+            try:
+                llm_out = await asyncio.wait_for(
+                    self.ai_client.chat_completion_json(
+                        system_prompt=casual_system,
+                        user_prompt=casual_user,
+                        fallback_data={"answer": fallback_ans},
+                    ),
+                    timeout=10.0,
+                )
+                ans = str((llm_out or {}).get("answer") or fallback_ans).strip()
+                sugg = [str(s).strip()[:50] for s in ((llm_out or {}).get("suggestions") or [])[:3] if s]
+            except Exception:
+                ans = fallback_ans
+                sugg = []
+            if not sugg:
+                sugg = ["RERA registration rules", "Carpet area definition", "Propira verification process"]
             return {
                 "success": True,
                 "query": clean_query,
-                "answer": "Hi! 👋 I'm the AlwarMap Docs & RERA AI Assistant. Ask me anything from our verified RERA rules, brochures, and policy documents!",
+                "answer": ans,
                 "sources": [],
-                "suggestions": ["RERA registration rules", "Carpet area definition", "Penalty or refund rules"],
+                "suggestions": sugg,
                 "cache_hit": False,
                 "latency_ms": int((time.monotonic() - t0) * 1000),
             }
 
-        recent_history = (history or [])[-4:]
         raw_key = json.dumps({"q": low, "h": len(recent_history)}, sort_keys=True)
         cache_key = f"ai:docs:{hashlib.sha256(raw_key.encode('utf-8')).hexdigest()[:32]}"
         cached = await cache_get_json(cache_key)
@@ -370,7 +408,7 @@ class CustomerSupportAgent:
                 )
 
         rag_system_prompt = (
-            "You are AlwarMap Docs & RERA AI Assistant. Answer the user's question clearly and concisely "
+            "You are Propira Docs & RERA AI Assistant. Answer the user's question clearly and concisely "
             "using ONLY the provided <document_context> excerpts from uploaded official PDFs/docs. "
             "Support English, Hindi, or Hinglish matching the user's tone. Cite the document title when helpful. "
             "If the context does not contain the answer, say so honestly without inventing facts. "

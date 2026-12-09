@@ -21,7 +21,7 @@ export const BlogsSection: React.FC<BlogsSectionProps> = ({ blogs }) => {
         </div>
         <Link
           href="/blogs"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#291BB0] hover:text-[#1E138B]"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#CE0000] hover:text-[#A60000]"
         >
           View All Blogs
           <ArrowRight className="w-3.5 h-3.5" />
@@ -31,7 +31,7 @@ export const BlogsSection: React.FC<BlogsSectionProps> = ({ blogs }) => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {display.map((blog, idx) => {
           const pillCls =
-            idx % 2 === 0 ? 'bg-[#291BB0] text-white' : 'bg-[#F04B42] text-white';
+            idx % 2 === 0 ? 'bg-[#CE0000] text-white' : 'bg-[#E11D2E] text-white';
           return (
             <Link
               key={blog.blog_id}
@@ -52,7 +52,7 @@ export const BlogsSection: React.FC<BlogsSectionProps> = ({ blogs }) => {
                   >
                     {blog.category_name}
                   </span>
-                  <h3 className="mt-2.5 text-sm font-extrabold text-slate-900 group-hover:text-[#291BB0] leading-snug line-clamp-2">
+                  <h3 className="mt-2.5 text-sm font-extrabold text-slate-900 group-hover:text-[#CE0000] leading-snug line-clamp-2">
                     {blog.title}
                   </h3>
                 </div>

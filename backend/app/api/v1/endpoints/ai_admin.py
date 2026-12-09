@@ -166,6 +166,19 @@ DEFAULT_AI_AGENTS: List[Dict[str, Any]] = [
         },
     },
     {
+        "agent_name": "facebook_dm_agent",
+        "display_name": "AI Facebook Messenger DM Agent",
+        "mode": "SHADOW",
+        "rate_limit_per_hour": 30,
+        "requires_hitl": False,
+        "is_customer_facing": True,
+        "extra_config": {
+            "category": "Conversational",
+            "channel": "Facebook Page DM",
+            "description": "Handles Facebook Page Messenger DMs 24x7, extracts leads & PR-XXXX codes, searches properties, and auto-replies via Graph API.",
+        },
+    },
+    {
         "agent_name": "followup_journey_agent",
         "display_name": "AI Follow-Up & Post-Visit Nurturing",
         "mode": "SHADOW",
@@ -202,6 +215,19 @@ DEFAULT_AI_AGENTS: List[Dict[str, Any]] = [
             "category": "Scheduling",
             "channel": "Exotel Telephony",
             "description": "Places outbound calls under strict TRAI gates (09:00-21:00 IST, VOICE opt-in) and qualifies call transcripts.",
+        },
+    },
+    {
+        "agent_name": "ai_orchestrator",
+        "display_name": "Central AI Agent Orchestrator",
+        "mode": "SHADOW",
+        "rate_limit_per_hour": 60,
+        "requires_hitl": False,
+        "is_customer_facing": True,
+        "extra_config": {
+            "category": "Intelligence",
+            "channel": "All Channels (FB / WA / IG / Web)",
+            "description": "Unified AI router that handles casual chat, routes FAQs to CustomerSupport, Buyer queries to PropertySearch & SiteVisit, and Seller requests to unverified drafts.",
         },
     },
     {

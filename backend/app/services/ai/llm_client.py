@@ -3,7 +3,7 @@ import logging
 import re
 import ssl
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 import httpx
 
 from app.core.config import settings
@@ -195,3 +195,89 @@ class AIClientService:
                 logger.warning("Returning fallback data due to LLM call exception.")
                 return fallback_data
             raise exc
+
+    async def chat_with_tools(
+        self,
+        messages: List[Dict[str, Any]],
+        tools: List[Dict[str, Any]],
+        tool_executor: Callable[[str, Dict[str, Any]], Awaitable[Any]],
+        max_rounds: int = 4,
+        model: Optional[str] = None,
+        temperature: float = 0.3,
+        timeout: Optional[float] = None,
+    ) -> Optional[str]:
+        """Executes an OpenAI Chat Completions tool-calling loop.
+
+        Returns the final assistant text response, or None if API key is missing / request fails
+        so callers can fall back to deterministic orchestration.
+        """
+        if not self.api_key or not self.api_key.strip():
+            return None
+
+        active_model = model or self.model
+        headers = {
+            "Authorization": f"Bearer {self.api_key.strip()}",
+            "Content-Type": "application/json",
+        }
+        call_timeout = timeout or self.timeout
+        convo = list(messages)
+
+        try:
+            client = _get_http_client(call_timeout)
+            for _ in range(max_rounds):
+                payload: Dict[str, Any] = {
+                    "model": active_model,
+                    "messages": convo,
+                    "tools": tools,
+                    "tool_choice": "auto",
+                }
+                if not active_model.startswith(("gpt-5", "o1", "o3", "o4")):
+                    payload["temperature"] = temperature
+                elif active_model.startswith("gpt-5"):
+                    payload["reasoning_effort"] = "low"
+
+                res = await client.post(
+                    f"{self.base_url}/chat/completions",
+                    headers=headers,
+                    json=payload,
+                    timeout=call_timeout,
+                )
+                if res.status_code != 200:
+                    logger.warning("OpenAI tool-calling error (%s): %s", res.status_code, res.text[:300])
+                    return None
+
+                data = res.json()
+                msg = (data.get("choices") or [{}])[0].get("message") or {}
+                tool_calls = msg.get("tool_calls") or []
+
+                if not tool_calls:
+                    content = (msg.get("content") or "").strip()
+                    return content or None
+
+                convo.append(msg)
+                for tc in tool_calls:
+                    fn = tc.get("function") or {}
+                    fn_name = fn.get("name", "")
+                    raw_args = fn.get("arguments") or "{}"
+                    try:
+                        parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                    except Exception:
+                        parsed_args = {}
+
+                    try:
+                        tool_result = await tool_executor(fn_name, parsed_args)
+                    except Exception as tool_exc:
+                        logger.warning("Tool %s execution failed: %s", fn_name, tool_exc)
+                        tool_result = {"error": str(tool_exc)}
+
+                    convo.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": tc.get("id", ""),
+                            "content": json.dumps(tool_result, default=str),
+                        }
+                    )
+            return None
+        except Exception as exc:
+            logger.warning("Exception in chat_with_tools: %s", exc)
+            return None

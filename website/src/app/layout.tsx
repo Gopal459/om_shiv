@@ -19,10 +19,10 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://alwarmap.com'),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://Propira.com'),
   title: {
-    default: "AlwarMap.com — Find, Buy, Rent & Invest Properties in Alwar",
-    template: '%s | AlwarMap.com',
+    default: "Propira.com — Find, Buy, Rent & Invest Properties in Alwar",
+    template: '%s | Propira.com',
   },
   description:
     "Alwar's Trusted Property Platform. Explore verified flats, villas, residential plots, commercial shops, PG/co-living, and new projects in Alwar, Tapukara, RIICO, Neemrana & Bhiwadi.",
@@ -34,21 +34,21 @@ export const metadata: Metadata = {
     'RIICO Alwar properties',
     'Neemrana real estate',
     'Bhiwadi property',
-    'AlwarMap',
+    'Propira',
   ],
   openGraph: {
     type: 'website',
     locale: 'en_IN',
-    url: 'https://alwarmap.com',
-    siteName: 'AlwarMap.com',
-    title: "AlwarMap.com — Alwar's Trusted Real Estate Platform",
+    url: 'https://Propira.com',
+    siteName: 'Propira.com',
+    title: "Propira.com — Alwar's Trusted Real Estate Platform",
     description:
       'Homes, plots, commercial spaces and verified projects in Alwar — all in one place.',
-    images: [{ url: '/images/hero-alwar-palace.jpg', width: 1200, height: 630, alt: 'AlwarMap.com Real Estate' }],
+    images: [{ url: '/images/hero-alwar-palace.jpg', width: 1200, height: 630, alt: 'Propira.com Real Estate' }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'AlwarMap.com — Find, Buy, Rent & Invest Properties in Alwar',
+    title: 'Propira.com — Find, Buy, Rent & Invest Properties in Alwar',
     description: 'Verified residential, commercial, plot & project listings across Alwar, Rajasthan.',
   },
   alternates: {

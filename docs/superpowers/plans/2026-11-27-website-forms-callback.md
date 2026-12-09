@@ -2,23 +2,25 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the complete, dynamic **Website Forms** CRM module (`Request A Callback` and `Report A Problem`) with round-robin `TELECALLER` assignment, `WEB{id}` tracking IDs, follow-up reschedule audit history, `lead_open` locking, disqualification workflows, Lead + `TblLead` conversion, Excel `.xls` export, and AlwarMap-themed React master-detail UI.
+**Goal:** Build the complete, dynamic **Website Forms** CRM module (`Request A Callback` and `Report A Problem`) with round-robin `TELECALLER` assignment, `WEB{id}` tracking IDs, follow-up reschedule audit history, `lead_open` locking, disqualification workflows, Lead + `TblLead` conversion, Excel `.xls` export, and Propira-themed React master-detail UI.
 
 **Architecture:** Async SQLAlchemy models (`TblCallback`, `CallbackRescheduleLog`, `CallbackActivity`, plus extended triage columns on `WebsiteInquiry`) backed by modular FastAPI service/router layers (`callback_service.py`, `problem_service.py`, `callbacks.py`, `problems.py`, synced with `intake.py`) and a dedicated React workspace (`WebsiteFormsHub.tsx` + `ReportProblemPanel.tsx`) wired into `AdminLayout.tsx` and `App.tsx`.
 
-**Tech Stack:** Python 3.12, FastAPI, SQLAlchemy 2.0 (async SQLite + PostgreSQL), Pytest + httpx, React 18, TypeScript, Tailwind CSS (AlwarMap `#291BB0` / `#F04B42`), Vite.
+**Tech Stack:** Python 3.12, FastAPI, SQLAlchemy 2.0 (async SQLite + PostgreSQL), Pytest + httpx, React 18, TypeScript, Tailwind CSS (Propira `#291BB0` / `#F04B42`), Vite.
 
 **Spec:** [docs/superpowers/specs/2026-11-27-website-forms-callback-design.md](file:///c:/xampp/htdocs/om_shiv/docs/superpowers/specs/2026-11-27-website-forms-callback-design.md)
 
 ## Global Constraints
+
 - `lead_unique_id` format is strictly `f"WEB{callback_id}"` assigned immediately after flush.
 - Round-robin queries active `Employee` joined with `Role.code == "TELECALLER"` (`is_active == True`, `is_on_leave == False`, `deleted_at IS NULL`); zero active telecallers falls back safely to `assigned_user_id = None` (never fails public form submission).
 - Status codes: `0=New`, `1=In Progress`, `2=Disqualified` (requires `disqualified_reason` in `1..7`, auto-sets `lead_open=0`), `3=Solved` (auto-sets `lead_open=0`), `4=Qualified`, `5=Converted to Lead` (auto-sets `lead_open=0`, `lead_converted=1`), `6=Converted Property` (terminal status tag/tab only, auto-sets `lead_open=0`, `lead_converted=1`).
 - Exact error copy on lock/date validation failures: `"This Callback is closed so you cannot reschedule it."` and `"Schedule Date and Time should be greater than the current date and time."`.
 - Excel export generates zero-dependency `.xls` HTML-table workbooks (`application/vnd.ms-excel`) with HTML-escaped cell values.
-- All Admin UI buttons, active tabs, and modals use AlwarMap palette (`#291BB0` primary, `#F04B42` accent/danger).
+- All Admin UI buttons, active tabs, and modals use Propira palette (`#291BB0` primary, `#F04B42` accent/danger).
 
 ## Review Focus
+
 1. **Zero Active Telecallers on Intake:** Public `POST /v1/intake/callback` submitted when zero `TELECALLER` staff exist must succeed (`201 Created`) with `assigned_user_id=None`, `"Received"` activity logged, and `WEB{id}` set.
 2. **Naive vs Aware Datetimes & IST Day Boundaries:** Calling `/reschedule` with a naive ISO string or past timestamp must normalize cleanly to UTC (avoiding SQLite `TypeError: can't compare offset-naive and offset-aware datetimes`), reject past/current times, and evaluate `today_calls` / `missing_calls` using IST (`UTC+05:30`) boundaries.
 3. **Lock & Terminal State Bypass Attempts:** Calling `/reschedule`, `/transfer`, `/status`, or `/convert-to-lead` while `lead_open == 0` must return `400`; calling `/reopen` on `lead_status IN (5, 6)` must return `400`; calling `/status` with `lead_status=5` directly must return `400`.
@@ -30,6 +32,7 @@
 ### Task 1: Callback & Problem Triage Data Models + Migration `0013`
 
 **Files:**
+
 - Create: `backend/app/models/callbacks.py`
 - Modify: `backend/app/models/inquiries.py:22-55`
 - Modify: `backend/app/models/__init__.py:1-45`
@@ -38,6 +41,7 @@
 - Test: `backend/tests/test_callbacks_and_problems_api.py`
 
 **Interfaces:**
+
 - Produces:
   - Constants in `app.models.callbacks`: `CALLBACK_STATUSES: Dict[int, str]`, `DISQUALIFIED_REASONS: Dict[int, str]`, `PROBLEM_STATUSES: Tuple[str, ...]`, `CURRENT_UPDATE_OPTIONS: List[str]`
   - Models in `app.models.callbacks`: `TblCallback`, `CallbackRescheduleLog`, `CallbackActivity`
@@ -47,6 +51,7 @@
 - [ ] **Step 1: Write failing schema & model tests**
 
 Create `backend/tests/test_callbacks_and_problems_api.py` with async tests verifying model persistence and migration columns:
+
 ```python
 import pytest
 from sqlalchemy import text
@@ -121,12 +126,14 @@ git commit -m "feat(db): add tbl_callback, reschedule log, activity tables and i
 ### Task 2: Callback Round-Robin Intake, State Machine & Dual-Sync Service
 
 **Files:**
+
 - Create: `backend/app/services/callback_service.py`
 - Modify: `backend/app/api/v1/endpoints/intake.py:160-226`
 - Modify: `backend/app/services/intake_service.py:249-355`
 - Test: `backend/tests/test_callbacks_and_problems_api.py`
 
 **Interfaces:**
+
 - Consumes: `TblCallback`, `CallbackRescheduleLog`, `CallbackActivity`, `Employee`, `Role`, `Lead`, `TblLead`, `WebsiteInquiry`, `get_next_lead_id`, `normalize_phone`
 - Produces:
   - `app.services.callback_service.callback_service` singleton (`CallbackService`):
@@ -147,6 +154,7 @@ git commit -m "feat(db): add tbl_callback, reschedule log, activity tables and i
 - [ ] **Step 1: Write failing tests covering intake round-robin, Review Focus edge cases, state machine, conversion, and sync**
 
 Append tests to `backend/tests/test_callbacks_and_problems_api.py`:
+
 - `test_intake_callback_round_robin_and_zero_telecaller_fallback`:
   1. Without any `TELECALLER` staff, `POST /v1/intake/callback` returns `201`, `lead_unique_id` starts with `"WEB"`, `assigned_user_id is None`.
   2. With 2 active `TELECALLER` employees (`EMP-T001`, `EMP-T002`) and 1 inactive/on-leave telecaller (`EMP-T003`), 4 consecutive `POST /v1/intake/callback` submissions alternate strictly (`EMP-T001`, `EMP-T002`, `EMP-T001`, `EMP-T002`) and never assign `EMP-T003`.
@@ -196,6 +204,7 @@ git commit -m "feat(callbacks): add round-robin callback service, state machine,
 ### Task 3: Callback & Report A Problem REST API Routers + Auth Scoping + `.xls` Export
 
 **Files:**
+
 - Create: `backend/app/services/problem_service.py`
 - Create: `backend/app/api/v1/endpoints/callbacks.py`
 - Create: `backend/app/api/v1/endpoints/problems.py`
@@ -203,6 +212,7 @@ git commit -m "feat(callbacks): add round-robin callback service, state machine,
 - Test: `backend/tests/test_callbacks_and_problems_api.py`
 
 **Interfaces:**
+
 - Consumes: `callback_service`, `intake_service`, `WebsiteInquiry`, `Employee`, `Role`, `decode_access_token`
 - Produces:
   - Shared JWT dependency resolving `(Employee, Role)` with strict `401 Unauthorized` when unauthenticated or inactive
@@ -212,6 +222,7 @@ git commit -m "feat(callbacks): add round-robin callback service, state machine,
 - [ ] **Step 1: Write failing API integration tests for `/v1/callbacks` and `/v1/problems`**
 
 Append tests to `backend/tests/test_callbacks_and_problems_api.py`:
+
 - `test_callbacks_auth_dashboard_tabs_and_export`:
   - Unauthenticated `GET /v1/callbacks` and `GET /v1/problems` return `401`.
   - Authenticated MD (`auth_client_md`) creates callback manually (`POST /v1/callbacks`), checks `GET /v1/callbacks/dashboard` counters (`new_calls >= 1`, `open_calls >= 1`), creates a due/past followup and verifies `missing_calls` + `today_calls` tab filters, logs a call, reschedules, transfers to `EMP-0002`, verifies `auth_client_sales` (`EMP-0002` scoped visibility) sees transferred callback while non-assigned callbacks remain hidden.
@@ -251,10 +262,12 @@ git commit -m "feat(api): add callbacks and problems CRUD, scoping, conversion, 
 ### Task 4: Frontend `WebsiteFormsHub` (`Request A Callback` Master-Detail Workspace)
 
 **Files:**
+
 - Create: `frontend/src/types/websiteForms.ts`
 - Create: `frontend/src/pages/WebsiteFormsHub.tsx`
 
 **Interfaces:**
+
 - Consumes API endpoints: `/v1/callbacks/dashboard`, `/v1/callbacks`, `/v1/callbacks/assignees`, `/v1/callbacks/{id}`, `/v1/callbacks/{id}/log-call`, `/v1/callbacks/{id}/reschedule`, `/v1/callbacks/{id}/status`, `/v1/callbacks/{id}/transfer`, `/v1/callbacks/{id}/reopen`, `/v1/callbacks/{id}/convert-to-lead`, `/v1/callbacks/export`, `POST /v1/callbacks`.
 - Produces: Typed `WebsiteFormsHub` component supporting `?tab=callbacks` and delegating `?tab=problems` (stubbed placeholder slot wired in Task 5).
 
@@ -264,7 +277,8 @@ Create clean interfaces & lookup tables (`CALLBACK_STATUS_META` with exact color
 
 - [ ] **Step 2: Implement `Request A Callback` master-detail workspace in `frontend/src/pages/WebsiteFormsHub.tsx`**
 
-Implement the AlwarMap-styled (`#291BB0` / `#F04B42`) master-detail interface matching screenshots 1–5:
+Implement the Propira-styled (`#291BB0` / `#F04B42`) master-detail interface matching screenshots 1–5:
+
 - Top bar: mode switcher pills (`Request A Callback` / `Report A Problem`), `+ New Callback` modal button, `Export .xls` button (triggers authenticated blob download of `/v1/callbacks/export`), and the **7 callback filter tabs with live counters** (`Home / New`, `Today Calls`, `Open Calls`, `Missing Calls`, `Converted Lead`, `All Calls`, `Converted Property`).
 - Left panel (~360px): Search box, `Sort By` (`Created Date`, `Follow-up Date`, `Name`), `Order By` (`DESC`, `ASC`), clickable callback cards showing customer name, `WEBxxx`, formatted timestamp, assigned telecaller, and status badge.
 - Right panel:
@@ -296,12 +310,14 @@ git commit -m "feat(ui): build Request A Callback master-detail workspace and mo
 ### Task 5: `Report A Problem` Triage Panel, Sidebar & App Routing Integration + Full Verification
 
 **Files:**
+
 - Create: `frontend/src/components/website-forms/ReportProblemPanel.tsx`
 - Modify: `frontend/src/pages/WebsiteFormsHub.tsx`
 - Modify: `frontend/src/layouts/AdminLayout.tsx:108-118, 220-265` (check active submenu highlight for query params)
 - Modify: `frontend/src/App.tsx:1-25, 110-132`
 
 **Interfaces:**
+
 - Consumes: `/v1/problems`, `/v1/problems/{id}`, `/v1/problems/{id}/convert-to-lead`, `/v1/problems/export`, `/v1/callbacks/assignees`.
 - Produces: Complete `/website-forms` experience with sidebar links `Request A Callback` (`/website-forms?tab=callbacks`) and `Report A Problem` (`/website-forms?tab=problems`).
 
@@ -319,12 +335,13 @@ Ensure `location.pathname + location.search` properly highlights active sub-item
 1. In `AdminLayout.tsx`, replace the 3 placeholder subItems under `WEBSITE_FORMS` with:
    - `{ label: 'Request A Callback', path: '/website-forms?tab=callbacks' }`
    - `{ label: 'Report A Problem', path: '/website-forms?tab=problems' }`
-   And check query-string matching on `sub.path` so active subItem styling highlights accurately.
+     And check query-string matching on `sub.path` so active subItem styling highlights accurately.
 2. In `App.tsx`, import `WebsiteFormsHub` and replace the static `<ModuleHub ... />` at `path="/website-forms"` with `<WebsiteFormsHub />`.
 
 - [ ] **Step 4: Run full verification suite (Backend `pytest` + Frontend `npm run build`)**
 
 Run:
+
 1. `pytest backend/tests/test_callbacks_and_problems_api.py -v`
 2. `pytest backend/tests -v` (confirm zero regressions across entire backend)
 3. `npm --prefix c:\xampp\htdocs\om_shiv\frontend run build` (`tsc && vite build` exits 0 cleanly)

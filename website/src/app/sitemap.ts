@@ -2,12 +2,17 @@ import type { MetadataRoute } from 'next';
 import { DUMMY_BLOGS, DUMMY_FEATURED_PROPERTIES, DUMMY_LATEST_PROPERTIES, DUMMY_PROJECTS } from '@/data/dummyData';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://alwarmap.com';
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://Propira.com';
   const now = new Date();
 
   const staticRoutes = [
     '',
     '/about',
+    '/terms-of-use',
+    '/privacy-policy',
+    '/disclaimer',
+    '/grievance',
+    '/deal-verification',
     '/properties',
     '/projects',
     '/blogs',

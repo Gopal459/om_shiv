@@ -15,15 +15,15 @@
   }
 }
 
-/* Background dot mesh pattern (AlwarMap Indigo tint) */
+/* Background dot mesh pattern (Propira Crimson tint) */
 .bg-grid-pattern {
   background-size: 28px 28px;
-  background-image: radial-gradient(circle, rgba(41, 27, 176, 0.08) 1px, transparent 1px);
+  background-image: radial-gradient(circle, rgba(206, 0, 0, 0.06) 1px, transparent 1px);
 }
 
 .dark .bg-grid-pattern {
   background-size: 28px 28px;
-  background-image: radial-gradient(circle, rgba(99, 102, 241, 0.12) 1px, transparent 1px);
+  background-image: radial-gradient(circle, rgba(206, 0, 0, 0.12) 1px, transparent 1px);
 }
 
 /* Custom Scrollbar */
@@ -46,7 +46,7 @@
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(41, 27, 176, 0.55);
+  background: rgba(206, 0, 0, 0.55);
 }
 
 /* Modern Glass Card */

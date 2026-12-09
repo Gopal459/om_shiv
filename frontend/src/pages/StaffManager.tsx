@@ -603,7 +603,7 @@ export const StaffManager: React.FC = () => {
             canCreateStaff && (
               <button
                 onClick={() => setShowAddRoleModal(true)}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-[#F04B42] hover:bg-[#d93b32] text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-[#F04B42]/20"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-[#E11D2E] hover:bg-[#B80000] text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-[#E11D2E]/20"
               >
                 <Plus className="w-4 h-4" />
                 + Add Dynamic Role
@@ -619,7 +619,7 @@ export const StaffManager: React.FC = () => {
                   }
                   setShowAddStaffModal(true);
                 }}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-[#291BB0] hover:bg-[#1f138e] text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-[#291BB0]/25"
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-[#CE0000] hover:bg-[#A60000] text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-[#CE0000]/25"
               >
                 <UserPlus className="w-4 h-4" />
                 + Add Staff Member
@@ -644,7 +644,7 @@ export const StaffManager: React.FC = () => {
           onClick={() => setActiveSubTab('ROSTER')}
           className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
             activeSubTab === 'ROSTER'
-              ? 'bg-[#291BB0] text-white shadow-sm'
+              ? 'bg-[#CE0000] text-white shadow-sm'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
@@ -654,7 +654,7 @@ export const StaffManager: React.FC = () => {
           onClick={() => setActiveSubTab('ROLES')}
           className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
             activeSubTab === 'ROLES'
-              ? 'bg-[#291BB0] text-white shadow-sm'
+              ? 'bg-[#CE0000] text-white shadow-sm'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
@@ -665,7 +665,7 @@ export const StaffManager: React.FC = () => {
             onClick={() => setActiveSubTab('PERMISSIONS')}
             className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
               activeSubTab === 'PERMISSIONS'
-                ? 'bg-[#291BB0] text-white shadow-sm'
+                ? 'bg-[#CE0000] text-white shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
@@ -753,7 +753,7 @@ export const StaffManager: React.FC = () => {
                   }}
                   className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors ${
                     staffStatusFilter === 'ACTIVE'
-                      ? 'bg-[#291BB0] text-white shadow-xs'
+                      ? 'bg-[#CE0000] text-white shadow-xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -1068,7 +1068,7 @@ export const StaffManager: React.FC = () => {
                   }}
                   className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors ${
                     roleStatusFilter === 'ACTIVE'
-                      ? 'bg-[#291BB0] text-white shadow-xs'
+                      ? 'bg-[#CE0000] text-white shadow-xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -1137,7 +1137,7 @@ export const StaffManager: React.FC = () => {
               </div>
               <button
                 onClick={() => setShowAddRoleModal(true)}
-                className="flex items-center gap-1 px-3 py-1.5 bg-[#F04B42] hover:bg-[#d93b32] text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
+                className="flex items-center gap-1 px-3 py-1.5 bg-[#E11D2E] hover:bg-[#B80000] text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add Role
@@ -1393,7 +1393,7 @@ export const StaffManager: React.FC = () => {
 
               <button
                 onClick={handleSavePermissions}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs rounded-xl shadow-md transition-colors flex-shrink-0"
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#CE0000] hover:bg-[#A60000] text-white font-bold text-xs rounded-xl shadow-md transition-colors flex-shrink-0"
               >
                 <Save className="w-4 h-4" />
                 Save Permissions
@@ -1602,7 +1602,7 @@ export const StaffManager: React.FC = () => {
                 <button
                   type="submit"
                   disabled={creatingStaff}
-                  className="px-5 py-2 bg-[#291BB0] hover:bg-[#1f138e] disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md transition-colors"
+                  className="px-5 py-2 bg-[#CE0000] hover:bg-[#A60000] disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md transition-colors"
                 >
                   {creatingStaff ? 'Creating...' : 'Create Staff Member'}
                 </button>
@@ -1763,7 +1763,7 @@ export const StaffManager: React.FC = () => {
                 <button
                   type="submit"
                   disabled={updatingStaff}
-                  className="px-5 py-2 bg-[#291BB0] hover:bg-[#1f138e] disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md transition-colors cursor-pointer"
+                  className="px-5 py-2 bg-[#CE0000] hover:bg-[#A60000] disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md transition-colors cursor-pointer"
                 >
                   {updatingStaff ? 'Saving...' : 'Update Staff Member'}
                 </button>
@@ -1844,7 +1844,7 @@ export const StaffManager: React.FC = () => {
                 <button
                   type="submit"
                   disabled={creatingRole}
-                  className="px-5 py-2 bg-[#291BB0] hover:bg-[#1f138e] disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md transition-colors cursor-pointer"
+                  className="px-5 py-2 bg-[#CE0000] hover:bg-[#A60000] disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md transition-colors cursor-pointer"
                 >
                   {creatingRole ? 'Creating...' : 'Create Dynamic Role'}
                 </button>
@@ -1951,7 +1951,7 @@ export const StaffManager: React.FC = () => {
                 <button
                   type="submit"
                   disabled={updatingRole}
-                  className="px-5 py-2 bg-[#291BB0] hover:bg-[#1f138e] disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md transition-colors cursor-pointer"
+                  className="px-5 py-2 bg-[#CE0000] hover:bg-[#A60000] disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md transition-colors cursor-pointer"
                 >
                   {updatingRole ? 'Saving...' : 'Update Role'}
                 </button>

@@ -25,10 +25,10 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
 
   const badgeClass =
     badge === 'For Rent'
-      ? 'bg-[#F04B42] text-white'
+      ? 'bg-[#E11D2E] text-white'
       : badge === 'Project'
         ? 'bg-[#4F46E5] text-white'
-        : 'bg-[#291BB0] text-white';
+        : 'bg-[#CE0000] text-white';
 
   return (
     <article className="group bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col">
@@ -61,7 +61,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
           className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/95 hover:bg-white hover:scale-110 active:scale-95 shadow-sm flex items-center justify-center transition-all cursor-pointer"
         >
           <Heart
-            className={`w-4 h-4 ${liked ? 'fill-[#F04B42] text-[#F04B42]' : 'text-slate-600'}`}
+            className={`w-4 h-4 ${liked ? 'fill-[#E11D2E] text-[#E11D2E]' : 'text-slate-600'}`}
           />
         </button>
       </div>
@@ -77,12 +77,12 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
           )}
         </div>
 
-        <h3 className="mt-1 text-sm font-bold text-slate-900 group-hover:text-[#291BB0] truncate">
+        <h3 className="mt-1 text-sm font-bold text-slate-900 group-hover:text-[#CE0000] truncate">
           {property.project_name || property.title}
         </h3>
 
         <p className="mt-1 text-xs text-slate-500 flex items-center gap-1 truncate">
-          <MapPin className="w-3.5 h-3.5 text-[#F04B42] shrink-0" />
+          <MapPin className="w-3.5 h-3.5 text-[#E11D2E] shrink-0" />
           <span className="truncate">{property.location || 'Alwar, Rajasthan'}</span>
         </p>
 

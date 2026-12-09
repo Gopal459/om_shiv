@@ -37,7 +37,7 @@ console.log(`\x1b[32m✔ Runtime:\x1b[0m      Bun ${Bun.version} (${process.plat
 console.log(`\x1b[32m✔ Python:\x1b[0m       ${pythonPath}`);
 console.log(`\x1b[32m✔ Backend API:\x1b[0m  http://127.0.0.1:8000 (Swagger: /docs)`);
 console.log(`\x1b[32m✔ Frontend UI:\x1b[0m  http://localhost:3000 (Proxies /v1 -> :8000)`);
-console.log(`\x1b[32m✔ Website UI:\x1b[0m   http://localhost:3001 (AlwarMap.com Next.js)`);
+console.log(`\x1b[32m✔ Website UI:\x1b[0m   http://localhost:3001 (Propira.com Next.js)`);
 console.log('\x1b[34m--------------------------------------------------------------\x1b[0m');
 console.log('\x1b[33mPress Ctrl+C to stop all running servers.\x1b[0m\n');
 
@@ -78,7 +78,7 @@ function startBackend(): ChildProcess {
 }
 
 function startWebsite(): ChildProcess {
-  console.log('\x1b[32m[website]\x1b[0m Starting Next.js AlwarMap.com dev server on port 3001...');
+  console.log('\x1b[32m[website]\x1b[0m Starting Next.js Propira.com dev server on port 3001...');
   const proc = spawn('bun', ['run', 'dev'], {
     cwd: websiteDir,
     env: process.env,
@@ -115,7 +115,7 @@ function startFrontend(): ChildProcess {
 }
 
 function startWebsite(): ChildProcess {
-  console.log('\x1b[32m[website]\x1b[0m Starting Next.js AlwarMap.com dev server on port 3001...');
+  console.log('\x1b[32m[website]\x1b[0m Starting Next.js Propira.com dev server on port 3001...');
   const proc = spawn('bun', ['run', 'dev'], {
     cwd: websiteDir,
     env: process.env,

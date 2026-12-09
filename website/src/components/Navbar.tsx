@@ -82,8 +82,8 @@ export const Navbar: React.FC = () => {
           <Link href="/" className="flex items-center shrink-0">
             <img
               src="/images/logo1.png"
-              alt="AlwarMap.com"
-              className="h-14 sm:h-16 w-auto object-contain"
+              alt="Propira — Your Local Property Expert"
+              className="h-12 sm:h-14 w-auto object-contain"
             />
           </Link>
 
@@ -93,11 +93,11 @@ export const Navbar: React.FC = () => {
               <div key={item.label} className="relative group">
                 <Link
                   href={item.href}
-                  className="inline-flex items-center gap-1 py-2 text-sm font-semibold text-slate-700 hover:text-[#291BB0] transition-colors"
+                  className="inline-flex items-center gap-1 py-2 text-sm font-semibold text-slate-700 hover:text-[#CE0000] transition-colors"
                 >
                   {item.label}
                   {item.children && (
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#291BB0]" />
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#CE0000]" />
                   )}
                 </Link>
                 {item.children && (
@@ -107,7 +107,7 @@ export const Navbar: React.FC = () => {
                         <Link
                           key={sub.label}
                           href={sub.href}
-                          className="block px-4 py-2 text-xs font-medium text-slate-700 hover:bg-[#F5F6FB] hover:text-[#291BB0]"
+                          className="block px-4 py-2 text-xs font-medium text-slate-700 hover:bg-[#F7F7F8] hover:text-[#CE0000]"
                         >
                           {sub.label}
                         </Link>
@@ -124,12 +124,12 @@ export const Navbar: React.FC = () => {
             <Link
               href={user ? '/dashboard/shortlisted' : '/properties'}
               aria-label="Saved properties"
-              className="relative p-2 rounded-full text-slate-600 hover:text-[#F04B42] hover:bg-slate-50 transition-colors"
+              className="relative p-2 rounded-full text-slate-600 hover:text-[#E11D2E] hover:bg-slate-50 transition-colors"
               title="Saved Properties"
             >
               <Heart className="w-5 h-5" />
               {wishlistIds.length > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F04B42] text-white text-[10px] font-bold flex items-center justify-center">
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E11D2E] text-white text-[10px] font-bold flex items-center justify-center">
                   {wishlistIds.length}
                 </span>
               )}
@@ -137,7 +137,7 @@ export const Navbar: React.FC = () => {
 
             <Link
               href="/list-property"
-              className="px-4 py-2 rounded-lg border border-[#291BB0]/30 text-[#291BB0] hover:bg-[#291BB0]/5 text-xs font-bold transition-colors"
+              className="px-4 py-2 rounded-lg border border-[#CE0000]/30 text-[#CE0000] hover:bg-[#CE0000]/5 text-xs font-bold transition-colors"
             >
               List Your Property
             </Link>
@@ -146,7 +146,7 @@ export const Navbar: React.FC = () => {
               <div className="relative group">
                 <Link
                   href="/dashboard"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#291BB0] hover:bg-[#1E138B] text-white text-xs font-bold shadow-sm transition-colors"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold shadow-sm transition-colors"
                 >
                   <User className="w-3.5 h-3.5" />
                   <span className="max-w-[150px] truncate">Welcome {user.name}, My Account</span>
@@ -156,14 +156,14 @@ export const Navbar: React.FC = () => {
                   <div className="w-52 bg-white rounded-xl border border-slate-100 shadow-xl py-2">
                     <Link
                       href="/dashboard"
-                      className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-[#F5F6FB] hover:text-[#291BB0]"
+                      className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-[#F7F7F8] hover:text-[#CE0000]"
                     >
                       <LayoutDashboard className="w-3.5 h-3.5" />
                       My Dashboard
                     </Link>
                     <Link
                       href="/dashboard/post-property"
-                      className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-[#F5F6FB] hover:text-[#291BB0]"
+                      className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-[#F7F7F8] hover:text-[#CE0000]"
                     >
                       <PenSquare className="w-3.5 h-3.5" />
                       Post Your Property
@@ -174,7 +174,7 @@ export const Navbar: React.FC = () => {
                         logout();
                         router.push('/');
                       }}
-                      className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#F04B42] hover:bg-red-50 cursor-pointer"
+                      className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#E11D2E] hover:bg-red-50 cursor-pointer"
                     >
                       <LogOut className="w-3.5 h-3.5" />
                       Logout
@@ -186,13 +186,13 @@ export const Navbar: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Link
                   href="/login"
-                  className="px-3.5 py-2 rounded-lg text-xs font-bold text-[#291BB0] hover:bg-[#291BB0]/5 transition-colors"
+                  className="px-3.5 py-2 rounded-lg text-xs font-bold text-[#CE0000] hover:bg-[#CE0000]/5 transition-colors"
                 >
                   Login
                 </Link>
                 <Link
                   href="/register"
-                  className="px-4 py-2 rounded-lg bg-[#F04B42] hover:bg-[#D93B32] text-white text-xs font-bold shadow-sm transition-colors"
+                  className="px-4 py-2 rounded-lg bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-bold shadow-sm transition-colors"
                 >
                   Sign Up
                 </Link>
@@ -220,7 +220,7 @@ export const Navbar: React.FC = () => {
                   key={item.label}
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
-                  className="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-[#F5F6FB] hover:text-[#291BB0]"
+                  className="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-[#F7F7F8] hover:text-[#CE0000]"
                 >
                   {item.label}
                 </Link>
@@ -230,7 +230,7 @@ export const Navbar: React.FC = () => {
               <Link
                 href="/list-property"
                 onClick={() => setMobileOpen(false)}
-                className="flex-1 text-center px-3 py-2.5 rounded-lg border border-[#291BB0] text-[#291BB0] text-xs font-bold"
+                className="flex-1 text-center px-3 py-2.5 rounded-lg border border-[#CE0000] text-[#CE0000] text-xs font-bold"
               >
                 List Your Property
               </Link>
@@ -238,7 +238,7 @@ export const Navbar: React.FC = () => {
                 <Link
                   href="/dashboard"
                   onClick={() => setMobileOpen(false)}
-                  className="flex-1 text-center px-3 py-2.5 rounded-lg bg-[#291BB0] text-white text-xs font-bold"
+                  className="flex-1 text-center px-3 py-2.5 rounded-lg bg-[#CE0000] text-white text-xs font-bold"
                 >
                   My Dashboard
                 </Link>
@@ -247,14 +247,14 @@ export const Navbar: React.FC = () => {
                   <Link
                     href="/login"
                     onClick={() => setMobileOpen(false)}
-                    className="flex-1 text-center px-3 py-2.5 rounded-lg bg-[#291BB0] text-white text-xs font-bold"
+                    className="flex-1 text-center px-3 py-2.5 rounded-lg bg-[#CE0000] text-white text-xs font-bold"
                   >
                     Login
                   </Link>
                   <Link
                     href="/register"
                     onClick={() => setMobileOpen(false)}
-                    className="flex-1 text-center px-3 py-2.5 rounded-lg bg-[#F04B42] text-white text-xs font-bold"
+                    className="flex-1 text-center px-3 py-2.5 rounded-lg bg-[#E11D2E] text-white text-xs font-bold"
                   >
                     Sign Up
                   </Link>

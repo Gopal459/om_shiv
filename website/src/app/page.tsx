@@ -20,7 +20,7 @@ import {
 import { DUMMY_FEATURED_PROPERTIES, DUMMY_LATEST_PROPERTIES } from '@/data/dummyData';
 
 export const metadata: Metadata = {
-  title: "AlwarMap.com — Find, Buy, Rent & Invest Properties in Alwar",
+  title: "Propira.com — Find, Buy, Rent & Invest Properties in Alwar",
   description:
     "Alwar's Trusted Property Platform. Explore verified villas, 2/3 BHK flats, residential plots, commercial shops, and trending projects in Alwar, Tapukara, RIICO & Neemrana.",
 };
@@ -40,8 +40,8 @@ export default async function HomePage() {
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'RealEstateAgent',
-    name: 'AlwarMap.com',
-    url: 'https://alwarmap.com',
+    name: 'Propira.com',
+    url: 'https://Propira.com',
     areaServed: {
       '@type': 'City',
       name: 'Alwar',

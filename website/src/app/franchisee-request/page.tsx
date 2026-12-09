@@ -17,9 +17,9 @@ import { PageHeroBanner } from '@/components/PageHeroBanner';
 import { FranchiseeRequestForm } from '@/components/FranchiseeRequestForm';
 
 export const metadata: Metadata = {
-  title: 'Franchisee Request — Partner with AlwarMap.com',
+  title: 'Franchisee Request — Partner with Propira.com',
   description:
-    'Become an authorized AlwarMap.com real estate franchisee partner in Alwar, Tapukara, RIICO, Neemrana, or Bhiwadi.',
+    'Become an authorized Propira.com real estate franchisee partner in Alwar, Tapukara, RIICO, Neemrana, or Bhiwadi.',
 };
 
 const ELIGIBILITY_CARDS = [
@@ -35,14 +35,14 @@ const ELIGIBILITY_CARDS = [
     title: 'Domain Experience',
     desc: 'Minimum 5 years of active real estate & property advisory experience.',
     icon: Award,
-    iconBg: 'bg-[#F04B42]/10 text-[#F04B42] border-[#F04B42]/20',
+    iconBg: 'bg-[#E11D2E]/10 text-[#E11D2E] border-[#E11D2E]/20',
   },
   {
     step: '03',
     title: 'Office Setup',
     desc: 'Established local office infrastructure for the last 5 years.',
     icon: Building2,
-    iconBg: 'bg-[#291BB0]/10 text-[#291BB0] border-[#291BB0]/20',
+    iconBg: 'bg-[#CE0000]/10 text-[#CE0000] border-[#CE0000]/20',
   },
 ];
 
@@ -59,7 +59,7 @@ const PARTNER_BENEFITS = [
   },
   {
     title: 'Territory & Brand Power',
-    desc: 'Co-branded AlwarMap.com presence with dedicated regional marketing and closure support.',
+    desc: 'Co-branded Propira.com presence with dedicated regional marketing and closure support.',
     icon: Handshake,
   },
 ];
@@ -70,12 +70,12 @@ export default function FranchiseeRequestPage() {
   return (
     <>
       <Navbar />
-      <main className="flex-1 bg-[#F5F6FB]">
+      <main className="flex-1 bg-[#F7F7F8]">
         <PageHeroBanner
           breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Franchisee Request' }]}
           badge="Authorized Partner Program"
           title="Become an"
-          highlight="AlwarMap.com"
+          highlight="Propira.com"
           titleSuffix="Franchisee"
           subtitle="Scale your real estate brokerage with verified Alwar & NCR inventory, enterprise CRM tools, and pre-qualified buyer leads."
         />
@@ -115,11 +115,11 @@ export default function FranchiseeRequestPage() {
             <div className="lg:col-span-5 space-y-6">
               <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-7 shadow-sm space-y-5">
                 <div>
-                  <span className="inline-block px-3 py-1 rounded-full bg-[#291BB0]/10 text-[#291BB0] text-[11px] font-extrabold uppercase tracking-wider">
+                  <span className="inline-block px-3 py-1 rounded-full bg-[#CE0000]/10 text-[#CE0000] text-[11px] font-extrabold uppercase tracking-wider">
                     Why Partner With Us
                   </span>
                   <h2 className="mt-3 text-xl font-extrabold text-slate-900">
-                    Grow Faster With <span className="text-[#F04B42]">AlwarMap.com</span>
+                    Grow Faster With <span className="text-[#E11D2E]">Propira.com</span>
                   </h2>
                   <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
                     Join Rajasthan&apos;s fastest-growing verified property network and unlock
@@ -133,9 +133,9 @@ export default function FranchiseeRequestPage() {
                     return (
                       <div
                         key={item.title}
-                        className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-[#F5F6FB] border border-slate-100"
+                        className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-[#F7F7F8] border border-slate-100"
                       >
-                        <div className="w-10 h-10 rounded-xl bg-white text-[#291BB0] shadow-xs flex items-center justify-center shrink-0">
+                        <div className="w-10 h-10 rounded-xl bg-white text-[#CE0000] shadow-xs flex items-center justify-center shrink-0">
                           <Icon className="w-5 h-5" />
                         </div>
                         <div>
@@ -151,16 +151,16 @@ export default function FranchiseeRequestPage() {
 
                 <div className="pt-2 border-t border-slate-100">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-2.5">
-                    <MapPin className="w-3.5 h-3.5 text-[#F04B42]" />
+                    <MapPin className="w-3.5 h-3.5 text-[#E11D2E]" />
                     Active Franchisee Zones
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {COVERAGE_ZONES.map((zone) => (
                       <span
                         key={zone}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#291BB0]/8 text-[#291BB0] text-[11px] font-bold"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#CE0000]/8 text-[#CE0000] text-[11px] font-bold"
                       >
-                        <CheckCircle2 className="w-3 h-3 text-[#F04B42]" />
+                        <CheckCircle2 className="w-3 h-3 text-[#E11D2E]" />
                         {zone}
                       </span>
                     ))}
@@ -169,10 +169,10 @@ export default function FranchiseeRequestPage() {
               </div>
 
               {/* Direct Partner Desk Card */}
-              <div className="rounded-3xl bg-gradient-to-br from-[#150D5E] via-[#291BB0] to-[#3A28CC] text-white p-6 shadow-md">
+              <div className="rounded-3xl bg-gradient-to-br from-[#1E1E1E] via-[#2D2D2D] to-[#4A4A4A] text-white p-6 shadow-md">
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
-                    <Headphones className="w-5 h-5 text-[#F04B42]" />
+                    <Headphones className="w-5 h-5 text-[#E11D2E]" />
                   </div>
                   <div>
                     <p className="text-xs font-bold text-indigo-200 uppercase tracking-wider">
@@ -182,7 +182,7 @@ export default function FranchiseeRequestPage() {
                   </div>
                 </div>
                 <p className="mt-3 text-xs text-indigo-100/90 leading-relaxed">
-                  Submit the form and our AlwarMap expansion team will schedule a 1-on-1 discovery
+                  Submit the form and our Propira expansion team will schedule a 1-on-1 discovery
                   call within 24 business hours.
                 </p>
               </div>

@@ -42,7 +42,7 @@ export const CookieConsentBanner: React.FC = () => {
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#291BB0]/10 text-[#291BB0] flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-[#CE0000]/10 text-[#CE0000] flex items-center justify-center shrink-0">
             <Cookie className="w-5 h-5" />
           </div>
           <div>
@@ -85,14 +85,14 @@ export const CookieConsentBanner: React.FC = () => {
             <div>
               <div className="text-xs font-bold text-slate-800">Analytics Cookies</div>
               <div className="text-[11px] text-slate-500">
-                Helps us understand search trends &amp; improve AlwarMap.
+                Helps us understand search trends &amp; improve Propira.
               </div>
             </div>
             <input
               type="checkbox"
               checked={analytics}
               onChange={(e) => setAnalytics(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-[#291BB0] focus:ring-[#291BB0]"
+              className="h-4 w-4 rounded border-slate-300 text-[#CE0000] focus:ring-[#CE0000]"
             />
           </label>
 
@@ -107,7 +107,7 @@ export const CookieConsentBanner: React.FC = () => {
               type="checkbox"
               checked={ads}
               onChange={(e) => setAds(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-[#291BB0] focus:ring-[#291BB0]"
+              className="h-4 w-4 rounded border-slate-300 text-[#CE0000] focus:ring-[#CE0000]"
             />
           </label>
         </div>
@@ -135,7 +135,7 @@ export const CookieConsentBanner: React.FC = () => {
           <button
             type="button"
             onClick={handleSaveCustom}
-            className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-extrabold shadow-sm cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold shadow-sm cursor-pointer"
           >
             Save Preferences
           </button>
@@ -143,7 +143,7 @@ export const CookieConsentBanner: React.FC = () => {
           <button
             type="button"
             onClick={handleAcceptAll}
-            className="px-4 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-extrabold shadow-sm cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold shadow-sm cursor-pointer"
           >
             Accept All
           </button>

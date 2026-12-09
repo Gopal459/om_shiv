@@ -86,7 +86,7 @@ const RelatedPropertiesModal: React.FC<RelatedPropertiesModalProps> = ({
     >
       <div className="relative bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden border border-gray-200 dark:border-gray-700">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-gradient-to-r from-[#291BB0]/5 to-transparent dark:from-indigo-500/10">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-gradient-to-r from-[#CE0000]/5 to-transparent dark:from-indigo-500/10">
           <div>
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
               Matching Properties
@@ -110,7 +110,7 @@ const RelatedPropertiesModal: React.FC<RelatedPropertiesModalProps> = ({
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {loading && (
             <div className="flex items-center justify-center py-16">
-              <Loader2 className="h-8 w-8 animate-spin text-[#291BB0] dark:text-indigo-400" />
+              <Loader2 className="h-8 w-8 animate-spin text-[#CE0000] dark:text-indigo-400" />
               <span className="ml-3 text-gray-500 dark:text-gray-400">
                 Running match engine…
               </span>
@@ -118,7 +118,7 @@ const RelatedPropertiesModal: React.FC<RelatedPropertiesModalProps> = ({
           )}
 
           {!loading && error && (
-            <div className="flex items-start gap-3 p-4 rounded-xl bg-[#F04B42]/10 border border-[#F04B42]/30 text-[#F04B42]">
+            <div className="flex items-start gap-3 p-4 rounded-xl bg-[#E11D2E]/10 border border-[#E11D2E]/30 text-[#E11D2E]">
               <AlertCircle className="h-5 w-5 mt-0.5 flex-shrink-0" />
               <p className="text-sm">{error}</p>
             </div>
@@ -152,7 +152,7 @@ const RelatedPropertiesModal: React.FC<RelatedPropertiesModalProps> = ({
               {data.items.map((prop) => (
                 <div
                   key={prop.property_id}
-                  className="p-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 space-y-3 hover:border-[#291BB0]/40 dark:hover:border-indigo-400/40 transition-colors"
+                  className="p-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 space-y-3 hover:border-[#CE0000]/40 dark:hover:border-indigo-400/40 transition-colors"
                 >
                   <div className="flex items-start justify-between gap-3 flex-wrap">
                     <div className="flex-1 min-w-0">
@@ -161,7 +161,7 @@ const RelatedPropertiesModal: React.FC<RelatedPropertiesModalProps> = ({
                           {prop.project_name ?? prop.propertyid_no ?? `Property #${prop.property_id}`}
                         </span>
                         {prop.distance_km !== null && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-[#291BB0]/10 text-[#291BB0] dark:bg-indigo-500/20 dark:text-indigo-300 border border-[#291BB0]/20">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-[#CE0000]/10 text-[#CE0000] dark:bg-indigo-500/20 dark:text-indigo-300 border border-[#CE0000]/20">
                             <MapPin className="h-3 w-3" />
                             {prop.distance_km} km
                           </span>
@@ -182,7 +182,7 @@ const RelatedPropertiesModal: React.FC<RelatedPropertiesModalProps> = ({
                     </div>
 
                     <div className="text-right flex-shrink-0">
-                      <div className="text-base font-bold text-[#291BB0] dark:text-indigo-400">
+                      <div className="text-base font-bold text-[#CE0000] dark:text-indigo-400">
                         {formatPrice(prop.expected_price)}
                       </div>
                       {prop.price_negociable === 1 && (
@@ -224,7 +224,7 @@ const RelatedPropertiesModal: React.FC<RelatedPropertiesModalProps> = ({
                       {prop.source_owner_mobile && (
                         <a
                           href={`tel:${prop.source_owner_mobile}`}
-                          className="flex items-center gap-1 text-xs text-[#291BB0] dark:text-indigo-400 hover:underline"
+                          className="flex items-center gap-1 text-xs text-[#CE0000] dark:text-indigo-400 hover:underline"
                         >
                           <Phone className="h-3 w-3" />
                           {prop.source_owner_mobile}
@@ -245,7 +245,7 @@ const RelatedPropertiesModal: React.FC<RelatedPropertiesModalProps> = ({
                       <button
                         type="button"
                         onClick={() => onSelectForDeal(prop)}
-                        className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-[#291BB0] hover:bg-[#1f14a0] text-white transition-colors"
+                        className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-[#CE0000] hover:bg-[#1f14a0] text-white transition-colors"
                       >
                         Select for Deal Schedule
                       </button>

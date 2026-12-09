@@ -182,7 +182,7 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-950/40">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-[#291BB0]/10 text-[#291BB0] dark:text-indigo-300 border border-[#291BB0]/20">
+            <div className="p-2.5 rounded-2xl bg-[#CE0000]/10 text-[#CE0000] dark:text-indigo-300 border border-[#CE0000]/20">
               <UserPlus className="w-5 h-5" />
             </div>
             <div>
@@ -226,7 +226,7 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
                   onClick={() => setLeadType(type)}
                   className={`py-2 rounded-xl text-xs font-bold transition-all border ${
                     leadType === type
-                      ? 'bg-[#291BB0] text-white border-[#291BB0] shadow-sm'
+                      ? 'bg-[#CE0000] text-white border-[#CE0000] shadow-sm'
                       : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
@@ -250,7 +250,7 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
                     onClick={() => setCustomerType(ctype)}
                     className={`py-2.5 rounded-xl text-xs font-bold transition-all border ${
                       customerType === ctype
-                        ? 'bg-[#291BB0] text-white border-[#291BB0] shadow-sm'
+                        ? 'bg-[#CE0000] text-white border-[#CE0000] shadow-sm'
                         : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
@@ -262,14 +262,14 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
 
             <div>
               <label className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900 dark:text-white mb-1.5">
-                <UserCheck className="w-3.5 h-3.5 text-[#291BB0] dark:text-indigo-400" />
+                <UserCheck className="w-3.5 h-3.5 text-[#CE0000] dark:text-indigo-400" />
                 <span>Assign Staff</span>
                 <span className="text-[10px] font-semibold text-slate-400">(Optional)</span>
               </label>
               <select
                 value={assignedTo}
                 onChange={(e) => setAssignedTo(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#291BB0]/30 dark:border-indigo-500/40 bg-indigo-50/40 dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/30 focus:border-[#291BB0]"
+                className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#CE0000]/30 dark:border-indigo-500/40 bg-indigo-50/40 dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/30 focus:border-[#CE0000]"
               >
                 <option value="">Om Shiv Central Desk (Unassigned)</option>
                 {assignees.map((emp) => (
@@ -437,7 +437,7 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
           {/* Reference Details (Optional) */}
           <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 space-y-2.5">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-              <Users className="w-3.5 h-3.5 text-[#291BB0] dark:text-indigo-400" />
+              <Users className="w-3.5 h-3.5 text-[#CE0000] dark:text-indigo-400" />
               <span>Reference Details (Optional)</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -450,7 +450,7 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
                   onChange={(e) =>
                     setReferenceType(e.target.value as '' | 'Client' | 'Relative' | 'Employee')
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0]"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20 focus:border-[#CE0000]"
                 >
                   <option value="">Select Type...</option>
                   <option value="Client">Client</option>
@@ -467,7 +467,7 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
                   value={referByName}
                   onChange={(e) => setReferByName(e.target.value)}
                   placeholder="e.g. Suresh Sharma"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0]"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20 focus:border-[#CE0000]"
                 />
               </div>
               <div>
@@ -479,7 +479,7 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
                   value={referByMobile}
                   onChange={(e) => setReferByMobile(e.target.value)}
                   placeholder="e.g. 9829012345"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0]"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20 focus:border-[#CE0000]"
                 />
               </div>
             </div>
@@ -512,7 +512,7 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="px-6 py-2.5 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold shadow-md shadow-[#291BB0]/20 transition-all disabled:opacity-50 flex items-center gap-2"
+              className="px-6 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold shadow-md shadow-[#CE0000]/20 transition-all disabled:opacity-50 flex items-center gap-2"
             >
               {loading ? 'Creating Lead...' : 'Create & Assign Lead'}
             </button>

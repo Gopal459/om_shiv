@@ -42,8 +42,8 @@ export const ProjectFloorPlansTabs: React.FC<{
             onClick={() => setActiveIdx(idx)}
             className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
               activeIdx === idx
-                ? 'bg-[#291BB0] text-white shadow-sm'
-                : 'bg-[#F5F6FB] text-slate-700 hover:bg-slate-200/70'
+                ? 'bg-[#CE0000] text-white shadow-sm'
+                : 'bg-[#F7F7F8] text-slate-700 hover:bg-slate-200/70'
             }`}
           >
             {fp.name}
@@ -53,14 +53,14 @@ export const ProjectFloorPlansTabs: React.FC<{
 
       {/* Active Plan Details */}
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F5F6FB] px-4 py-3 rounded-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F7F7F8] px-4 py-3 rounded-2xl">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
-            <Maximize2 className="w-4 h-4 text-[#291BB0]" />
+            <Maximize2 className="w-4 h-4 text-[#CE0000]" />
             <span>
               {current.size ? `${current.size} ${current.unit || 'Sq.Ft'}` : 'Size on Request'}
             </span>
           </div>
-          <div className="text-base font-extrabold text-[#F04B42]">{formattedPrice}</div>
+          <div className="text-base font-extrabold text-[#E11D2E]">{formattedPrice}</div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 flex flex-col items-center p-4">
@@ -77,7 +77,7 @@ export const ProjectFloorPlansTabs: React.FC<{
           )}
           <a
             href="#contact-seller"
-            className="mt-4 px-5 py-2.5 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-xs font-extrabold shadow-sm"
+            className="mt-4 px-5 py-2.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-extrabold shadow-sm"
           >
             Ask For Floor Plan
           </a>

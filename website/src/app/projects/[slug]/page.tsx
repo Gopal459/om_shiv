@@ -33,9 +33,9 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const project = await fetchPublicProjectBySlug(slug);
-  if (!project) return { title: 'Project Not Found | AlwarMap.com' };
+  if (!project) return { title: 'Project Not Found | Propira.com' };
   return {
-    title: `${project.name} in ${project.locality} | AlwarMap.com`,
+    title: `${project.name} in ${project.locality} | Propira.com`,
     description: project.description,
   };
 }
@@ -79,16 +79,16 @@ export default async function ProjectDetailPage({
   return (
     <>
       <Navbar />
-      <main className="flex-1 bg-[#F5F6FB]">
+      <main className="flex-1 bg-[#F7F7F8]">
         {/* Top Project Header + Hero Gallery + 4-Col Highlights */}
         <section className="bg-white border-b border-slate-200">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
             {/* Breadcrumb & Last Updated */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <nav className="font-semibold text-slate-500 flex items-center gap-1.5">
-                <Link href="/" className="text-[#F04B42] hover:underline">Home</Link>
+                <Link href="/" className="text-[#E11D2E] hover:underline">Home</Link>
                 <span>›</span>
-                <Link href="/projects" className="text-[#F04B42] hover:underline">Projects</Link>
+                <Link href="/projects" className="text-[#E11D2E] hover:underline">Projects</Link>
                 <span>›</span>
                 <span className="text-slate-700">{project.name}</span>
               </nav>
@@ -102,17 +102,17 @@ export default async function ProjectDetailPage({
                   <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
                     {project.name}
                   </h1>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#291BB0]/10 text-[#291BB0] text-[11px] font-bold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#CE0000]/10 text-[#CE0000] text-[11px] font-bold">
                     {project.badge}
                   </span>
                 </div>
                 {project.builder_name && (
                   <p className="text-xs font-semibold text-slate-600 mt-1">
-                    By <span className="text-[#F04B42] font-bold">{project.builder_name}</span>
+                    By <span className="text-[#E11D2E] font-bold">{project.builder_name}</span>
                   </p>
                 )}
                 <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-[#F04B42]" />
+                  <MapPin className="w-3.5 h-3.5 text-[#E11D2E]" />
                   {project.locality}, Rajasthan, India
                 </p>
               </div>
@@ -126,7 +126,7 @@ export default async function ProjectDetailPage({
                 </p>
                 <a
                   href="#contact-seller"
-                  className="px-5 py-2 rounded-lg bg-[#F04B42] hover:bg-[#D93B32] text-white text-xs font-extrabold shadow-sm transition-colors"
+                  className="px-5 py-2 rounded-lg bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-extrabold shadow-sm transition-colors"
                 >
                   Contact Developer
                 </a>
@@ -173,7 +173,7 @@ export default async function ProjectDetailPage({
               <a
                 key={t.href}
                 href={t.href}
-                className="py-3.5 whitespace-nowrap border-b-2 border-transparent hover:border-[#F04B42] hover:text-[#F04B42] transition-colors"
+                className="py-3.5 whitespace-nowrap border-b-2 border-transparent hover:border-[#E11D2E] hover:text-[#E11D2E] transition-colors"
               >
                 {t.label}
               </a>
@@ -260,7 +260,7 @@ export default async function ProjectDetailPage({
                 <div className="pt-2 text-center">
                   <a
                     href="#contact-seller"
-                    className="inline-block px-6 py-2.5 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-xs font-extrabold shadow-sm"
+                    className="inline-block px-6 py-2.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-extrabold shadow-sm"
                   >
                     Ask For Details
                   </a>
@@ -304,25 +304,25 @@ export default async function ProjectDetailPage({
                 {Object.keys(specs).length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {specs.flooring && (
-                      <div className="p-3.5 rounded-2xl bg-[#F5F6FB]">
+                      <div className="p-3.5 rounded-2xl bg-[#F7F7F8]">
                         <div className="text-[11px] font-bold uppercase text-slate-400">Flooring</div>
                         <div className="text-xs font-extrabold text-slate-900 mt-0.5">{specs.flooring}</div>
                       </div>
                     )}
                     {specs.fittings && (
-                      <div className="p-3.5 rounded-2xl bg-[#F5F6FB]">
+                      <div className="p-3.5 rounded-2xl bg-[#F7F7F8]">
                         <div className="text-[11px] font-bold uppercase text-slate-400">Fittings</div>
                         <div className="text-xs font-extrabold text-slate-900 mt-0.5">{specs.fittings}</div>
                       </div>
                     )}
                     {specs.walls && (
-                      <div className="p-3.5 rounded-2xl bg-[#F5F6FB]">
+                      <div className="p-3.5 rounded-2xl bg-[#F7F7F8]">
                         <div className="text-[11px] font-bold uppercase text-slate-400">Walls</div>
                         <div className="text-xs font-extrabold text-slate-900 mt-0.5">{specs.walls}</div>
                       </div>
                     )}
                     {specs.furnished_type && (
-                      <div className="p-3.5 rounded-2xl bg-[#F5F6FB]">
+                      <div className="p-3.5 rounded-2xl bg-[#F7F7F8]">
                         <div className="text-[11px] font-bold uppercase text-slate-400">Furnishing</div>
                         <div className="text-xs font-extrabold text-slate-900 mt-0.5">{specs.furnished_type}</div>
                       </div>
@@ -353,7 +353,7 @@ export default async function ProjectDetailPage({
               {/* 6. Brochure */}
               <div id="brochure" className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-sm scroll-mt-24">
                 <h2 className="text-lg font-extrabold text-slate-900">{project.name} Brochure</h2>
-                <div className="rounded-2xl border border-slate-200 bg-[#F5F6FB] p-6 flex flex-col items-center text-center gap-3">
+                <div className="rounded-2xl border border-slate-200 bg-[#F7F7F8] p-6 flex flex-col items-center text-center gap-3">
                   <img
                     src={images[0]}
                     alt={`${project.name} Brochure Preview`}
@@ -364,7 +364,7 @@ export default async function ProjectDetailPage({
                       href={project.brochre_image}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#291BB0] hover:bg-[#1E138B] text-white text-xs font-extrabold shadow-sm"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold shadow-sm"
                     >
                       <FileDown className="w-4 h-4" />
                       Download Brochure
@@ -372,7 +372,7 @@ export default async function ProjectDetailPage({
                   ) : (
                     <a
                       href="#contact-seller"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[#F04B42] text-[#F04B42] hover:bg-[#F04B42] hover:text-white text-xs font-extrabold transition-colors"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[#E11D2E] text-[#E11D2E] hover:bg-[#E11D2E] hover:text-white text-xs font-extrabold transition-colors"
                     >
                       <FileDown className="w-4 h-4" />
                       Request Official Brochure
@@ -388,7 +388,7 @@ export default async function ProjectDetailPage({
                     {project.builder_name} Developer Information
                   </h2>
                   <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                    <div className="w-14 h-14 rounded-2xl bg-[#291BB0]/10 text-[#291BB0] flex items-center justify-center shrink-0">
+                    <div className="w-14 h-14 rounded-2xl bg-[#CE0000]/10 text-[#CE0000] flex items-center justify-center shrink-0">
                       <UserRound className="w-7 h-7" />
                     </div>
                     <div className="space-y-1">

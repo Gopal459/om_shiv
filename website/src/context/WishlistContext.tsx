@@ -14,7 +14,7 @@ const WishlistContext = createContext<WishlistContextValue>({
   isWishlisted: () => false,
 });
 
-const STORAGE_KEY = 'alwarmap_wishlist_ids';
+const STORAGE_KEY = 'Propira_wishlist_ids';
 
 export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [wishlistIds, setWishlistIds] = useState<number[]>([]);

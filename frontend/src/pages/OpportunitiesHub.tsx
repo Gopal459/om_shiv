@@ -928,9 +928,9 @@ export const OpportunitiesHub: React.FC = () => {
   const chartData = useMemo(() => {
     const cb = dashboard.chart_breakdown;
     return [
-      { name: 'Total', value: cb.total, color: '#291BB0' },
+      { name: 'Total', value: cb.total, color: '#CE0000' },
       { name: 'Open', value: cb.open, color: '#0ea5e9' },
-      { name: 'Disqualified', value: cb.disqualified, color: '#F04B42' },
+      { name: 'Disqualified', value: cb.disqualified, color: '#E11D2E' },
       { name: 'Qual. Propira', value: cb.qualified_propira, color: '#f59e0b' },
       { name: 'Qual. Other', value: cb.qualified_other, color: '#8b5cf6' },
       { name: 'Closed', value: cb.closed, color: '#10b981' },
@@ -992,7 +992,7 @@ export const OpportunitiesHub: React.FC = () => {
               <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
                 Opportunities &amp; Deal Pipeline
               </h1>
-              <span className="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-[#291BB0]/10 text-[#291BB0] dark:bg-indigo-500/20 dark:text-indigo-300 border border-[#291BB0]/20">
+              <span className="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-[#CE0000]/10 text-[#CE0000] dark:bg-indigo-500/20 dark:text-indigo-300 border border-[#CE0000]/20">
                 360° Matching
               </span>
             </div>
@@ -1010,7 +1010,7 @@ export const OpportunitiesHub: React.FC = () => {
                   setSourceLeadPrefill(null);
                   setFormModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Create Opportunity
@@ -1023,7 +1023,7 @@ export const OpportunitiesHub: React.FC = () => {
                 disabled={exporting}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5 text-[#291BB0] dark:text-indigo-400" />
+                <Download className="w-3.5 h-3.5 text-[#CE0000] dark:text-indigo-400" />
                 {exporting ? 'Exporting...' : 'Export Excel'}
               </button>
             )}
@@ -1047,7 +1047,7 @@ export const OpportunitiesHub: React.FC = () => {
                 key: 'today' as OpportunityTab,
                 label: 'Today',
                 value: dashboard.counts.today,
-                accent: 'text-[#291BB0] dark:text-indigo-300',
+                accent: 'text-[#CE0000] dark:text-indigo-300',
               },
               {
                 key: 'missing' as OpportunityTab,
@@ -1055,7 +1055,7 @@ export const OpportunitiesHub: React.FC = () => {
                 value: dashboard.counts.missing,
                 accent:
                   dashboard.counts.missing > 0
-                    ? 'text-[#F04B42] dark:text-red-400'
+                    ? 'text-[#E11D2E] dark:text-red-400'
                     : 'text-slate-700 dark:text-slate-200',
                 alert: dashboard.counts.missing > 0,
               },
@@ -1086,10 +1086,10 @@ export const OpportunitiesHub: React.FC = () => {
                   onClick={() => setActiveTab(kpi.key)}
                   className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
                     kpi.alert
-                      ? 'bg-amber-50/70 dark:bg-rose-950/30 border-[#F04B42]/40 hover:border-[#F04B42]'
+                      ? 'bg-amber-50/70 dark:bg-rose-950/30 border-[#E11D2E]/40 hover:border-[#E11D2E]'
                       : isSelected
-                      ? 'bg-[#291BB0]/5 dark:bg-[#291BB0]/20 border-[#291BB0]/50'
-                      : 'bg-slate-50/70 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-[#291BB0]/40'
+                      ? 'bg-[#CE0000]/5 dark:bg-[#CE0000]/20 border-[#CE0000]/50'
+                      : 'bg-slate-50/70 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-[#CE0000]/40'
                   }`}
                 >
                   <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
@@ -1150,8 +1150,8 @@ export const OpportunitiesHub: React.FC = () => {
                 onClick={() => setActiveTab(t.key)}
                 className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-[#291BB0] hover:bg-[#1f138e] text-white border-[#291BB0] shadow-sm'
-                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#291BB0]/40'
+                    ? 'bg-[#CE0000] hover:bg-[#A60000] text-white border-[#CE0000] shadow-sm'
+                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#CE0000]/40'
                 }`}
               >
                 <span>{t.label}</span>
@@ -1160,7 +1160,7 @@ export const OpportunitiesHub: React.FC = () => {
                     isActive
                       ? 'bg-white/20 text-white'
                       : isMissingAlert
-                      ? 'bg-[#F04B42] text-white'
+                      ? 'bg-[#E11D2E] text-white'
                       : 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
                   }`}
                 >
@@ -1212,7 +1212,7 @@ export const OpportunitiesHub: React.FC = () => {
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="Search code, name, mobile, locality..."
-                  className="w-full pl-8 pr-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#291BB0]/40"
+                  className="w-full pl-8 pr-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#CE0000]/40"
                 />
               </div>
 
@@ -1223,8 +1223,8 @@ export const OpportunitiesHub: React.FC = () => {
                   title={isListening ? 'Stop voice search' : 'Voice Search'}
                   className={`p-2 rounded-xl border transition-all cursor-pointer ${
                     isListening
-                      ? 'bg-[#F04B42] text-white border-[#F04B42] animate-pulse'
-                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-[#291BB0]'
+                      ? 'bg-[#E11D2E] text-white border-[#E11D2E] animate-pulse'
+                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-[#CE0000]'
                   }`}
                 >
                   {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -1241,7 +1241,7 @@ export const OpportunitiesHub: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSearchInput('')}
-                  className="text-[#291BB0] dark:text-indigo-400 hover:underline font-medium"
+                  className="text-[#CE0000] dark:text-indigo-400 hover:underline font-medium"
                 >
                   Clear search
                 </button>
@@ -1253,7 +1253,7 @@ export const OpportunitiesHub: React.FC = () => {
           <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[68vh] overflow-y-auto">
             {listLoading && items.length === 0 && (
               <div className="py-12 flex items-center justify-center text-xs text-slate-400">
-                <Loader2 className="w-4 h-4 animate-spin mr-2 text-[#291BB0]" />
+                <Loader2 className="w-4 h-4 animate-spin mr-2 text-[#CE0000]" />
                 Loading opportunities...
               </div>
             )}
@@ -1286,14 +1286,14 @@ export const OpportunitiesHub: React.FC = () => {
                   onClick={() => setSelectedId(item.opportunity_id)}
                   className={`w-full text-left p-3.5 transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-[#291BB0]/5 dark:bg-[#291BB0]/20 border-l-4 border-[#291BB0]'
+                      ? 'bg-[#CE0000]/5 dark:bg-[#CE0000]/20 border-l-4 border-[#CE0000]'
                       : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 border-l-4 border-transparent'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] font-mono font-bold text-[#291BB0] dark:text-indigo-300">
+                        <span className="text-[10px] font-mono font-bold text-[#CE0000] dark:text-indigo-300">
                           {item.opportunity_code}
                         </span>
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold">
@@ -1319,7 +1319,7 @@ export const OpportunitiesHub: React.FC = () => {
                     </span>
                     {firstLocality && (
                       <span className="inline-flex items-center gap-1 truncate max-w-[160px]">
-                        <MapPin className="w-3 h-3 text-[#F04B42] flex-shrink-0" />
+                        <MapPin className="w-3 h-3 text-[#E11D2E] flex-shrink-0" />
                         <span className="truncate">
                           {firstLocality}
                           {extraLocs}
@@ -1355,7 +1355,7 @@ export const OpportunitiesHub: React.FC = () => {
         <div className="lg:col-span-7 xl:col-span-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm min-h-[520px]">
           {detailLoading && !detail && (
             <div className="py-24 flex items-center justify-center text-xs text-slate-400">
-              <Loader2 className="w-5 h-5 animate-spin mr-2 text-[#291BB0]" />
+              <Loader2 className="w-5 h-5 animate-spin mr-2 text-[#CE0000]" />
               Loading 360° opportunity profile...
             </div>
           )}
@@ -1378,7 +1378,7 @@ export const OpportunitiesHub: React.FC = () => {
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-[#291BB0]/10 text-[#291BB0] dark:bg-indigo-500/20 dark:text-indigo-300">
+                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-[#CE0000]/10 text-[#CE0000] dark:bg-indigo-500/20 dark:text-indigo-300">
                       {detail.opportunity_code}
                     </span>
                     <span
@@ -1396,7 +1396,7 @@ export const OpportunitiesHub: React.FC = () => {
                     {detail.source_lead_id && (
                       <Link
                         to={`/leads/${encodeURIComponent(detail.source_lead_id)}`}
-                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-[#291BB0] dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-700"
+                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-[#CE0000] dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-700"
                       >
                         <ExternalLink className="w-3 h-3" />
                         Lead: {detail.source_lead_id}
@@ -1432,7 +1432,7 @@ export const OpportunitiesHub: React.FC = () => {
                   <a
                     href={`tel:${detail.mobile}`}
                     onClick={handleCallUser}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-semibold shadow-sm transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-semibold shadow-sm transition-colors"
                   >
                     <PhoneCall className="w-3.5 h-3.5" />
                     Call User
@@ -1462,7 +1462,7 @@ export const OpportunitiesHub: React.FC = () => {
                     title={isLocked ? 'Locked — Reopen required' : 'Change Status / Deal Schedule'}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#291BB0] dark:text-indigo-400" />
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#CE0000] dark:text-indigo-400" />
                     Status / Deal
                   </button>
                 )}
@@ -1552,7 +1552,7 @@ export const OpportunitiesHub: React.FC = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Contact & Client Type */}
                 <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#291BB0] dark:text-indigo-400">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#CE0000] dark:text-indigo-400">
                     <User className="w-3.5 h-3.5" />
                     Client &amp; Contact
                   </div>
@@ -1589,7 +1589,7 @@ export const OpportunitiesHub: React.FC = () => {
 
                 {/* Property Preferences & Budget */}
                 <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#291BB0] dark:text-indigo-400">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#CE0000] dark:text-indigo-400">
                     <IndianRupee className="w-3.5 h-3.5" />
                     Property &amp; Budget
                   </div>
@@ -1603,7 +1603,7 @@ export const OpportunitiesHub: React.FC = () => {
                     </div>
                     <div>
                       <span className="text-[10px] uppercase text-slate-400 font-semibold">Budget</span>
-                      <p className="font-bold text-[#291BB0] dark:text-indigo-300">
+                      <p className="font-bold text-[#CE0000] dark:text-indigo-300">
                         {formatBudgetRange(detail.budget_from, detail.budget_to)}
                       </p>
                     </div>
@@ -1639,7 +1639,7 @@ export const OpportunitiesHub: React.FC = () => {
 
                 {/* Target Localities */}
                 <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#291BB0] dark:text-indigo-400">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#CE0000] dark:text-indigo-400">
                     <MapPin className="w-3.5 h-3.5" />
                     Preferred Localities ({detail.locations?.length || 0})
                   </div>
@@ -1662,7 +1662,7 @@ export const OpportunitiesHub: React.FC = () => {
                               target="_blank"
                               rel="noreferrer"
                               title={`Lat: ${loc.latitude}, Lng: ${loc.longitude}`}
-                              className="text-[#291BB0] dark:text-indigo-400 hover:underline inline-flex items-center"
+                              className="text-[#CE0000] dark:text-indigo-400 hover:underline inline-flex items-center"
                             >
                               <ExternalLink className="w-3 h-3" />
                             </a>
@@ -1677,7 +1677,7 @@ export const OpportunitiesHub: React.FC = () => {
 
                 {/* Assignment & Remarks */}
                 <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-2.5">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#291BB0] dark:text-indigo-400">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#CE0000] dark:text-indigo-400">
                     <UserCheck className="w-3.5 h-3.5" />
                     Assignment &amp; Remarks
                   </div>
@@ -1765,7 +1765,7 @@ export const OpportunitiesHub: React.FC = () => {
                   className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
                 >
                   <span className="flex items-center gap-2">
-                    <History className="w-4 h-4 text-[#291BB0] dark:text-indigo-400" />
+                    <History className="w-4 h-4 text-[#CE0000] dark:text-indigo-400" />
                     Activity &amp; Reschedule Timeline ({timelineEntries.length})
                   </span>
                   {historyOpen ? (
@@ -1787,7 +1787,7 @@ export const OpportunitiesHub: React.FC = () => {
                         >
                           <div
                             className={`mt-1 w-2 h-2 rounded-full flex-shrink-0 ${
-                              entry.kind === 'reschedule' ? 'bg-amber-500' : 'bg-[#291BB0]'
+                              entry.kind === 'reschedule' ? 'bg-amber-500' : 'bg-[#CE0000]'
                             }`}
                           />
                           <div className="flex-1 min-w-0">
@@ -1873,7 +1873,7 @@ export const OpportunitiesHub: React.FC = () => {
 
             <div className="p-5 max-h-[80vh] overflow-y-auto">
               {modalError && (
-                <div className="mb-4 flex items-start gap-2.5 p-3 rounded-xl bg-[#F04B42]/10 border border-[#F04B42]/30 text-[#F04B42] text-xs">
+                <div className="mb-4 flex items-start gap-2.5 p-3 rounded-xl bg-[#E11D2E]/10 border border-[#E11D2E]/30 text-[#E11D2E] text-xs">
                   <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />
                   <span>{modalError}</span>
                 </div>
@@ -1885,7 +1885,7 @@ export const OpportunitiesHub: React.FC = () => {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                        Next Date <span className="text-[#F04B42]">*</span>
+                        Next Date <span className="text-[#E11D2E]">*</span>
                       </label>
                       <input
                         type="date"
@@ -1897,7 +1897,7 @@ export const OpportunitiesHub: React.FC = () => {
                     </div>
                     <div>
                       <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                        Next Time <span className="text-[#F04B42]">*</span>
+                        Next Time <span className="text-[#E11D2E]">*</span>
                       </label>
                       <input
                         type="time"
@@ -1922,7 +1922,7 @@ export const OpportunitiesHub: React.FC = () => {
                   </div>
                   <div>
                     <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                      Remark <span className="text-[#F04B42]">*</span>
+                      Remark <span className="text-[#E11D2E]">*</span>
                     </label>
                     <textarea
                       rows={3}
@@ -1944,7 +1944,7 @@ export const OpportunitiesHub: React.FC = () => {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="px-4 py-2 rounded-lg bg-[#291BB0] hover:bg-[#1f138e] text-white font-semibold disabled:opacity-60"
+                      className="px-4 py-2 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white font-semibold disabled:opacity-60"
                     >
                       {submitting ? 'Saving...' : 'Save Reschedule'}
                     </button>
@@ -1974,7 +1974,7 @@ export const OpportunitiesHub: React.FC = () => {
                   {stStatus === 2 && (
                     <div>
                       <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                        Disqualification Reason <span className="text-[#F04B42]">*</span>
+                        Disqualification Reason <span className="text-[#E11D2E]">*</span>
                       </label>
                       <select
                         value={stDisqReason}
@@ -1995,7 +1995,7 @@ export const OpportunitiesHub: React.FC = () => {
                       <div className="grid grid-cols-2 gap-3">
                         <div>
                           <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                            Deal Date <span className="text-[#F04B42]">*</span>
+                            Deal Date <span className="text-[#E11D2E]">*</span>
                           </label>
                           <input
                             type="date"
@@ -2007,7 +2007,7 @@ export const OpportunitiesHub: React.FC = () => {
                         </div>
                         <div>
                           <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                            Registry Date <span className="text-[#F04B42]">*</span>
+                            Registry Date <span className="text-[#E11D2E]">*</span>
                           </label>
                           <input
                             type="date"
@@ -2024,7 +2024,7 @@ export const OpportunitiesHub: React.FC = () => {
                           type="checkbox"
                           checked={stIsPropira}
                           onChange={(e) => setStIsPropira(e.target.checked)}
-                          className="rounded border-slate-300 text-[#291BB0]"
+                          className="rounded border-slate-300 text-[#CE0000]"
                         />
                         Propira Inventory Property
                       </label>
@@ -2158,7 +2158,7 @@ export const OpportunitiesHub: React.FC = () => {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="px-4 py-2 rounded-lg bg-[#291BB0] hover:bg-[#1f138e] text-white font-semibold disabled:opacity-60"
+                      className="px-4 py-2 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white font-semibold disabled:opacity-60"
                     >
                       {submitting ? 'Updating...' : 'Update Status'}
                     </button>
@@ -2229,7 +2229,7 @@ export const OpportunitiesHub: React.FC = () => {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="px-4 py-2 rounded-lg bg-[#291BB0] hover:bg-[#1f138e] text-white font-semibold disabled:opacity-60"
+                      className="px-4 py-2 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white font-semibold disabled:opacity-60"
                     >
                       {submitting ? 'Transferring...' : 'Transfer Opportunity'}
                     </button>

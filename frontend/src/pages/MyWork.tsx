@@ -213,7 +213,7 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="p-2 rounded-xl bg-[#291BB0]/10 text-[#291BB0] dark:text-indigo-300 border border-[#291BB0]/20">
+            <span className="p-2 rounded-xl bg-[#CE0000]/10 text-[#CE0000] dark:text-indigo-300 border border-[#CE0000]/20">
               <Rocket className="w-5 h-5" />
             </span>
             <h1 className="text-xl sm:text-2xl font-display font-black text-slate-900 dark:text-white tracking-tight">
@@ -234,7 +234,7 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
               onClick={() => setViewMode('KANBAN')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                 viewMode === 'KANBAN'
-                  ? 'bg-white dark:bg-slate-900 text-[#291BB0] dark:text-indigo-300 shadow-xs'
+                  ? 'bg-white dark:bg-slate-900 text-[#CE0000] dark:text-indigo-300 shadow-xs'
                   : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -247,7 +247,7 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
               onClick={() => setViewMode('TABLE')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                 viewMode === 'TABLE'
-                  ? 'bg-white dark:bg-slate-900 text-[#291BB0] dark:text-indigo-300 shadow-xs'
+                  ? 'bg-white dark:bg-slate-900 text-[#CE0000] dark:text-indigo-300 shadow-xs'
                   : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -260,7 +260,7 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
               onClick={() => setViewMode('GROUPED')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                 viewMode === 'GROUPED'
-                  ? 'bg-white dark:bg-slate-900 text-[#291BB0] dark:text-indigo-300 shadow-xs'
+                  ? 'bg-white dark:bg-slate-900 text-[#CE0000] dark:text-indigo-300 shadow-xs'
                   : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -277,9 +277,9 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
             }}
             disabled={refreshing || groupedLoading}
             title="Refresh Leads"
-            className="p-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:text-[#291BB0] transition-colors shadow-xs"
+            className="p-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:text-[#CE0000] transition-colors shadow-xs"
           >
-            <RefreshCw className={`w-4 h-4 ${refreshing || groupedLoading ? 'animate-spin text-[#291BB0]' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${refreshing || groupedLoading ? 'animate-spin text-[#CE0000]' : ''}`} />
           </button>
 
           {/* Bulk Import & Create Lead */}
@@ -289,15 +289,15 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
                 onClick={() => setIsImportOpen(true)}
                 className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all shadow-xs"
               >
-                <FileSpreadsheet className="w-4 h-4 text-[#291BB0] dark:text-indigo-400" />
+                <FileSpreadsheet className="w-4 h-4 text-[#CE0000] dark:text-indigo-400" />
                 <span>Import Leads</span>
               </button>
 
               <button
                 onClick={() => setIsCreateOpen(true)}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold transition-all shadow-md shadow-[#291BB0]/25 active:scale-95"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold transition-all shadow-md shadow-[#CE0000]/25 active:scale-95"
               >
-                <PlusCircle className="w-4 h-4 text-[#F04B42]" />
+                <PlusCircle className="w-4 h-4 text-[#E11D2E]" />
                 <span>+ Create Lead</span>
               </button>
             </>
@@ -319,8 +319,8 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
               onClick={() => handleTypeTabChange(tab.id)}
               className={`flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-bold transition-all border ${
                 activeType === tab.id
-                  ? 'bg-[#291BB0] text-white border-[#291BB0] shadow-sm shadow-[#291BB0]/20'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-[#291BB0]/40'
+                  ? 'bg-[#CE0000] text-white border-[#CE0000] shadow-sm shadow-[#CE0000]/20'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-[#CE0000]/40'
               }`}
             >
               <span>{tab.label}</span>
@@ -368,10 +368,10 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
                 value={groupSearch}
                 onChange={(e) => setGroupSearch(e.target.value)}
                 placeholder="Search customer by name, mobile, property code or locality..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20"
+                className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20"
               />
             </div>
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#291BB0]/10 text-[#291BB0] dark:text-indigo-300 border border-[#291BB0]/20 text-[11px] font-bold">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#CE0000]/10 text-[#CE0000] dark:text-indigo-300 border border-[#CE0000]/20 text-[11px] font-bold">
               <Layers className="w-3.5 h-3.5" />
               <span>{groupedData.length} customer groups</span>
             </div>

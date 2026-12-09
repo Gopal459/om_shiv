@@ -1,17 +1,22 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import base64
 import hashlib
+import hmac
 import json
 import os
 import secrets
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlencode
 
+import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.redis_client import cache_delete_prefix, cache_get_json, cache_set_json
 from app.models.identity import WebsiteUser
@@ -269,6 +274,7 @@ async def list_public_properties(
     looking_type: Optional[int] = Query(None, description="1=Residential, 2=Commercial, 3=Agri, 4=Industrial"),
     looking_types: Optional[str] = Query(None, description="Comma-separated looking_type values"),
     looking_subcat_type: Optional[int] = Query(None),
+    looking_subcat_types: Optional[str] = Query(None, description="Comma-separated looking_subcat_type values"),
     transaction_type: Optional[int] = Query(None, description="1=Resale, 2=New Property"),
     source_type: Optional[int] = Query(None, description="1=Agent, 2=Owner, 3=Builder"),
     bhk: Optional[int] = Query(None, description="1, 2, 3, or 4 (4+ BHK)"),
@@ -287,7 +293,7 @@ async def list_public_properties(
     response: Response = None,
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
-    """Return live, verified, non-PII properties for the public AlwarMap.com website."""
+    """Return live, verified, non-PII properties for the public Propira.com website."""
     if response is not None:
         response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=300"
 
@@ -296,6 +302,7 @@ async def list_public_properties(
         "looking_type": looking_type,
         "looking_types": looking_types,
         "looking_subcat_type": looking_subcat_type,
+        "looking_subcat_types": looking_subcat_types,
         "transaction_type": transaction_type,
         "source_type": source_type,
         "bhk": bhk,
@@ -334,7 +341,11 @@ async def list_public_properties(
             conditions.append(TblProperty.looking_type.in_(lt_ids))
     elif looking_type is not None:
         conditions.append(TblProperty.looking_type == looking_type)
-    if looking_subcat_type is not None:
+    if looking_subcat_types:
+        sc_ids = [int(x.strip()) for x in looking_subcat_types.split(",") if x.strip().isdigit()]
+        if sc_ids:
+            conditions.append(TblProperty.looking_subcat_type.in_(sc_ids))
+    elif looking_subcat_type is not None:
         conditions.append(TblProperty.looking_subcat_type == looking_subcat_type)
     if transaction_type is not None:
         conditions.append(TblProperty.transaction_type == transaction_type)
@@ -524,8 +535,8 @@ async def verify_whatsapp_otp(
             is_opted_in=True,
             source="WEBSITE_SIGNUP",
         )
-    name = (payload.full_name or record.get("full_name") or f"AlwarMap User {mobile[-4:]}").strip()
-    email_val = (payload.email or f"user{mobile[-4:]}@alwarmap.com").strip()
+    name = (payload.full_name or record.get("full_name") or f"Propira User {mobile[-4:]}").strip()
+    email_val = (payload.email or f"user{mobile[-4:]}@Propira.com").strip()
     user_uid = f"USR-{mobile[-6:]}"
 
     existing_user = (
@@ -571,23 +582,45 @@ async def verify_whatsapp_otp(
     }
 
 
-@router.post("/auth/social", status_code=status.HTTP_200_OK)
-async def social_auth_login(
-    payload: SocialAuthRequest,
-    db: AsyncSession = Depends(get_db),
-) -> Dict[str, Any]:
-    """Authenticate a website member via Google or Facebook."""
-    provider = payload.provider.strip().lower()
-    if provider not in {"google", "facebook"}:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Unsupported provider. Use google or facebook.",
-        )
-    default_name = "Google User" if provider == "google" else "Facebook User"
-    name = (payload.full_name or default_name).strip()
-    email = (payload.email or f"{provider}.member@alwarmap.com").strip()
-    user_uid = f"USR-{provider[:2].upper()}-{secrets.randbelow(9000) + 1000}"
+class OAuthExchangeRequest(BaseModel):
+    code: str = Field(..., min_length=1)
+    state: str = Field(..., min_length=1)
+    redirect_uri: str = Field(..., min_length=5)
 
+
+def _sign_oauth_state(payload_dict: Dict[str, Any]) -> str:
+    raw = json.dumps(payload_dict, separators=(",", ":")).encode("utf-8")
+    b64 = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    sig = hmac.new(settings.SECRET_KEY.encode("utf-8"), b64.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{b64}.{sig}"
+
+
+def _verify_oauth_state(state_token: str, expected_provider: str) -> Dict[str, Any]:
+    if "." not in state_token:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid OAuth state format.")
+    b64, sig = state_token.rsplit(".", 1)
+    expected_sig = hmac.new(settings.SECRET_KEY.encode("utf-8"), b64.encode("ascii"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected_sig):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid OAuth state signature.")
+    padded = b64 + "=" * (-len(b64) % 4)
+    try:
+        data = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Malformed OAuth state.")
+    if data.get("provider") != expected_provider:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OAuth provider mismatch.")
+    if int(datetime.now(timezone.utc).timestamp()) > int(data.get("exp", 0)):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OAuth session expired. Please try again.")
+    return data
+
+
+async def _upsert_social_website_user(
+    db: AsyncSession,
+    provider: str,
+    name: str,
+    email: str,
+) -> Dict[str, Any]:
+    user_uid = f"USR-{provider[:2].upper()}-{secrets.randbelow(9000) + 1000}"
     existing_user = (
         await db.execute(
             select(WebsiteUser).where(func.lower(WebsiteUser.email) == email.lower()).limit(1)
@@ -626,6 +659,155 @@ async def social_auth_login(
             "whatsapp_verified": False,
         },
     }
+
+
+@router.get("/auth/oauth/{provider}/start", status_code=status.HTTP_200_OK)
+async def oauth_start(
+    provider: str,
+    redirect_uri: Optional[str] = Query(None),
+) -> Dict[str, Any]:
+    """Generate Google or Facebook OAuth 2.0 authorization URL with signed state."""
+    prov = provider.strip().lower()
+    if prov not in {"google", "facebook"}:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unsupported OAuth provider.")
+
+    cb_uri = (redirect_uri or f"{settings.PUBLIC_WEBSITE_URL.rstrip('/')}/auth/callback").strip()
+    state_token = _sign_oauth_state(
+        {
+            "provider": prov,
+            "redirect_uri": cb_uri,
+            "nonce": secrets.token_hex(8),
+            "exp": int((datetime.now(timezone.utc) + timedelta(minutes=10)).timestamp()),
+        }
+    )
+
+    if prov == "google":
+        client_id = (getattr(settings, "GOOGLE_CLIENT_ID", "") or os.environ.get("GOOGLE_CLIENT_ID", "")).strip()
+        if not client_id:
+            return {
+                "configured": False,
+                "provider": prov,
+                "detail": "Google OAuth is not configured yet. Please set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in backend/.env.",
+            }
+        qs = urlencode(
+            {
+                "client_id": client_id,
+                "redirect_uri": cb_uri,
+                "response_type": "code",
+                "scope": "openid email profile",
+                "access_type": "online",
+                "prompt": "select_account",
+                "state": state_token,
+            }
+        )
+        return {"configured": True, "provider": prov, "state": state_token, "auth_url": f"https://accounts.google.com/o/oauth2/v2/auth?{qs}"}
+
+    fb_app_id = (getattr(settings, "FACEBOOK_APP_ID", "") or os.environ.get("FACEBOOK_APP_ID", "")).strip()
+    if not fb_app_id:
+        return {
+            "configured": False,
+            "provider": prov,
+            "detail": "Facebook OAuth is not configured yet. Please set FACEBOOK_APP_ID and FACEBOOK_APP_SECRET in backend/.env.",
+        }
+    qs = urlencode(
+        {
+            "client_id": fb_app_id,
+            "redirect_uri": cb_uri,
+            "response_type": "code",
+            "scope": "email,public_profile",
+            "state": state_token,
+        }
+    )
+    return {"configured": True, "provider": prov, "state": state_token, "auth_url": f"https://www.facebook.com/v21.0/dialog/oauth?{qs}"}
+
+
+@router.post("/auth/oauth/{provider}/exchange", status_code=status.HTTP_200_OK)
+async def oauth_exchange(
+    provider: str,
+    payload: OAuthExchangeRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Exchange OAuth authorization code for verified Google/Facebook user profile & login session."""
+    prov = provider.strip().lower()
+    if prov not in {"google", "facebook"}:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Unsupported OAuth provider.")
+
+    _verify_oauth_state(payload.state, prov)
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        if prov == "google":
+            client_id = (getattr(settings, "GOOGLE_CLIENT_ID", "") or os.environ.get("GOOGLE_CLIENT_ID", "")).strip()
+            client_secret = (getattr(settings, "GOOGLE_CLIENT_SECRET", "") or os.environ.get("GOOGLE_CLIENT_SECRET", "")).strip()
+            if not client_id or not client_secret:
+                raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Google OAuth credentials missing.")
+            token_res = await client.post(
+                "https://oauth2.googleapis.com/token",
+                data={
+                    "code": payload.code,
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "redirect_uri": payload.redirect_uri,
+                    "grant_type": "authorization_code",
+                },
+            )
+            if token_res.status_code != 200:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Google token exchange failed.")
+            access_token = token_res.json().get("access_token")
+            profile_res = await client.get(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            if profile_res.status_code != 200:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Could not fetch Google profile.")
+            profile = profile_res.json()
+            name = (profile.get("name") or "Google User").strip()
+            email = (profile.get("email") or f"google_{profile.get('sub', 'user')}@propira.com").strip()
+            return await _upsert_social_website_user(db, prov, name, email)
+
+        fb_app_id = (getattr(settings, "FACEBOOK_APP_ID", "") or os.environ.get("FACEBOOK_APP_ID", "")).strip()
+        fb_secret = (getattr(settings, "FACEBOOK_APP_SECRET", "") or os.environ.get("FACEBOOK_APP_SECRET", "")).strip()
+        if not fb_app_id or not fb_secret:
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Facebook OAuth credentials missing.")
+        token_res = await client.get(
+            "https://graph.facebook.com/v21.0/oauth/access_token",
+            params={
+                "client_id": fb_app_id,
+                "client_secret": fb_secret,
+                "redirect_uri": payload.redirect_uri,
+                "code": payload.code,
+            },
+        )
+        if token_res.status_code != 200:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Facebook token exchange failed.")
+        access_token = token_res.json().get("access_token")
+        profile_res = await client.get(
+            "https://graph.facebook.com/v21.0/me",
+            params={"fields": "id,name,email", "access_token": access_token},
+        )
+        if profile_res.status_code != 200:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Could not fetch Facebook profile.")
+        profile = profile_res.json()
+        name = (profile.get("name") or "Facebook User").strip()
+        email = (profile.get("email") or f"fb_{profile.get('id', 'user')}@propira.com").strip()
+        return await _upsert_social_website_user(db, prov, name, email)
+
+
+@router.post("/auth/social", status_code=status.HTTP_200_OK)
+async def social_auth_login(
+    payload: SocialAuthRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Authenticate a website member via Google or Facebook."""
+    provider = payload.provider.strip().lower()
+    if provider not in {"google", "facebook"}:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Unsupported provider. Use google or facebook.",
+        )
+    default_name = "Google User" if provider == "google" else "Facebook User"
+    name = (payload.full_name or default_name).strip()
+    email = (payload.email or f"{provider}.member@Propira.com").strip()
+    return await _upsert_social_website_user(db, provider, name, email)
 
 
 @router.post("/auth/delete-account", status_code=status.HTTP_200_OK)
@@ -816,7 +998,7 @@ async def submit_public_property(
         "propertyid_no": prop.propertyid_no,
         "property_type": prop.property_type,
         "status": "Pending Admin Verification",
-        "message": "Your property has been submitted to the AlwarMap verification queue.",
+        "message": "Your property has been submitted to the Propira verification queue.",
     }
 
 

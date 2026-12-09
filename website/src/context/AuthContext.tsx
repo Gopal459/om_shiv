@@ -71,7 +71,7 @@ const AuthContext = createContext<AuthContextValue>({
   logout: () => {},
 });
 
-const AUTH_KEY = 'alwarmap_member_auth';
+const AUTH_KEY = 'Propira_member_auth';
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<WebsiteUser | null>(null);
@@ -127,7 +127,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           newUser.provider === 'whatsapp'
             ? 'WhatsApp OTP Verified'
             : `Signed in with ${newUser.provider === 'google' ? 'Google' : 'Facebook'}`,
-        desc: `Welcome to AlwarMap.com, ${newUser.name}! Your account is active.`,
+        desc: `Welcome to Propira.com, ${newUser.name}! Your account is active.`,
         time: 'Just now',
         unread: true,
       },
@@ -163,7 +163,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       {
         id: Date.now() + 1,
         title: 'Property Submitted for Verification',
-        desc: `${item.title} in ${item.locality} has been sent to our AlwarMap verification team.`,
+        desc: `${item.title} in ${item.locality} has been sent to our Propira verification team.`,
         time: 'Just now',
         unread: true,
       },

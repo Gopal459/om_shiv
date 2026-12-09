@@ -58,7 +58,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
 
         await Promise.all([
           submitLeadIntake({
-            source: refCode ? 'WEB_REF_LINK' : 'ALWARMAP_PROPERTY_DETAIL',
+            source: refCode ? 'WEB_REF_LINK' : 'Propira_PROPERTY_DETAIL',
             full_name: fullName.trim(),
             mobile: mobile.trim(),
             email: email.trim() || undefined,
@@ -79,7 +79,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
             marketing_consent: marketingConsent,
           }),
         ]);
-        setSuccessMsg('Thank you! Our AlwarMap property expert will call you shortly.');
+        setSuccessMsg('Thank you! Our Propira property expert will call you shortly.');
       } else if (mode === 'list_property') {
         await submitWebsiteInquiry({
           inquiry_type: 'OWNER_LISTING',
@@ -140,7 +140,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
         </div>
       )}
       {errorMsg && (
-        <div className="mt-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#F04B42] text-xs font-medium">
+        <div className="mt-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#E11D2E] text-xs font-medium">
           {errorMsg}
         </div>
       )}
@@ -154,7 +154,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="e.g. Ramesh Sharma"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25"
           />
         </div>
 
@@ -167,7 +167,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
               value={mobile}
               onChange={(e) => setMobile(e.target.value)}
               placeholder="10-digit mobile"
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25"
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25"
             />
           </div>
           <div>
@@ -177,7 +177,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25"
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25"
             />
           </div>
         </div>
@@ -190,7 +190,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
                 <select
                   value={transactionType}
                   onChange={(e) => setTransactionType(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25"
                 >
                   <option value="Sell">Sell Property</option>
                   <option value="Rent">Rent Out Property</option>
@@ -202,7 +202,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
                 <select
                   value={propertyCategory}
                   onChange={(e) => setPropertyCategory(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25"
                 >
                   <option value="Residential Villa / Flat">Residential Villa / Flat</option>
                   <option value="Residential Plot / Land">Residential Plot / Land</option>
@@ -220,7 +220,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
                   value={locality}
                   onChange={(e) => setLocality(e.target.value)}
                   placeholder="e.g. Scheme No. 3, Tapukara"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25"
                 />
               </div>
               <div>
@@ -230,7 +230,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
                   value={expectedPrice}
                   onChange={(e) => setExpectedPrice(e.target.value)}
                   placeholder="e.g. 55 Lakh"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25"
                 />
               </div>
             </div>
@@ -244,7 +244,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Share your preferred visit time, budget or property details..."
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#291BB0]/25 resize-none"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25 resize-none"
           />
         </div>
 
@@ -258,7 +258,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
         <button
           type="submit"
           disabled={submitting}
-          className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#F04B42] hover:bg-[#D93B32] text-white text-sm font-bold shadow-sm transition-colors disabled:opacity-60 cursor-pointer"
+          className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-bold shadow-sm transition-colors disabled:opacity-60 cursor-pointer"
         >
           {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           {submitting ? 'Submitting...' : 'Submit Request'}

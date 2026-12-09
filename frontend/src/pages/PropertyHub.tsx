@@ -367,7 +367,7 @@ export const PropertyHub: React.FC = () => {
               onClick={() => handleTabChange(tabKey)}
               className={`px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-2 ${
                 isActive
-                  ? 'bg-[#291BB0] text-white shadow-sm shadow-[#291BB0]/25'
+                  ? 'bg-[#CE0000] text-white shadow-sm shadow-[#CE0000]/25'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
@@ -424,7 +424,7 @@ export const PropertyHub: React.FC = () => {
             </p>
             <button
               onClick={() => setViewMode('CREATE')}
-              className="mt-2 px-4 py-2 rounded-lg bg-[#291BB0] text-white text-xs font-bold hover:bg-[#1f138e] transition-colors inline-flex items-center gap-1.5"
+              className="mt-2 px-4 py-2 rounded-lg bg-[#CE0000] text-white text-xs font-bold hover:bg-[#A60000] transition-colors inline-flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" />
               Add First Property
@@ -566,7 +566,7 @@ export const PropertyHub: React.FC = () => {
                                   property: prop,
                                   actionType: 'LIVE',
                                   title: 'Make Property Live on Portal?',
-                                  description: `Are you sure you want to verify and publish ${prop.propertyid_no} (${prop.title}) live on the AlwarMap portal?`,
+                                  description: `Are you sure you want to verify and publish ${prop.propertyid_no} (${prop.title}) live on the Propira portal?`,
                                   confirmLabel: 'Yes, Make Live',
                                   payload: { is_active: 1, verified_status: 1 },
                                   successMsg: `Property ${prop.propertyid_no} is now LIVE on portal!`,
@@ -733,7 +733,7 @@ export const PropertyHub: React.FC = () => {
                     `Property successfully assigned to ${chosen ? chosen.name : `Staff #${selectedStaffId}`}`
                   );
                 }}
-                className="px-5 py-2 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50"
+                className="px-5 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50"
               >
                 {updatingStatus ? 'Assigning...' : 'Confirm Assignment'}
               </button>

@@ -33,23 +33,45 @@ const LOOKING_TYPE_OPTIONS = [
   { id: 4, label: 'Industrial' },
 ];
 
-const SUBCAT_BY_CATEGORY: Record<number, { id: number; label: string }[]> = {
+interface SubcatOption {
+  key: string;
+  label: string;
+  subcatIds: number[];
+}
+
+const SUBCAT_BY_CATEGORY: Record<number, SubcatOption[]> = {
   1: [
-    { id: 1, label: 'Apartment / Flat' },
-    { id: 2, label: 'House / Villa' },
-    { id: 3, label: 'Plot / Land' },
+    { key: 'res_apt', label: 'Apartment / Flat / Builder Floor', subcatIds: [1, 4] },
+    { key: 'res_house', label: 'Independent House', subcatIds: [2] },
+    { key: 'res_villa', label: 'Villa', subcatIds: [2] },
+    { key: 'res_plot', label: 'Residential Plot / Land', subcatIds: [3, 4] },
   ],
   2: [
-    { id: 6, label: 'Shop / Showroom' },
-    { id: 7, label: 'Office / Space' },
+    { key: 'com_plots', label: 'Commercial Plots', subcatIds: [7] },
+    { key: 'com_shops', label: 'Commercial Shops', subcatIds: [5, 6, 9] },
+    { key: 'com_showroom', label: 'Commercial Showroom', subcatIds: [5] },
+    { key: 'com_office', label: 'Commercial Office/Space', subcatIds: [5, 6] },
+    { key: 'com_land', label: 'Commercial Land', subcatIds: [7] },
   ],
   3: [
-    { id: 3, label: 'Agricultural Land' },
+    { key: 'agr_land', label: 'Agriculture Land', subcatIds: [8, 3] },
+    { key: 'agr_farm', label: 'Farmhouse', subcatIds: [9] },
   ],
   4: [
-    { id: 8, label: 'Warehouse / Factory' },
+    { key: 'ind_plot', label: 'Industry Plot', subcatIds: [10, 11] },
+    { key: 'ind_factory', label: 'Factory', subcatIds: [13, 10] },
+    { key: 'ind_warehouse', label: 'Warehouse / Cold Storage', subcatIds: [10, 11, 12] },
   ],
 };
+
+function findInitialSubcatKeys(subcatId?: number): { lookingType?: number; keys: string[] } {
+  if (!subcatId) return { keys: [] };
+  for (const [ltStr, opts] of Object.entries(SUBCAT_BY_CATEGORY)) {
+    const match = opts.find((o) => o.subcatIds.includes(subcatId));
+    if (match) return { lookingType: Number(ltStr), keys: [match.key] };
+  }
+  return { keys: [] };
+}
 
 const SALE_TYPE_OPTIONS = [
   { id: 2, label: 'New Property' },
@@ -125,10 +147,15 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   const [locationQuery, setLocationQuery] = useState(initialSearch);
   const [debouncedQuery, setDebouncedQuery] = useState(initialSearch);
   const [propertyType, setPropertyType] = useState<number | undefined>(initialPropertyType);
+  const initialSubcatMatch = findInitialSubcatKeys(initialSubcatType);
   const [lookingTypes, setLookingTypes] = useState<number[]>(
-    initialLookingType ? [initialLookingType] : []
+    initialLookingType
+      ? [initialLookingType]
+      : initialSubcatMatch.lookingType
+        ? [initialSubcatMatch.lookingType]
+        : []
   );
-  const [subcatType, setSubcatType] = useState<number | undefined>(initialSubcatType);
+  const [selectedSubcatKeys, setSelectedSubcatKeys] = useState<string[]>(initialSubcatMatch.keys);
   const [transactionType, setTransactionType] = useState<number | undefined>(undefined);
   const [furnishedType, setFurnishedType] = useState<string | undefined>(undefined);
   const [pgGender, setPgGender] = useState<number | undefined>(undefined);
@@ -168,13 +195,16 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
     skipNextFilterFetchRef.current = true;
     if (pf.listing_type) setPropertyType(Number(pf.listing_type));
     if (pf.category_code) setLookingTypes([Number(pf.category_code)]);
-    if (pf.sub_category_code) setSubcatType(Number(pf.sub_category_code));
+    if (pf.sub_category_code) {
+      const m = findInitialSubcatKeys(Number(pf.sub_category_code));
+      setSelectedSubcatKeys(m.keys);
+    }
     if (pf.bhk) setBhk(Number(pf.bhk));
     if (pf.locality) setLocationQuery(String(pf.locality));
 
     if (typeof window !== 'undefined') {
       try {
-        sessionStorage.setItem('alwarmap_ai_search_ctx', JSON.stringify(pf));
+        sessionStorage.setItem('Propira_ai_search_ctx', JSON.stringify(pf));
       } catch {}
     }
   }, []);
@@ -187,7 +217,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       let prevFilters: Record<string, any> | null = null;
       if (useContext && typeof window !== 'undefined') {
         try {
-          const saved = sessionStorage.getItem('alwarmap_ai_search_ctx');
+          const saved = sessionStorage.getItem('Propira_ai_search_ctx');
           if (saved) prevFilters = JSON.parse(saved);
         } catch {}
       }
@@ -226,21 +256,13 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       : SALE_BUDGET_PRESETS;
   const showBhk = !isPG && (lookingTypes.length === 0 || lookingTypes.includes(1));
 
-  // Derive available sub-categories from selected Type of Property (Residential/Commercial/Agri/Industrial)
-  const availableSubcats = !isPG
-    ? Array.from(
-        new Map(
-          (lookingTypes.length > 0 ? lookingTypes : [1, 2])
-            .flatMap((lt) => SUBCAT_BY_CATEGORY[lt] || [])
-            .map((sc) => [sc.id, sc])
-        ).values()
-      )
-    : [];
-
   useEffect(() => {
     setPropertyType(initialPropertyType);
-    setLookingTypes(initialLookingType ? [initialLookingType] : []);
-    setSubcatType(initialSubcatType);
+    const m = findInitialSubcatKeys(initialSubcatType);
+    setLookingTypes(
+      initialLookingType ? [initialLookingType] : m.lookingType ? [m.lookingType] : []
+    );
+    setSelectedSubcatKeys(m.keys);
     setFeaturedOnly(Boolean(initialFeatured));
     setLocationQuery(initialSearch);
     setDebouncedQuery(initialSearch);
@@ -257,6 +279,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
     if (nextType === 3) {
       // PG: clear Sale/Rent/BHK/Category filters
       setLookingTypes([]);
+      setSelectedSubcatKeys([]);
       setTransactionType(undefined);
       setFurnishedType(undefined);
       setBhk(undefined);
@@ -278,10 +301,18 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   const buildQuery = useCallback(
     (offset: number) => {
       const budget = budgetPresets.find((b) => b.key === budgetKey);
+      const allSubcatOpts = Object.values(SUBCAT_BY_CATEGORY).flat();
+      const subcatIds = Array.from(
+        new Set(
+          selectedSubcatKeys.flatMap(
+            (k) => allSubcatOpts.find((o) => o.key === k)?.subcatIds || []
+          )
+        )
+      );
       return {
         property_type: propertyType,
         looking_types: !isPG && lookingTypes.length > 0 ? lookingTypes : undefined,
-        looking_subcat_type: subcatType,
+        looking_subcat_types: !isPG && subcatIds.length > 0 ? subcatIds : undefined,
         transaction_type: isBuy ? transactionType : undefined,
         furnished_type: isRent ? furnishedType : undefined,
         pg_gender: isPG ? pgGender : undefined,
@@ -307,7 +338,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       isRent,
       showBhk,
       lookingTypes,
-      subcatType,
+      selectedSubcatKeys,
       transactionType,
       furnishedType,
       pgGender,
@@ -385,7 +416,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
     setDebouncedQuery('');
     setPropertyType(undefined);
     setLookingTypes([]);
-    setSubcatType(undefined);
+    setSelectedSubcatKeys([]);
     setTransactionType(undefined);
     setFurnishedType(undefined);
     setPgGender(undefined);
@@ -398,7 +429,21 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   };
 
   const toggleLookingType = (id: number) => {
-    setLookingTypes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    setLookingTypes((prev) => {
+      const isRemoving = prev.includes(id);
+      if (isRemoving) {
+        const childKeys = new Set((SUBCAT_BY_CATEGORY[id] || []).map((o) => o.key));
+        setSelectedSubcatKeys((keys) => keys.filter((k) => !childKeys.has(k)));
+        return prev.filter((x) => x !== id);
+      }
+      return [...prev, id];
+    });
+  };
+
+  const toggleSubcatKey = (key: string) => {
+    setSelectedSubcatKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
   };
 
   const filterSidebarContent = (
@@ -451,7 +496,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
             value={locationQuery}
             onChange={(e) => setLocationQuery(e.target.value)}
             placeholder="Type Location (e.g. Tijara Road)"
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#291BB0]/20 focus:border-[#291BB0]"
+            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20 focus:border-[#CE0000]"
           />
         </div>
 
@@ -468,7 +513,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                   onClick={() => handlePropertyTypeSwitch(active ? undefined : opt.id)}
                   className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                      ? 'bg-[#CE0000]/10 border-[#CE0000] text-[#CE0000]'
                       : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
                   }`}
                 >
@@ -480,53 +525,48 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
           </div>
         </div>
 
-        {/* Type of Property (Only Buy & Rent) */}
+        {/* Type of Property with Nested Sub-Categories (Only Buy & Rent) */}
         {!isPG && (
           <div className="border-t border-slate-100 pt-4">
             <label className="block font-extrabold text-slate-800 mb-2">Type of Property</label>
             <div className="space-y-2">
               {LOOKING_TYPE_OPTIONS.map((opt) => {
                 const checked = lookingTypes.includes(opt.id);
+                const childSubcats = SUBCAT_BY_CATEGORY[opt.id] || [];
                 return (
-                  <label
-                    key={opt.id}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleLookingType(opt.id)}
-                      className="rounded border-slate-300 text-[#291BB0]"
-                    />
-                    <span className="font-semibold text-slate-700">{opt.label}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Sub-Category (Dynamic based on Type of Property) */}
-        {!isPG && availableSubcats.length > 0 && (
-          <div className="border-t border-slate-100 pt-4">
-            <label className="block font-extrabold text-slate-800 mb-2">Sub-Category</label>
-            <div className="flex flex-wrap gap-1.5">
-              {availableSubcats.map((sc) => {
-                const active = subcatType === sc.id;
-                return (
-                  <button
-                    key={sc.id}
-                    type="button"
-                    onClick={() => setSubcatType(active ? undefined : sc.id)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
-                      active
-                        ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
-                        : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                    }`}
-                  >
-                    {active ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
-                    {sc.label}
-                  </button>
+                  <div key={opt.id}>
+                    <label className="flex items-center gap-2.5 px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleLookingType(opt.id)}
+                        className="rounded border-slate-300 text-[#CE0000]"
+                      />
+                      <span className="font-semibold text-slate-700">{opt.label}</span>
+                    </label>
+                    {checked && childSubcats.length > 0 && (
+                      <div className="pl-3 pt-2 pb-1 flex flex-wrap gap-1.5">
+                        {childSubcats.map((sc) => {
+                          const active = selectedSubcatKeys.includes(sc.key);
+                          return (
+                            <button
+                              key={sc.key}
+                              type="button"
+                              onClick={() => toggleSubcatKey(sc.key)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                                active
+                                  ? 'bg-[#CE0000]/10 border-[#CE0000] text-[#CE0000]'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                              }`}
+                            >
+                              {active ? <Check className="w-3 h-3 shrink-0" /> : <Plus className="w-3 h-3 shrink-0" />}
+                              <span>{sc.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -547,7 +587,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                     onClick={() => setBhk(active ? undefined : opt.id)}
                     className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
                       active
-                        ? 'bg-[#291BB0] border-[#291BB0] text-white'
+                        ? 'bg-[#CE0000] border-[#CE0000] text-white'
                         : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
                     }`}
                   >
@@ -573,7 +613,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                     onClick={() => setTransactionType(active ? undefined : opt.id)}
                     className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
                       active
-                        ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                        ? 'bg-[#CE0000]/10 border-[#CE0000] text-[#CE0000]'
                         : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
                     }`}
                   >
@@ -600,7 +640,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                     onClick={() => setFurnishedType(active ? undefined : f)}
                     className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
                       active
-                        ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                        ? 'bg-[#CE0000]/10 border-[#CE0000] text-[#CE0000]'
                         : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
                     }`}
                   >
@@ -628,7 +668,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                       onClick={() => setPgGender(active ? undefined : opt.id)}
                       className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
                         active
-                          ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                          ? 'bg-[#CE0000]/10 border-[#CE0000] text-[#CE0000]'
                           : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
                       }`}
                     >
@@ -652,7 +692,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                       onClick={() => setPgRoomType(active ? undefined : opt.id)}
                       className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
                         active
-                          ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                          ? 'bg-[#CE0000]/10 border-[#CE0000] text-[#CE0000]'
                           : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
                       }`}
                     >
@@ -676,7 +716,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                       onClick={() => setPgFoodOption(active ? undefined : opt.id)}
                       className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
                         active
-                          ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                          ? 'bg-[#CE0000]/10 border-[#CE0000] text-[#CE0000]'
                           : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
                       }`}
                     >
@@ -703,7 +743,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                   onClick={() => setSourceType(active ? undefined : opt.id)}
                   className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
                     active
-                      ? 'bg-[#291BB0]/10 border-[#291BB0] text-[#291BB0]'
+                      ? 'bg-[#CE0000]/10 border-[#CE0000] text-[#CE0000]'
                       : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
                   }`}
                 >
@@ -770,8 +810,8 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
             }}
             className="bg-white rounded-2xl border border-slate-200/90 p-3 shadow-xs flex flex-col sm:flex-row gap-2.5"
           >
-            <div className="flex-1 flex items-center gap-2 px-3 py-2 rounded-xl bg-[#F5F6FB] border border-slate-200/70 focus-within:bg-white focus-within:border-[#291BB0]">
-              <Sparkles className="w-4 h-4 text-[#F04B42] shrink-0" />
+            <div className="flex-1 flex items-center gap-2 px-3 py-2 rounded-xl bg-[#F7F7F8] border border-slate-200/70 focus-within:bg-white focus-within:border-[#CE0000]">
+              <Sparkles className="w-4 h-4 text-[#E11D2E] shrink-0" />
               <input
                 type="text"
                 value={aiQuery}
@@ -783,7 +823,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
             <button
               type="submit"
               disabled={aiLoading}
-              className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#291BB0] hover:bg-[#1E138B] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
             >
               {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
               {aiLoading ? 'Searching...' : 'AI Search'}
@@ -832,8 +872,8 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
           {aiState && (
             <div className="bg-indigo-50/80 border border-indigo-200/80 rounded-2xl p-4 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#291BB0]">
-                  <Sparkles className="w-4 h-4 text-[#F04B42]" />
+                <div className="flex items-center gap-2 text-xs font-bold text-[#CE0000]">
+                  <Sparkles className="w-4 h-4 text-[#E11D2E]" />
                   <span>{aiState.response_text}</span>
                 </div>
                 <button
@@ -841,7 +881,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                   onClick={() => {
                     setAiState(null);
                     setAiQuery('');
-                    if (typeof window !== 'undefined') sessionStorage.removeItem('alwarmap_ai_search_ctx');
+                    if (typeof window !== 'undefined') sessionStorage.removeItem('Propira_ai_search_ctx');
                     handleResetFilters();
                   }}
                   className="text-[11px] font-bold text-slate-500 hover:text-slate-800 underline cursor-pointer"
@@ -865,7 +905,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                             setAiQuery(chip);
                             runAiSearch(chip, true);
                           }}
-                          className="px-3 py-1 rounded-full bg-white border border-indigo-200 text-[11px] font-bold text-[#291BB0] hover:bg-[#291BB0] hover:text-white transition-colors cursor-pointer"
+                          className="px-3 py-1 rounded-full bg-white border border-indigo-200 text-[11px] font-bold text-[#CE0000] hover:bg-[#CE0000] hover:text-white transition-colors cursor-pointer"
                         >
                           {chip}
                         </button>
@@ -883,7 +923,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
               <strong className="text-slate-900">{total}</strong> verified properties
             </span>
             {loading && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#291BB0]">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#CE0000]">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 Updating results...
               </span>
@@ -947,7 +987,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
 
               <div ref={sentinelRef} className="py-4 text-center">
                 {loadingMore ? (
-                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[#291BB0]">
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[#CE0000]">
                     <Loader2 className="w-4 h-4 animate-spin" />
                     Loading more properties...
                   </span>

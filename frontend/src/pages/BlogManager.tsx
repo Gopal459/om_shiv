@@ -28,6 +28,7 @@ import {
   RefreshCw,
   Sparkles,
   Bot,
+  Loader2,
   Wand2,
   Cpu,
   Key,
@@ -151,6 +152,7 @@ export const BlogManager: React.FC = () => {
   const [articleHomepage, setArticleHomepage] = useState<number>(0);
   const [isSavingArticle, setIsSavingArticle] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [postingFbId, setPostingFbId] = useState<number | null>(null);
   const [editorTab, setEditorTab] = useState<'content' | 'seo'>('content');
 
   // Comments State
@@ -458,6 +460,26 @@ export const BlogManager: React.FC = () => {
       showToast('Network error saving article', 'error');
     } finally {
       setIsSavingArticle(false);
+    }
+  };
+
+  const handlePublishToFacebook = async (item: BlogItem) => {
+    setPostingFbId(item.blog_id);
+    try {
+      const res = await fetch(`/v1/blogs/${item.blog_id}/publish-facebook`, {
+        method: 'POST',
+        headers: authHeaders,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        showToast(`"${item.blog_title}" published to Facebook Page!`);
+      } else {
+        showToast(data.detail || 'Failed to publish to Facebook Page', 'error');
+      }
+    } catch {
+      showToast('Network error publishing to Facebook Page', 'error');
+    } finally {
+      setPostingFbId(null);
     }
   };
 
@@ -790,7 +812,7 @@ export const BlogManager: React.FC = () => {
                 handleResetEditor();
                 setActiveTab('editor');
               }}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#291BB0] text-white font-medium text-sm shadow-md hover:shadow-[#291BB0]/25 hover:bg-[#1f138e] transition"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#CE0000] text-white font-medium text-sm shadow-md hover:shadow-[#CE0000]/25 hover:bg-[#A60000] transition"
             >
               <Plus className="w-4 h-4" />
               Write New Article
@@ -1098,6 +1120,20 @@ export const BlogManager: React.FC = () => {
                         <td className="py-3.5 px-4 text-right">
                           <div className="flex items-center justify-end gap-1">
                             <button
+                              onClick={() => handlePublishToFacebook(item)}
+                              disabled={postingFbId === item.blog_id}
+                              className="p-1.5 rounded hover:bg-[#1877F2]/10 text-[#1877F2] transition disabled:opacity-50"
+                              title="Post to Facebook Page"
+                            >
+                              {postingFbId === item.blog_id ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                                  <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.99 3.66 9.12 8.44 9.88v-6.99H7.9v-2.89h2.54V9.8c0-2.5 1.49-3.89 3.77-3.89 1.09 0 2.23.2 2.23.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56v1.87h2.78l-.44 2.89h-2.34v6.99C18.34 21.12 22 16.99 22 12z" />
+                                </svg>
+                              )}
+                            </button>
+                            <button
                               onClick={() => handleStartEdit(item)}
                               className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition"
                               title="Edit Article"
@@ -1155,7 +1191,7 @@ export const BlogManager: React.FC = () => {
               <button
                 onClick={handleSaveArticle}
                 disabled={isSavingArticle}
-                className="flex items-center gap-2 px-6 py-2 rounded-lg bg-[#291BB0] hover:bg-[#1f138e] text-white font-medium text-sm shadow transition disabled:opacity-50"
+                className="flex items-center gap-2 px-6 py-2 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white font-medium text-sm shadow transition disabled:opacity-50"
               >
                 {isSavingArticle ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                 {editingBlogId ? 'Update Article' : 'Publish Article'}
@@ -1345,7 +1381,7 @@ export const BlogManager: React.FC = () => {
                           }}
                           className={`px-3 py-1 rounded-full text-xs font-medium transition ${
                             isSelected
-                              ? 'bg-[#291BB0] text-white shadow-sm'
+                              ? 'bg-[#CE0000] text-white shadow-sm'
                               : isDark
                               ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -1544,7 +1580,7 @@ export const BlogManager: React.FC = () => {
               />
               <button
                 onClick={handleCreateTag}
-                className="px-4 py-2 bg-[#291BB0] hover:bg-[#1f138e] text-white text-sm font-semibold rounded-lg transition cursor-pointer"
+                className="px-4 py-2 bg-[#CE0000] hover:bg-[#A60000] text-white text-sm font-semibold rounded-lg transition cursor-pointer"
               >
                 Add Tag
               </button>
@@ -1579,7 +1615,7 @@ export const BlogManager: React.FC = () => {
             </h3>
             <button
               onClick={() => setShowAuthorModal(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-[#291BB0] hover:bg-[#1f138e] text-white text-sm font-medium rounded-xl shadow transition cursor-pointer"
+              className="flex items-center gap-2 px-4 py-2 bg-[#CE0000] hover:bg-[#A60000] text-white text-sm font-medium rounded-xl shadow transition cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Add Author Profile
             </button>
@@ -1630,7 +1666,7 @@ export const BlogManager: React.FC = () => {
                 onClick={() => setCommentFilter(0)}
                 className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition ${
                   commentFilter === 0
-                    ? 'bg-[#291BB0] text-white shadow'
+                    ? 'bg-[#CE0000] text-white shadow'
                     : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                 }`}
               >
@@ -1640,7 +1676,7 @@ export const BlogManager: React.FC = () => {
                 onClick={() => setCommentFilter(1)}
                 className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition ${
                   commentFilter === 1
-                    ? 'bg-[#291BB0] text-white shadow'
+                    ? 'bg-[#CE0000] text-white shadow'
                     : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                 }`}
               >
@@ -1698,7 +1734,7 @@ export const BlogManager: React.FC = () => {
                       {comm.status === 0 ? (
                         <button
                           onClick={() => handleModerateComment(comm.blog_comm_id, 1)}
-                          className="flex items-center gap-1.5 px-3 py-1 rounded bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-semibold transition cursor-pointer"
+                          className="flex items-center gap-1.5 px-3 py-1 rounded bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-semibold transition cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" /> Approve Comment
                         </button>
@@ -1773,7 +1809,7 @@ export const BlogManager: React.FC = () => {
               <button
                 onClick={handleSendAdminReply}
                 disabled={isSendingReply}
-                className="flex items-center gap-2 px-5 py-2 bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-semibold rounded-lg transition cursor-pointer"
+                className="flex items-center gap-2 px-5 py-2 bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-semibold rounded-lg transition cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
                 Post Reply
@@ -1824,7 +1860,7 @@ export const BlogManager: React.FC = () => {
               <button onClick={() => setShowCategoryModal(false)} className="px-4 py-2 text-xs font-semibold rounded-lg border text-slate-500">
                 Cancel
               </button>
-              <button onClick={handleCreateCategory} className="px-5 py-2 bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-semibold rounded-lg transition cursor-pointer">
+              <button onClick={handleCreateCategory} className="px-5 py-2 bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-semibold rounded-lg transition cursor-pointer">
                 Create
               </button>
             </div>
@@ -1882,7 +1918,7 @@ export const BlogManager: React.FC = () => {
               <button onClick={() => setShowAuthorModal(false)} className="px-4 py-2 text-xs font-semibold rounded-lg border text-slate-500">
                 Cancel
               </button>
-              <button onClick={handleCreateAuthor} className="px-5 py-2 bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-semibold rounded-lg transition cursor-pointer">
+              <button onClick={handleCreateAuthor} className="px-5 py-2 bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-semibold rounded-lg transition cursor-pointer">
                 Save Author
               </button>
             </div>
@@ -2121,7 +2157,7 @@ export const BlogManager: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleApplyAIResultToEditor}
-                    className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#291BB0] hover:bg-[#1f138e] text-white text-xs font-bold shadow-md shadow-[#291BB0]/20 transition"
+                    className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold shadow-md shadow-[#CE0000]/20 transition"
                   >
                     <Check className="w-4 h-4" />
                     <span>Load into Rich Text Editor</span>

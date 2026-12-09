@@ -191,7 +191,7 @@ export const ProjectLeadsCRM: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowCreate(true)}
-            className="px-4 py-2 rounded-xl bg-[#291BB0] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-[#CE0000] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             Create Lead
@@ -209,7 +209,7 @@ export const ProjectLeadsCRM: React.FC = () => {
               onClick={() => setTab(t.key)}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
                 tab === t.key
-                  ? 'bg-[#291BB0] text-white'
+                  ? 'bg-[#CE0000] text-white'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
               }`}
             >
@@ -248,11 +248,11 @@ export const ProjectLeadsCRM: React.FC = () => {
                 type="button"
                 onClick={() => setSelected(l)}
                 className={`w-full text-left p-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer ${
-                  selected?.id === l.id ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-l-4 border-[#291BB0]' : ''
+                  selected?.id === l.id ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-l-4 border-[#CE0000]' : ''
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-extrabold text-[#291BB0]">{l.lead_code}</span>
+                  <span className="font-mono text-xs font-extrabold text-[#CE0000]">{l.lead_code}</span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800">
                     {STATUS_LABELS[l.lead_status] || 'New'}
                   </span>
@@ -275,7 +275,7 @@ export const ProjectLeadsCRM: React.FC = () => {
             <>
               <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
                 <div>
-                  <span className="font-mono text-xs font-extrabold text-[#F04B42]">{selected.lead_code}</span>
+                  <span className="font-mono text-xs font-extrabold text-[#E11D2E]">{selected.lead_code}</span>
                   <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">{selected.contact_name}</h2>
                   <p className="text-xs text-slate-500">
                     {selected.project_name} • {selected.contact_mobile} {selected.contact_email ? `• ${selected.contact_email}` : ''}
@@ -322,7 +322,7 @@ export const ProjectLeadsCRM: React.FC = () => {
                         'Follow-up rescheduled.'
                       )
                     }
-                    className="px-4 py-2 rounded-xl bg-[#291BB0] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-[#CE0000] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
                   >
                     Save
                   </button>
@@ -386,7 +386,7 @@ export const ProjectLeadsCRM: React.FC = () => {
                         'Lead status updated.'
                       )
                     }
-                    className="px-4 py-2 rounded-xl bg-[#F04B42] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-[#E11D2E] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
                   >
                     Update Status
                   </button>
@@ -513,7 +513,7 @@ export const ProjectLeadsCRM: React.FC = () => {
               <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 text-xs font-bold">
                 Cancel
               </button>
-              <button type="submit" className="px-4 py-2 rounded-xl bg-[#291BB0] text-white text-xs font-bold">
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#CE0000] text-white text-xs font-bold">
                 Save Lead
               </button>
             </div>

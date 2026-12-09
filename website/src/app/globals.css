@@ -1,12 +1,12 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-indigo: #291BB0;
-  --color-brand-indigo-dark: #1E138B;
-  --color-brand-coral: #F04B42;
-  --color-brand-coral-dark: #D93B32;
-  --color-brand-surface: #F5F6FB;
-  --color-brand-footer: #150D5E;
+  --color-brand-indigo: #CE0000;
+  --color-brand-indigo-dark: #A60000;
+  --color-brand-coral: #E11D2E;
+  --color-brand-coral-dark: #B80000;
+  --color-brand-surface: #F7F7F8;
+  --color-brand-footer: #1E1E1E;
 }
 
 html {
@@ -80,7 +80,7 @@ body {
 .blog-prose h2 {
   font-size: 1.375rem;
   font-weight: 800;
-  color: #150d5e;
+  color: #1E1E1E;
   margin-top: 1.5rem;
   margin-bottom: 0.75rem;
   line-height: 1.3;
@@ -88,7 +88,7 @@ body {
 .blog-prose h3 {
   font-size: 1.125rem;
   font-weight: 700;
-  color: #291bb0;
+  color: #CE0000;
   margin-top: 1.25rem;
   margin-bottom: 0.5rem;
 }
@@ -117,11 +117,96 @@ body {
   font-weight: 700;
 }
 .blog-prose blockquote {
-  border-left: 4px solid #f04b42;
-  background: #f5f6fb;
+  border-left: 4px solid #CE0000;
+  background: #F7F7F8;
   padding: 0.85rem 1.15rem;
   border-radius: 0 0.75rem 0.75rem 0;
   margin: 1.25rem 0;
   font-style: italic;
   color: #1e293b;
+}
+
+/* Admin-managed Legal & Info Pages Prose */
+.legal-prose h2 {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin-top: 1.75rem;
+  margin-bottom: 0.65rem;
+  line-height: 1.35;
+}
+.legal-prose h2:first-child {
+  margin-top: 0;
+}
+.legal-prose h3 {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin-top: 1.1rem;
+  margin-bottom: 0.4rem;
+}
+.legal-prose p {
+  margin-bottom: 0.75rem;
+  color: #334155;
+  line-height: 1.75;
+}
+.legal-prose ul {
+  list-style-type: disc;
+  padding-left: 1.35rem;
+  margin-bottom: 1rem;
+}
+.legal-prose ol {
+  list-style-type: decimal;
+  padding-left: 1.35rem;
+  margin-bottom: 1rem;
+}
+.legal-prose li {
+  margin-bottom: 0.4rem;
+  color: #334155;
+  line-height: 1.65;
+}
+.legal-prose a {
+  color: #CE0000;
+  font-weight: 700;
+}
+.legal-prose a:hover {
+  text-decoration: underline;
+}
+.legal-prose blockquote {
+  border-left: 4px solid #CE0000;
+  background: #FFF5F5;
+  padding: 1rem 1.25rem;
+  border-radius: 0.75rem;
+  margin: 1rem 0 1.5rem;
+  color: #1e293b;
+}
+.legal-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0 1.5rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  font-size: 0.875rem;
+}
+.legal-prose thead th {
+  background: #1E1E1E;
+  color: #ffffff;
+  font-weight: 700;
+  padding: 0.75rem 1rem;
+  text-align: left;
+}
+.legal-prose tbody th {
+  background: #F7F7F8;
+  color: #334155;
+  font-weight: 700;
+  padding: 0.75rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid #e2e8f0;
+  width: 34%;
+}
+.legal-prose tbody td {
+  padding: 0.75rem 1rem;
+  color: #334155;
+  border-bottom: 1px solid #e2e8f0;
 }

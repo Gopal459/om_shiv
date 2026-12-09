@@ -110,7 +110,7 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
   const getTemperatureBadge = (rating: number) => {
     if (rating === 1) {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#F04B42] text-white shadow-2xs shrink-0">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#E11D2E] text-white shadow-2xs shrink-0">
           <Flame className="w-2.5 h-2.5" /> Hot
         </span>
       );
@@ -132,7 +132,7 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
   const getStatusPillClass = (colKey: string) => {
     switch (colKey) {
       case 'new':
-        return 'bg-[#291BB0] text-white';
+        return 'bg-[#CE0000] text-white';
       case 'in_progress':
         return 'bg-indigo-600 text-white';
       case 'site_visit':
@@ -142,9 +142,9 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
       case 'converted':
         return 'bg-emerald-600 text-white';
       case 'disqualified':
-        return 'bg-[#F04B42] text-white';
+        return 'bg-[#E11D2E] text-white';
       default:
-        return 'bg-[#291BB0] text-white';
+        return 'bg-[#CE0000] text-white';
     }
   };
 
@@ -329,10 +329,10 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
                       }}
                       className={`relative bg-white dark:bg-slate-800/95 rounded-2xl p-3.5 border shadow-xs transition-all duration-200 cursor-grab active:cursor-grabbing group hover:-translate-y-0.5 ${
                         isDragging
-                          ? 'opacity-30 scale-95 border-2 border-dashed border-[#291BB0] bg-[#291BB0]/5 dark:bg-[#291BB0]/20 shadow-xl'
+                          ? 'opacity-30 scale-95 border-2 border-dashed border-[#CE0000] bg-[#CE0000]/5 dark:bg-[#CE0000]/20 shadow-xl'
                           : isMoving
                           ? 'opacity-50 pointer-events-none animate-pulse border-amber-300'
-                          : 'border-slate-200/90 dark:border-slate-700/80 hover:shadow-md hover:border-[#291BB0]/40 dark:hover:border-[#291BB0]/60'
+                          : 'border-slate-200/90 dark:border-slate-700/80 hover:shadow-md hover:border-[#CE0000]/40 dark:hover:border-[#CE0000]/60'
                       }`}
                     >
                       {/* Row 1: Requirement Headline + Drag Grip + ID & Type */}
@@ -340,13 +340,13 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span
                             title="Drag to move card"
-                            className="text-slate-400 group-hover:text-[#291BB0] cursor-grab active:cursor-grabbing shrink-0"
+                            className="text-slate-400 group-hover:text-[#CE0000] cursor-grab active:cursor-grabbing shrink-0"
                           >
                             <GripVertical className="w-3.5 h-3.5" />
                           </span>
                           <h4
                             title={headline}
-                            className="text-[12.5px] font-extrabold text-slate-900 dark:text-white truncate group-hover:text-[#291BB0] dark:group-hover:text-indigo-300 transition-colors"
+                            className="text-[12.5px] font-extrabold text-slate-900 dark:text-white truncate group-hover:text-[#CE0000] dark:group-hover:text-indigo-300 transition-colors"
                           >
                             {headline}
                           </h4>
@@ -359,7 +359,7 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
                           <span
                             className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${
                               lead.lead_type === 'BUY'
-                                ? 'bg-[#291BB0]/10 dark:bg-[#291BB0]/30 text-[#291BB0] dark:text-indigo-300'
+                                ? 'bg-[#CE0000]/10 dark:bg-[#CE0000]/30 text-[#CE0000] dark:text-indigo-300'
                                 : lead.lead_type === 'RENT'
                                 ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
                                 : 'bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300'
@@ -386,7 +386,7 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
                       {/* Row 3: Location Pin + Full Address & Deal Budget (strictly > 0) */}
                       <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300 mb-2">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <MapPin className="w-3.5 h-3.5 text-[#F04B42] shrink-0" />
+                          <MapPin className="w-3.5 h-3.5 text-[#E11D2E] shrink-0" />
                           <span title={displayAddress} className="truncate">
                             {displayAddress}
                           </span>
@@ -402,7 +402,7 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] text-slate-500 dark:text-slate-400 mb-2">
                         {getTemperatureBadge(lead.rating)}
                         <span className="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200 font-medium truncate max-w-[130px]">
-                          <Bookmark className="w-3 h-3 text-[#291BB0] dark:text-indigo-400 shrink-0" />
+                          <Bookmark className="w-3 h-3 text-[#CE0000] dark:text-indigo-400 shrink-0" />
                           <span className="truncate">{ownerLabel}</span>
                         </span>
                         <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400 ml-auto shrink-0">
@@ -414,7 +414,7 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
                       {/* Row 5: Current Update / Follow-Up Outcome + Status Pill */}
                       <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-700/70">
                         <div className="flex items-center gap-1.5 min-w-0 text-[11px] text-slate-600 dark:text-slate-300 font-medium">
-                          <TrendingUp className="w-3.5 h-3.5 text-[#291BB0] dark:text-indigo-400 shrink-0" />
+                          <TrendingUp className="w-3.5 h-3.5 text-[#CE0000] dark:text-indigo-400 shrink-0" />
                           <span title={updateLabel} className="truncate">
                             {updateLabel}
                           </span>
@@ -435,7 +435,7 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
                             href={`tel:${lead.mobile}`}
                             onClick={(e) => e.stopPropagation()}
                             title="Call Lead"
-                            className="p-1.5 rounded-lg bg-[#291BB0]/10 dark:bg-[#291BB0]/30 text-[#291BB0] dark:text-indigo-300 hover:bg-[#291BB0] hover:text-white transition-colors"
+                            className="p-1.5 rounded-lg bg-[#CE0000]/10 dark:bg-[#CE0000]/30 text-[#CE0000] dark:text-indigo-300 hover:bg-[#CE0000] hover:text-white transition-colors"
                           >
                             <Phone className="w-3 h-3" />
                           </a>
@@ -459,7 +459,7 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
                             type="button"
                             onClick={(e) => handleQuickAdvance(e, lead, col.key)}
                             title="Advance to Next Stage"
-                            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-[#291BB0] hover:text-white transition-all text-[10px] font-bold cursor-pointer"
+                            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-[#CE0000] hover:text-white transition-all text-[10px] font-bold cursor-pointer"
                           >
                             <span>Next Stage</span>
                             <ChevronRight className="w-3 h-3" />
