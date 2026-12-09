@@ -7,17 +7,18 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
+    gcc \
     curl \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml README.md* /app/
+COPY requirements.txt /app/
 
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir .
+RUN pip install --no-cache-dir --default-timeout=30 --retries 10 -r requirements.txt
 
 COPY . /app/
+
+RUN mkdir -p uploads/properties uploads/blogs uploads/projects
 
 EXPOSE 8000
 

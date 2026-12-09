@@ -26,6 +26,11 @@ python-multipart>=0.0.9
 # Authentication & Security
 pyjwt>=2.8.0
 
+# Media, Object Storage & PDF Parsing
+Pillow>=10.0.0
+boto3>=1.35.0
+pypdf>=4.0.0
+
 # Testing & Development
 pytest>=8.0.0
 pytest-asyncio>=0.23.5

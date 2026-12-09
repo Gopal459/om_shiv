@@ -1,0 +1,146 @@
+services:
+  # 1. PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: propira_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-omshiv}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-omshiv_password}
+      POSTGRES_DB: ${POSTGRES_DB:-omshiv_crm}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-omshiv} -d ${POSTGRES_DB:-omshiv_crm}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 2. Redis (Cache / Rate Limiting / Queues)
+  redis:
+    image: redis:7-alpine
+    container_name: propira_redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 3. FastAPI Backend (api.propira.com)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: propira_backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      PROJECT_NAME: ${PROJECT_NAME:-Omshiv Buildvision CRM}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DEBUG: ${DEBUG:-false}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-omshiv}:${POSTGRES_PASSWORD:-omshiv_password}@postgres:5432/${POSTGRES_DB:-omshiv_crm}
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: ${SECRET_KEY}
+      ALGORITHM: ${ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
+      OTP_EXPIRE_SECONDS: ${OTP_EXPIRE_SECONDS:-300}
+      OTP_MAX_ATTEMPTS: ${OTP_MAX_ATTEMPTS:-3}
+      CRON_SECRET_KEY: ${CRON_SECRET_KEY:-}
+      ENABLE_BACKGROUND_SCHEDULER: ${ENABLE_BACKGROUND_SCHEDULER:-true}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://admin.propira.com,https://demo.propira.com,https://api.propira.com}
+      PUBLIC_WEBSITE_URL: ${PUBLIC_WEBSITE_URL:-https://demo.propira.com}
+      DOUBLETICK_API_KEY: ${DOUBLETICK_API_KEY:-}
+      DOUBLETICK_API_URL: ${DOUBLETICK_API_URL:-https://api.doubletick.io/v1}
+      FAST2SMS_API_KEY: ${FAST2SMS_API_KEY:-}
+      MSG91_AUTH_KEY: ${MSG91_AUTH_KEY:-}
+      META_VERIFY_TOKEN: ${META_VERIFY_TOKEN:-omshiv_meta_secret_token}
+      META_PAGE_ACCESS_TOKEN: ${META_PAGE_ACCESS_TOKEN:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      R2_ENDPOINT_URL: ${R2_ENDPOINT_URL:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET_NAME: ${R2_BUCKET_NAME:-}
+      R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
+    volumes:
+      - backend_uploads:/app/uploads
+
+  # 4. Admin CRM Portal (admin.propira.com - React Vite + Nginx)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-}
+        VITE_WEBSITE_URL: ${VITE_WEBSITE_URL:-https://demo.propira.com}
+        VITE_GOOGLE_MAPS_API_KEY: ${VITE_GOOGLE_MAPS_API_KEY:-}
+    container_name: propira_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+
+  # 5. Public Website (demo.propira.com - Next.js 15)
+  website:
+    build:
+      context: ./website
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api.propira.com}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://demo.propira.com}
+    container_name: propira_website
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api.propira.com}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://demo.propira.com}
+    depends_on:
+      - backend
+
+  # 6. Production Nginx Reverse Proxy (Handles HTTPS & domain routing)
+  nginx:
+    image: nginx:alpine
+    container_name: propira_proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/propira.conf:/etc/nginx/conf.d/default.conf:ro
+      - certbot_etc:/etc/letsencrypt
+      - ./certbot_www:/var/www/certbot
+    depends_on:
+      - frontend
+      - backend
+      - website
+
+  # 7. Certbot for Automated SSL Certificate Renewal
+  certbot:
+    image: certbot/certbot
+    container_name: propira_certbot
+    restart: unless-stopped
+    volumes:
+      - certbot_etc:/etc/letsencrypt
+      - ./certbot_www:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
+
+volumes:
+  postgres_data:
+  redis_data:
+  backend_uploads:
+  certbot_etc:
