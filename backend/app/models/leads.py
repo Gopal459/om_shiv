@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     JSON,
     Text,
+    UniqueConstraint,
     select,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -25,6 +26,9 @@ JSON_TYPE = JSON().with_variant(JSONB, "postgresql")
 class Lead(Base):
     """Core Lead entity in Omshiv CRM."""
     __tablename__ = "leads"
+    __table_args__ = (
+        UniqueConstraint("lead_id", name="uq_leads_lead_id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     lead_id: Mapped[str] = mapped_column(String(32), unique=True, index=True, nullable=False)
