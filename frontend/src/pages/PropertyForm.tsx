@@ -217,6 +217,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
   // Uploads & REAL FILE UPLOAD STATE
   const [description, setDescription] = useState('');
   const [images, setImages] = useState<string[]>([]);
+  const [hideImages, setHideImages] = useState(false);
   const [newImageUrl, setNewImageUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -372,6 +373,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         setWhichPartToRent(data.whichpart_torent != null ? Number(data.whichpart_torent) : 1);
         setFloorToRent(data.floor_torent != null ? Number(data.floor_torent) : 0);
         setDescription(data.description || '');
+        setHideImages(Number(data.hide_images) === 1);
 
         if (data.images) {
           let parsedImages: string[] = [];
@@ -788,6 +790,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
       amenities: JSON.stringify(selectedAmenities),
       description: description.trim() || null,
       images: images.length > 0 ? JSON.stringify(images) : null,
+      hide_images: hideImages ? 1 : 0,
     };
 
     if (propertyType === 3) {
@@ -1991,6 +1994,26 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
             <span className="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
               Section 06
             </span>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+            <div>
+              <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                Hide Property Images on Public Website
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                When enabled, property photos are hidden on the website and a blurred &ldquo;Request Photos&rdquo; card is shown instead.
+              </p>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={hideImages}
+                onChange={(e) => setHideImages(e.target.checked)}
+                className="sr-only peer"
+              />
+              <div className="w-11 h-6 bg-slate-300 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#CE0000]"></div>
+            </label>
           </div>
 
           <div>

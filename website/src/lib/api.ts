@@ -23,31 +23,40 @@ export function formatInrPrice(price: number): string {
   return `₹ ${price.toLocaleString('en-IN')}`;
 }
 
-export function resolveImageUrl(raw?: string | null, fallback = '/images/prop-apartment.svg'): string {
-  if (!raw) return fallback;
-  let first = raw.trim();
-  if (first.startsWith('[')) {
+function normalizeSingleImageUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/uploads/')) {
+    return `${API_BASE}${trimmed}`;
+  }
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('/')) {
+    return trimmed;
+  }
+  return `${API_BASE}/${trimmed.replace(/^\/+/, '')}`;
+}
+
+export function resolveImageUrls(raw?: string | null, fallback = '/images/prop-apartment.svg'): string[] {
+  if (!raw) return [fallback];
+  const trimmed = raw.trim();
+  let list: string[] = [];
+  if (trimmed.startsWith('[')) {
     try {
-      const parsed = JSON.parse(first);
-      if (Array.isArray(parsed) && parsed.length > 0 && typeof parsed[0] === 'string') {
-        first = parsed[0].trim();
-      } else {
-        return fallback;
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        list = parsed.filter((u): u is string => typeof u === 'string').map((u) => u.trim());
       }
     } catch {
-      return fallback;
+      list = [];
     }
   } else {
-    first = first.split(',')[0]?.trim() || '';
+    list = trimmed.split(',').map((s) => s.trim()).filter(Boolean);
   }
-  if (!first) return fallback;
-  if (first.startsWith('/uploads/')) {
-    return `${API_BASE}${first}`;
-  }
-  if (first.startsWith('http://') || first.startsWith('https://') || first.startsWith('/')) {
-    return first;
-  }
-  return `${API_BASE}/${first.replace(/^\/+/, '')}`;
+  const normalized = list.map(normalizeSingleImageUrl).filter(Boolean);
+  return normalized.length > 0 ? normalized : [fallback];
+}
+
+export function resolveImageUrl(raw?: string | null, fallback = '/images/prop-apartment.svg'): string {
+  return resolveImageUrls(raw, fallback)[0];
 }
 
 function enrichProperty(item: PublicProperty, idx: number): PublicProperty {
@@ -65,11 +74,28 @@ function enrichProperty(item: PublicProperty, idx: number): PublicProperty {
     '/images/project-alwar-greens.svg',
     '/images/prop-commercial.svg',
   ];
+  const fallbackImg = defaultImgs[idx % defaultImgs.length];
+  if (item.hide_images) {
+    return {
+      ...item,
+      badge,
+      priceSuffix: item.priceSuffix ?? (item.property_type === 1 || item.property_type === 3 ? '/ month' : ''),
+      imageUrl: undefined,
+      imageUrls: [],
+    };
+  }
+  const resolvedUrls =
+    item.imageUrls && item.imageUrls.length > 0
+      ? item.imageUrls
+      : item.imageUrl
+        ? [item.imageUrl]
+        : resolveImageUrls(item.images, fallbackImg);
   return {
     ...item,
     badge,
     priceSuffix: item.priceSuffix ?? (item.property_type === 1 || item.property_type === 3 ? '/ month' : ''),
-    imageUrl: item.imageUrl || resolveImageUrl(item.images, defaultImgs[idx % defaultImgs.length]),
+    imageUrl: resolvedUrls[0],
+    imageUrls: resolvedUrls,
   };
 }
 

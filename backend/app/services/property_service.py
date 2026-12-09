@@ -183,6 +183,7 @@ async def create_tbl_property(
         priceperunit_type=payload.priceperunit_type,
         price_negociable=payload.price_negociable,
         extra_charge_apply=payload.extra_charge_apply,
+        hide_images=getattr(payload, "hide_images", 0) or 0,
         transaction_type=payload.transaction_type,
         property_ownership=payload.property_ownership,
         possession_status=payload.possession_status,
@@ -398,6 +399,7 @@ async def get_tbl_properties_hub(
             "sold_request_sent": r.sold_request_sent,
             "created_date": r.created_date.isoformat() if r.created_date else None,
             "images": r.images,
+            "hide_images": getattr(r, "hide_images", 0),
         })
 
     return {
@@ -514,6 +516,8 @@ async def update_tbl_property_status(
         prop.recyclebin_reason = status_dict["recyclebin_reason"]
     if "live_request_sent" in status_dict:
         prop.live_request_sent = status_dict["live_request_sent"]
+    if "hide_images" in status_dict:
+        prop.hide_images = status_dict["hide_images"]
 
     prop.modified_date = datetime.now(timezone.utc)
     await db.commit()

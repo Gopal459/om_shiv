@@ -20,6 +20,7 @@ import {
   X,
   Phone,
   RefreshCw,
+  EyeOff,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import PropertyForm from './PropertyForm';
@@ -66,6 +67,7 @@ interface PropertyItem {
   sold_request_sent: number;
   created_date?: string;
   images?: string;
+  hide_images?: number;
 }
 
 const TAB_CONFIG: Record<string, { label: string; desc: string; badge: string; color: string }> = {
@@ -597,6 +599,32 @@ export const PropertyHub: React.FC = () => {
                               <X className="w-3.5 h-3.5" />
                             </button>
                           ))}
+
+                          {/* Toggle Hide Images on Website */}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleQuickStatusChange(
+                                prop.property_id,
+                                { hide_images: prop.hide_images ? 0 : 1 },
+                                prop.hide_images
+                                  ? `Images are now visible on website for ${prop.propertyid_no}.`
+                                  : `Images hidden on website for ${prop.propertyid_no} (shows Request Photos).`
+                              )
+                            }
+                            className={`p-1.5 rounded-lg border transition-colors ${
+                              prop.hide_images
+                                ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800 text-purple-600 dark:text-purple-400 hover:bg-purple-100'
+                                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400'
+                            }`}
+                            title={
+                              prop.hide_images
+                                ? 'Images Hidden on Website (Click to Show)'
+                                : 'Hide Images on Website (Show Request Photos)'
+                            }
+                          >
+                            <EyeOff className="w-3.5 h-3.5" />
+                          </button>
 
                           {/* Edit Details */}
                           {canPostProperty && (

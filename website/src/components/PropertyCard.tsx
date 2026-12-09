@@ -6,6 +6,7 @@ import { Bath, BedDouble, Heart, MapPin, Maximize2 } from 'lucide-react';
 import type { PublicProperty } from '@/types/website';
 import { formatInrPrice } from '@/lib/api';
 import { useWishlist } from '@/context/WishlistContext';
+import { PropertyImageSlider } from '@/components/PropertyImageSlider';
 
 interface PropertyCardProps {
   property: PublicProperty;
@@ -32,25 +33,29 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
 
   return (
     <article className="group bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col">
-      {/* Image */}
+      {/* Image Slider / Hidden Placeholder */}
       <div className="relative h-48 bg-slate-100 overflow-hidden">
-        <Link href={`/properties/${property.slug}`} className="block w-full h-full">
-          <img
-            src={property.imageUrl || '/images/prop-apartment.svg'}
-            alt={property.title}
-            onError={(e) => {
-              e.currentTarget.src = '/images/prop-apartment.svg';
-            }}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-          />
-        </Link>
+        <PropertyImageSlider
+          images={
+            property.imageUrls && property.imageUrls.length > 0
+              ? property.imageUrls
+              : property.imageUrl
+                ? [property.imageUrl]
+                : []
+          }
+          alt={property.title}
+          hideImages={Boolean(property.hide_images)}
+          href={`/properties/${property.slug}`}
+          requestPhotosHref={`/properties/${property.slug}#inquiry-form`}
+          variant="card"
+        />
         <span
-          className={`absolute top-3 left-3 px-2.5 py-0.5 rounded-md text-[11px] font-bold shadow-sm ${badgeClass}`}
+          className={`absolute top-3 left-3 z-10 px-2.5 py-0.5 rounded-md text-[11px] font-bold shadow-sm ${badgeClass}`}
         >
           {badge}
         </span>
         {property.is_associate_listing && (
-          <span className="absolute bottom-3 left-3 px-2.5 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-400 text-slate-950 shadow-sm">
+          <span className="absolute bottom-3 left-3 z-10 px-2.5 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-400 text-slate-950 shadow-sm">
             Associate Listing
           </span>
         )}
@@ -58,7 +63,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
           type="button"
           onClick={() => toggleWishlist(property.property_id)}
           aria-label="Save to wishlist"
-          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/95 hover:bg-white hover:scale-110 active:scale-95 shadow-sm flex items-center justify-center transition-all cursor-pointer"
+          className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-white/95 hover:bg-white hover:scale-110 active:scale-95 shadow-sm flex items-center justify-center transition-all cursor-pointer"
         >
           <Heart
             className={`w-4 h-4 ${liked ? 'fill-[#E11D2E] text-[#E11D2E]' : 'text-slate-600'}`}

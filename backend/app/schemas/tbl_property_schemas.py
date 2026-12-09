@@ -131,6 +131,7 @@ class TblPropertyCreateRequest(BaseModel):
     images: Optional[str] = None
     images_order: Optional[str] = None
     video: Optional[str] = None
+    hide_images: int = Field(default=0)
 
     # PG Details if PG
     pg_details: Optional[TblPayingGuestCreate] = None
@@ -225,6 +226,7 @@ class TblPropertyUpdateRequest(BaseModel):
     description: Optional[str] = None
     amenities: Optional[str] = None
     images: Optional[str] = None
+    hide_images: Optional[int] = None
     pg_details: Optional[TblPayingGuestCreate] = None
 
 
@@ -238,6 +240,7 @@ class TblPropertyStatusUpdateRequest(BaseModel):
     recyclebin_status: Optional[int] = None
     recyclebin_reason: Optional[str] = None
     live_request_sent: Optional[int] = None
+    hide_images: Optional[int] = None
 
 
 class TblPropertyItem(BaseModel):

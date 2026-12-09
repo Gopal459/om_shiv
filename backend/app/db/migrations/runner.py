@@ -33,6 +33,7 @@ MIGRATION_STEPS = [
     "app.db.migrations.0023_phases_2_3_4_creator_cp_schema",
     "app.db.migrations.0024_tbl_website_pages",
     "app.db.migrations.0025_tbl_messenger_sessions",
+    "app.db.migrations.0026_property_hide_images",
 ]
 
 

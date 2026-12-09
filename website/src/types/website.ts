@@ -8,7 +8,9 @@ export interface PublicProperty {
   title: string;
   property_type: number; // 1=Rent, 2=Buy/Sell, 3=PG
   looking_type: number; // 1=Residential, 2=Commercial, 3=Agricultural, 4=Industrial
+  looking_type_label?: string;
   looking_subcat_type: number;
+  subcat_label?: string;
   project_name: string | null;
   location: string | null;
   sublocality_address: string | null;
@@ -23,13 +25,42 @@ export interface PublicProperty {
   possession_status: number;
   is_exclusive: number;
   hide_owner_phone?: boolean;
+  hide_images?: boolean;
   is_associate_listing?: boolean;
   images: string | null;
   amenities: string | null;
   created_date: string | null;
+  modified_date?: string | null;
   description?: string | null;
   facing?: number;
   property_ownership?: number;
+  transaction_type?: number;
+  source_type?: number;
+  pincode?: string;
+  street_no?: string | null;
+  super_area?: string | null;
+  carpet_area?: string | null;
+  constructed_area?: string | null;
+  noof_floors?: number;
+  constructed_floors?: number;
+  property_which_floors?: string;
+  construction_age?: string;
+  garage_parking?: string;
+  flooring?: number;
+  corner?: number;
+  boundary?: number;
+  clu?: number;
+  room?: number;
+  kitchen?: number;
+  office?: number;
+  toilet?: number;
+  shade?: string | null;
+  machinery_plant?: string | null;
+  priceper_unitvalue?: number;
+  extra_charge_apply?: number;
+  whichpart_torent?: number;
+  floor_torent?: number;
+  rentalallow_forid?: string;
   width_facing_road?: string;
   feature_furnished?: number;
   furnished_type?: string;
@@ -38,11 +69,25 @@ export interface PublicProperty {
   feature_lift?: number;
   feature_park?: number;
   feature_ownparking?: number;
+  feature_visitparking?: number;
+  feature_intercomfac?: number;
+  feature_clubhosue?: number;
+  feature_swimming?: number;
+  feature_fitness?: number;
   feature_gatedcomm?: number;
   feature_security?: number;
+  feature_electricityconnection?: number;
+  nearby_atm?: number;
+  nearby_shoppingmall?: number;
+  nearby_hospital?: number;
+  nearby_school?: number;
+  nearby_multiplex?: number;
+  nearby_departmental?: number;
+  video?: string | null;
   // UI display helpers
   badge?: ListingBadge;
   imageUrl?: string;
+  imageUrls?: string[];
   priceSuffix?: string;
 }
 

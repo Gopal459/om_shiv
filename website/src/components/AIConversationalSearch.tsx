@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Bot, RotateCcw, Send, Sparkles, X } from 'lucide-react';
+import { Bot, Mic, MicOff, RotateCcw, Send, Sparkles, Square, Volume2, VolumeX, X } from 'lucide-react';
 import {
+  API_BASE,
   aiSearchProperties,
   type AISearchResponse,
   type AISearchUnderstoodState,
@@ -40,6 +41,15 @@ function formatBudgetShort(amount?: number | null): string | null {
     return `₹${lakh} Lakh`;
   }
   return `₹${amount.toLocaleString('en-IN')}`;
+}
+
+function cleanTextForSpeech(text: string): string {
+  return text
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .replace(/[*_`#>-]/g, ' ')
+    .replace(/₹/g, 'Rupees ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function AIConversationalSearch({
@@ -95,6 +105,120 @@ export function AIConversationalSearch({
   );
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const lastAppliedInitRef = useRef<string | null>(null);
+  const recognitionRef = useRef<any>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
+
+  // Voice Input & Voice Output State
+  const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true);
+  const [voiceLang, setVoiceLang] = useState<'en-IN' | 'hi-IN'>('en-IN');
+  const [isListening, setIsListening] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+
+  const stopSpeaking = useCallback(() => {
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
+    }
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingMsgId(null);
+  }, []);
+
+  const speakWithBrowserFallback = useCallback(
+    (cleaned: string, msgId: string) => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        setSpeakingMsgId((cur) => (cur === msgId ? null : cur));
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(cleaned);
+      const hasHindi = /[\u0900-\u097F]/.test(cleaned);
+      const targetLang = hasHindi ? 'hi-IN' : voiceLang;
+      utterance.lang = targetLang;
+      utterance.rate = 1.0;
+
+      const voices = window.speechSynthesis.getVoices();
+      const preferredVoice =
+        voices.find((v) => v.name.includes('Natural') && v.lang.startsWith('en-IN')) ||
+        voices.find((v) => v.name.includes('Natural') && v.lang.startsWith('hi-IN')) ||
+        voices.find((v) => v.name.includes('Google') && v.lang.startsWith(targetLang.split('-')[0])) ||
+        voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.split('-')[0]));
+      if (preferredVoice) {
+        utterance.voice = preferredVoice;
+      }
+
+      utterance.onstart = () => setSpeakingMsgId(msgId);
+      utterance.onend = () => setSpeakingMsgId((cur) => (cur === msgId ? null : cur));
+      utterance.onerror = () => setSpeakingMsgId((cur) => (cur === msgId ? null : cur));
+      window.speechSynthesis.speak(utterance);
+    },
+    [voiceLang]
+  );
+
+  const speakText = useCallback(
+    async (text: string, msgId: string) => {
+      if (typeof window === 'undefined') return;
+      const cleaned = cleanTextForSpeech(text);
+      if (!cleaned) return;
+
+      stopSpeaking();
+      setSpeakingMsgId(msgId);
+
+      // Use progressive GET streaming so audio starts playing immediately on the first chunk
+      const qs = new URLSearchParams({
+        text: cleaned.slice(0, 1200),
+        lang: voiceLang,
+        gender: 'male',
+      });
+      const streamUrl = `${API_BASE}/v1/public/tts?${qs.toString()}`;
+
+      try {
+        const audio = new Audio(streamUrl);
+        audio.preload = 'auto';
+        audioRef.current = audio;
+
+        audio.onended = () => {
+          setSpeakingMsgId((cur) => (cur === msgId ? null : cur));
+          audioRef.current = null;
+        };
+        audio.onerror = () => {
+          audioRef.current = null;
+          speakWithBrowserFallback(cleaned, msgId);
+        };
+
+        await audio.play();
+      } catch {
+        audioRef.current = null;
+        speakWithBrowserFallback(cleaned, msgId);
+      }
+    },
+    [voiceLang, stopSpeaking, speakWithBrowserFallback]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort();
+        } catch {}
+      }
+      stopSpeaking();
+    };
+  }, [stopSpeaking]);
 
   useEffect(() => {
     if (initialResponse && initialQuery && lastAppliedInitRef.current !== initialQuery) {
@@ -175,12 +299,14 @@ export function AIConversationalSearch({
       if (res.parsed_filters) setParsedFilters(res.parsed_filters);
 
       const chips = res.suggestions?.length ? res.suggestions : res.suggested_chips || [];
+      const replyId = `a-${Date.now()}`;
+      const replyText = res.assistant_message || res.response_text;
       setMessages((prev) => [
         ...prev,
         {
-          id: `a-${Date.now()}`,
+          id: replyId,
           role: 'assistant',
-          content: res.assistant_message || res.response_text,
+          content: replyText,
           suggestions: chips,
           question: res.clarifying_question,
           totalFound: res.total_found,
@@ -190,6 +316,10 @@ export function AIConversationalSearch({
         },
       ]);
 
+      if (voiceReplyEnabled && replyText) {
+        speakText(replyText, replyId);
+      }
+
       if (!res.redirect_url && res.intent !== 'list_property' && (res.ready_for_search || (res.items && res.items.length > 0))) {
         onResultsUpdate(res);
       }
@@ -198,7 +328,83 @@ export function AIConversationalSearch({
     }
   };
 
+  const toggleVoiceInput = () => {
+    setVoiceError(null);
+    if (isListening && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {}
+      setIsListening(false);
+      return;
+    }
+
+    if (typeof window === 'undefined') return;
+    const SpeechRec =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      setVoiceError('Voice input requires Chrome, Edge, or a browser with Speech Recognition.');
+      return;
+    }
+
+    stopSpeaking();
+
+    const recognition = new SpeechRec();
+    recognition.lang = voiceLang;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+    recognition.continuous = false;
+
+    let finalTranscript = '';
+
+    recognition.onstart = () => {
+      setIsListening(true);
+    };
+
+    recognition.onresult = (event: any) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i][0]?.transcript || '';
+        if (event.results[i].isFinal) {
+          finalTranscript += transcript + ' ';
+        } else {
+          interim += transcript;
+        }
+      }
+      const display = (finalTranscript || interim).trim();
+      if (display) setInput(display);
+    };
+
+    recognition.onerror = (event: any) => {
+      setIsListening(false);
+      if (event.error === 'not-allowed') {
+        setVoiceError('Microphone permission denied. Please allow mic access in browser.');
+      } else if (event.error !== 'aborted' && event.error !== 'no-speech') {
+        setVoiceError('Could not hear clearly. Please try again.');
+      }
+    };
+
+    recognition.onend = () => {
+      setIsListening(false);
+      recognitionRef.current = null;
+      const spoken = finalTranscript.trim();
+      if (spoken) {
+        setInput('');
+        void sendMessage(spoken);
+      }
+    };
+
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+    } catch {
+      setIsListening(false);
+      setVoiceError('Unable to start microphone.');
+    }
+  };
+
   const handleReset = () => {
+    stopSpeaking();
     setSearchState(null);
     setParsedFilters(null);
     setMessages([
@@ -231,6 +437,36 @@ export function AIConversationalSearch({
           <span className="text-sm font-bold text-slate-900">Propira AI Advisor</span>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setVoiceLang((l) => (l === 'en-IN' ? 'hi-IN' : 'en-IN'))}
+            title="Switch voice recognition language (English / Hindi)"
+            className="hidden sm:inline-flex items-center rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100"
+          >
+            {voiceLang === 'en-IN' ? 'EN' : 'HI'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (voiceReplyEnabled) {
+                stopSpeaking();
+              }
+              setVoiceReplyEnabled((v) => !v);
+            }}
+            title={voiceReplyEnabled ? 'Mute AI voice replies' : 'Enable AI voice replies'}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+              voiceReplyEnabled
+                ? 'bg-[#CE0000]/10 text-[#CE0000]'
+                : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+            }`}
+          >
+            {voiceReplyEnabled ? (
+              <Volume2 className="h-3.5 w-3.5" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden sm:inline">{voiceReplyEnabled ? 'Voice On' : 'Voice Off'}</span>
+          </button>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
             Live
@@ -296,8 +532,29 @@ export function AIConversationalSearch({
 
           return (
             <div key={msg.id} className="space-y-2.5">
-              <div className="max-w-[90%] whitespace-pre-line leading-relaxed text-slate-700">
-                {msg.content}
+              <div className="flex items-start gap-2">
+                <div className="max-w-[90%] whitespace-pre-line leading-relaxed text-slate-700">
+                  {msg.content}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    speakingMsgId === msg.id ? stopSpeaking() : speakText(msg.content, msg.id)
+                  }
+                  title={speakingMsgId === msg.id ? 'Stop speaking' : 'Listen to response'}
+                  aria-label={speakingMsgId === msg.id ? 'Stop speaking' : 'Listen to response'}
+                  className={`mt-0.5 shrink-0 rounded-full p-1.5 transition cursor-pointer ${
+                    speakingMsgId === msg.id
+                      ? 'bg-[#CE0000] text-white animate-pulse'
+                      : 'text-slate-400 hover:bg-slate-100 hover:text-[#CE0000]'
+                  }`}
+                >
+                  {speakingMsgId === msg.id ? (
+                    <Square className="h-3 w-3 fill-current" />
+                  ) : (
+                    <Volume2 className="h-3.5 w-3.5" />
+                  )}
+                </button>
               </div>
 
               {msg.redirectUrl && (
@@ -352,6 +609,36 @@ export function AIConversationalSearch({
         )}
       </div>
 
+      {/* Voice Status / Error Banner */}
+      {(isListening || voiceError) && (
+        <div
+          className={`flex items-center justify-between px-4 py-2 text-xs font-medium border-t ${
+            isListening
+              ? 'bg-red-50 border-red-100 text-[#CE0000]'
+              : 'bg-amber-50 border-amber-100 text-amber-800'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            {isListening && (
+              <span className="h-2 w-2 rounded-full bg-[#CE0000] animate-ping" />
+            )}
+            {isListening
+              ? `Listening (${voiceLang === 'hi-IN' ? 'Hindi' : 'English / Hinglish'})... Speak your property requirement`
+              : voiceError}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (isListening) toggleVoiceInput();
+              setVoiceError(null);
+            }}
+            className="text-[11px] underline hover:opacity-80"
+          >
+            {isListening ? 'Stop' : 'Dismiss'}
+          </button>
+        </div>
+      )}
+
       {/* Input Form */}
       <form
         onSubmit={(e) => {
@@ -365,9 +652,27 @@ export function AIConversationalSearch({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           disabled={isSending}
-          placeholder="Describe what you want (e.g. 3 BHK apartment in Jaipur under ₹80 lakh)..."
+          placeholder={
+            isListening
+              ? 'Listening... speak now'
+              : 'Describe what you want (e.g. 3 BHK apartment in Jaipur under ₹80 lakh)...'
+          }
           className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#CE0000] focus:outline-none focus:ring-2 focus:ring-[#CE0000]/15"
         />
+        <button
+          type="button"
+          onClick={toggleVoiceInput}
+          disabled={isSending}
+          title={isListening ? 'Stop voice input' : 'Speak your search'}
+          aria-label={isListening ? 'Stop voice input' : 'Speak your search'}
+          className={`inline-flex items-center justify-center rounded-xl px-3.5 py-2.5 text-sm font-semibold transition cursor-pointer disabled:opacity-50 ${
+            isListening
+              ? 'bg-[#CE0000] text-white ring-4 ring-[#CE0000]/20 animate-pulse'
+              : 'border border-slate-200 bg-white text-slate-700 hover:border-[#CE0000]/40 hover:text-[#CE0000]'
+          }`}
+        >
+          {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+        </button>
         <button
           type="submit"
           disabled={isSending || !input.trim()}
