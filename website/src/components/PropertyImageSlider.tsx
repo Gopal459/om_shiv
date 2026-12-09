@@ -1,0 +1,194 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { ChevronLeft, ChevronRight, Camera } from 'lucide-react';
+
+interface PropertyImageSliderProps {
+  images: string[];
+  alt: string;
+  hideImages?: boolean;
+  href?: string;
+  requestPhotosHref?: string;
+  variant?: 'card' | 'detail';
+  autoSlideMs?: number;
+  fallbackSrc?: string;
+}
+
+export const PropertyImageSlider: React.FC<PropertyImageSliderProps> = ({
+  images,
+  alt,
+  hideImages = false,
+  href,
+  requestPhotosHref,
+  variant = 'card',
+  autoSlideMs = 3500,
+  fallbackSrc = '/images/prop-apartment.svg',
+}) => {
+  const validImages = images.length > 0 ? images : [fallbackSrc];
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  const hasMultiple = !hideImages && validImages.length > 1;
+
+  useEffect(() => {
+    if (!hasMultiple || paused) return;
+    const timer = setInterval(() => {
+      setCurrentIdx((prev) => (prev + 1) % validImages.length);
+    }, autoSlideMs);
+    return () => clearInterval(timer);
+  }, [hasMultiple, paused, validImages.length, autoSlideMs]);
+
+  useEffect(() => {
+    if (currentIdx >= validImages.length) {
+      setCurrentIdx(0);
+    }
+  }, [validImages.length, currentIdx]);
+
+  if (hideImages) {
+    const reqHref = requestPhotosHref || (href ? `${href}#inquiry-form` : '#inquiry-form');
+    return (
+      <div className="relative w-full h-full overflow-hidden bg-gradient-to-br from-slate-300 via-slate-200 to-slate-300 flex items-center justify-center select-none">
+        {/* Blurred architectural backdrop */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgba(255,255,255,0.65),transparent_55%),radial-gradient(circle_at_75%_70%,rgba(148,163,184,0.55),transparent_55%)] blur-xl scale-110"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-4 rounded-xl bg-slate-400/25 backdrop-blur-md"
+        />
+        <Link
+          href={reqHref}
+          className="relative z-10 inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-white/95 hover:bg-white text-slate-800 text-xs sm:text-sm font-semibold shadow-md hover:shadow-lg transition-all cursor-pointer"
+        >
+          <Camera className="w-3.5 h-3.5 text-[#CE0000]" />
+          Request Photos
+        </Link>
+      </div>
+    );
+  }
+
+  const goPrev = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setCurrentIdx((prev) => (prev - 1 + validImages.length) % validImages.length);
+  };
+
+  const goNext = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setCurrentIdx((prev) => (prev + 1) % validImages.length);
+  };
+
+  const goTo = (e: React.MouseEvent, idx: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setCurrentIdx(idx);
+  };
+
+  const slideContent = (
+    <div className="relative w-full h-full overflow-hidden">
+      <div
+        className="flex w-full h-full transition-transform duration-500 ease-out"
+        style={{ transform: `translateX(-${currentIdx * 100}%)` }}
+      >
+        {validImages.map((src, idx) => (
+          <img
+            key={`${src}-${idx}`}
+            src={src}
+            alt={`${alt} - Photo ${idx + 1}`}
+            onError={(e) => {
+              if (e.currentTarget.src !== window.location.origin + fallbackSrc) {
+                e.currentTarget.src = fallbackSrc;
+              }
+            }}
+            className={`w-full h-full object-cover shrink-0 ${
+              variant === 'card' ? 'group-hover:scale-105 transition-transform duration-500' : ''
+            }`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      className="relative w-full h-full overflow-hidden select-none"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+    >
+      {href ? (
+        <Link href={href} className="block w-full h-full">
+          {slideContent}
+        </Link>
+      ) : (
+        slideContent
+      )}
+
+      {/* Photo count pill */}
+      {validImages.length > 1 && (
+        <span
+          className={`absolute z-10 px-2 py-0.5 rounded-md bg-black/65 text-white font-semibold backdrop-blur-xs ${
+            variant === 'detail' ? 'top-4 right-4 text-xs px-3 py-1' : 'bottom-3 right-3 text-[10px]'
+          }`}
+        >
+          {validImages.length}+ Photos
+        </span>
+      )}
+
+      {/* Prev / Next arrows */}
+      {hasMultiple && (
+        <>
+          <button
+            type="button"
+            onClick={goPrev}
+            aria-label="Previous photo"
+            className={`absolute left-2.5 top-1/2 -translate-y-1/2 z-10 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md flex items-center justify-center transition-all cursor-pointer ${
+              variant === 'detail'
+                ? 'w-9 h-9 opacity-90 hover:scale-105'
+                : 'w-7 h-7 opacity-90 sm:opacity-0 sm:group-hover:opacity-100'
+            }`}
+          >
+            <ChevronLeft className={variant === 'detail' ? 'w-5 h-5' : 'w-4 h-4'} />
+          </button>
+          <button
+            type="button"
+            onClick={goNext}
+            aria-label="Next photo"
+            className={`absolute right-2.5 top-1/2 -translate-y-1/2 z-10 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md flex items-center justify-center transition-all cursor-pointer ${
+              variant === 'detail'
+                ? 'w-9 h-9 opacity-90 hover:scale-105'
+                : 'w-7 h-7 opacity-90 sm:opacity-0 sm:group-hover:opacity-100'
+            }`}
+          >
+            <ChevronRight className={variant === 'detail' ? 'w-5 h-5' : 'w-4 h-4'} />
+          </button>
+        </>
+      )}
+
+      {/* Dot indicators */}
+      {hasMultiple && (
+        <div
+          className={`absolute left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/30 backdrop-blur-xs ${
+            variant === 'detail' ? 'bottom-4' : 'bottom-2.5'
+          }`}
+        >
+          {validImages.slice(0, 8).map((_, idx) => (
+            <button
+              key={idx}
+              type="button"
+              onClick={(e) => goTo(e, idx)}
+              aria-label={`View photo ${idx + 1}`}
+              className={`rounded-full transition-all cursor-pointer ${
+                idx === currentIdx
+                  ? 'w-2.5 h-2.5 bg-[#CE0000] ring-1 ring-white'
+                  : 'w-1.5 h-1.5 bg-white/80 hover:bg-white'
+              }`}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

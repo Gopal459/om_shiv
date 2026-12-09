@@ -48,14 +48,27 @@ export const WhyChooseSection: React.FC = () => {
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        {/* Left Alwar Heritage Visual */}
+        {/* Left Propira Brand & Alwar Real Estate Visual */}
         <div className="lg:col-span-4">
-          <div className="rounded-3xl overflow-hidden shadow-lg border border-slate-100 bg-[#F7F7F8]">
+          <div className="relative rounded-3xl overflow-hidden shadow-lg border border-slate-200/80 bg-[#F7F7F8]">
             <img
-              src="/images/why-choose-chhatri.svg"
-              alt="Moosi Maharani Ki Chhatri, Alwar"
+              src="/images/why-choose-propira.jpg"
+              alt="Propira.com — Alwar's Trusted Real Estate Platform"
               className="w-full h-64 lg:h-72 object-cover"
             />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-transparent pointer-events-none" />
+            <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
+              <div className="inline-flex items-center rounded-xl bg-white/95 backdrop-blur-md px-3 py-1.5 shadow-md border border-white/60">
+                <img
+                  src="/images/logo1.png"
+                  alt="Propira — Your Local Property Expert"
+                  className="h-6 w-auto object-contain"
+                />
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-[#CE0000] text-white text-[10px] font-bold tracking-wide shadow-sm">
+                Alwar&apos;s #1
+              </span>
+            </div>
           </div>
         </div>
 

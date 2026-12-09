@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 
 import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -166,6 +167,14 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
     title = prop.project_name or f"{bhk_prefix}{subcat_name}".strip()
     slug = prop.slug or f"{prop.propertyid_no.lower()}-{prop.property_id}"
 
+    hide_images = bool(getattr(prop, "hide_images", 0))
+    looking_type_labels = {
+        1: "Residential",
+        2: "Commercial",
+        3: "Agricultural",
+        4: "Industrial",
+    }
+
     data: Dict[str, Any] = {
         "property_id": prop.property_id,
         "propertyid_no": prop.propertyid_no,
@@ -173,7 +182,9 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
         "title": title,
         "property_type": prop.property_type,
         "looking_type": prop.looking_type,
+        "looking_type_label": looking_type_labels.get(prop.looking_type, "Property"),
         "looking_subcat_type": prop.looking_subcat_type,
+        "subcat_label": subcat_name,
         "project_name": prop.project_name,
         "location": prop.location,
         "sublocality_address": prop.sublocality_address,
@@ -188,15 +199,44 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
         "possession_status": prop.possession_status,
         "is_exclusive": prop.is_exclusive,
         "hide_owner_phone": bool(getattr(prop, "hide_owner_phone", 0)),
+        "hide_images": hide_images,
         "is_associate_listing": bool(getattr(prop, "is_associate_listing", 0)),
-        "images": prop.images,
+        "images": None if hide_images else prop.images,
         "amenities": prop.amenities,
         "created_date": prop.created_date.isoformat() if prop.created_date else None,
+        "modified_date": prop.modified_date.isoformat() if prop.modified_date else None,
     }
     if include_description:
         data["description"] = prop.description
         data["facing"] = prop.facing
         data["property_ownership"] = prop.property_ownership
+        data["transaction_type"] = prop.transaction_type
+        data["source_type"] = prop.source_type
+        data["pincode"] = prop.pincode
+        data["street_no"] = prop.street_no
+        data["super_area"] = prop.super_area
+        data["carpet_area"] = prop.carpet_area
+        data["constructed_area"] = prop.constructed_area
+        data["noof_floors"] = prop.noof_floors
+        data["constructed_floors"] = prop.constructed_floors
+        data["property_which_floors"] = prop.property_which_floors
+        data["construction_age"] = prop.construction_age
+        data["garage_parking"] = prop.garage_parking
+        data["flooring"] = prop.flooring
+        data["corner"] = prop.corner
+        data["boundary"] = prop.boundary
+        data["clu"] = prop.clu
+        data["room"] = prop.room
+        data["kitchen"] = prop.kitchen
+        data["office"] = prop.office
+        data["toilet"] = prop.toilet
+        data["shade"] = prop.shade
+        data["machinery_plant"] = prop.machinery_plant
+        data["priceper_unitvalue"] = float(prop.priceper_unitvalue or 0)
+        data["extra_charge_apply"] = prop.extra_charge_apply
+        data["whichpart_torent"] = prop.whichpart_torent
+        data["floor_torent"] = prop.floor_torent
+        data["rentalallow_forid"] = prop.rentalallow_forid
         data["width_facing_road"] = prop.width_facing_road
         data["feature_furnished"] = prop.feature_furnished
         data["furnished_type"] = prop.furnished_type
@@ -205,8 +245,21 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
         data["feature_lift"] = prop.feature_lift
         data["feature_park"] = prop.feature_park
         data["feature_ownparking"] = prop.feature_ownparking
+        data["feature_visitparking"] = prop.feature_visitparking
+        data["feature_intercomfac"] = prop.feature_intercomfac
+        data["feature_clubhosue"] = prop.feature_clubhosue
+        data["feature_swimming"] = prop.feature_swimming
+        data["feature_fitness"] = prop.feature_fitness
         data["feature_gatedcomm"] = prop.feature_gatedcomm
         data["feature_security"] = prop.feature_security
+        data["feature_electricityconnection"] = prop.feature_electricityconnection
+        data["nearby_atm"] = prop.nearby_atm
+        data["nearby_shoppingmall"] = prop.nearby_shoppingmall
+        data["nearby_hospital"] = prop.nearby_hospital
+        data["nearby_school"] = prop.nearby_school
+        data["nearby_multiplex"] = prop.nearby_multiplex
+        data["nearby_departmental"] = prop.nearby_departmental
+        data["video"] = prop.video
     return data
 
 
@@ -246,6 +299,91 @@ async def public_ai_property_search(
     return result
 
 
+class PublicTTSRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=1500)
+    lang: Optional[str] = Field(default="en-IN")
+    gender: Optional[str] = Field(default="male")
+
+
+_HINGLISH_WORDS = {
+    "aap", "mein", "me", "chahiye", "ghar", "kitne", "kya", "bata", "sakte",
+    "hain", "hai", "ke", "liye", "rupaye", "rupees", "lakh", "crore", "kharidne",
+    "kiraye", "dikhao", "bataye", "bataiye", "kaunsa", "kahan", "mujhe", "hum",
+}
+_TTS_MEMORY_CACHE: Dict[str, bytes] = {}
+
+
+def _prepare_tts_params(raw_text: str, lang: Optional[str], gender: Optional[str]) -> tuple[str, str]:
+    import re
+
+    cleaned = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", "", raw_text)
+    cleaned = cleaned.replace("₹", "Rupees ")
+    cleaned = re.sub(r"[*_`#>-]", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if not cleaned:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Empty text.")
+
+    has_devanagari = bool(re.search(r"[\u0900-\u097F]", cleaned))
+    words = set(re.findall(r"[a-z]+", cleaned.lower()))
+    is_hinglish = len(words & _HINGLISH_WORDS) >= 2
+    use_hindi = has_devanagari or is_hinglish or (lang or "").lower().startswith("hi")
+    use_female = (gender or "male").lower() == "female"
+
+    if use_hindi:
+        voice = "hi-IN-SwaraNeural" if use_female else "hi-IN-MadhurNeural"
+    else:
+        voice = "en-IN-NeerjaExpressiveNeural" if use_female else "en-IN-PrabhatNeural"
+    return cleaned, voice
+
+
+def _stream_tts_response(cleaned: str, voice: str) -> StreamingResponse | Response:
+    import edge_tts
+
+    cache_key = hashlib.sha256(f"{voice}:{cleaned}".encode("utf-8")).hexdigest()[:24]
+    cached_audio = _TTS_MEMORY_CACHE.get(cache_key)
+    if cached_audio:
+        return Response(
+            content=cached_audio,
+            media_type="audio/mpeg",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
+
+    async def audio_generator():
+        chunks: List[bytes] = []
+        communicate = edge_tts.Communicate(cleaned, voice, rate="+8%")
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                data = chunk["data"]
+                chunks.append(data)
+                yield data
+        if chunks and len(_TTS_MEMORY_CACHE) < 120:
+            _TTS_MEMORY_CACHE[cache_key] = b"".join(chunks)
+
+    return StreamingResponse(
+        audio_generator(),
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/tts", status_code=status.HTTP_200_OK)
+async def public_text_to_speech_stream(
+    text: str = Query(..., min_length=1, max_length=1500),
+    lang: Optional[str] = Query("en-IN"),
+    gender: Optional[str] = Query("male"),
+):
+    """Stream natural human-like Indian male/female Neural TTS audio for progressive playback."""
+    cleaned, voice = _prepare_tts_params(text, lang, gender)
+    return _stream_tts_response(cleaned, voice)
+
+
+@router.post("/tts", status_code=status.HTTP_200_OK)
+async def public_text_to_speech(payload: PublicTTSRequest):
+    """Synthesize natural human-like Indian male/female Neural TTS audio."""
+    cleaned, voice = _prepare_tts_params(payload.text, payload.lang, payload.gender)
+    return _stream_tts_response(cleaned, voice)
+
+
 class PublicAIDocsRequest(BaseModel):
     query: str = Field(..., max_length=300)
     history: Optional[List[Dict[str, str]]] = None
@@ -261,11 +399,15 @@ async def public_ai_docs_chat(
     from app.services.ai.agents.customer_support_agent import CustomerSupportAgent
 
     agent = CustomerSupportAgent(db=db)
-    return await agent.answer_from_knowledge_base(
+    result = await agent.answer_from_knowledge_base(
         query=payload.query,
         history=payload.history,
         top_k=payload.top_k,
     )
+    answer_text = result.get("answer") or ""
+    if answer_text:
+        asyncio.create_task(_prewarm_tts_task(answer_text, "en-IN", "male"))
+    return result
 
 
 @router.get("/properties", status_code=status.HTTP_200_OK)
