@@ -70,20 +70,89 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
   const [cbTermsAccepted, setCbTermsAccepted] = useState(false);
   const [cbMarketingConsent, setCbMarketingConsent] = useState(false);
 
-  const shareUrl =
-    typeof window !== 'undefined' ? window.location.href : `https://Propira.com/blogs/${blog.slug}`;
+  // Share toast feedback
+  const [shareToast, setShareToast] = useState<string | null>(null);
 
-  const handleShare = (platform: 'facebook' | 'whatsapp' | 'instagram') => {
-    const encodedUrl = encodeURIComponent(shareUrl);
-    const encodedTitle = encodeURIComponent(blog.title);
-    if (platform === 'facebook') {
-      window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`, '_blank', 'noopener');
-    } else if (platform === 'whatsapp') {
-      window.open(`https://wa.me/?text=${encodedTitle}%20${encodedUrl}`, '_blank', 'noopener');
-    } else {
-      navigator.clipboard?.writeText(shareUrl);
-      alert('Blog link copied! Share it on Instagram.');
+  const shareUrl =
+    typeof window !== 'undefined' ? window.location.href : `https://propira.com/blogs/${blog.slug}`;
+
+  const showShareToast = (msg: string) => {
+    setShareToast(msg);
+    setTimeout(() => {
+      setShareToast((prev) => (prev === msg ? null : prev));
+    }, 3500);
+  };
+
+  const copyToClipboard = async (text: string): Promise<boolean> => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // fall through to execCommand fallback
     }
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return copied;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleShare = async (platform: 'facebook' | 'whatsapp' | 'instagram' | 'native') => {
+    const encodedUrl = encodeURIComponent(shareUrl);
+    const encodedTitle = encodeURIComponent(activeTitle);
+    if (platform === 'facebook') {
+      window.open(
+        `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`,
+        '_blank',
+        'noopener,noreferrer'
+      );
+      return;
+    }
+    if (platform === 'whatsapp') {
+      window.open(
+        `https://wa.me/?text=${encodedTitle}%20${encodedUrl}`,
+        '_blank',
+        'noopener,noreferrer'
+      );
+      return;
+    }
+    if (platform === 'native') {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({
+            title: activeTitle,
+            text: blog.excerpt || activeTitle,
+            url: shareUrl,
+          });
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') return;
+        }
+      }
+      window.open(
+        `https://wa.me/?text=${encodedTitle}%20${encodedUrl}`,
+        '_blank',
+        'noopener,noreferrer'
+      );
+      return;
+    }
+    const copied = await copyToClipboard(shareUrl);
+    showShareToast(
+      copied
+        ? 'Link copied! Paste it on Instagram to share.'
+        : 'Copy this page URL from your browser address bar to share on Instagram.'
+    );
   };
 
   const handlePostComment = async (e: React.FormEvent) => {
@@ -205,7 +274,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Main Article (8 cols) */}
         <div className="lg:col-span-8 space-y-6">
-          <div className="animate-fade-up bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 shadow-sm">
+          <div className="animate-fade-up bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-8 shadow-sm">
             {/* Breadcrumb */}
             <nav className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-500 mb-3">
               <Link href="/" className="text-[#CE0000] hover:text-[#E11D2E] font-semibold">
@@ -225,43 +294,46 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
             </span>
 
             {/* Title */}
-            <h1 className="mt-3 text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight">
+            <h1 className="mt-3 text-lg sm:text-2xl lg:text-3xl font-extrabold text-slate-900 leading-snug sm:leading-tight">
               {activeTitle}
             </h1>
 
             {/* Meta + Hindi Toggle + Social Share */}
-            <div className="mt-4 pb-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-5 text-xs">
+            <div className="mt-4 pb-4 sm:pb-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5 sm:gap-4">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-x-4 gap-y-2.5 sm:gap-5 text-xs bg-slate-50/80 sm:bg-transparent p-3 sm:p-0 rounded-xl sm:rounded-none border border-slate-100 sm:border-0">
                 <div>
                   <div className="text-[11px] text-slate-400">Date</div>
                   <div className="font-bold text-slate-800">{blog.published_at}</div>
                 </div>
-                <div className="h-6 w-px bg-slate-200" />
+                <div className="hidden sm:block h-6 w-px bg-slate-200" />
                 <div>
                   <div className="text-[11px] text-slate-400">Views</div>
                   <div className="font-bold text-slate-800">
                     {(blog.views ?? 2183).toLocaleString('en-IN')}
                   </div>
                 </div>
-                <div className="h-6 w-px bg-slate-200" />
+                <div className="hidden sm:block h-6 w-px bg-slate-200" />
                 <div>
                   <div className="text-[11px] text-slate-400">By</div>
-                  <div className="font-bold text-slate-800">
+                  <div className="font-bold text-slate-800 truncate">
                     {blog.author_name || 'Propira Team'}
                   </div>
                 </div>
-                <div className="h-6 w-px bg-slate-200" />
-                <div className="flex items-center gap-1 text-slate-700 font-bold">
-                  <MessageSquare className="w-3.5 h-3.5 text-[#CE0000]" />
-                  {String(comments.length).padStart(2, '0')}
+                <div className="hidden sm:block h-6 w-px bg-slate-200" />
+                <div>
+                  <div className="sm:hidden text-[11px] text-slate-400">Comments</div>
+                  <div className="flex items-center gap-1 text-slate-700 font-bold">
+                    <MessageSquare className="w-3.5 h-3.5 text-[#CE0000]" />
+                    {String(comments.length).padStart(2, '0')}
+                  </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-hide whitespace-nowrap pb-0.5 sm:pb-0">
                 <button
                   type="button"
                   onClick={() => setHindiMode(!hindiMode)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold shadow-sm hover:scale-105 active:scale-95 transition-all cursor-pointer"
+                  className="shrink-0 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-[11px] sm:text-xs font-bold shadow-sm hover:scale-105 active:scale-95 transition-all cursor-pointer"
                 >
                   <Languages className="w-3.5 h-3.5" />
                   {hindiMode ? 'Read in English' : 'हिंदी में पढ़ें'}
@@ -269,27 +341,38 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                 <button
                   type="button"
                   onClick={() => handleShare('facebook')}
-                  className="px-3 py-1.5 rounded-lg bg-[#3B5998] hover:opacity-90 text-white text-[11px] font-bold cursor-pointer"
+                  className="shrink-0 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#3B5998] hover:opacity-90 text-white text-[11px] font-bold cursor-pointer"
                 >
                   f FACEBOOK
                 </button>
                 <button
                   type="button"
                   onClick={() => handleShare('instagram')}
-                  className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#E1306C] to-[#C13584] hover:opacity-90 text-white text-[11px] font-bold cursor-pointer"
+                  className="shrink-0 px-2.5 sm:px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#E1306C] to-[#C13584] hover:opacity-90 text-white text-[11px] font-bold cursor-pointer"
                 >
                   INSTAGRAM
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleShare('whatsapp')}
-                  aria-label="Share on WhatsApp"
-                  className="px-2.5 py-1.5 rounded-lg bg-[#25D366] hover:opacity-90 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                  onClick={() => handleShare('native')}
+                  aria-label="Share article"
+                  title="Share"
+                  className="shrink-0 px-2.5 py-1.5 rounded-lg bg-[#25D366] hover:opacity-90 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
+
+            {shareToast && (
+              <div
+                role="status"
+                className="mt-3 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{shareToast}</span>
+              </div>
+            )}
 
             {/* Featured Image */}
             <div className="mt-6 rounded-2xl overflow-hidden bg-slate-100 border border-slate-100 h-64 sm:h-80">

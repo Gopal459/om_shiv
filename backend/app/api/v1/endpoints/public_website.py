@@ -13,6 +13,7 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -104,8 +105,14 @@ class PublicPropertySubmitRequest(BaseModel):
     storage_capacity_mt: Optional[str] = None
     amenities: Optional[str] = None
     images: Optional[List[str]] = None
-    expected_price: float = Field(default=0, ge=0)
+    expected_price: float = Field(..., gt=0, le=100_000_000_000)
     description: Optional[str] = None
+    source_type: int = Field(default=2, ge=1, le=3, description="1=Agent, 2=Owner, 3=Builder")
+    security_deposit: Optional[str] = None
+    maintenance_per_month: Optional[str] = None
+    available_from: Optional[str] = None
+    preferred_tenants: Optional[str] = None
+    pg_sharing: Optional[str] = None
     # PG specific
     pg_name: Optional[str] = None
     pg_gender: int = 3
@@ -135,17 +142,19 @@ AREA_UNIT_LABELS: Dict[int, str] = {
 }
 
 SUBCAT_LABELS: Dict[int, str] = {
-    1: "Apartment",
-    2: "Villa / House",
+    1: "Apartment / Flat",
+    2: "House / Villa",
     3: "Residential Plot",
     4: "Builder Floor",
-    5: "Commercial Office",
-    6: "Retail Shop",
-    7: "Commercial Plot",
+    5: "Commercial Office / Space",
+    6: "Commercial Shop / Showroom",
+    7: "Commercial Plot / Land",
     8: "Agricultural Land",
-    9: "Farmhouse Land",
+    9: "Farmhouse",
     10: "Industrial Warehouse / Shed",
     11: "Industrial Plot",
+    12: "Cold Storage",
+    13: "Factory",
 }
 
 
@@ -429,6 +438,7 @@ async def list_public_properties(
     city: Optional[str] = Query(None),
     featured: Optional[bool] = Query(None),
     search: Optional[str] = Query(None),
+    sort: Optional[str] = Query("featured", description="featured | newest | price_asc | price_desc"),
     ids: Optional[str] = Query(None, description="Comma-separated property_ids for shortlisted lookup"),
     limit: int = Query(12, ge=1, le=50),
     offset: int = Query(0, ge=0),
@@ -457,6 +467,7 @@ async def list_public_properties(
         "city": city,
         "featured": featured,
         "search": search,
+        "sort": sort,
         "ids": ids,
         "limit": limit,
         "offset": offset,
@@ -525,24 +536,56 @@ async def list_public_properties(
     if featured is True:
         conditions.append(TblProperty.is_exclusive == 1)
     if search and search.strip():
-        q = f"%{search.strip()}%"
-        conditions.append(
-            or_(
-                TblProperty.project_name.ilike(q),
-                TblProperty.location.ilike(q),
-                TblProperty.sublocality_address.ilike(q),
-                TblProperty.nearby_area.ilike(q),
-                TblProperty.propertyid_no.ilike(q),
+        import re as _re
+        raw_q = search.strip()
+        typo_map = {
+            "alwr": "alwar",
+            "alwar": "alwar",
+            "tijra": "tijara",
+            "tijara": "tijara",
+            "bhwadi": "bhiwadi",
+            "bhiwdi": "bhiwadi",
+            "tapukra": "tapukara",
+            "neemrna": "neemrana",
+            "aravli": "aravali",
+            "skeme": "scheme",
+        }
+        tokens = [typo_map.get(tok.lower(), tok) for tok in raw_q.split()]
+        normalized_q = " ".join(tokens)
+        bhk_match = _re.search(r"\b([1-9])\s*bhk\b", normalized_q, _re.IGNORECASE)
+        if bhk_match and bhk is None:
+            bhk_num = int(bhk_match.group(1))
+            conditions.append(TblProperty.noof_bhk >= 4 if bhk_num >= 4 else TblProperty.noof_bhk == bhk_num)
+            normalized_q = _re.sub(r"\b[1-9]\s*bhk\b", "", normalized_q, flags=_re.IGNORECASE).strip()
+
+        if normalized_q:
+            q = f"%{normalized_q}%"
+            conditions.append(
+                or_(
+                    TblProperty.project_name.ilike(q),
+                    TblProperty.location.ilike(q),
+                    TblProperty.sublocality_address.ilike(q),
+                    TblProperty.nearby_area.ilike(q),
+                    TblProperty.propertyid_no.ilike(q),
+                    TblProperty.description.ilike(q),
+                )
             )
-        )
 
     total_stmt = select(func.count(TblProperty.property_id)).where(*conditions)
     total = (await db.execute(total_stmt)).scalar_one() or 0
 
+    order_clauses = [TblProperty.is_exclusive.desc(), TblProperty.property_id.desc()]
+    if sort == "newest":
+        order_clauses = [TblProperty.property_id.desc()]
+    elif sort == "price_asc":
+        order_clauses = [TblProperty.expected_price.asc(), TblProperty.property_id.desc()]
+    elif sort == "price_desc":
+        order_clauses = [TblProperty.expected_price.desc(), TblProperty.property_id.desc()]
+
     stmt = (
         select(TblProperty)
         .where(*conditions)
-        .order_by(TblProperty.is_exclusive.desc(), TblProperty.property_id.desc())
+        .order_by(*order_clauses)
         .offset(offset)
         .limit(limit)
     )
@@ -710,7 +753,12 @@ async def verify_whatsapp_otp(
 
     return {
         "authenticated": True,
-        "token": f"am_wa_{secrets.token_hex(16)}",
+        "token": _sign_website_token({
+            "uid": user_uid,
+            "mobile": mobile,
+            "email": email_val,
+            "exp": int((datetime.now(timezone.utc) + timedelta(days=30)).timestamp()),
+        }),
         "user": {
             "id": user_uid,
             "name": name,
@@ -728,6 +776,32 @@ class OAuthExchangeRequest(BaseModel):
     code: str = Field(..., min_length=1)
     state: str = Field(..., min_length=1)
     redirect_uri: str = Field(..., min_length=5)
+
+
+def _sign_website_token(payload_dict: Dict[str, Any]) -> str:
+    return f"am_usr_{_sign_oauth_state(payload_dict)}"
+
+
+def _verify_website_token(credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False))) -> Dict[str, Any]:
+    if not credentials or not credentials.credentials:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required.")
+    raw_token = credentials.credentials.strip()
+    if raw_token.startswith("am_usr_"):
+        raw_token = raw_token[len("am_usr_"):]
+    if "." not in raw_token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or legacy session token. Please sign in again.")
+    b64, sig = raw_token.rsplit(".", 1)
+    expected_sig = hmac.new(settings.SECRET_KEY.encode("utf-8"), b64.encode("ascii"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected_sig):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session token.")
+    padded = b64 + "=" * (-len(b64) % 4)
+    try:
+        data = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Malformed session token.")
+    if int(datetime.now(timezone.utc).timestamp()) > int(data.get("exp", 0)):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired. Please sign in again.")
+    return data
 
 
 def _sign_oauth_state(payload_dict: Dict[str, Any]) -> str:
@@ -789,7 +863,12 @@ async def _upsert_social_website_user(
 
     return {
         "authenticated": True,
-        "token": f"am_{provider}_{secrets.token_hex(16)}",
+        "token": _sign_website_token({
+            "uid": user_uid,
+            "mobile": existing_user.mobile or "" if existing_user else "",
+            "email": email,
+            "exp": int((datetime.now(timezone.utc) + timedelta(days=30)).timestamp()),
+        }),
         "user": {
             "id": user_uid,
             "name": name,
@@ -1024,6 +1103,19 @@ async def submit_public_property(
     """Save a public owner property submission into tbl_property (and tbl_payingguest for PG) for admin verification."""
     mobile = _normalize_indian_mobile(payload.owner_mobile)
 
+    valid_images = [u.strip() for u in (payload.images or []) if u and u.strip()]
+    if len(valid_images) < 1:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Please upload at least 1 photo of your property.",
+        )
+
+    if payload.expected_price <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Please enter a valid expected price greater than 0.",
+        )
+
     # Spec Section 11 validations
     try:
         sup_val = float(payload.area or 0)
@@ -1056,6 +1148,16 @@ async def submit_public_property(
         desc_parts.append(f"Cold Storage Capacity: {payload.storage_capacity_mt} MT")
     if payload.sub_category_label:
         desc_parts.append(f"Sub-category: {payload.sub_category_label}")
+    if payload.security_deposit:
+        desc_parts.append(f"Security Deposit: ₹{payload.security_deposit}")
+    if payload.maintenance_per_month:
+        desc_parts.append(f"Maintenance: ₹{payload.maintenance_per_month}/month")
+    if payload.available_from:
+        desc_parts.append(f"Available From: {payload.available_from}")
+    if payload.preferred_tenants:
+        desc_parts.append(f"Preferred Tenants: {payload.preferred_tenants}")
+    if payload.pg_sharing:
+        desc_parts.append(f"PG Sharing: {payload.pg_sharing}")
     if payload.whatsapp_opt_in:
         desc_parts.append("WhatsApp alerts opted-in")
     full_desc = " | ".join(p for p in desc_parts if p)
@@ -1092,18 +1194,19 @@ async def submit_public_property(
         width_facing_road=payload.road_width or "0",
         shade=payload.shed,
         amenities=payload.amenities,
-        images=",".join(payload.images) if payload.images else None,
+        images=",".join(valid_images),
         feature_furnished=1 if payload.furnishing and payload.furnishing != "Unfurnished" else 0,
         furnished_type=payload.furnishing or "0",
         expected_price=payload.expected_price,
         is_exclusive=1 if payload.is_exclusive else 0,
         hide_owner_phone=1 if payload.hide_owner_phone else 0,
-        is_associate_listing=1 if payload.is_associate_listing else 0,
+        is_associate_listing=0,
         description=full_desc or None,
         verified_status=0,
         is_active=0,
         live_request_sent=1,
-        source_type=1,
+        source_type=payload.source_type,
+        rentalallow_forid=payload.preferred_tenants or "0",
         source_owner_name=payload.owner_name.strip(),
         source_owner_mobile=mobile,
         source_owner_email=(payload.owner_email or "").strip() or None,
@@ -1146,21 +1249,22 @@ async def submit_public_property(
 
 @router.get("/my-properties", status_code=status.HTTP_200_OK)
 async def list_owner_submitted_properties(
-    mobile: Optional[str] = Query(None),
-    email: Optional[str] = Query(None),
+    token_data: Dict[str, Any] = Depends(_verify_website_token),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
-    """Return properties submitted by a website user (matched by mobile or email) across sessions."""
+    """Return properties submitted by the authenticated website user (verified via Bearer token)."""
     filters = [TblProperty.deleted_at.is_(None), TblProperty.recyclebin_status == 0]
     match_clauses = []
-    if mobile and mobile.strip():
+    mobile = str(token_data.get("mobile") or "").strip()
+    email = str(token_data.get("email") or "").strip()
+    if mobile:
         digits = "".join(ch for ch in mobile if ch.isdigit())
         if len(digits) == 12 and digits.startswith("91"):
             digits = digits[2:]
         if digits:
             match_clauses.append(TblProperty.source_owner_mobile == digits)
-    if email and email.strip():
-        match_clauses.append(TblProperty.source_owner_email == email.strip())
+    if email:
+        match_clauses.append(TblProperty.source_owner_email == email)
 
     if not match_clauses:
         return {"total": 0, "items": []}
@@ -1183,3 +1287,95 @@ async def list_owner_submitted_properties(
         items.append(item)
 
     return {"total": len(items), "items": items}
+
+
+class SellerPropertyActionRequest(BaseModel):
+    action: str = Field(..., description="pause | resume | mark_sold | edit")
+    expected_price: Optional[float] = Field(None, gt=0)
+    description: Optional[str] = None
+
+
+def _assert_seller_owns_property(prop: TblProperty, token_data: Dict[str, Any]) -> None:
+    mobile = str(token_data.get("mobile") or "").strip()
+    email = str(token_data.get("email") or "").strip().lower()
+    if len(mobile) == 12 and mobile.startswith("91"):
+        mobile = mobile[2:]
+    owner_mobile = str(prop.source_owner_mobile or "").strip()
+    owner_email = str(prop.source_owner_email or "").strip().lower()
+    owns_by_mobile = bool(mobile and owner_mobile and mobile == owner_mobile)
+    owns_by_email = bool(email and owner_email and email == owner_email)
+    if not (owns_by_mobile or owns_by_email):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not own this listing.")
+
+
+@router.patch("/my-properties/{property_id}", status_code=status.HTTP_200_OK)
+async def update_seller_property(
+    property_id: int,
+    payload: SellerPropertyActionRequest,
+    token_data: Dict[str, Any] = Depends(_verify_website_token),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Allow an authenticated seller to pause, resume, mark sold, or update price/description."""
+    prop = (
+        await db.execute(
+            select(TblProperty).where(
+                TblProperty.property_id == property_id,
+                TblProperty.deleted_at.is_(None),
+                TblProperty.recyclebin_status == 0,
+            )
+        )
+    ).scalar_one_or_none()
+    if not prop:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Property not found.")
+    _assert_seller_owns_property(prop, token_data)
+
+    act = payload.action.lower().strip()
+    if act == "pause":
+        prop.is_active = 0
+    elif act == "resume":
+        if prop.verified_status == 1:
+            prop.is_active = 1
+        else:
+            prop.live_request_sent = 1
+    elif act == "mark_sold":
+        prop.sold_status = 1
+        prop.is_active = 0
+    elif act == "edit":
+        if payload.expected_price is not None:
+            prop.expected_price = payload.expected_price
+        if payload.description is not None:
+            prop.description = payload.description.strip() or prop.description
+    else:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid action.")
+
+    prop.modified_date = datetime.now(timezone.utc)
+    await db.commit()
+    await cache_delete_prefix("pub:")
+    return {"updated": True, "property_id": prop.property_id, "action": act}
+
+
+@router.delete("/my-properties/{property_id}", status_code=status.HTTP_200_OK)
+async def delete_seller_property(
+    property_id: int,
+    token_data: Dict[str, Any] = Depends(_verify_website_token),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Allow an authenticated seller to delete (soft-delete) their own listing."""
+    prop = (
+        await db.execute(
+            select(TblProperty).where(
+                TblProperty.property_id == property_id,
+                TblProperty.deleted_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if not prop:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Property not found.")
+    _assert_seller_owns_property(prop, token_data)
+
+    prop.deleted_at = datetime.now(timezone.utc)
+    prop.recyclebin_status = 1
+    prop.is_active = 0
+    await db.commit()
+    await cache_delete_prefix("pub:")
+    return {"deleted": True, "property_id": prop.property_id}

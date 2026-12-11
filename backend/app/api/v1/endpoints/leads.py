@@ -142,16 +142,23 @@ class LeadDetailResponse(BaseModel):
 def get_actor_from_token(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
 ) -> str:
-    """Extract authenticated employee_id from Bearer token, or fallback to SYSTEM."""
-    if credentials and credentials.credentials:
-        try:
-            payload = decode_access_token(credentials.credentials)
-            sub = payload.get("sub")
-            if sub:
-                return str(sub)
-        except Exception:
-            pass
-    return "SYSTEM"
+    """Require authenticated employee_id from Bearer JWT token."""
+    if not credentials or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+        )
+    try:
+        payload = decode_access_token(credentials.credentials)
+        sub = payload.get("sub") or payload.get("employee_id")
+        if sub:
+            return str(sub)
+    except Exception:
+        pass
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid or expired authentication token",
+    )
 
 
 async def find_lead_by_id_or_lead_id(db: AsyncSession, lead_identifier: str) -> Optional[Lead]:

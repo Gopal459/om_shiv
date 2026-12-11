@@ -452,13 +452,23 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
         <span className="text-sm font-extrabold tracking-wide">
           Filter {isPG ? '(PG)' : isRent ? '(Rent)' : propertyType === 2 ? '(Buy)' : ''}
         </span>
-        <button
-          type="button"
-          onClick={handleResetFilters}
-          className="text-[11px] font-bold text-white/90 hover:text-white underline cursor-pointer"
-        >
-          Reset
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className="text-[11px] font-bold text-white/90 hover:text-white underline cursor-pointer"
+          >
+            Reset
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileFiltersOpen(false)}
+            aria-label="Close filters"
+            className="lg:hidden p-1 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       <div className="p-4 space-y-5 text-xs">
@@ -795,10 +805,28 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <aside
           className={`lg:col-span-3 lg:sticky lg:top-24 ${
-            mobileFiltersOpen ? 'block' : 'hidden lg:block'
+            mobileFiltersOpen
+              ? 'fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex flex-col justify-end lg:static lg:bg-transparent lg:block'
+              : 'hidden lg:block'
           }`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMobileFiltersOpen(false);
+          }}
         >
-          {filterSidebarContent}
+          <div className="max-h-[85vh] overflow-y-auto rounded-t-3xl lg:rounded-none lg:max-h-none lg:overflow-visible bg-white lg:bg-transparent">
+            {filterSidebarContent}
+            {mobileFiltersOpen && (
+              <div className="lg:hidden sticky bottom-0 bg-white border-t border-slate-200 p-3 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMobileFiltersOpen(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-[#CE0000] text-white text-xs font-extrabold cursor-pointer"
+                >
+                  Show {total} Properties
+                </button>
+              </div>
+            )}
+          </div>
         </aside>
 
         <div className="lg:col-span-9 space-y-5">
@@ -820,34 +848,36 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                 className="w-full text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 bg-transparent focus:outline-none"
               />
             </div>
-            <button
-              type="submit"
-              disabled={aiLoading}
-              className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
-            >
-              {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-              {aiLoading ? 'Searching...' : 'AI Search'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAdvisor((prev) => !prev)}
-              className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
-                showAdvisor
-                  ? 'border-purple-600 bg-purple-50 text-purple-700'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-              AI Advisor
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowMapView(true)}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:border-amber-400 hover:bg-slate-900 hover:text-amber-300 text-xs font-bold cursor-pointer transition"
-            >
-              <MapIcon className="w-3.5 h-3.5 text-amber-500" />
-              Map View
-            </button>
+            <div className="grid grid-cols-3 sm:flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <button
+                type="submit"
+                disabled={aiLoading}
+                className="inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-5 py-2 sm:py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-[11px] sm:text-xs font-extrabold cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              >
+                {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <Search className="w-3.5 h-3.5 shrink-0" />}
+                <span>{aiLoading ? 'Searching...' : 'AI Search'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAdvisor((prev) => !prev)}
+                className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-4 py-2 sm:py-2.5 rounded-xl border text-[11px] sm:text-xs font-bold cursor-pointer transition whitespace-nowrap ${
+                  showAdvisor
+                    ? 'border-purple-600 bg-purple-50 text-purple-700'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                <span>AI Advisor</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowMapView(true)}
+                className="inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-4 py-2 sm:py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:border-amber-400 hover:bg-slate-900 hover:text-amber-300 text-[11px] sm:text-xs font-bold cursor-pointer transition whitespace-nowrap"
+              >
+                <MapIcon className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span>Map View</span>
+              </button>
+            </div>
           </form>
 
           <PropertyMapViewModal

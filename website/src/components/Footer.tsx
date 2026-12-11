@@ -35,9 +35,9 @@ export const Footer: React.FC = () => {
 
   return (
     <footer className="bg-[#1E1E1E] text-white mt-auto">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 grid grid-cols-2 lg:grid-cols-12 gap-6 sm:gap-8">
         {/* Brand */}
-        <div className="lg:col-span-3 space-y-4">
+        <div className="col-span-full lg:col-span-3 space-y-3 sm:space-y-4">
           <Link href="/" className="inline-flex items-center bg-white rounded-xl px-3 py-1.5 shadow-sm">
             <img
               src="/images/logo1.png"
@@ -49,11 +49,19 @@ export const Footer: React.FC = () => {
             Alwar&apos;s trusted property platform for buying, selling, renting and investing in
             residential and commercial properties.
           </p>
-          <div className="flex items-center gap-3 pt-1 text-slate-300 text-xs font-semibold">
-            <a href="#facebook" aria-label="Facebook" className="w-7 h-7 rounded-full bg-white/10 hover:bg-[#CE0000] flex items-center justify-center transition-colors">f</a>
-            <a href="#instagram" aria-label="Instagram" className="w-7 h-7 rounded-full bg-white/10 hover:bg-[#CE0000] flex items-center justify-center transition-colors">ig</a>
-            <a href="#youtube" aria-label="YouTube" className="w-7 h-7 rounded-full bg-white/10 hover:bg-[#CE0000] flex items-center justify-center transition-colors">yt</a>
-            <a href="#linkedin" aria-label="LinkedIn" className="w-7 h-7 rounded-full bg-white/10 hover:bg-[#CE0000] flex items-center justify-center transition-colors">in</a>
+          <div className="flex items-center gap-3 pt-1 text-slate-300">
+            <a href="https://www.facebook.com/propiraglobal" target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="w-8 h-8 rounded-full bg-white/10 hover:bg-[#CE0000] hover:text-white flex items-center justify-center transition-colors">
+              <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z" /></svg>
+            </a>
+            <a href="https://www.instagram.com/propiraglobal" target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="w-8 h-8 rounded-full bg-white/10 hover:bg-[#CE0000] hover:text-white flex items-center justify-center transition-colors">
+              <svg viewBox="0 0 24 24" className="w-4 h-4 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5" /><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" /><line x1="17.5" y1="6.5" x2="17.51" y2="6.5" /></svg>
+            </a>
+            <a href="https://www.youtube.com/channel/UCdjdEMy6jVzdYabH4HY-s5g" target="_blank" rel="noopener noreferrer" aria-label="YouTube" className="w-8 h-8 rounded-full bg-white/10 hover:bg-[#CE0000] hover:text-white flex items-center justify-center transition-colors">
+              <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" /></svg>
+            </a>
+            <a href="https://www.linkedin.com/company/propira" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" className="w-8 h-8 rounded-full bg-white/10 hover:bg-[#CE0000] hover:text-white flex items-center justify-center transition-colors">
+              <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" /></svg>
+            </a>
           </div>
           <p className="text-[11px] text-slate-400 flex items-center gap-1.5 pt-2">
             <MapPin className="w-3.5 h-3.5 text-[#CE0000]" />
@@ -62,7 +70,7 @@ export const Footer: React.FC = () => {
         </div>
 
         {/* Quick Links */}
-        <div className="lg:col-span-2 space-y-3">
+        <div className="col-span-1 lg:col-span-2 space-y-2.5 sm:space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-white">Quick Links</h3>
           <ul className="space-y-2 text-xs text-slate-300">
             <li><Link href="/" className="hover:text-white">Home</Link></li>
@@ -74,7 +82,7 @@ export const Footer: React.FC = () => {
         </div>
 
         {/* Services */}
-        <div className="lg:col-span-2 space-y-3">
+        <div className="col-span-1 lg:col-span-2 space-y-2.5 sm:space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-white">Services</h3>
           <ul className="space-y-2 text-xs text-slate-300">
             <li><Link href="/list-property" className="hover:text-white">List Your Property</Link></li>
@@ -87,9 +95,9 @@ export const Footer: React.FC = () => {
         </div>
 
         {/* Resources */}
-        <div className="lg:col-span-2 space-y-3">
+        <div className="col-span-full lg:col-span-2 space-y-2.5 sm:space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-white">Resources</h3>
-          <ul className="space-y-2 text-xs text-slate-300">
+          <ul className="grid grid-cols-2 lg:block gap-y-2 gap-x-4 lg:space-y-2 text-xs text-slate-300">
             <li><Link href="/blogs" className="hover:text-white">Blogs</Link></li>
             <li><Link href="/blogs" className="hover:text-white">Real Estate Guide</Link></li>
             <li><Link href="/blogs" className="hover:text-white">Market Updates</Link></li>
@@ -99,7 +107,7 @@ export const Footer: React.FC = () => {
         </div>
 
         {/* Stay Updated */}
-        <div className="lg:col-span-3 space-y-3">
+        <div className="col-span-full lg:col-span-3 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-white">Stay Updated</h3>
           <p className="text-xs text-slate-300 leading-relaxed">
             Get the latest property updates, new projects and market insights.
@@ -129,7 +137,7 @@ export const Footer: React.FC = () => {
             <Link href="/privacy-policy" className="hover:text-white">Privacy Policy</Link>
             <Link href="/disclaimer" className="hover:text-white">Disclaimer</Link>
             <Link href="/grievance" className="hover:text-white">Grievance Officer</Link>
-            <Link href="/deal-verification" className="hover:text-white">Deal Verification</Link>
+            <Link href="/deal-verification" title="Verify property documents before closing your deal" className="hover:text-white">Deal Verification</Link>
             <Link href="/contact" className="hover:text-white">Contact Us</Link>
             <Link href="/report-problem" className="hover:text-white">Report Problem</Link>
             <Link href="/feedback" className="hover:text-white">Feedback</Link>

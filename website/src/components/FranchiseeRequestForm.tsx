@@ -213,10 +213,14 @@ export const FranchiseeRequestForm: React.FC = () => {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full mt-2 inline-flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all disabled:opacity-60 cursor-pointer"
+          className="w-full mt-2 inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-3 sm:py-3.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs sm:text-sm font-extrabold shadow-md hover:shadow-lg transition-all disabled:opacity-60 cursor-pointer whitespace-nowrap"
         >
-          {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-          {submitting ? 'Submitting Application...' : 'Submit Franchisee Application'}
+          {submitting ? (
+            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+          ) : (
+            <Send className="w-4 h-4 shrink-0" />
+          )}
+          <span>{submitting ? 'Submitting Application...' : 'Submit Franchisee Application'}</span>
         </button>
       </form>
     </div>

@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Compass, Loader2, MapPin, Search } from 'lucide-react';
+import { Compass, Loader2, MapPin, Mic, MicOff, Search } from 'lucide-react';
+import { useAdvisorVoice } from '@/hooks/useAdvisorVoice';
 
 const SEARCH_TABS = [
   { key: 'buy', label: 'Buy' },
@@ -33,10 +34,9 @@ export const HeroSearch: React.FC = () => {
     }, 180);
   };
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
+  const triggerSearchFor = (rawText: string) => {
     if (isSearching) return;
-    const trimmed = query.trim();
+    const trimmed = rawText.trim();
     if (activeTab === 'projects') {
       triggerNavigation(trimmed ? `/projects?search=${encodeURIComponent(trimmed)}` : '/projects');
       return;
@@ -45,8 +45,26 @@ export const HeroSearch: React.FC = () => {
     triggerNavigation(trimmed ? `${base}?search=${encodeURIComponent(trimmed)}&ai=1` : base);
   };
 
+  const triggerSearchRef = useRef<(t: string) => void>(() => {});
+  triggerSearchRef.current = triggerSearchFor;
+
+  const { isListening, voiceError, setVoiceError, toggleVoiceInput } = useAdvisorVoice({
+    onTranscriptReady: (spoken) => {
+      setQuery(spoken);
+      triggerSearchRef.current(spoken);
+    },
+    onInterimTranscript: (interim) => {
+      if (interim) setQuery(interim);
+    },
+  });
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    triggerSearchFor(query);
+  };
+
   return (
-    <section className="relative overflow-hidden min-h-[560px] lg:min-h-[640px] flex items-center bg-[#F7F7F8] border-b border-slate-100">
+    <section className="relative overflow-hidden min-h-[410px] sm:min-h-[540px] lg:min-h-[620px] flex items-center bg-[#F7F7F8] border-b border-slate-100">
       {/* Full-bleed Heritage Backdrop Image */}
       <div className="absolute inset-0 pointer-events-none">
         <img
@@ -57,7 +75,9 @@ export const HeroSearch: React.FC = () => {
           }}
           className="w-full h-full object-cover object-right md:object-center"
         />
-        {/* Crisp left-only readability gradient — keeps palace & lake vibrant */}
+        {/* Crisp left-only readability gradient — keeps palace & lake vibrant while making subtitle legible */}
+        <div className="hidden md:block absolute inset-0 bg-gradient-to-r from-white/95 via-white/80 to-white/20" />
+        <div className="md:hidden absolute inset-0 bg-gradient-to-b from-white/95 via-white/85 to-white/60" />
         <div
           className="absolute inset-0"
           style={{
@@ -69,21 +89,21 @@ export const HeroSearch: React.FC = () => {
         <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-white/80 to-transparent" />
       </div>
 
-      <div className="relative w-full max-w-7xl mx-auto px-4 sm:px-6 pt-14 pb-20 lg:pt-20 lg:pb-24">
+      <div className="relative w-full max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-10 sm:pt-14 sm:pb-20 lg:pt-20 lg:pb-24">
         <div className="max-w-2xl">
           {/* Trust Pill */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#CE0000]/15 shadow-sm text-xs font-semibold text-slate-700 mb-4">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#CE0000]/15 shadow-sm text-[11px] sm:text-xs font-semibold text-slate-700 mb-3 sm:mb-4">
             <Compass className="w-3.5 h-3.5 text-[#CE0000]" />
             Alwar&apos;s Trusted Property Platform
           </div>
 
           {/* Headline */}
-          <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold text-slate-900 leading-[1.15] tracking-tight">
+          <h1 className="text-2xl sm:text-4xl lg:text-[44px] font-extrabold text-slate-900 leading-[1.15] tracking-tight">
             Find, Buy, Rent &amp; Invest
             <br />
             Properties in <span className="text-[#E11D2E]">Alwar</span>
           </h1>
-          <p className="mt-3 text-sm sm:text-base text-slate-600 max-w-xl">
+          <p className="mt-2 sm:mt-3 text-xs sm:text-base text-slate-700 max-w-xl">
             Homes, plots, commercial spaces and verified projects — all in one place.
           </p>
 
@@ -99,7 +119,7 @@ export const HeroSearch: React.FC = () => {
               </div>
             )}
             {/* 4 Tabs */}
-            <div className="flex flex-wrap gap-2 mb-3">
+            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-hide whitespace-nowrap mb-3">
               {SEARCH_TABS.map((t) => {
                 const isActive = activeTab === t.key;
                 return (
@@ -107,7 +127,7 @@ export const HeroSearch: React.FC = () => {
                     key={t.key}
                     type="button"
                     onClick={() => setActiveTab(t.key)}
-                    className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    className={`shrink-0 px-3 sm:px-4 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                       isActive
                         ? 'bg-[#CE0000] text-white shadow-sm'
                         : 'bg-[#F7F7F8] text-slate-700 hover:bg-slate-200/70'
@@ -121,15 +141,33 @@ export const HeroSearch: React.FC = () => {
 
             {/* Search Input */}
             <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2.5">
-              <div className="flex-1 flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus-within:border-[#CE0000] focus-within:ring-2 focus-within:ring-[#CE0000]/15">
+              <div className="flex-1 flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white focus-within:border-[#CE0000] focus-within:ring-2 focus-within:ring-[#CE0000]/15">
                 <MapPin className="w-4 h-4 text-[#E11D2E] shrink-0" />
                 <input
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Describe what you want (e.g. 3 BHK apartment in Jaipur under ₹80 lakh)..."
+                  placeholder={
+                    isListening
+                      ? 'Listening... speak your property requirement'
+                      : 'Describe what you want (e.g. 3 BHK apartment in Alwar under ₹80 lakh)...'
+                  }
                   className="w-full text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
                 />
+                <button
+                  type="button"
+                  onClick={toggleVoiceInput}
+                  disabled={isSearching}
+                  title={isListening ? 'Stop voice search' : 'Search by voice'}
+                  aria-label={isListening ? 'Stop voice search' : 'Search by voice'}
+                  className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${
+                    isListening
+                      ? 'bg-[#CE0000] text-white animate-pulse ring-2 ring-[#CE0000]/25'
+                      : 'text-slate-500 hover:bg-slate-100 hover:text-[#CE0000]'
+                  }`}
+                >
+                  {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                </button>
               </div>
               <button
                 type="submit"
@@ -145,9 +183,25 @@ export const HeroSearch: React.FC = () => {
               </button>
             </form>
 
+            {(isListening || voiceError) && (
+              <div className="mt-2 flex items-center justify-between px-3 py-1.5 rounded-lg bg-red-50 text-[11px] font-semibold text-[#CE0000]">
+                <span>{isListening ? 'Listening... Speak now' : voiceError}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isListening) toggleVoiceInput();
+                    setVoiceError(null);
+                  }}
+                  className="underline cursor-pointer"
+                >
+                  {isListening ? 'Stop' : 'Dismiss'}
+                </button>
+              </div>
+            )}
+
             {/* Popular Searches */}
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-semibold text-slate-500">Popular Searches:</span>
+            <div className="mt-3 flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-hide whitespace-nowrap pb-0.5">
+              <span className="shrink-0 text-[11px] font-semibold text-slate-500">Popular:</span>
               {POPULAR_SEARCHES.map((loc) => (
                 <button
                   key={loc}
@@ -162,7 +216,7 @@ export const HeroSearch: React.FC = () => {
                     setQuery(loc);
                     triggerNavigation(`/properties/location/${slug}`);
                   }}
-                  className="px-2.5 py-1 rounded-md bg-[#F7F7F8] hover:bg-[#CE0000]/10 text-[11px] font-semibold text-[#CE0000] transition-colors cursor-pointer"
+                  className="shrink-0 px-2.5 py-1 rounded-md bg-[#F7F7F8] hover:bg-[#CE0000]/10 text-[11px] font-semibold text-[#CE0000] transition-colors cursor-pointer"
                 >
                   {loc}
                 </button>

@@ -75,12 +75,12 @@ app = FastAPI(
 
 # CORS Middleware
 origins = [origin.strip() for origin in os.environ.get("CORS_ORIGINS", "*").split(",") if origin.strip()]
-if not origins or "*" in origins:
-    origins = ["*"]
+use_wildcard_cors = not origins or "*" in origins
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
+    allow_origins=[] if use_wildcard_cors else origins,
+    allow_origin_regex="https?://.*" if use_wildcard_cors else None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -15,6 +15,7 @@ from app.services.callback_service import (
 )
 from app.services.intake_service import intake_service
 from app.services.ai.safety_guardrails import SafetyGuardrailsService
+from app.api.v1.endpoints.callbacks import get_current_employee
 
 router = APIRouter()
 security = HTTPBearer(auto_error=False)
@@ -290,6 +291,7 @@ async def list_crm_inquiries(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
+    _: Any = Depends(get_current_employee),
 ):
     """Retrieve website inquiries, defaulting to unconverted requests for staff triage."""
     inquiries = await intake_service.list_unconverted_inquiries(
@@ -313,6 +315,7 @@ async def convert_inquiry_to_lead(
     payload: ConvertInquiryRequest,
     db: AsyncSession = Depends(get_db),
     actor_id: Optional[str] = Depends(get_actor_employee_id),
+    _: Any = Depends(get_current_employee),
 ):
     """1-Click convert a website inquiry into an official pipeline lead."""
     lead = await intake_service.convert_inquiry_to_lead(

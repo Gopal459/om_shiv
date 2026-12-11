@@ -63,19 +63,20 @@ export default async function HomePage() {
         <HeroSearch />
         <CategoryGrid />
         <TrendingProjectsCarousel projects={projects} />
+        
         <PropertyCarouselSection
-          titlePrefix="Featured Properties in"
-          titleHighlight="Alwar"
-          viewAllLabel="View All Properties"
-          viewAllHref="/properties/featured"
-          properties={featuredList}
-        />
-        <PropertyCarouselSection
-          titlePrefix="Latest Properties in"
-          titleHighlight="Alwar"
-          viewAllLabel="View All Latest Properties"
+          titlePrefix="Latest Properties"
+          titleHighlight=""
+          viewAllLabel="View All"
           viewAllHref="/properties"
           properties={latestList}
+        />
+        <PropertyCarouselSection
+          titlePrefix="Featured Properties"
+          titleHighlight=""
+          viewAllLabel="View All"
+          viewAllHref="/properties/featured"
+          properties={featuredList}
         />
         <FacilitiesSection />
         <WhyChooseSection />

@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { API_BASE, parseApiError } from '@/lib/api';
+import { API_BASE, formatInrPrice, parseApiError } from '@/lib/api';
 
 const PURPOSE_OPTIONS = [
   { id: 2, label: 'Sale' },
@@ -35,11 +35,11 @@ const PROPERTY_TYPES_BY_CATEGORY: Record<
   1: [
     { id: 'res_apt', subcatId: 1, label: 'Apartment/Flat /Builder Floor' },
     { id: 'res_house', subcatId: 2, label: 'Independent House' },
-    { id: 'res_plot', subcatId: 4, label: 'Plot/Land' },
+    { id: 'res_plot', subcatId: 3, label: 'Plot/Land' },
   ],
   2: [
-    { id: 'com_shop', subcatId: 5, label: 'Shops/Showroom' },
-    { id: 'com_office', subcatId: 6, label: 'Office/Space' },
+    { id: 'com_shop', subcatId: 6, label: 'Shops/Showroom' },
+    { id: 'com_office', subcatId: 5, label: 'Office/Space' },
     { id: 'com_plot', subcatId: 7, label: 'Plot/Land' },
   ],
   3: [
@@ -47,8 +47,8 @@ const PROPERTY_TYPES_BY_CATEGORY: Record<
     { id: 'agr_farm', subcatId: 9, label: 'Farmhouse' },
   ],
   4: [
-    { id: 'ind_plot', subcatId: 10, label: 'Industrial Plot' },
-    { id: 'ind_wh', subcatId: 11, label: 'Warehouse' },
+    { id: 'ind_plot', subcatId: 11, label: 'Industrial Plot' },
+    { id: 'ind_wh', subcatId: 10, label: 'Warehouse' },
     { id: 'ind_cold', subcatId: 12, label: 'Cold Storage' },
     { id: 'ind_fact', subcatId: 13, label: 'Factory' },
   ],
@@ -166,11 +166,11 @@ export const PostPropertyWizard: React.FC<{
   const [category, setCategory] = useState<number>(1);
   const [propTypeId, setPropTypeId] = useState<string>('res_apt');
   const [subCategory, setSubCategory] = useState<string>('Apartment');
-  const [isExclusive, setIsExclusive] = useState<boolean>(true);
+  const [isExclusive, setIsExclusive] = useState<boolean>(false);
   const [agreeTerms, setAgreeTerms] = useState<boolean>(false);
   const [whatsappConsent, setWhatsappConsent] = useState<boolean>(false);
   const [hideOwnerPhone, setHideOwnerPhone] = useState<boolean>(false);
-  const [isAssociateListing, setIsAssociateListing] = useState<boolean>(false);
+  const [sourceType, setSourceType] = useState<number>(2); // 2=Owner, 1=Agent, 3=Builder
 
   // Guest OTP Gate
   const [guestName, setGuestName] = useState('');
@@ -215,11 +215,16 @@ export const PostPropertyWizard: React.FC<{
   >([]);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
 
-  // PG fields
+  // PG & Rent fields
   const [pgName, setPgName] = useState('');
   const [pgGender, setPgGender] = useState('3');
   const [pgRoomType, setPgRoomType] = useState('3');
   const [pgFood, setPgFood] = useState('1');
+  const [pgSharing, setPgSharing] = useState('2');
+  const [securityDeposit, setSecurityDeposit] = useState('');
+  const [maintenancePerMonth, setMaintenancePerMonth] = useState('');
+  const [availableFrom, setAvailableFrom] = useState('');
+  const [preferredTenants, setPreferredTenants] = useState('Any');
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -390,6 +395,21 @@ export const PostPropertyWizard: React.FC<{
       return;
     }
 
+    const ownerMobileDigits = (user?.mobile || guestMobile).replace(/\D/g, '').slice(-10);
+    if (ownerMobileDigits.length !== 10) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    const priceNum = Number(expectedPrice);
+    if (!Number.isFinite(priceNum) || priceNum <= 0) {
+      setError('Please enter a valid Expected Price.');
+      return;
+    }
+    if (uploadedPhotos.length < 1) {
+      setError('Please upload at least 1 property photo.');
+      return;
+    }
+
     // Spec Section 11 Client Validations
     const supVal = parseFloat(superArea || '0');
     const carpVal = parseFloat(carpetArea || '0');
@@ -406,7 +426,13 @@ export const PostPropertyWizard: React.FC<{
 
     setSubmitting(true);
     const ownerName = user?.name || guestName.trim() || 'Property Owner';
-    const ownerMobile = user?.mobile || guestMobile.trim() || '9829012345';
+    const ownerMobile = ownerMobileDigits;
+    const resolvedSubcatId =
+      purpose === 3
+        ? 1
+        : currentPropId === 'res_apt' && subCategory === 'Builder Floor'
+          ? 4
+          : selectedPropObj?.subcatId ?? 1;
     const subLabel =
       purpose === 3
         ? 'Paying Guest (PG)'
@@ -421,11 +447,12 @@ export const PostPropertyWizard: React.FC<{
         body: JSON.stringify({
           property_type: purpose,
           looking_type: purpose === 3 ? 1 : category,
-          looking_subcat_type: purpose === 3 ? 1 : selectedPropObj?.subcatId ?? 1,
+          looking_subcat_type: resolvedSubcatId,
           sub_category_label: subLabel,
           is_exclusive: isExclusive,
           hide_owner_phone: hideOwnerPhone,
-          is_associate_listing: isAssociateListing,
+          is_associate_listing: false,
+          source_type: sourceType,
           whatsapp_opt_in: whatsappConsent,
           owner_name: ownerName,
           owner_mobile: ownerMobile,
@@ -436,8 +463,8 @@ export const PostPropertyWizard: React.FC<{
           location_lat: lat.trim() || null,
           location_long: lng.trim() || null,
           noof_bhk: isPlotType || purpose === 3 || subCategory === 'Studio' ? 0 : Number(bhk) || 0,
-          baathroom: isPlotType || purpose === 3 ? 0 : Number(bathrooms) || 0,
-          balcony: isPlotType || purpose === 3 ? 0 : Number(balconies) || 0,
+          baathroom: isPlotType || purpose === 3 || category === 2 ? 0 : Number(bathrooms) || 0,
+          balcony: isPlotType || purpose === 3 || category === 2 ? 0 : Number(balconies) || 0,
           room: isHouseOrFarm || currentPropId === 'ind_fact' ? Number(rooms) || 0 : 0,
           kitchen: isHouseOrFarm ? Number(kitchen) || 0 : 0,
           total_floors: Number(totalFloors) || 0,
@@ -465,6 +492,11 @@ export const PostPropertyWizard: React.FC<{
           pg_gender: Number(pgGender) || 3,
           pg_room_type: Number(pgRoomType) || 3,
           pg_food_option: Number(pgFood) || 1,
+          pg_sharing: purpose === 3 ? pgSharing : null,
+          security_deposit: purpose === 1 ? securityDeposit.trim() || null : null,
+          maintenance_per_month: purpose === 1 ? maintenancePerMonth.trim() || null : null,
+          available_from: purpose === 1 ? availableFrom.trim() || null : null,
+          preferred_tenants: purpose === 1 ? preferredTenants : null,
         }),
       });
       if (!res.ok) throw new Error(await parseApiError(res, 'Could not submit property.'));
@@ -645,17 +677,29 @@ export const PostPropertyWizard: React.FC<{
                 </span>
               </label>
 
-              <label className="flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isAssociateListing}
-                  onChange={(e) => setIsAssociateListing(e.target.checked)}
-                  className="w-4 h-4 accent-[#E11D2E] rounded"
-                />
-                <span>
-                  Mark as <strong>Associate Listing</strong>
-                </span>
-              </label>
+              <div>
+                <Label text="Posted By" />
+                <div className="flex flex-wrap gap-2 mt-1">
+                  {[
+                    { id: 2, label: 'Owner' },
+                    { id: 1, label: 'Agent' },
+                    { id: 3, label: 'Builder' },
+                  ].map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setSourceType(s.id)}
+                      className={`px-3.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                        sourceType === s.id
+                          ? 'bg-[#CE0000] border-[#CE0000] text-white'
+                          : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
             {error && (
@@ -669,7 +713,7 @@ export const PostPropertyWizard: React.FC<{
               onClick={handleStep1Continue}
               className="w-full sm:w-80 py-3 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all cursor-pointer"
             >
-              Post property
+              Continue →
             </button>
           </div>
 
@@ -867,9 +911,8 @@ export const PostPropertyWizard: React.FC<{
               <div>
                 <Label text="Area Unit" required />
                 <select value={areaUnit} onChange={(e) => setAreaUnit(e.target.value)} className={inputCls}>
-                  <option value="2">Sq.Yd.</option>
+                  <option value="2">Gaj (Sq.Yd.)</option>
                   <option value="1">Sq.Ft.</option>
-                  <option value="3">Gaj</option>
                   <option value="4">Sq.Mtr</option>
                   <option value="5">Acre</option>
                   <option value="6">Bigha</option>
@@ -941,24 +984,28 @@ export const PostPropertyWizard: React.FC<{
                   </select>
                 </div>
               )}
-              <div>
-                <Label text="Bathrooms" required />
-                <select value={bathrooms} onChange={(e) => setBathrooms(e.target.value)} className={inputCls}>
-                  <option value="1">1 Bathroom</option>
-                  <option value="2">2 Bathrooms</option>
-                  <option value="3">3 Bathrooms</option>
-                  <option value="4">4+ Bathrooms</option>
-                </select>
-              </div>
-              <div>
-                <Label text="Balconies" />
-                <select value={balconies} onChange={(e) => setBalconies(e.target.value)} className={inputCls}>
-                  <option value="0">0</option>
-                  <option value="1">1 Balcony</option>
-                  <option value="2">2 Balconies</option>
-                  <option value="3">3+ Balconies</option>
-                </select>
-              </div>
+              {category !== 2 && (
+                <>
+                  <div>
+                    <Label text="Bathrooms" required />
+                    <select value={bathrooms} onChange={(e) => setBathrooms(e.target.value)} className={inputCls}>
+                      <option value="1">1 Bathroom</option>
+                      <option value="2">2 Bathrooms</option>
+                      <option value="3">3 Bathrooms</option>
+                      <option value="4">4+ Bathrooms</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label text="Balconies" />
+                    <select value={balconies} onChange={(e) => setBalconies(e.target.value)} className={inputCls}>
+                      <option value="0">0</option>
+                      <option value="1">1 Balcony</option>
+                      <option value="2">2 Balconies</option>
+                      <option value="3">3+ Balconies</option>
+                    </select>
+                  </div>
+                </>
+              )}
               <div>
                 <Label text="Total Floors in Building" required />
                 <input
@@ -1096,8 +1143,7 @@ export const PostPropertyWizard: React.FC<{
                 <Label text="Area Unit" />
                 <select value={areaUnit} onChange={(e) => setAreaUnit(e.target.value)} className={inputCls}>
                   <option value="1">Sq.Ft.</option>
-                  <option value="2">Sq.Yd.</option>
-                  <option value="3">Gaj</option>
+                  <option value="2">Gaj (Sq.Yd.)</option>
                 </select>
               </div>
               <div>
@@ -1225,6 +1271,11 @@ export const PostPropertyWizard: React.FC<{
                 placeholder={purpose === 1 || purpose === 3 ? 'e.g. 18000' : 'e.g. 5500000'}
                 className={inputCls}
               />
+              {Number(expectedPrice) > 0 && (
+                <div className="mt-1 text-[11px] font-bold text-[#CE0000]">
+                  {formatInrPrice(Number(expectedPrice))}
+                </div>
+              )}
             </div>
 
             <div>
@@ -1313,26 +1364,69 @@ export const PostPropertyWizard: React.FC<{
               </>
             )}
 
-            <div>
-              <Label text="Google Map Pin Lat (Optional)" />
-              <input
-                type="text"
-                value={lat}
-                onChange={(e) => setLat(e.target.value)}
-                placeholder="e.g. 27.5530"
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <Label text="Google Map Pin Lng (Optional)" />
-              <input
-                type="text"
-                value={lng}
-                onChange={(e) => setLng(e.target.value)}
-                placeholder="e.g. 76.6346"
-                className={inputCls}
-              />
-            </div>
+            {purpose === 1 && (
+              <>
+                <div>
+                  <Label text="Security Deposit (₹)" />
+                  <input
+                    type="number"
+                    min={0}
+                    value={securityDeposit}
+                    onChange={(e) => setSecurityDeposit(e.target.value)}
+                    placeholder="e.g. 25000"
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <Label text="Maintenance / Month (₹)" />
+                  <input
+                    type="number"
+                    min={0}
+                    value={maintenancePerMonth}
+                    onChange={(e) => setMaintenancePerMonth(e.target.value)}
+                    placeholder="e.g. 1500"
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <Label text="Available From" />
+                  <input
+                    type="date"
+                    value={availableFrom}
+                    onChange={(e) => setAvailableFrom(e.target.value)}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <Label text="Preferred Tenants" />
+                  <select
+                    value={preferredTenants}
+                    onChange={(e) => setPreferredTenants(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="Any">Any (Family / Bachelor)</option>
+                    <option value="Family">Family</option>
+                    <option value="Bachelor">Bachelor</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            {purpose === 3 && (
+              <div>
+                <Label text="PG Sharing Type" />
+                <select
+                  value={pgSharing}
+                  onChange={(e) => setPgSharing(e.target.value)}
+                  className={inputCls}
+                >
+                  <option value="1">Single (1 Sharing)</option>
+                  <option value="2">Double (2 Sharing)</option>
+                  <option value="3">Triple (3 Sharing)</option>
+                </select>
+              </div>
+            )}
+
             <div className="flex items-end">
               <label className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-[#CE0000]/40 bg-[#F7F7F8] text-xs font-bold text-[#CE0000] cursor-pointer hover:bg-[#CE0000]/5">
                 {uploadingPhotos ? (
@@ -1451,8 +1545,7 @@ export const PostPropertyWizard: React.FC<{
             </span>
           )}
           <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
-            Your property has been saved to <strong>tbl_property</strong> and sent to our Admin
-            Verification Team. Once verified, it will go Live on Propira.com!
+            Your listing has been received. Our team will verify and publish it live within 24 hours.
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-2">
             {onViewMyProperties && (
@@ -1466,7 +1559,24 @@ export const PostPropertyWizard: React.FC<{
             )}
             <button
               type="button"
-              onClick={() => setStep('step1')}
+              onClick={() => {
+                setProjectName('');
+                setLocality('');
+                setExpectedPrice('');
+                setSuperArea('');
+                setCarpetArea('');
+                setDimensions('');
+                setDescription('');
+                setSelectedAmenities([]);
+                setUploadedPhotos([]);
+                setPgName('');
+                setSecurityDeposit('');
+                setMaintenancePerMonth('');
+                setAvailableFrom('');
+                setSubmittedCode(null);
+                setError(null);
+                setStep('step1');
+              }}
               className="px-5 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold cursor-pointer"
             >
               Post Another Property

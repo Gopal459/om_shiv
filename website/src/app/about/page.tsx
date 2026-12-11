@@ -29,9 +29,9 @@ export const metadata: Metadata = {
 };
 
 const STATS = [
-  { value: '20+ Years', label: 'Alwar Market Leadership', icon: Award, color: 'text-[#CE0000]' },
-  { value: '5,000+', label: 'Property Listings', icon: Building2, color: 'text-[#E11D2E]' },
-  { value: '2,500+', label: 'Happy Customers', icon: Smile, color: 'text-[#CE0000]' },
+  { value: 'Alwar First', label: 'Local Market Expertise', icon: Award, color: 'text-[#CE0000]' },
+  { value: 'Verified', label: 'Screened Property Listings', icon: Building2, color: 'text-[#E11D2E]' },
+  { value: 'Direct Connect', label: 'Buyers, Owners & Partners', icon: Smile, color: 'text-[#CE0000]' },
   { value: 'Alwar District', label: 'Focused Service Region', icon: MapPin, color: 'text-[#E11D2E]' },
 ];
 
@@ -112,36 +112,36 @@ export default async function AboutPage() {
             alt="Alwar City Heritage"
             className="absolute inset-0 w-full h-full object-cover opacity-25"
           />
-          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-20 animate-fade-up">
+          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-14 sm:py-20 animate-fade-up">
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 mb-3">
               <Link href="/" className="hover:text-[#E11D2E] transition-colors">Home</Link>
               <span>/</span>
               <span className="text-white">About Us</span>
             </nav>
-            <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-slate-200">
-              <Compass className="w-3.5 h-3.5 text-[#E11D2E]" />
-              {liveAbout?.badge || 'Propira Global Private Limited • www.propira.com'}
+            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[11px] sm:text-xs font-bold text-slate-200 max-w-full">
+              <Compass className="w-3.5 h-3.5 text-[#E11D2E] shrink-0" />
+              <span className="truncate">{liveAbout?.badge || 'Propira Global Private Limited • www.propira.com'}</span>
             </span>
-            <h1 className="mt-4 text-3xl sm:text-5xl font-extrabold leading-tight max-w-3xl">
+            <h1 className="mt-4 text-2xl sm:text-5xl font-extrabold leading-tight max-w-3xl">
               {liveAbout?.title || 'About Propira'} —{' '}
               <span className="text-[#E11D2E]">
                 {liveAbout?.highlight || 'Your Local Property Expert'}
               </span>
             </h1>
-            <p className="mt-4 text-sm sm:text-base text-slate-200 max-w-2xl leading-relaxed">
+            <p className="mt-3 sm:mt-4 text-xs sm:text-base text-slate-200 max-w-2xl leading-relaxed">
               {liveAbout?.subtitle ||
                 'Propira is a real estate services platform owned and operated by Propira Global Private Limited, a company incorporated in India with its registered office in Alwar, Rajasthan. We bring buyers, sellers, tenants, landlords, brokers, channel partners and developers together on one platform, with clear written terms for everyone.'}
             </p>
-            <div className="mt-7 flex flex-wrap gap-3">
+            <div className="mt-6 sm:mt-7 flex items-center gap-2 sm:gap-3">
               <Link
                 href="/properties"
-                className="px-5 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs sm:text-sm font-bold shadow-md transition-colors"
+                className="flex-1 sm:flex-none text-center whitespace-nowrap px-3.5 sm:px-5 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs sm:text-sm font-bold shadow-md transition-colors"
               >
                 Explore Properties
               </Link>
               <Link
                 href="/contact"
-                className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs sm:text-sm font-bold transition-colors"
+                className="flex-1 sm:flex-none text-center whitespace-nowrap px-3.5 sm:px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs sm:text-sm font-bold transition-colors"
               >
                 Contact Support
               </Link>
@@ -151,21 +151,21 @@ export default async function AboutPage() {
 
         {/* Stats Strip */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 -mt-8 relative z-10">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             {STATS.map((st, idx) => {
               const Icon = st.icon;
               const delays = ['', 'delay-75', 'delay-150', 'delay-225'];
               return (
                 <div
                   key={st.label}
-                  className={`animate-fade-up ${delays[idx % 4]} bg-white rounded-2xl border border-slate-200/80 p-5 shadow-md hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex items-center gap-4 group`}
+                  className={`animate-fade-up ${delays[idx % 4]} bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-5 shadow-md hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4 group min-w-0`}
                 >
-                  <div className="w-12 h-12 rounded-xl bg-[#F7F7F8] group-hover:scale-110 transition-transform duration-300 flex items-center justify-center shrink-0">
-                    <Icon className={`w-6 h-6 ${st.color}`} />
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-[#F7F7F8] group-hover:scale-110 transition-transform duration-300 flex items-center justify-center shrink-0">
+                    <Icon className={`w-5 h-5 sm:w-6 sm:h-6 ${st.color}`} />
                   </div>
-                  <div>
-                    <div className="text-xl sm:text-2xl font-extrabold text-slate-900">{st.value}</div>
-                    <div className="text-xs font-semibold text-slate-500">{st.label}</div>
+                  <div className="min-w-0 w-full">
+                    <div className="text-sm sm:text-xl lg:text-2xl font-extrabold text-slate-900 leading-tight break-words">{st.value}</div>
+                    <div className="text-[11px] sm:text-xs font-semibold text-slate-500 leading-snug mt-0.5">{st.label}</div>
                   </div>
                 </div>
               );
@@ -175,8 +175,8 @@ export default async function AboutPage() {
 
         {/* Live Admin-Edited About Content (if available) or Default Sections */}
         {liveAbout?.content_html ? (
-          <section className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
-            <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-10 shadow-sm legal-prose">
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+            <div className="bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-10 shadow-sm legal-prose overflow-hidden">
               <div dangerouslySetInnerHTML={{ __html: liveAbout.content_html }} />
             </div>
           </section>
@@ -315,23 +315,23 @@ export default async function AboutPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-sm">
-              <h2 className="text-xl font-extrabold text-slate-900 mb-4">Company Information</h2>
-              <div className="overflow-hidden rounded-2xl border border-slate-200">
-                <table className="w-full text-left text-sm">
+            <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-8 shadow-sm">
+              <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 mb-4">Company Information</h2>
+              <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                <table className="w-full text-left text-xs sm:text-sm">
                   <tbody className="divide-y divide-slate-200">
                     {COMPANY_INFO.map((row) => (
                       <tr key={row.label} className="hover:bg-[#F7F7F8]">
-                        <th className="w-40 sm:w-48 px-4 py-3 font-bold text-slate-700 bg-[#F7F7F8]">
+                        <th className="w-28 sm:w-48 px-3 sm:px-4 py-2.5 sm:py-3 font-bold text-slate-700 bg-[#F7F7F8] align-top">
                           {row.label}
                         </th>
-                        <td className="px-4 py-3 text-slate-800">
+                        <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-slate-800 break-words">
                           {row.href ? (
-                            <Link href={row.href} className="font-semibold text-[#CE0000] hover:underline">
+                            <Link href={row.href} className="font-semibold text-[#CE0000] hover:underline break-all">
                               {row.value}
                             </Link>
                           ) : (
-                            row.value
+                            <span className="break-words">{row.value}</span>
                           )}
                         </td>
                       </tr>

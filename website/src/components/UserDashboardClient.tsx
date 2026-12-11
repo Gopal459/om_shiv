@@ -59,6 +59,7 @@ export const UserDashboardClient: React.FC = () => {
   const searchParams = useSearchParams();
   const {
     user,
+    token,
     ready,
     myListings,
     myAlerts,
@@ -108,6 +109,7 @@ export const UserDashboardClient: React.FC = () => {
       expected_price: number;
       images?: string | null;
       created_date?: string | null;
+      description?: string | null;
       verification_status?: string;
     }[]
   >([]);
@@ -134,13 +136,47 @@ export const UserDashboardClient: React.FC = () => {
     };
   }, [wishlistIds]);
 
-  const loadServerListings = React.useCallback(async () => {
-    if (!user) return;
+  const [actionBusyId, setActionBusyId] = useState<number | null>(null);
+  const [editingListing, setEditingListing] = useState<{ id: number; price: string; desc: string } | null>(null);
+
+  const handleSellerAction = async (
+    propertyId: number,
+    action: 'pause' | 'resume' | 'mark_sold' | 'edit' | 'delete',
+    extra?: { expected_price?: number; description?: string }
+  ) => {
+    if (!token) return;
+    setActionBusyId(propertyId);
     try {
-      const qs = new URLSearchParams();
-      if (user.mobile) qs.set('mobile', user.mobile);
-      if (user.email) qs.set('email', user.email);
-      const res = await fetch(`${API_BASE}/v1/public/my-properties?${qs.toString()}`);
+      const url = `${API_BASE}/v1/public/my-properties/${propertyId}`;
+      const res =
+        action === 'delete'
+          ? await fetch(url, {
+              method: 'DELETE',
+              headers: { Authorization: `Bearer ${token}` },
+            })
+          : await fetch(url, {
+              method: 'PATCH',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({ action, ...extra }),
+            });
+      if (res.ok) {
+        setEditingListing(null);
+        await loadServerListings();
+      }
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const loadServerListings = React.useCallback(async () => {
+    if (!user || !token) return;
+    try {
+      const res = await fetch(`${API_BASE}/v1/public/my-properties`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data?.items)) {
@@ -150,7 +186,7 @@ export const UserDashboardClient: React.FC = () => {
     } catch {
       // ignore
     }
-  }, [user]);
+  }, [user, token]);
 
   useEffect(() => {
     loadServerListings();
@@ -301,7 +337,7 @@ export const UserDashboardClient: React.FC = () => {
             </span>
           </div>
 
-          <nav className="relative p-3 space-y-1">
+          <nav className="relative p-2.5 sm:p-3 flex overflow-x-auto scrollbar-hide gap-1.5 lg:block lg:space-y-1">
             {SIDEBAR_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.key;
@@ -310,13 +346,13 @@ export const UserDashboardClient: React.FC = () => {
                   key={item.key}
                   type="button"
                   onClick={() => setActiveTab(item.key)}
-                  className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`shrink-0 lg:w-full flex items-center justify-between gap-2 px-3.5 py-2 lg:px-4 lg:py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     isActive
                       ? 'bg-gradient-to-r from-[#CE0000] to-[#E11D2E] text-white shadow-md'
                       : 'text-indigo-100/85 hover:bg-white/10 hover:text-white'
                   }`}
                 >
-                  <span className="flex items-center gap-3">
+                  <span className="flex items-center gap-2 lg:gap-3">
                     <Icon className="w-4 h-4 shrink-0" />
                     {item.label}
                   </span>
@@ -334,7 +370,7 @@ export const UserDashboardClient: React.FC = () => {
                 logout();
                 router.push('/');
               }}
-              className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-bold text-rose-200 hover:bg-[#E11D2E]/20 hover:text-white transition-all cursor-pointer mt-2"
+              className="shrink-0 lg:w-full flex items-center gap-2 lg:gap-3 px-3.5 py-2 lg:px-4 lg:py-2.5 rounded-xl text-xs font-bold text-rose-200 hover:bg-[#E11D2E]/20 hover:text-white transition-all cursor-pointer lg:mt-2 whitespace-nowrap"
             >
               <LogOut className="w-4 h-4 shrink-0" />
               Logout
@@ -636,6 +672,63 @@ export const UserDashboardClient: React.FC = () => {
                   ))}
                 </div>
               )}
+
+              {editingListing && (
+                <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+                  <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 space-y-4 shadow-xl">
+                    <h3 className="text-base font-extrabold text-slate-900">Edit Listing</h3>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Expected Price (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={editingListing.price}
+                        onChange={(e) =>
+                          setEditingListing((prev) => (prev ? { ...prev, price: e.target.value } : null))
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Description
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={editingListing.desc}
+                        onChange={(e) =>
+                          setEditingListing((prev) => (prev ? { ...prev, desc: e.target.value } : null))
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                      />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingListing(null)}
+                        className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionBusyId === editingListing.id}
+                        onClick={() =>
+                          handleSellerAction(editingListing.id, 'edit', {
+                            expected_price: Number(editingListing.price) || undefined,
+                            description: editingListing.desc,
+                          })
+                        }
+                        className="px-4 py-2 rounded-xl bg-[#CE0000] text-white text-xs font-bold cursor-pointer"
+                      >
+                        Save Changes
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -748,20 +841,60 @@ export const UserDashboardClient: React.FC = () => {
                             </div>
 
                             {/* Action */}
-                            <div className="shrink-0 self-end sm:self-center">
-                              {isLive && item.slug ? (
+                            <div className="shrink-0 flex flex-wrap items-center gap-1.5 self-end sm:self-center">
+                              {isLive && item.slug && (
                                 <a
                                   href={`/properties/${item.slug}`}
-                                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold shadow-sm transition-colors"
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-[11px] font-bold shadow-sm transition-colors"
                                 >
-                                  <Home className="w-3.5 h-3.5" />
+                                  <Home className="w-3 h-3" />
                                   View Live
                                 </a>
-                              ) : (
-                                <span className="text-[11px] font-semibold text-slate-500">
-                                  Verification in progress
-                                </span>
                               )}
+                              <button
+                                type="button"
+                                disabled={actionBusyId === item.property_id}
+                                onClick={() =>
+                                  setEditingListing({
+                                    id: item.property_id,
+                                    price: String(item.expected_price || ''),
+                                    desc: item.description || '',
+                                  })
+                                }
+                                className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold cursor-pointer"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                disabled={actionBusyId === item.property_id}
+                                onClick={() =>
+                                  handleSellerAction(item.property_id, isLive ? 'pause' : 'resume')
+                                }
+                                className="px-2.5 py-1.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-bold cursor-pointer"
+                              >
+                                {isLive ? 'Pause' : 'Resume'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={actionBusyId === item.property_id}
+                                onClick={() => handleSellerAction(item.property_id, 'mark_sold')}
+                                className="px-2.5 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold cursor-pointer"
+                              >
+                                Mark Sold
+                              </button>
+                              <button
+                                type="button"
+                                disabled={actionBusyId === item.property_id}
+                                onClick={() => {
+                                  if (window.confirm('Delete this property listing?')) {
+                                    void handleSellerAction(item.property_id, 'delete');
+                                  }
+                                }}
+                                className="px-2.5 py-1.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold cursor-pointer"
+                              >
+                                Delete
+                              </button>
                             </div>
                           </div>
                         );
@@ -783,6 +916,63 @@ export const UserDashboardClient: React.FC = () => {
                           </span>
                         </div>
                       ))}
+                </div>
+              )}
+
+              {editingListing && (
+                <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+                  <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 space-y-4 shadow-xl">
+                    <h3 className="text-base font-extrabold text-slate-900">Edit Listing</h3>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Expected Price (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={editingListing.price}
+                        onChange={(e) =>
+                          setEditingListing((prev) => (prev ? { ...prev, price: e.target.value } : null))
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Description
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={editingListing.desc}
+                        onChange={(e) =>
+                          setEditingListing((prev) => (prev ? { ...prev, desc: e.target.value } : null))
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                      />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingListing(null)}
+                        className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionBusyId === editingListing.id}
+                        onClick={() =>
+                          handleSellerAction(editingListing.id, 'edit', {
+                            expected_price: Number(editingListing.price) || undefined,
+                            description: editingListing.desc,
+                          })
+                        }
+                        className="px-4 py-2 rounded-xl bg-[#CE0000] text-white text-xs font-bold cursor-pointer"
+                      >
+                        Save Changes
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

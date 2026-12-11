@@ -1,0 +1,227 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Mail,
+  MessageSquare,
+  Phone,
+  RefreshCw,
+  UserPlus,
+} from 'lucide-react';
+import { AssigneeOption, authHeaders } from '../../types/websiteForms';
+
+interface WebsiteInquiryItem {
+  id: number;
+  inquiry_type: string;
+  full_name: string;
+  mobile: string;
+  email?: string | null;
+  details?: string | null;
+  is_converted: boolean;
+  converted_lead_id?: string | null;
+  created_at: string;
+}
+
+interface WebsiteInquiriesPanelProps {
+  assignees: AssigneeOption[];
+}
+
+export const WebsiteInquiriesPanel: React.FC<WebsiteInquiriesPanelProps> = ({ assignees }) => {
+  const [items, setItems] = useState<WebsiteInquiryItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [showConverted, setShowConverted] = useState(false);
+  const [typeFilter, setTypeFilter] = useState<string>('');
+  const [convertingId, setConvertingId] = useState<number | null>(null);
+  const [selectedAssignee, setSelectedAssignee] = useState<string>('');
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const fetchInquiries = useCallback(async () => {
+    setLoading(true);
+    try {
+      const qs = new URLSearchParams({
+        is_converted: String(showConverted),
+        limit: '100',
+      });
+      if (typeFilter) qs.set('inquiry_type', typeFilter);
+      const res = await fetch(`/v1/crm/inquiries?${qs.toString()}`, {
+        headers: authHeaders(),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setItems(Array.isArray(data) ? data : []);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  }, [showConverted, typeFilter]);
+
+  useEffect(() => {
+    fetchInquiries();
+  }, [fetchInquiries]);
+
+  const handleConvert = async (inq: WebsiteInquiryItem) => {
+    setConvertingId(inq.id);
+    setStatusMsg(null);
+    try {
+      const res = await fetch(`/v1/crm/inquiries/${inq.id}/convert-to-lead`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          assigned_to: selectedAssignee || (assignees[0]?.employee_id ?? null),
+          notes: `Converted from website ${inq.inquiry_type} inquiry`,
+        }),
+      });
+      if (res.ok) {
+        const lead = await res.json();
+        setStatusMsg(`Converted "${inq.full_name}" into Lead ${lead.lead_id || ''}`);
+        await fetchInquiries();
+      } else {
+        setStatusMsg('Could not convert inquiry to lead.');
+      }
+    } catch {
+      setStatusMsg('Network error converting inquiry.');
+    } finally {
+      setConvertingId(null);
+    }
+  };
+
+  return (
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <MessageSquare className="w-4 h-4 text-[#CE0000]" />
+            Contact &amp; Website Inquiries
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Direct inquiries from Contact Us, Services, Property Leads, and Franchise requests.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            className="text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5"
+          >
+            <option value="">All Types</option>
+            <option value="CONTACT">Contact Page</option>
+            <option value="PROPERTY_LEAD">Property Lead</option>
+            <option value="SERVICE">Service Request</option>
+            <option value="FRANCHISEE_REQUEST">Franchise Request</option>
+          </select>
+          <button
+            type="button"
+            onClick={() => setShowConverted((v) => !v)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+              showConverted
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                : 'bg-slate-50 border-slate-200 text-slate-600'
+            }`}
+          >
+            {showConverted ? 'Showing Converted' : 'Showing Pending'}
+          </button>
+          <button
+            type="button"
+            onClick={fetchInquiries}
+            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 cursor-pointer"
+            title="Refresh inquiries"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      {statusMsg && (
+        <div className="mx-4 mt-3 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4" />
+          <span>{statusMsg}</span>
+        </div>
+      )}
+
+      <div className="p-4">
+        {loading ? (
+          <div className="text-xs text-slate-500 py-8 text-center">Loading website inquiries...</div>
+        ) : items.length === 0 ? (
+          <div className="text-xs text-slate-500 py-8 text-center">
+            No {showConverted ? 'converted' : 'pending'} inquiries found.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {items.map((inq) => (
+              <div
+                key={inq.id}
+                className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-md bg-[#CE0000]/10 text-[#CE0000] text-[10px] font-extrabold uppercase">
+                      {inq.inquiry_type}
+                    </span>
+                    <span className="text-sm font-bold text-slate-900 dark:text-white">
+                      {inq.full_name}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      {new Date(inq.created_at).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 dark:text-slate-300">
+                    <span className="inline-flex items-center gap-1">
+                      <Phone className="w-3.5 h-3.5 text-[#CE0000]" />
+                      {inq.mobile}
+                    </span>
+                    {inq.email && (
+                      <span className="inline-flex items-center gap-1">
+                        <Mail className="w-3.5 h-3.5 text-slate-400" />
+                        {inq.email}
+                      </span>
+                    )}
+                  </div>
+                  {inq.details && (
+                    <p className="text-xs text-slate-600 dark:text-slate-400 pt-1">{inq.details}</p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {!inq.is_converted ? (
+                    <>
+                      {assignees.length > 0 && (
+                        <select
+                          value={selectedAssignee}
+                          onChange={(e) => setSelectedAssignee(e.target.value)}
+                          className="text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1.5"
+                        >
+                          <option value="">Auto-assign</option>
+                          {assignees.map((a) => (
+                            <option key={a.employee_id} value={a.employee_id}>
+                              {a.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <button
+                        type="button"
+                        disabled={convertingId === inq.id}
+                        onClick={() => handleConvert(inq)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        {convertingId === inq.id ? 'Converting...' : 'Convert to Lead'}
+                      </button>
+                    </>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold">
+                      <ArrowRight className="w-3.5 h-3.5" />
+                      Lead {inq.converted_lead_id || 'Created'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

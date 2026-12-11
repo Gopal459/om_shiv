@@ -477,6 +477,11 @@ async def update_tbl_property(
             db.add(pg)
 
     await db.commit()
+    try:
+        from app.core.redis_client import cache_delete_prefix
+        await cache_delete_prefix("pub:")
+    except Exception:
+        pass
     return await get_tbl_property_by_id(property_id, db)
 
 
@@ -521,4 +526,9 @@ async def update_tbl_property_status(
 
     prop.modified_date = datetime.now(timezone.utc)
     await db.commit()
+    try:
+        from app.core.redis_client import cache_delete_prefix
+        await cache_delete_prefix("pub:")
+    except Exception:
+        pass
     return await get_tbl_property_by_id(property_id, db)

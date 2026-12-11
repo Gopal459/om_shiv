@@ -11,20 +11,20 @@ export const BlogsSection: React.FC<BlogsSectionProps> = ({ blogs }) => {
   const display = blogs.slice(0, 4);
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h2 className="text-2xl font-extrabold text-slate-900">Blogs &amp; Insights</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+      <div className="flex items-center justify-between gap-2 mb-5 sm:mb-6">
+        <div className="min-w-0">
+          <h2 className="text-base sm:text-2xl font-extrabold text-slate-900 leading-tight truncate">Blogs &amp; Insights</h2>
+          <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 truncate">
             Latest updates, tips and guides on real estate in Alwar.
           </p>
         </div>
         <Link
           href="/blogs"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#CE0000] hover:text-[#A60000]"
+          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-[#CE0000] hover:text-[#A60000]"
         >
-          View All Blogs
-          <ArrowRight className="w-3.5 h-3.5" />
+          <span>View All</span>
+          <ArrowRight className="w-3.5 h-3.5 shrink-0" />
         </Link>
       </div>
 

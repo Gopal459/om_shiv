@@ -38,116 +38,77 @@ export const CookieConsentBanner: React.FC = () => {
     <div
       role="dialog"
       aria-label="Cookie Preferences"
-      className="fixed bottom-4 left-4 right-4 sm:right-auto sm:max-w-lg z-50 bg-white border border-slate-200 rounded-2xl shadow-2xl p-5 space-y-4 animate-fade-up"
+      className="fixed bottom-14 md:bottom-4 left-3 right-3 sm:left-6 sm:right-auto sm:max-w-xl z-50 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl shadow-lg px-3.5 py-2.5 animate-fade-up"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#CE0000]/10 text-[#CE0000] flex items-center justify-center shrink-0">
-            <Cookie className="w-5 h-5" />
-          </div>
-          <div>
-            <h3 className="text-sm font-extrabold text-slate-900">
-              Cookie Preferences
-            </h3>
-            <p className="text-[11px] text-slate-500">
-              Analytics &amp; Ads cookies stay off unless you choose to enable them.
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={handleRejectNonEssential}
-          aria-label="Close and reject non-essential cookies"
-          className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
-
       {showCustomize && (
-        <div className="space-y-2.5 pt-1 border-t border-slate-100">
-          <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-            <div>
-              <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                Essential Cookies
-              </div>
-              <div className="text-[11px] text-slate-500">
-                Required for login, security &amp; core site features.
-              </div>
-            </div>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
-              Always On
+        <div className="space-y-2 pb-3 mb-2.5 border-b border-slate-100">
+          <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50">
+            <span className="text-[11px] font-bold text-slate-800 flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+              Essential Cookies (Always On)
             </span>
           </div>
-
-          <label className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200 cursor-pointer">
-            <div>
-              <div className="text-xs font-bold text-slate-800">Analytics Cookies</div>
-              <div className="text-[11px] text-slate-500">
-                Helps us understand search trends &amp; improve Propira.
-              </div>
-            </div>
+          <label className="flex items-center justify-between px-2 py-1 text-xs cursor-pointer">
+            <span className="font-semibold text-slate-700">Analytics Cookies</span>
             <input
               type="checkbox"
               checked={analytics}
               onChange={(e) => setAnalytics(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-[#CE0000] focus:ring-[#CE0000]"
+              className="h-4 w-4 rounded border-slate-300 text-[#CE0000]"
             />
           </label>
-
-          <label className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200 cursor-pointer">
-            <div>
-              <div className="text-xs font-bold text-slate-800">Advertising Cookies</div>
-              <div className="text-[11px] text-slate-500">
-                Used to show relevant property offers &amp; ads.
-              </div>
-            </div>
+          <label className="flex items-center justify-between px-2 py-1 text-xs cursor-pointer">
+            <span className="font-semibold text-slate-700">Advertising Cookies</span>
             <input
               type="checkbox"
               checked={ads}
               onChange={(e) => setAds(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-[#CE0000] focus:ring-[#CE0000]"
+              className="h-4 w-4 rounded border-slate-300 text-[#CE0000]"
             />
           </label>
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-        <button
-          type="button"
-          onClick={() => setShowCustomize((v) => !v)}
-          className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
-          {showCustomize ? 'Hide Options' : 'Customize'}
-        </button>
-
-        <button
-          type="button"
-          onClick={handleRejectNonEssential}
-          className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-        >
-          Reject All
-        </button>
-
-        {showCustomize ? (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs text-slate-700">
+          <Cookie className="w-4 h-4 text-[#CE0000] shrink-0" />
+          <span className="font-medium">We use essential cookies to keep Propira running smoothly.</span>
+        </div>
+        <div className="flex items-center gap-1.5 ml-auto">
           <button
             type="button"
-            onClick={handleSaveCustom}
-            className="px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold shadow-sm cursor-pointer"
+            onClick={() => setShowCustomize((v) => !v)}
+            className="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-50 cursor-pointer inline-flex items-center gap-1"
           >
-            Save Preferences
+            <SlidersHorizontal className="w-3 h-3" />
+            Settings
           </button>
-        ) : (
+          {showCustomize ? (
+            <button
+              type="button"
+              onClick={handleSaveCustom}
+              className="px-3 py-1 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-[11px] font-bold cursor-pointer"
+            >
+              Save
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleAcceptAll}
+              className="px-3 py-1 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-[11px] font-bold cursor-pointer"
+            >
+              Accept
+            </button>
+          )}
           <button
             type="button"
-            onClick={handleAcceptAll}
-            className="px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold shadow-sm cursor-pointer"
+            onClick={handleRejectNonEssential}
+            aria-label="Close cookie banner"
+            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
           >
-            Accept All
+            <X className="w-3.5 h-3.5" />
           </button>
-        )}
+        </div>
       </div>
     </div>
   );

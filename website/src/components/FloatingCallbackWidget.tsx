@@ -84,7 +84,7 @@ export const FloatingCallbackWidget: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+    <div className="hidden md:flex fixed bottom-5 right-5 z-50 flex-col items-end">
       {/* Popup Card */}
       {open && (
         <div

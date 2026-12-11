@@ -55,14 +55,13 @@ const NAV_ITEMS = [
     ],
   },
   {
-    label: 'More',
+    label: 'Blog',
     href: '/blogs',
     children: [
+      { label: 'Blogs & Insights', href: '/blogs' },
       { label: 'About Us', href: '/about' },
       { label: 'Franchisee Request', href: '/franchisee-request' },
-      { label: 'Report A Problem', href: '/report-problem' },
-      { label: 'Feedback', href: '/feedback' },
-      { label: 'Blogs & Insights', href: '/blogs' },
+      { label: 'Report A Problem / Feedback', href: '/report-problem' },
       { label: 'Contact Us', href: '/contact' },
     ],
   },
@@ -73,17 +72,18 @@ export const Navbar: React.FC = () => {
   const { wishlistIds } = useWishlist();
   const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [openMobileSub, setOpenMobileSub] = useState<string | null>(null);
 
   return (
     <>
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-100 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-20 flex items-center justify-between gap-2 sm:gap-4">
           {/* Logo (matches AdminLayout logo1.png) */}
           <Link href="/" className="flex items-center shrink-0">
             <img
               src="/images/logo1.png"
               alt="Propira — Your Local Property Expert"
-              className="h-12 sm:h-14 w-auto object-contain"
+              className="h-9 sm:h-14 w-auto object-contain"
             />
           </Link>
 
@@ -137,9 +137,9 @@ export const Navbar: React.FC = () => {
 
             <Link
               href="/list-property"
-              className="px-4 py-2 rounded-lg border border-[#CE0000]/30 text-[#CE0000] hover:bg-[#CE0000]/5 text-xs font-bold transition-colors"
+              className="px-4 py-2 rounded-lg bg-[#CE0000]/10 border border-[#CE0000]/30 text-[#CE0000] hover:bg-[#CE0000] hover:text-white text-xs font-bold transition-colors"
             >
-              List Your Property
+              Post Property Free
             </Link>
 
             {user ? (
@@ -200,61 +200,118 @@ export const Navbar: React.FC = () => {
             )}
           </div>
 
-          {/* Mobile Hamburger */}
-          <button
-            type="button"
-            onClick={() => setMobileOpen(!mobileOpen)}
-            className="lg:hidden p-2 rounded-lg text-slate-700 hover:bg-slate-100"
-            aria-label="Toggle Menu"
-          >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+          {/* Mobile Post Free + User + Hamburger */}
+          <div className="lg:hidden flex items-center gap-1 shrink-0">
+            <Link
+              href="/list-property"
+              className="px-2.5 py-1.5 rounded-lg bg-[#CE0000] text-white text-[10px] font-bold shadow-xs whitespace-nowrap"
+            >
+              Post Property Free
+            </Link>
+            <Link
+              href={user ? '/dashboard' : '/login'}
+              aria-label={user ? 'My Account' : 'Login'}
+              title={user ? `Welcome ${user.name}` : 'Login / Account'}
+              className={`p-1.5 rounded-lg transition-colors ${
+                user
+                  ? 'bg-[#CE0000]/10 text-[#CE0000]'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <User className="w-4 h-4" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => setMobileOpen(!mobileOpen)}
+              className="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100"
+              aria-label="Toggle Menu"
+            >
+              {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
         </div>
 
         {/* Mobile Drawer */}
         {mobileOpen && (
-          <div className="lg:hidden border-t border-slate-100 bg-white px-4 py-4 space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              {NAV_ITEMS.map((item) => (
-                <Link
-                  key={item.label}
-                  href={item.href}
-                  onClick={() => setMobileOpen(false)}
-                  className="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 hover:bg-[#F7F7F8] hover:text-[#CE0000]"
-                >
-                  {item.label}
-                </Link>
-              ))}
+          <div className="lg:hidden border-t border-slate-100 bg-white px-4 py-3 space-y-2 max-h-[75vh] overflow-y-auto">
+            <div className="space-y-1">
+              {NAV_ITEMS.map((item) => {
+                const hasChildren = Boolean(item.children && item.children.length > 0);
+                const isExpanded = openMobileSub === item.label;
+                return (
+                  <div key={item.label} className="rounded-lg">
+                    <div className="flex items-center justify-between">
+                      <Link
+                        href={item.href}
+                        onClick={() => setMobileOpen(false)}
+                        className="flex-1 px-3 py-2 rounded-lg text-sm font-semibold text-slate-800 hover:bg-[#F7F7F8] hover:text-[#CE0000]"
+                      >
+                        {item.label}
+                      </Link>
+                      {hasChildren && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenMobileSub((cur) => (cur === item.label ? null : item.label))
+                          }
+                          aria-label={`Toggle ${item.label} submenu`}
+                          className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#CE0000] cursor-pointer"
+                        >
+                          <ChevronDown
+                            className={`w-4 h-4 transition-transform duration-200 ${
+                              isExpanded ? 'rotate-180 text-[#CE0000]' : ''
+                            }`}
+                          />
+                        </button>
+                      )}
+                    </div>
+                    {hasChildren && isExpanded && (
+                      <div className="ml-3 pl-3 border-l-2 border-[#CE0000]/20 space-y-0.5 pb-1.5">
+                        {item.children!.map((sub) => (
+                          <Link
+                            key={sub.href}
+                            href={sub.href}
+                            onClick={() => setMobileOpen(false)}
+                            className="block px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-[#F7F7F8] hover:text-[#CE0000]"
+                          >
+                            {sub.label}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-            <div className="flex gap-2 pt-2 border-t border-slate-100">
+            <div className="space-y-2 pt-3 border-t border-slate-100">
               <Link
                 href="/list-property"
                 onClick={() => setMobileOpen(false)}
-                className="flex-1 text-center px-3 py-2.5 rounded-lg border border-[#CE0000] text-[#CE0000] text-xs font-bold"
+                className="block w-full text-center px-3 py-2.5 rounded-xl border border-[#CE0000] text-[#CE0000] text-xs font-bold whitespace-nowrap"
               >
-                List Your Property
+                List Your Property Free
               </Link>
               {user ? (
                 <Link
                   href="/dashboard"
                   onClick={() => setMobileOpen(false)}
-                  className="flex-1 text-center px-3 py-2.5 rounded-lg bg-[#CE0000] text-white text-xs font-bold"
+                  className="block w-full text-center px-3 py-2.5 rounded-xl bg-[#CE0000] text-white text-xs font-bold whitespace-nowrap"
                 >
                   My Dashboard
                 </Link>
               ) : (
-                <div className="flex-1 flex gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   <Link
                     href="/login"
                     onClick={() => setMobileOpen(false)}
-                    className="flex-1 text-center px-3 py-2.5 rounded-lg bg-[#CE0000] text-white text-xs font-bold"
+                    className="text-center px-3 py-2.5 rounded-xl bg-[#CE0000] text-white text-xs font-bold whitespace-nowrap"
                   >
                     Login
                   </Link>
                   <Link
                     href="/register"
                     onClick={() => setMobileOpen(false)}
-                    className="flex-1 text-center px-3 py-2.5 rounded-lg bg-[#E11D2E] text-white text-xs font-bold"
+                    className="text-center px-3 py-2.5 rounded-xl bg-[#E11D2E] text-white text-xs font-bold whitespace-nowrap"
                   >
                     Sign Up
                   </Link>

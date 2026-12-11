@@ -1346,11 +1346,10 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                Unit / Flat / Plot No. <span className="text-rose-500">*</span>
+                Unit / Flat / Plot No. (Optional)
               </label>
               <input
                 type="text"
-                required
                 value={unitStreet}
                 onChange={(e) => setUnitStreet(e.target.value)}
                 placeholder="e.g. Flat 302, Tower B"

@@ -41,6 +41,7 @@ import {
   authHeaders,
 } from '../types/websiteForms';
 import ReportProblemPanel from '../components/website-forms/ReportProblemPanel';
+import { WebsiteInquiriesPanel } from '../components/website-forms/WebsiteInquiriesPanel';
 
 type ModalKind =
   | 'reschedule'
@@ -114,10 +115,10 @@ function getStatusMeta(code: number) {
 export const WebsiteFormsHub: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const modeParam = (searchParams.get('tab') || 'callbacks').toLowerCase();
-  const activeMode: 'callbacks' | 'problems' =
-    modeParam === 'problems' ? 'problems' : 'callbacks';
+  const activeMode: 'callbacks' | 'inquiries' | 'problems' =
+    modeParam === 'problems' ? 'problems' : modeParam === 'inquiries' ? 'inquiries' : 'callbacks';
 
-  const setMode = (mode: 'callbacks' | 'problems') => {
+  const setMode = (mode: 'callbacks' | 'inquiries' | 'problems') => {
     setSearchParams({ tab: mode }, { replace: true });
   };
 
@@ -881,6 +882,18 @@ export const WebsiteFormsHub: React.FC = () => {
                 <AlertTriangle className="w-3.5 h-3.5" />
                 Report A Problem
               </button>
+              <button
+                type="button"
+                onClick={() => setMode('inquiries')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  activeMode === 'inquiries'
+                    ? 'bg-[#CE0000] hover:bg-[#A60000] text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                Inquiries
+              </button>
             </div>
 
             {activeMode === 'callbacks' && (
@@ -995,6 +1008,8 @@ export const WebsiteFormsHub: React.FC = () => {
       {/* Mode Content */}
       {activeMode === 'problems' ? (
         <ReportProblemPanel assignees={assignees} />
+      ) : activeMode === 'inquiries' ? (
+        <WebsiteInquiriesPanel assignees={assignees} />
       ) : (
         <div className="flex flex-col lg:flex-row gap-4 items-start">
           {/* LEFT PANEL (~360px): Search, Sort, Order, Callback Cards */}

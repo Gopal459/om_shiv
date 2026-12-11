@@ -85,12 +85,12 @@ export default async function ProjectDetailPage({
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
             {/* Breadcrumb & Last Updated */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <nav className="font-semibold text-slate-500 flex items-center gap-1.5">
-                <Link href="/" className="text-[#E11D2E] hover:underline">Home</Link>
-                <span>›</span>
-                <Link href="/projects" className="text-[#E11D2E] hover:underline">Projects</Link>
-                <span>›</span>
-                <span className="text-slate-700">{project.name}</span>
+              <nav className="font-semibold text-slate-500 flex items-center gap-1.5 min-w-0 max-w-full whitespace-nowrap">
+                <Link href="/" className="text-[#E11D2E] hover:underline shrink-0">Home</Link>
+                <span className="shrink-0">›</span>
+                <Link href="/projects" className="text-[#E11D2E] hover:underline shrink-0">Projects</Link>
+                <span className="shrink-0">›</span>
+                <span className="text-slate-700 truncate">{project.name}</span>
               </nav>
               <span className="text-slate-400 font-medium">Last updated: {lastUpdated}</span>
             </div>
@@ -137,28 +137,28 @@ export default async function ProjectDetailPage({
             <ProjectImageSlider projectName={project.name} images={images} />
 
             {/* 4-Column Highlights Strip */}
-            <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-200 pt-2">
-              <div className="px-4 py-2 text-center">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3 pt-1">
+              <div className="rounded-xl bg-[#F7F7F8] border border-slate-200/70 px-3 py-2.5 text-center flex flex-col justify-center">
                 <div className="text-[11px] text-slate-500 font-semibold">Configurations</div>
-                <div className="text-xs sm:text-sm font-extrabold text-slate-900 mt-0.5">
+                <div className="text-xs sm:text-sm font-extrabold text-slate-900 mt-0.5 leading-snug">
                   {project.config}
                 </div>
               </div>
-              <div className="px-4 py-2 text-center">
+              <div className="rounded-xl bg-[#F7F7F8] border border-slate-200/70 px-3 py-2.5 text-center flex flex-col justify-center">
                 <div className="text-[11px] text-slate-500 font-semibold">Possession Date</div>
-                <div className="text-xs sm:text-sm font-extrabold text-slate-900 mt-0.5">
+                <div className="text-xs sm:text-sm font-extrabold text-slate-900 mt-0.5 leading-snug">
                   {project.possession_date || project.statusText}
                 </div>
               </div>
-              <div className="px-4 py-2 text-center">
+              <div className="rounded-xl bg-[#F7F7F8] border border-slate-200/70 px-3 py-2.5 text-center flex flex-col justify-center">
                 <div className="text-[11px] text-slate-500 font-semibold">Price Range</div>
-                <div className="text-xs sm:text-sm font-extrabold text-slate-900 mt-0.5">
+                <div className="text-xs sm:text-sm font-extrabold text-slate-900 mt-0.5 leading-snug">
                   {project.startingPrice}
                 </div>
               </div>
-              <div className="px-4 py-2 text-center">
+              <div className="rounded-xl bg-[#F7F7F8] border border-slate-200/70 px-3 py-2.5 text-center flex flex-col justify-center">
                 <div className="text-[11px] text-slate-500 font-semibold">Sizes</div>
-                <div className="text-xs sm:text-sm font-extrabold text-slate-900 mt-0.5">
+                <div className="text-xs sm:text-sm font-extrabold text-slate-900 mt-0.5 leading-snug">
                   {project.areaRange}
                 </div>
               </div>
@@ -167,7 +167,7 @@ export default async function ProjectDetailPage({
         </section>
 
         {/* Sticky Section Navigation */}
-        <div className="sticky top-16 sm:top-20 z-30 bg-white border-b border-slate-200 shadow-xs">
+        <div className="sticky top-14 sm:top-20 z-30 bg-white border-b border-slate-200 shadow-xs">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-6 overflow-x-auto text-xs font-bold text-slate-600">
             {SECTION_TABS.map((t) => (
               <a

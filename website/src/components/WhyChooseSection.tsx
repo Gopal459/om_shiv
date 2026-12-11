@@ -38,10 +38,10 @@ const VALUE_PILLARS = [
 ];
 
 const STATS = [
-  { value: '5,000+', label: 'Property Listings', icon: Building2, color: 'text-[#CE0000]' },
-  { value: '2,500+', label: 'Happy Customers', icon: Smile, color: 'text-[#E11D2E]' },
-  { value: '100+', label: 'Projects Listed', icon: Users, color: 'text-[#CE0000]' },
-  { value: '20+', label: 'Prime Localities', icon: MapPin, color: 'text-[#E11D2E]' },
+  { value: '100% Verified', label: 'Owner & Document Checks', icon: Building2, color: 'text-[#CE0000]' },
+  { value: 'Direct Owner', label: 'No Middleman Confusion', icon: Smile, color: 'text-[#E11D2E]' },
+  { value: 'Alwar Local', label: 'Scheme 1–10, Tijara, Bhiwadi', icon: MapPin, color: 'text-[#CE0000]' },
+  { value: 'Free Posting', label: 'Zero Listing Charges', icon: Users, color: 'text-[#E11D2E]' },
 ];
 
 export const WhyChooseSection: React.FC = () => {
@@ -78,7 +78,7 @@ export const WhyChooseSection: React.FC = () => {
             Why Choose <span className="text-[#CE0000]">Propira.com?</span>
           </h2>
           <p className="mt-1.5 text-sm text-slate-600">
-            A local, reliable and easy-to-use platform for all your real estate needs in Alwar.
+            Verified listings in Alwar, direct from owners — simple, transparent, and backed by local expertise.
           </p>
 
           {/* 4 Pillars */}
@@ -100,20 +100,20 @@ export const WhyChooseSection: React.FC = () => {
           </div>
 
           {/* 4 Stat Counters */}
-          <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
             {STATS.map((st) => {
               const Icon = st.icon;
               return (
                 <div
                   key={st.label}
-                  className="bg-white rounded-xl border border-slate-200/80 p-3.5 flex items-center gap-3 shadow-sm"
+                  className="bg-white rounded-xl border border-slate-200/80 p-3 sm:p-3.5 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3 shadow-sm"
                 >
-                  <div className="w-9 h-9 rounded-lg bg-[#F7F7F8] flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#F7F7F8] flex items-center justify-center shrink-0">
                     <Icon className={`w-4 h-4 ${st.color}`} />
                   </div>
-                  <div>
-                    <div className="text-base font-extrabold text-slate-900">{st.value}</div>
-                    <div className="text-[11px] font-medium text-slate-500">{st.label}</div>
+                  <div className="min-w-0">
+                    <div className="text-sm sm:text-base font-extrabold text-slate-900 leading-tight">{st.value}</div>
+                    <div className="text-[11px] font-medium text-slate-500 leading-snug mt-0.5">{st.label}</div>
                   </div>
                 </div>
               );

@@ -61,27 +61,27 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ testim
                 &ldquo;{t.quote}&rdquo;
               </p>
             </div>
-            <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
+            <div className="mt-5 pt-3 border-t border-slate-100 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2.5 min-w-0 w-full sm:w-auto">
                 {t.avatarUrl ? (
                   <img
                     src={t.avatarUrl}
                     alt={t.name}
-                    className="w-9 h-9 rounded-full object-cover border border-slate-200"
+                    className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
                   />
                 ) : (
                   <div className="w-9 h-9 rounded-full bg-[#CE0000]/10 text-[#CE0000] text-xs font-extrabold flex items-center justify-center shrink-0">
                     {t.name.charAt(0).toUpperCase()}
                   </div>
                 )}
-                <div>
-                  <div className="text-xs font-extrabold text-slate-900">{t.name}</div>
-                  <div className="text-[11px] text-slate-500">
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-slate-900 truncate">{t.name}</div>
+                  <div className="text-[11px] text-slate-500 leading-snug">
                     {t.role}, {t.location}
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-0.5 text-amber-400">
+              <div className="flex items-center gap-0.5 text-amber-400 shrink-0 pl-11 sm:pl-0">
                 {Array.from({ length: t.rating }).map((_, idx) => (
                   <Star key={idx} className="w-3.5 h-3.5 fill-amber-400" />
                 ))}

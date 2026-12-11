@@ -117,6 +117,7 @@ export interface PublicPropertiesQuery {
   city?: string;
   featured?: boolean;
   search?: string;
+  sort?: 'featured' | 'newest' | 'price_asc' | 'price_desc';
   limit?: number;
   offset?: number;
 }
@@ -149,6 +150,7 @@ export async function fetchPublicPropertiesPaged(
     if (params?.city) qs.set('city', params.city);
     if (params?.featured) qs.set('featured', 'true');
     if (params?.search) qs.set('search', params.search);
+    if (params?.sort) qs.set('sort', params.sort);
     qs.set('limit', String(params?.limit ?? 12));
     qs.set('offset', String(params?.offset ?? 0));
 
@@ -522,7 +524,7 @@ function mapBackendBlog(b: any, fallbackImg = '/images/blog-localities.svg'): Pu
   const resolvedAuthor =
     b.author_details?.name ||
     (b.author_name && !/^\d+$/.test(String(b.author_name).trim()) ? b.author_name : null) ||
-    'AlwarMap Editorial';
+    'Propira Editorial';
   const catName =
     (Array.isArray(b.category_names) && b.category_names.length > 0
       ? b.category_names.join(', ')
@@ -585,7 +587,18 @@ export async function parseApiError(res: Response, fallback: string): Promise<st
   const data = await res.json().catch(() => null);
   const detail = data?.detail;
   if (typeof detail === 'string' && detail.trim()) return detail;
-  if (detail !== undefined && detail !== null) return JSON.stringify(detail);
+  if (Array.isArray(detail)) {
+    const msgs = detail
+      .map((item: any) => {
+        const msg = typeof item?.msg === 'string' ? item.msg.replace(/^Value error,\s*/i, '') : '';
+        const field = Array.isArray(item?.loc) ? String(item.loc[item.loc.length - 1] || '') : '';
+        if (field === 'owner_mobile' || field === 'mobile') return 'Please enter a valid 10-digit mobile number.';
+        if (field === 'expected_price') return 'Please enter a valid price greater than 0.';
+        return msg;
+      })
+      .filter(Boolean);
+    if (msgs.length > 0) return msgs.join(' ');
+  }
   return fallback;
 }
 

@@ -63,7 +63,7 @@ export async function PropertiesListingView({
           highlight={highlight}
           subtitle={`Showing ${total} verified listings${search ? ` matching “${search}”` : ''}`}
         >
-          <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 sm:p-5 text-slate-900 shadow-xl border border-white/60">
+          <div className="hidden lg:block bg-white/95 backdrop-blur-md rounded-2xl p-4 sm:p-5 text-slate-900 shadow-xl border border-white/60">
             {hasFilters && (
               <div className="flex justify-end mb-2">
                 <Link

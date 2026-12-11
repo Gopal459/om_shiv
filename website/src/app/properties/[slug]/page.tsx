@@ -72,20 +72,63 @@ export async function generateMetadata({ params }: PropertyDetailPageProps): Pro
   const { slug } = await params;
   const prop = await fetchPublicPropertyBySlug(slug);
   if (!prop) {
-    return { title: 'Property Not Found' };
+    return { title: 'Property No Longer Available | Propira.com' };
   }
+  const title = `${prop.project_name || prop.title} in ${prop.location || 'Alwar'}`;
+  const description =
+    prop.description ||
+    `${prop.title} available at ${formatInrPrice(prop.expected_price)} in ${prop.location || 'Alwar, Rajasthan'}.`;
+  const ogImages =
+    !prop.hide_images && prop.imageUrl ? [{ url: prop.imageUrl, alt: title }] : undefined;
+
   return {
-    title: `${prop.project_name || prop.title} in ${prop.location || 'Alwar'}`,
-    description:
-      prop.description ||
-      `${prop.title} available at ${formatInrPrice(prop.expected_price)} in ${prop.location || 'Alwar, Rajasthan'}.`,
+    title,
+    description,
+    alternates: { canonical: `/properties/${prop.slug}` },
+    openGraph: {
+      title: `${title} — ${formatInrPrice(prop.expected_price)}`,
+      description,
+      url: `/properties/${prop.slug}`,
+      ...(ogImages ? { images: ogImages } : {}),
+    },
   };
 }
 
 export default async function PropertyDetailPage({ params }: PropertyDetailPageProps) {
   const { slug } = await params;
   const prop = await fetchPublicPropertyBySlug(slug);
-  if (!prop) notFound();
+  if (!prop) {
+    return (
+      <>
+        <Navbar />
+        <main className="flex-1 bg-[#F7F7F8] py-16 px-4">
+          <div className="max-w-xl mx-auto bg-white rounded-3xl border border-slate-200 p-8 text-center shadow-sm space-y-4">
+            <h1 className="text-2xl font-extrabold text-slate-900">
+              This Property Is No Longer Available
+            </h1>
+            <p className="text-sm text-slate-600">
+              This listing has been sold, paused, or removed by the owner. Explore similar verified properties in Alwar.
+            </p>
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <Link
+                href="/buy"
+                className="px-5 py-2.5 rounded-xl bg-[#CE0000] text-white text-xs font-bold"
+              >
+                Browse Properties for Sale
+              </Link>
+              <Link
+                href="/rent"
+                className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold"
+              >
+                Browse Rentals
+              </Link>
+            </div>
+          </div>
+        </main>
+        <Footer />
+      </>
+    );
+  }
 
   const parseAmenities = (raw?: string | null): string[] => {
     if (!raw) return [];
@@ -323,47 +366,47 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                   </div>
 
                   {/* Key Highlights */}
-                  <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-[#F7F7F8]">
-                    <div className="flex items-center gap-2.5">
-                      <BedDouble className="w-5 h-5 text-[#CE0000] shrink-0" />
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">
+                  <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3.5 sm:gap-3 p-3.5 sm:p-4 rounded-xl bg-[#F7F7F8]">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <BedDouble className="w-4 h-4 sm:w-5 sm:h-5 text-[#CE0000] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 truncate">
                           {prop.noof_bhk > 0 ? `${prop.noof_bhk} BHK` : prop.subcat_label || 'Open'}
                         </div>
-                        <div className="text-[11px] text-slate-500">Configuration</div>
+                        <div className="text-[11px] text-slate-500 truncate">Configuration</div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2.5">
-                      <Bath className="w-5 h-5 text-[#CE0000] shrink-0" />
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Bath className="w-4 h-4 sm:w-5 sm:h-5 text-[#CE0000] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 truncate">
                           {prop.baathroom > 0 ? `${prop.baathroom} Baths` : 'Standard'}
                         </div>
-                        <div className="text-[11px] text-slate-500">Bathrooms</div>
+                        <div className="text-[11px] text-slate-500 truncate">Bathrooms</div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2.5">
-                      <Maximize2 className="w-5 h-5 text-[#CE0000] shrink-0" />
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Maximize2 className="w-4 h-4 sm:w-5 sm:h-5 text-[#CE0000] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 truncate">
                           {prop.area && prop.area !== '0'
                             ? `${prop.area} ${prop.area_unit_label}`
                             : prop.super_area && prop.super_area !== '0'
                               ? `${prop.super_area} ${prop.area_unit_label}`
                               : 'On Request'}
                         </div>
-                        <div className="text-[11px] text-slate-500">Area</div>
+                        <div className="text-[11px] text-slate-500 truncate">Area</div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2.5">
-                      <Compass className="w-5 h-5 text-[#CE0000] shrink-0" />
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Compass className="w-4 h-4 sm:w-5 sm:h-5 text-[#CE0000] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 truncate">
                           {(prop.facing && FACING_LABELS[prop.facing]) ||
                             (prop.possession_status && POSSESSION_LABELS[prop.possession_status]) ||
                             'Verified'}
                         </div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-slate-500 truncate">
                           {prop.facing && FACING_LABELS[prop.facing] ? 'Facing' : 'Status'}
                         </div>
                       </div>

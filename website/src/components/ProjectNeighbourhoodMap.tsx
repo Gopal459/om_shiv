@@ -56,12 +56,12 @@ export const ProjectNeighbourhoodMap: React.FC<{
   const mapSrc = `https://maps.google.com/maps?q=${encodeURIComponent(searchQuery)}${llParam}&t=${mapType}&z=14&output=embed`;
 
   return (
-    <div id="locality" className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-sm scroll-mt-24">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-            <Compass className="w-5 h-5 text-[#E11D2E]" />
-            Explore Neighbourhood - Map View
+    <div id="locality" className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 space-y-4 shadow-sm scroll-mt-24">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="min-w-0">
+          <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-start sm:items-center gap-2 leading-snug">
+            <Compass className="w-5 h-5 text-[#E11D2E] shrink-0 mt-0.5 sm:mt-0" />
+            <span>Explore Neighbourhood - Map View</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             {activeItem
@@ -73,10 +73,10 @@ export const ProjectNeighbourhoodMap: React.FC<{
           <button
             type="button"
             onClick={() => setActiveCategory(null)}
-            className="inline-flex items-center gap-1 text-xs font-bold text-[#CE0000] hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#CE0000]/10 text-xs font-bold text-[#CE0000] hover:bg-[#CE0000]/15 cursor-pointer max-w-full"
           >
-            <MapPin className="w-3.5 h-3.5 text-[#E11D2E]" />
-            Show Project Pin ({projectName})
+            <MapPin className="w-3.5 h-3.5 text-[#E11D2E] shrink-0" />
+            <span className="truncate">Show Project Pin ({projectName})</span>
           </button>
         )}
       </div>
@@ -115,7 +115,7 @@ export const ProjectNeighbourhoodMap: React.FC<{
       </div>
 
       {/* Circular Nearby Facility Selector Strip */}
-      <div className="flex items-start gap-3 overflow-x-auto pb-2 pt-1">
+      <div className="flex items-start gap-3 overflow-x-auto scrollbar-hide pb-2 pt-1">
         {NEIGHBOURHOOD_CATEGORIES.map((cat) => {
           const Icon = cat.icon;
           const isActive = activeCategory === cat.key;
