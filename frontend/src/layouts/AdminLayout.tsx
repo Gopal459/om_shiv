@@ -139,6 +139,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       subItems: [
         { label: 'Request A Callback', path: '/website-forms?tab=callbacks' },
         { label: 'Report A Problem', path: '/website-forms?tab=problems' },
+        { label: 'Inquiries', path: '/website-forms?tab=inquiries' },
       ],
     },
     {

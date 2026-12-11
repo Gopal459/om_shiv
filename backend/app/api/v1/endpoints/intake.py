@@ -279,6 +279,20 @@ async def submit_website_inquiry(
     return inquiry
 
 
+def _require_website_forms_perm(actor: Any, allowed_keys: tuple[str, ...]) -> None:
+    role = getattr(actor, "role", None)
+    role_code = (getattr(role, "code", None) or "").upper()
+    if role_code in ("SUPER_ADMIN", "ADMIN"):
+        return
+    perms = getattr(role, "permissions", None) or {}
+    wf_perms = perms.get("website_forms") or []
+    if not isinstance(wf_perms, list) or not any(k in wf_perms for k in allowed_keys):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient role permissions for Website Inquiries.",
+        )
+
+
 @router.get(
     "/crm/inquiries",
     response_model=List[WebsiteInquiryResponse],
@@ -291,9 +305,10 @@ async def list_crm_inquiries(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
-    _: Any = Depends(get_current_employee),
+    current_emp: Any = Depends(get_current_employee),
 ):
     """Retrieve website inquiries, defaulting to unconverted requests for staff triage."""
+    _require_website_forms_perm(current_emp, ("view", "menu_inquiries", "manage"))
     inquiries = await intake_service.list_unconverted_inquiries(
         db=db,
         is_converted=is_converted,
@@ -315,9 +330,10 @@ async def convert_inquiry_to_lead(
     payload: ConvertInquiryRequest,
     db: AsyncSession = Depends(get_db),
     actor_id: Optional[str] = Depends(get_actor_employee_id),
-    _: Any = Depends(get_current_employee),
+    current_emp: Any = Depends(get_current_employee),
 ):
     """1-Click convert a website inquiry into an official pipeline lead."""
+    _require_website_forms_perm(current_emp, ("convert_inquiry", "convert", "manage"))
     lead = await intake_service.convert_inquiry_to_lead(
         db=db,
         inquiry_id=id,

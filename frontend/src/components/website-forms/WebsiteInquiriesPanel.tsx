@@ -9,6 +9,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { AssigneeOption, authHeaders } from '../../types/websiteForms';
+import { getStoredUser, hasAnyPermission } from '../../utils/permissions';
 
 interface WebsiteInquiryItem {
   id: number;
@@ -16,7 +17,7 @@ interface WebsiteInquiryItem {
   full_name: string;
   mobile: string;
   email?: string | null;
-  details?: string | null;
+  details?: string | Record<string, unknown> | null;
   is_converted: boolean;
   converted_lead_id?: string | null;
   created_at: string;
@@ -34,6 +35,11 @@ export const WebsiteInquiriesPanel: React.FC<WebsiteInquiriesPanelProps> = ({ as
   const [convertingId, setConvertingId] = useState<number | null>(null);
   const [selectedAssignee, setSelectedAssignee] = useState<string>('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const canConvertInquiry = hasAnyPermission(getStoredUser(), [
+    ['website_forms', 'convert_inquiry'],
+    ['website_forms', 'convert'],
+    ['website_forms', 'manage'],
+  ]);
 
   const fetchInquiries = useCallback(async () => {
     setLoading(true);
@@ -85,6 +91,21 @@ export const WebsiteInquiriesPanel: React.FC<WebsiteInquiriesPanelProps> = ({ as
     } finally {
       setConvertingId(null);
     }
+  };
+
+  const formatDetails = (details: WebsiteInquiryItem['details']): string | null => {
+    if (!details) return null;
+    if (typeof details === 'string') return details;
+    if (typeof details === 'object') {
+      const entries = Object.entries(details)
+        .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== '')
+        .map(([k, v]) => {
+          const val = typeof v === 'object' ? JSON.stringify(v) : String(v);
+          return k === 'message' ? val : `${k.replace(/_/g, ' ')}: ${val}`;
+        });
+      return entries.length > 0 ? entries.join(' • ') : null;
+    }
+    return String(details);
   };
 
   return (
@@ -178,38 +199,46 @@ export const WebsiteInquiriesPanel: React.FC<WebsiteInquiriesPanelProps> = ({ as
                       </span>
                     )}
                   </div>
-                  {inq.details && (
-                    <p className="text-xs text-slate-600 dark:text-slate-400 pt-1">{inq.details}</p>
+                  {formatDetails(inq.details) && (
+                    <p className="text-xs text-slate-600 dark:text-slate-400 pt-1">
+                      {formatDetails(inq.details)}
+                    </p>
                   )}
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
                   {!inq.is_converted ? (
-                    <>
-                      {assignees.length > 0 && (
-                        <select
-                          value={selectedAssignee}
-                          onChange={(e) => setSelectedAssignee(e.target.value)}
-                          className="text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1.5"
+                    canConvertInquiry ? (
+                      <>
+                        {assignees.length > 0 && (
+                          <select
+                            value={selectedAssignee}
+                            onChange={(e) => setSelectedAssignee(e.target.value)}
+                            className="text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1.5"
+                          >
+                            <option value="">Auto-assign</option>
+                            {assignees.map((a) => (
+                              <option key={a.employee_id} value={a.employee_id}>
+                                {a.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <button
+                          type="button"
+                          disabled={convertingId === inq.id}
+                          onClick={() => handleConvert(inq)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                         >
-                          <option value="">Auto-assign</option>
-                          {assignees.map((a) => (
-                            <option key={a.employee_id} value={a.employee_id}>
-                              {a.name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      <button
-                        type="button"
-                        disabled={convertingId === inq.id}
-                        onClick={() => handleConvert(inq)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-                      >
-                        <UserPlus className="w-3.5 h-3.5" />
-                        {convertingId === inq.id ? 'Converting...' : 'Convert to Lead'}
-                      </button>
-                    </>
+                          <UserPlus className="w-3.5 h-3.5" />
+                          {convertingId === inq.id ? 'Converting...' : 'Convert to Lead'}
+                        </button>
+                      </>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 text-xs font-semibold">
+                        View Only
+                      </span>
+                    )
                   ) : (
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold">
                       <ArrowRight className="w-3.5 h-3.5" />

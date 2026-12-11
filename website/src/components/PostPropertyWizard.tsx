@@ -227,6 +227,7 @@ export const PostPropertyWizard: React.FC<{
   const [preferredTenants, setPreferredTenants] = useState('Any');
 
   const [submitting, setSubmitting] = useState(false);
+  const [quickSubmitPending, setQuickSubmitPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedCode, setSubmittedCode] = useState<string | null>(null);
 
@@ -279,12 +280,100 @@ export const PostPropertyWizard: React.FC<{
     );
   };
 
+  const submitQuickProperty = async (
+    activeUser?: { name?: string; mobile?: string; email?: string } | null
+  ) => {
+    const u = activeUser ?? user;
+    const ownerMobileDigits = (u?.mobile || guestMobile).replace(/\D/g, '').slice(-10);
+    if (ownerMobileDigits.length !== 10) {
+      setError('Please verify your 10-digit mobile number to submit.');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    const ownerName = u?.name || guestName.trim() || 'Property Owner';
+    const resolvedSubcatId =
+      purpose === 3
+        ? 1
+        : currentPropId === 'res_apt' && subCategory === 'Builder Floor'
+          ? 4
+          : selectedPropObj?.subcatId ?? 1;
+    const subLabel =
+      purpose === 3
+        ? 'Paying Guest (PG)'
+        : SUBCATEGORIES_BY_PROP_TYPE[currentPropId]
+          ? subCategory
+          : selectedPropObj?.label || 'Property';
+    const resolvedLocality = locality.trim() || 'Alwar';
+
+    try {
+      const res = await fetch(`${API_BASE}/v1/public/properties/submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          property_type: purpose,
+          looking_type: purpose === 3 ? 1 : category,
+          looking_subcat_type: resolvedSubcatId,
+          sub_category_label: subLabel,
+          is_exclusive: isExclusive,
+          hide_owner_phone: hideOwnerPhone,
+          is_associate_listing: false,
+          source_type: sourceType,
+          whatsapp_opt_in: whatsappConsent,
+          owner_name: ownerName,
+          owner_mobile: ownerMobileDigits,
+          owner_email: u?.email,
+          project_name: `${subLabel} in ${resolvedLocality}`,
+          city: city.trim() || 'Alwar',
+          locality: resolvedLocality,
+          expected_price: 0,
+          ownership: Number(ownership) || 2,
+          transaction_type: Number(transactionType) || 2,
+          possession_status: Number(possession) || 1,
+          images: [],
+        }),
+      });
+      if (!res.ok) throw new Error(await parseApiError(res, 'Could not submit property.'));
+      const data = await res.json();
+      setSubmittedCode(data.propertyid_no);
+      addListing({
+        title: `${subLabel} in ${resolvedLocality}`,
+        transactionType: purpose === 1 ? 'Rent' : purpose === 3 ? 'PG' : 'Sale',
+        category: subLabel,
+        locality: resolvedLocality,
+        expectedPrice: 'Price on Request',
+      });
+      setQuickSubmitPending(false);
+      setStep('done');
+      if (onCompleted) onCompleted(data.propertyid_no);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Submission failed. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStep1QuickSubmit = async () => {
+    setError(null);
+    if (!agreeTerms) {
+      setError('Please agree to Propira.com T&C, Privacy Policy & Cookie Policy to continue.');
+      return;
+    }
+    if (!user) {
+      setQuickSubmitPending(true);
+      setStep('otp');
+      return;
+    }
+    await submitQuickProperty(user);
+  };
+
   const handleStep1Continue = () => {
     setError(null);
     if (!agreeTerms) {
       setError('Please agree to Propira.com T&C, Privacy Policy & Cookie Policy to continue.');
       return;
     }
+    setQuickSubmitPending(false);
     setStep(user ? 'step2' : 'otp');
   };
 
@@ -330,7 +419,11 @@ export const PostPropertyWizard: React.FC<{
       if (!res.ok) throw new Error(await parseApiError(res, 'Invalid OTP.'));
       const data = await res.json();
       loginSuccess(data.user, data.token);
-      setStep('step2');
+      if (quickSubmitPending) {
+        await submitQuickProperty(data.user);
+      } else {
+        setStep('step2');
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'OTP verification failed.');
     } finally {
@@ -708,13 +801,24 @@ export const PostPropertyWizard: React.FC<{
               </p>
             )}
 
-            <button
-              type="button"
-              onClick={handleStep1Continue}
-              className="w-full sm:w-80 py-3 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all cursor-pointer"
-            >
-              Continue →
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleStep1QuickSubmit}
+                className="py-2 px-4 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs sm:text-sm font-bold shadow-sm hover:shadow transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              >
+                {submitting ? 'Submitting...' : 'Just Submit'}
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleStep1Continue}
+                className="py-2 px-4 rounded-xl border border-[#CE0000] text-[#CE0000] hover:bg-[#CE0000] hover:text-white text-xs sm:text-sm font-bold transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              >
+                Continue More Details →
+              </button>
+            </div>
           </div>
 
           <div className="lg:col-span-4 hidden lg:flex flex-col items-center justify-center p-6 rounded-2xl bg-[#F7F7F8] border border-slate-100 text-center space-y-3">
@@ -822,7 +926,11 @@ export const PostPropertyWizard: React.FC<{
                 disabled={submitting}
                 className="w-full py-3 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-sm font-extrabold cursor-pointer"
               >
-                {submitting ? 'Verifying...' : 'Verify & Continue to Step 2'}
+                {submitting
+                  ? 'Verifying...'
+                  : quickSubmitPending
+                    ? 'Verify & Submit Property'
+                    : 'Verify & Continue to Step 2'}
               </button>
             </form>
           )}
@@ -832,25 +940,25 @@ export const PostPropertyWizard: React.FC<{
       {/* Step 2: Category-Aware Labeled Specifications */}
       {step === 'step2' && (
         <form onSubmit={handleFinalSubmit} className="space-y-6 animate-fade-up">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-            <div>
-              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#CE0000] uppercase">
-                <Sparkles className="w-3.5 h-3.5 text-[#E11D2E]" />
-                Step 2 of 2 — Property Specifications
+          <div className="border-b border-slate-100 pb-3.5 sm:pb-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-[#CE0000] uppercase tracking-wide">
+                <Sparkles className="w-3.5 h-3.5 text-[#E11D2E] shrink-0" />
+                <span>Step 2 of 2 — Specifications</span>
               </span>
-              <h2 className="text-xl font-extrabold text-slate-900 mt-0.5">
-                {purpose === 3
-                  ? 'Paying Guest (PG) Details'
-                  : `${selectedPropObj?.label || 'Property'} (${subCategory}) Details`}
-              </h2>
+              <button
+                type="button"
+                onClick={() => setStep('step1')}
+                className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#CE0000]/10 hover:bg-[#CE0000]/15 text-[11px] sm:text-xs font-bold text-[#CE0000] cursor-pointer transition-colors"
+              >
+                Change Type
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setStep('step1')}
-              className="text-xs font-bold text-[#CE0000] hover:underline cursor-pointer"
-            >
-              Change Type
-            </button>
+            <h2 className="text-base sm:text-xl font-extrabold text-slate-900 mt-1.5 leading-snug">
+              {purpose === 3
+                ? 'Paying Guest (PG) Details'
+                : `${selectedPropObj?.label || 'Property'} (${subCategory}) Details`}
+            </h2>
           </div>
 
           {/* 9. PG Form */}

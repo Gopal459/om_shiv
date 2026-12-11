@@ -178,7 +178,7 @@ class DealCreateRequest(BaseModel):
     gst_pct: float = Field(default=18.0, ge=0, le=30)
 
 
-@router.post("/v1/cp/{cp_id}/apply", status_code=status.HTTP_200_OK)
+@router.post("/v1/cp/{cp_id}/apply", status_code=status.HTTP_200_OK, dependencies=[Depends(get_current_employee)])
 async def cp_submit_application(
     cp_id: int,
     payload: CPApplyRequest,
@@ -448,7 +448,7 @@ async def issue_cp_warning(
     return {"id": w.id, "cp_id": cp_id, "level": w.level}
 
 
-@router.get("/v1/cp/{cp_id}/scoreboard", status_code=status.HTTP_200_OK)
+@router.get("/v1/cp/{cp_id}/scoreboard", status_code=status.HTTP_200_OK, dependencies=[Depends(get_current_employee)])
 async def get_cp_scoreboard(cp_id: int, db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
     cp = await db.get(ChannelPartner, cp_id)
     if not cp or cp.deleted_at is not None:
@@ -531,7 +531,7 @@ async def get_cp_me_dashboard(
     }
 
 
-@router.get("/v1/deals", status_code=status.HTTP_200_OK)
+@router.get("/v1/deals", status_code=status.HTTP_200_OK, dependencies=[Depends(get_current_employee)])
 async def list_deals(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
     rows = (await db.execute(select(Deal).order_by(desc(Deal.id)).limit(100))).scalars().all()
     return {
@@ -679,7 +679,7 @@ class ClaimReviewRequest(BaseModel):
     decision: str = Field(..., description="APPROVED|REJECTED")
 
 
-@router.post("/v1/creator/{cp_id}/accept-terms", status_code=status.HTTP_200_OK)
+@router.post("/v1/creator/{cp_id}/accept-terms", status_code=status.HTTP_200_OK, dependencies=[Depends(get_current_employee)])
 async def creator_accept_terms(
     cp_id: int,
     db: AsyncSession = Depends(get_db),
@@ -701,7 +701,7 @@ async def creator_accept_terms(
     }
 
 
-@router.post("/v1/creator/listing-map", status_code=status.HTTP_201_CREATED)
+@router.post("/v1/creator/listing-map", status_code=status.HTTP_201_CREATED, dependencies=[Depends(get_current_employee)])
 async def map_listing_to_creator(
     payload: ListingMapRequest,
     db: AsyncSession = Depends(get_db),
@@ -716,7 +716,7 @@ async def map_listing_to_creator(
     return {"id": row.id, "listing_id": row.listing_id, "creator_id": row.creator_id}
 
 
-@router.get("/v1/creator/fallback/{listing_id}", status_code=status.HTTP_200_OK)
+@router.get("/v1/creator/fallback/{listing_id}", status_code=status.HTTP_200_OK, dependencies=[Depends(get_current_employee)])
 async def get_fallback_creators_for_listing(
     listing_id: str,
     db: AsyncSession = Depends(get_db),
@@ -743,7 +743,7 @@ async def get_fallback_creators_for_listing(
     }
 
 
-@router.get("/v1/claims", status_code=status.HTTP_200_OK)
+@router.get("/v1/claims", status_code=status.HTTP_200_OK, dependencies=[Depends(get_current_employee)])
 async def list_creator_claims(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
     rows = (
         await db.execute(select(AttributionClaim).order_by(desc(AttributionClaim.id)).limit(100))

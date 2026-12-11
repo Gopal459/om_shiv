@@ -35,10 +35,15 @@ const FACING_LABELS: Record<number, string> = {
 };
 
 const OWNERSHIP_LABELS: Record<number, string> = {
-  1: 'Leasehold',
-  2: 'Freehold',
-  3: 'Co-operative Society',
-  4: 'Power of Attorney',
+  1: 'Agreement',
+  2: 'Registry',
+  3: 'Society Patta',
+  4: 'Agriculture Patta',
+  5: 'UIT',
+  6: 'RHB',
+  7: 'RIICO',
+  8: 'Registry by Builder',
+  9: 'Other',
 };
 
 const POSSESSION_LABELS: Record<number, string> = {

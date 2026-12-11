@@ -13,6 +13,7 @@ from sqlalchemy import desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
+from app.api.v1.endpoints.callbacks import get_current_employee
 from app.models.feedback import TblFeedback
 
 logger = logging.getLogger(__name__)
@@ -160,7 +161,11 @@ async def verify_feedback_otp(
     }
 
 
-@router.get("/admin/feedback", status_code=status.HTTP_200_OK)
+@router.get(
+    "/admin/feedback",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(get_current_employee)],
+)
 async def list_verified_feedback_for_admin(
     search: Optional[str] = Query(None, description="Optional search across mobile, email, rating, message"),
     db: AsyncSession = Depends(get_db),

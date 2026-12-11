@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.api.v1.endpoints.callbacks import get_current_employee
 from app.services.property_master_service import (
     get_property_schema,
     add_master_option,
@@ -29,7 +30,11 @@ async def public_property_schema(
     return await get_property_schema(db)
 
 
-@router.post("/admin/property-master/options", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/admin/property-master/options",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(get_current_employee)],
+)
 async def create_property_master_option(
     payload: MasterOptionCreate,
     db: AsyncSession = Depends(get_db),

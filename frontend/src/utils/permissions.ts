@@ -14,16 +14,18 @@ export interface ModulePermissionConfig {
  */
 export const MODULE_PERMISSION_SCHEMA: Record<string, ModulePermissionConfig> = {
   website_forms: {
-    label: 'Website Forms (Callbacks & Problems)',
+    label: 'Website Forms (Callbacks, Problems & Inquiries)',
     perms: [
       { key: 'menu_callbacks', label: 'Menu: Request A Callback' },
       { key: 'menu_problems', label: 'Menu: Report A Problem' },
+      { key: 'menu_inquiries', label: 'Menu: Inquiries' },
       { key: 'view', label: 'View Website Form Submissions' },
       { key: 'call_log', label: 'Action: Call / Log Connection' },
       { key: 'reschedule', label: 'Action: Reschedule Follow-Up' },
       { key: 'status_lock', label: 'Action: Status Lock / Reopen' },
       { key: 'transfer', label: 'Action: Transfer to Employee' },
       { key: 'convert', label: 'Action: Convert Callback / Problem to Lead' },
+      { key: 'convert_inquiry', label: 'Action: Convert Inquiry to Lead' },
       { key: 'export', label: 'Action: Export Excel' },
     ],
   },
@@ -287,6 +289,9 @@ export function canAccessSubItem(
       }
       if (subPath.includes('tab=problems')) {
         return hasSubmenuAccess(user, 'website_forms', 'menu_problems', ['view', 'manage']);
+      }
+      if (subPath.includes('tab=inquiries')) {
+        return hasSubmenuAccess(user, 'website_forms', 'menu_inquiries', ['view', 'manage']);
       }
       return true;
     case 'LEADS':

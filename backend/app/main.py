@@ -3,7 +3,7 @@ import time
 import logging
 from typing import Dict, Any
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, status
+from fastapi import Depends, FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -92,32 +92,35 @@ os.makedirs("uploads/properties", exist_ok=True)
 os.makedirs("uploads/blogs", exist_ok=True)
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
+from app.api.v1.endpoints.callbacks import get_current_employee
+
 # Mount API Routers
+_crm_auth = [Depends(get_current_employee)]
 app.include_router(auth.router, prefix="/v1/auth", tags=["auth"])
 app.include_router(admin_auth.router, prefix="/v1/auth", tags=["admin-auth"])
 app.include_router(admin_staff.router, prefix="/v1", tags=["admin-staff"])
-app.include_router(settings_endpoint.router, prefix="/v1", tags=["settings", "audit"])
+app.include_router(settings_endpoint.router, prefix="/v1", tags=["settings", "audit"], dependencies=_crm_auth)
 app.include_router(intake.router, prefix="/v1", tags=["intake", "inquiries"])
 app.include_router(leads.router, prefix="/v1/leads", tags=["leads"])
 app.include_router(property_master.router, prefix="/v1", tags=["property-master"])
-app.include_router(properties.router, prefix="/v1", tags=["properties"])
-app.include_router(property_verification.router, prefix="/v1", tags=["property-verification"])
-app.include_router(owner_operations.router, prefix="/v1", tags=["owner-operations"])
+app.include_router(properties.router, prefix="/v1", tags=["properties"], dependencies=_crm_auth)
+app.include_router(property_verification.router, prefix="/v1", tags=["property-verification"], dependencies=_crm_auth)
+app.include_router(owner_operations.router, prefix="/v1", tags=["owner-operations"], dependencies=_crm_auth)
 app.include_router(blogs.router, prefix="/v1/blogs", tags=["blogs"])
 app.include_router(ai_webhooks.router, prefix="/v1/ai/webhooks", tags=["ai-webhooks"])
 app.include_router(ai_cron.router)  # prefix="/v1/ai/cron" defined in the router itself
-app.include_router(ai_admin.router)  # prefix="/v1/ai" defined in the router itself
-app.include_router(franchise.router)  # prefix="/v1/franchise" defined in the router itself
+app.include_router(ai_admin.router, dependencies=_crm_auth)  # prefix="/v1/ai" defined in the router itself
+app.include_router(franchise.router, dependencies=_crm_auth)  # prefix="/v1/franchise" defined in the router itself
 app.include_router(callbacks.router)  # prefix="/v1/callbacks" defined in the router itself
 app.include_router(problems.router)  # prefix="/v1/problems" defined in the router itself
 app.include_router(opportunities.router, prefix="/v1/opportunities", tags=["opportunities"])
 app.include_router(public_website.router, prefix="/v1/public", tags=["public-website"])
 app.include_router(feedback.router, prefix="/v1", tags=["feedback"])
-app.include_router(projects.router, prefix="/v1", tags=["projects"])
-app.include_router(testimonials.router, prefix="/v1", tags=["testimonials"])
-app.include_router(facilities.router, prefix="/v1", tags=["facilities"])
-app.include_router(site_pages.router, prefix="/v1", tags=["website-pages"])
-app.include_router(documents.router, prefix="/v1/documents", tags=["documents"])
+app.include_router(projects.router, prefix="/v1", tags=["projects"], dependencies=_crm_auth)
+app.include_router(testimonials.router, prefix="/v1", tags=["testimonials"], dependencies=_crm_auth)
+app.include_router(facilities.router, prefix="/v1", tags=["facilities"], dependencies=_crm_auth)
+app.include_router(site_pages.router, prefix="/v1", tags=["website-pages"], dependencies=_crm_auth)
+app.include_router(documents.router, prefix="/v1/documents", tags=["documents"], dependencies=_crm_auth)
 app.include_router(cp_creator.router)
 
 
