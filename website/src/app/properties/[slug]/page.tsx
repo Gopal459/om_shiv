@@ -503,7 +503,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
             </div>
 
             {/* Right Sticky Lead Inquiry Form */}
-            <div id="inquiry-form" className="lg:col-span-4 lg:sticky lg:top-20 scroll-mt-24">
+            <div id="inquiry-form" className="lg:col-span-4 lg:sticky lg:top-24 lg:self-start scroll-mt-24">
               <InquiryForm
                 mode="property_lead"
                 title="Book Site Visit / Get Price"

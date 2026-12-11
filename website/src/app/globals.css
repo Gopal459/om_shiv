@@ -11,13 +11,13 @@
 
 html {
   scroll-behavior: smooth;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
   background-color: #ffffff;
   color: #111827;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
   font-family: var(--font-plus-jakarta), var(--font-inter), system-ui, -apple-system, sans-serif;
 }
