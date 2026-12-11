@@ -705,6 +705,82 @@ async def get_kanban_board(
         else:
             board["new"].append(card)
 
+    # Include modern Lead records (e.g. website inquiries or converted callbacks)
+    # that do not yet have a corresponding TblLead row.
+    modern_only_stmt = (
+        select(Lead)
+        .options(selectinload(Lead.activities))
+        .where(Lead.deleted_at.is_(None), Lead.is_test.is_(False))
+        .order_by(Lead.created_at.desc())
+    )
+    if unique_ids:
+        modern_only_stmt = modern_only_stmt.where(Lead.lead_id.notin_(unique_ids))
+    if type and type.lower() != "all":
+        modern_only_stmt = modern_only_stmt.where(Lead.lead_type.ilike(f"%{type}%"))
+
+    modern_only_leads = (await db.execute(modern_only_stmt)).scalars().all()
+    if modern_only_leads:
+        extra_emp_ids = {ml.assigned_to for ml in modern_only_leads if ml.assigned_to and ml.assigned_to not in emp_map}
+        if extra_emp_ids:
+            e2_res = await db.execute(
+                select(Employee.employee_id, Employee.name).where(Employee.employee_id.in_(extra_emp_ids))
+            )
+            for eid, ename in e2_res.all():
+                emp_map[eid] = ename
+
+        extra_codes = {ml.related_listing_id for ml in modern_only_leads if ml.related_listing_id and ml.related_listing_id not in prop_by_code}
+        if extra_codes:
+            p2_res = await db.execute(
+                select(Property.property_id, Property.title).where(Property.property_id.in_(extra_codes))
+            )
+            for pcode, ptitle in p2_res.all():
+                prop_by_code[pcode] = ptitle
+
+        stage_to_col = {
+            "NEW": ("new", "New", 0, 1),
+            "CONTACTED": ("in_progress", "In Progress", 1, 1),
+            "IN_PROGRESS": ("in_progress", "In Progress", 1, 1),
+            "SITE_VISIT": ("site_visit", "Site Visit", 1, 2),
+            "QUALIFIED": ("qualified", "Qualified", 4, 2),
+            "CONVERTED": ("converted", "Converted", 5, 4),
+            "WON": ("converted", "Converted", 5, 4),
+            "LOST": ("disqualified", "Disqualified", 2, 1),
+            "DISQUALIFIED": ("disqualified", "Disqualified", 2, 1),
+        }
+
+        for ml in modern_only_leads:
+            ml.activities.sort(key=lambda a: (a.created_at, a.id or 0), reverse=True)
+            col_key, status_lbl, lstatus_num, stage_num = stage_to_col.get(
+                (ml.stage or "NEW").upper(), ("new", "New", 0, 1)
+            )
+            lead_type_upper = (ml.lead_type or "BUYER").upper()
+            prop_title = prop_by_code.get(ml.related_listing_id) if ml.related_listing_id else None
+            latest_outcome = ml.activities[0].outcome if (ml.activities and ml.activities[0].outcome) else None
+            assigned_to_name = emp_map.get(ml.assigned_to, ml.assigned_to) if ml.assigned_to else "Om Shiv Properties"
+            board[col_key].append({
+                "leads_id": ml.id,
+                "lead_unique_id": ml.lead_id,
+                "contact_name": ml.full_name,
+                "mobile": ml.mobile,
+                "email": ml.email,
+                "address": ml.preferred_locality,
+                "lead_type": lead_type_upper,
+                "rating": 3,
+                "lead_status": lstatus_num,
+                "stage": stage_num,
+                "property_address": ml.preferred_locality or ml.preferred_city or "Alwar, Rajasthan",
+                "deal_final_price": float(ml.budget_max or ml.budget_min or 0.0),
+                "lead_remark": ml.activities[0].note if (ml.activities and ml.activities[0].note) else "N/A",
+                "created_date": _iso_utc(ml.created_at),
+                "requirement_title": prop_title or f"Interested For {lead_type_upper} Property",
+                "source_name": ml.source or "Website Inbound Inquiry",
+                "assigned_to": ml.assigned_to,
+                "assigned_to_name": assigned_to_name,
+                "followup_datetime": _iso_utc(ml.follow_up_date or ml.created_at),
+                "current_update": latest_outcome or "General Follow-Up",
+                "status_label": status_lbl,
+            })
+
     return board
 
 
@@ -720,38 +796,49 @@ async def update_lead_stage(
     actor_id: str = Depends(get_actor_from_token),
 ) -> Dict[str, Any]:
     tbl_lead = await find_tbl_lead_by_id_or_unique_id(db, id)
-    if not tbl_lead:
+    modern_lead = await find_lead_by_id_or_lead_id(
+        db, (tbl_lead.lead_unique_id if tbl_lead and tbl_lead.lead_unique_id else id)
+    )
+    if not tbl_lead and not modern_lead:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Lead '{id}' not found in tbl_leads",
+            detail=f"Lead '{id}' not found",
         )
 
-    tbl_lead.lead_status = payload.lead_status
-    if payload.stage is not None:
-        tbl_lead.stage = payload.stage
-    if payload.remark:
-        tbl_lead.lead_remark = payload.remark
-    tbl_lead.last_callstatus_updatetime = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc)
+    if tbl_lead:
+        tbl_lead.lead_status = payload.lead_status
+        if payload.stage is not None:
+            tbl_lead.stage = payload.stage
+        if payload.remark:
+            tbl_lead.lead_remark = payload.remark
+        tbl_lead.last_callstatus_updatetime = now
 
-    # Sync modern Lead entity if exists
-    modern_lead = await find_lead_by_id_or_lead_id(db, tbl_lead.lead_unique_id or str(tbl_lead.leads_id))
     if modern_lead:
-        stage_map = {0: "NEW", 1: "CONNECTED", 2: "LOST", 3: "SOLVED", 4: "QUALIFIED", 5: "WON"}
+        stage_map = {0: "NEW", 1: "IN_PROGRESS", 2: "DISQUALIFIED", 3: "SOLVED", 4: "QUALIFIED", 5: "CONVERTED"}
         if payload.stage in [2, 3]:
             modern_lead.stage = "SITE_VISIT"
         else:
             modern_lead.stage = stage_map.get(payload.lead_status, modern_lead.stage)
+        modern_lead.updated_at = now
 
     await db.commit()
-    await db.refresh(tbl_lead)
+    if tbl_lead:
+        await db.refresh(tbl_lead)
+    if modern_lead:
+        await db.refresh(modern_lead)
 
     return {
         "status": "success",
-        "leads_id": tbl_lead.leads_id,
-        "lead_unique_id": tbl_lead.lead_unique_id,
-        "lead_status": tbl_lead.lead_status,
-        "stage": tbl_lead.stage,
-        "lead_remark": tbl_lead.lead_remark,
+        "leads_id": tbl_lead.leads_id if tbl_lead else (modern_lead.id if modern_lead else None),
+        "lead_unique_id": (
+            tbl_lead.lead_unique_id
+            if tbl_lead
+            else (modern_lead.lead_id if modern_lead else id)
+        ),
+        "lead_status": tbl_lead.lead_status if tbl_lead else payload.lead_status,
+        "stage": tbl_lead.stage if tbl_lead else (payload.stage if payload.stage is not None else 1),
+        "lead_remark": tbl_lead.lead_remark if tbl_lead else payload.remark,
     }
 
 

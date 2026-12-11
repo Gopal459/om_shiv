@@ -171,7 +171,7 @@ class MetaLeadAgent:
                 action_type="REPEAT_INQUIRY",
                 outcome="Duplicate Suppressed",
                 note=f"Repeat intake inquiry via {norm_channel} (idempotency: {idempotency_key})",
-                logged_by="SYSTEM",
+                logged_by=None,
             )
             self.db.add(activity)
 
@@ -257,7 +257,7 @@ class MetaLeadAgent:
             action_type="INTAKE",
             outcome="Lead Ingested",
             note=f"Inbound lead created via {norm_channel} form/message",
-            logged_by="SYSTEM",
+            logged_by=None,
         )
         self.db.add(activity)
 
