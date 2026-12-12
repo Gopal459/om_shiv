@@ -8,6 +8,7 @@ import {
   Camera,
   CheckCircle2,
   Edit3,
+  GitCompareArrows,
   Heart,
   Home,
   KeyRound,
@@ -22,8 +23,9 @@ import {
   Sparkles,
   User,
 } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth, type WebsiteUser } from '@/context/AuthContext';
 import { useWishlist } from '@/context/WishlistContext';
+import { usePropertyActivity } from '@/context/PropertyActivityContext';
 import type { PublicProperty } from '@/types/website';
 import { PropertyCard } from '@/components/PropertyCard';
 import { AuthCard } from '@/components/AuthCard';
@@ -35,8 +37,10 @@ type DashboardTab =
   | 'post-property'
   | 'shortlisted'
   | 'my-properties'
+  | 'enquiries'
   | 'requirement'
   | 'notifications'
+  | 'compare'
   | 'password';
 
 const SIDEBAR_ITEMS: {
@@ -48,9 +52,10 @@ const SIDEBAR_ITEMS: {
   { key: 'post-property', label: 'Post Your Property', icon: PenSquare },
   { key: 'shortlisted', label: 'Shortlisted Properties', icon: Heart },
   { key: 'my-properties', label: 'My Properties', icon: Building2 },
+  { key: 'enquiries', label: 'Enquiries Received', icon: MessageCircle },
   { key: 'requirement', label: 'Enter your requirement', icon: Bell },
   { key: 'notifications', label: 'Notifications', icon: ListChecks },
-  { key: 'password', label: 'Change Password', icon: KeyRound },
+  { key: 'compare', label: 'Compare Properties', icon: GitCompareArrows },
 ];
 
 export const UserDashboardClient: React.FC = () => {
@@ -71,17 +76,43 @@ export const UserDashboardClient: React.FC = () => {
     logout,
   } = useAuth();
   const { wishlistIds } = useWishlist();
+  const { compareIds } = usePropertyActivity();
 
   const paramTab = (params?.tab || searchParams.get('tab')) as DashboardTab | null;
-  const initialTab = paramTab && SIDEBAR_ITEMS.some((i) => i.key === paramTab) ? paramTab : 'profile';
+  const roleUpper = (user?.user_role || 'BUYER').toUpperCase();
+  const isSellerRole = ['OWNER', 'AGENT', 'BUILDER'].includes(roleUpper);
+  const roleDefaultTab: DashboardTab = isSellerRole ? 'my-properties' : 'profile';
+  const initialTab =
+    paramTab && (paramTab === 'password' || SIDEBAR_ITEMS.some((i) => i.key === paramTab))
+      ? paramTab
+      : roleDefaultTab;
   const [activeTab, setActiveTab] = useState<DashboardTab>(initialTab);
+
+  useEffect(() => {
+    if (paramTab && (paramTab === 'password' || SIDEBAR_ITEMS.some((i) => i.key === paramTab))) {
+      setActiveTab(paramTab);
+    }
+  }, [paramTab]);
+
+  const handleSelectTab = (tabKey: DashboardTab) => {
+    if (tabKey === 'compare') {
+      router.push('/compare');
+      return;
+    }
+    setActiveTab(tabKey);
+    router.push(`/dashboard/${tabKey}`);
+  };
   const [editingProfile, setEditingProfile] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [editName, setEditName] = useState('');
   const [editEmail, setEditEmail] = useState('');
+  const [editMobile, setEditMobile] = useState('');
   const [editCity, setEditCity] = useState('');
   const [editGender, setEditGender] = useState('');
+  const [editUserRole, setEditUserRole] = useState<NonNullable<WebsiteUser['user_role']>>('BUYER');
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileSaving, setProfileSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Requirement alert state
@@ -89,6 +120,19 @@ export const UserDashboardClient: React.FC = () => {
   const [reqLocality, setReqLocality] = useState('');
   const [reqBudget, setReqBudget] = useState('');
   const [reqStatus, setReqStatus] = useState<string | null>(null);
+  const [reqError, setReqError] = useState<string | null>(null);
+  const [reqSaving, setReqSaving] = useState(false);
+
+  // Notification preferences state
+  const [notifPrefs, setNotifPrefs] = useState({
+    whatsapp_alerts: true,
+    email_alerts: true,
+    in_app_alerts: true,
+    price_drop_alerts: true,
+    new_enquiry_alerts: true,
+  });
+  const [notifPrefsSaving, setNotifPrefsSaving] = useState(false);
+  const [notifPrefsMsg, setNotifPrefsMsg] = useState<string | null>(null);
 
   // Password state
   const [pwMsg, setPwMsg] = useState<string | null>(null);
@@ -111,6 +155,8 @@ export const UserDashboardClient: React.FC = () => {
       created_date?: string | null;
       description?: string | null;
       verification_status?: string;
+      completeness_score?: number;
+      missing_fields?: string[];
     }[]
   >([]);
   const [postSuccessBanner, setPostSuccessBanner] = useState<string | null>(null);
@@ -209,9 +255,63 @@ export const UserDashboardClient: React.FC = () => {
     }
   }, [user, token]);
 
+  const [sellerEnquiries, setSellerEnquiries] = useState<
+    {
+      id: string;
+      source_kind: string;
+      enquirer_name: string;
+      enquirer_mobile: string;
+      enquirer_email?: string | null;
+      message: string;
+      status: string;
+      created_at?: string | null;
+      property_id?: number | null;
+      property_code?: string;
+      property_title?: string;
+      locality?: string;
+      slug?: string;
+    }[]
+  >([]);
+  const [enquiriesLoading, setEnquiriesLoading] = useState(false);
+  const [enquiryPropertyFilter, setEnquiryPropertyFilter] = useState<string>('ALL');
+
+  const loadSellerEnquiries = React.useCallback(async () => {
+    if (!user || !token) return;
+    setEnquiriesLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/v1/public/my-enquiries`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.items)) {
+          setSellerEnquiries(data.items);
+        }
+      }
+    } catch {
+      // ignore
+    } finally {
+      setEnquiriesLoading(false);
+    }
+  }, [user, token]);
+
   useEffect(() => {
     loadServerListings();
-  }, [loadServerListings]);
+    loadSellerEnquiries();
+    if (user && token) {
+      fetch(`${API_BASE}/v1/public/account/state`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.notification_prefs && typeof d.notification_prefs === 'object') {
+            setNotifPrefs((prev) => ({ ...prev, ...d.notification_prefs }));
+          }
+        })
+        .catch(() => {});
+    }
+  }, [loadServerListings, loadSellerEnquiries, user, token]);
 
   useEffect(() => {
     const t = (params?.tab || searchParams.get('tab')) as DashboardTab | null;
@@ -224,8 +324,10 @@ export const UserDashboardClient: React.FC = () => {
     if (user) {
       setEditName(user.name);
       setEditEmail(user.email);
+      setEditMobile(user.mobile || '');
       setEditCity(user.city);
       setEditGender(user.gender);
+      setEditUserRole((user.user_role as NonNullable<WebsiteUser['user_role']>) || 'BUYER');
     }
   }, [user]);
 
@@ -262,14 +364,28 @@ export const UserDashboardClient: React.FC = () => {
     reader.readAsDataURL(file);
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateProfile({
+    setProfileError(null);
+    const cleanedDigits = editMobile.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '');
+    if (editMobile.trim() && !/^[6-9]\d{9}$/.test(cleanedDigits)) {
+      setProfileError('Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.');
+      return;
+    }
+    setProfileSaving(true);
+    const res = await updateProfile({
       name: editName.trim() || user.name,
       email: editEmail.trim() || user.email,
+      mobile: cleanedDigits || user.mobile,
       city: editCity.trim() || user.city,
       gender: editGender || user.gender,
+      user_role: editUserRole,
     });
+    setProfileSaving(false);
+    if (!res.ok) {
+      setProfileError(res.error || 'Failed to update profile.');
+      return;
+    }
     setEditingProfile(false);
   };
 
@@ -277,28 +393,38 @@ export const UserDashboardClient: React.FC = () => {
     e.preventDefault();
     if (!reqText.trim() || !reqLocality.trim()) return;
     setReqStatus(null);
-    try {
-      await submitLeadIntake({
-        source: 'USER_DASHBOARD_ALERT',
-        full_name: user.name,
-        mobile: user.mobile || '9999999999',
-        email: user.email,
-        lead_type: 'BUYER',
-        preferred_locality: reqLocality.trim(),
-        budget_max: Number(reqBudget) || undefined,
-      });
-    } catch {
-      // still save alert
-    }
-    addAlert({
+    setReqError(null);
+    setReqSaving(true);
+    const alertRes = await addAlert({
       requirement: reqText.trim(),
       locality: reqLocality.trim(),
       budget: reqBudget.trim() || 'Flexible',
     });
+    if (!alertRes.ok) {
+      setReqSaving(false);
+      setReqError(alertRes.error || 'Could not save property alert. Please try again.');
+      return;
+    }
+    if (user.mobile && /^[6-9]\d{9}$/.test(user.mobile.replace(/\D/g, '').slice(-10))) {
+      try {
+        await submitLeadIntake({
+          source: 'USER_DASHBOARD_ALERT',
+          full_name: user.name,
+          mobile: user.mobile.replace(/\D/g, '').slice(-10),
+          email: user.email,
+          lead_type: 'BUYER',
+          preferred_locality: reqLocality.trim(),
+          budget_max: Number(reqBudget) || undefined,
+        });
+      } catch {
+        // non-blocking CRM lead sync; user alert already saved on server
+      }
+    }
+    setReqSaving(false);
     setReqText('');
     setReqLocality('');
     setReqBudget('');
-    setReqStatus('Alert saved! We will notify you on WhatsApp when matching properties arrive.');
+    setReqStatus('Alert saved! We will notify you on WhatsApp & Dashboard when matching properties go live.');
   };
 
   return (
@@ -358,10 +484,40 @@ export const UserDashboardClient: React.FC = () => {
                 </>
               )}
             </span>
+            <span className="mt-1.5 inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-[10px] font-extrabold uppercase tracking-wider text-amber-200">
+              {roleUpper === 'OWNER'
+                ? 'Property Owner'
+                : roleUpper === 'AGENT'
+                  ? 'Real Estate Agent'
+                  : roleUpper === 'BUILDER'
+                    ? 'Builder / Developer'
+                    : roleUpper === 'TENANT'
+                      ? 'Tenant'
+                      : 'Buyer'}
+            </span>
           </div>
 
           <nav className="relative p-2.5 sm:p-3 grid grid-cols-2 sm:grid-cols-3 gap-1.5 lg:block lg:space-y-1">
-            {SIDEBAR_ITEMS.map((item, idx) => {
+            {(isSellerRole
+              ? [
+                  ...SIDEBAR_ITEMS.filter((i) =>
+                    ['my-properties', 'post-property', 'profile', 'notifications'].includes(i.key)
+                  ),
+                  ...SIDEBAR_ITEMS.filter(
+                    (i) =>
+                      !['my-properties', 'post-property', 'profile', 'notifications'].includes(i.key)
+                  ),
+                ]
+              : [
+                  ...SIDEBAR_ITEMS.filter((i) =>
+                    ['profile', 'shortlist', 'requirement', 'notifications'].includes(i.key)
+                  ),
+                  ...SIDEBAR_ITEMS.filter(
+                    (i) =>
+                      !['profile', 'shortlist', 'requirement', 'notifications'].includes(i.key)
+                  ),
+                ]
+            ).map((item, idx) => {
               const Icon = item.icon;
               const isActive = activeTab === item.key;
               const isLastOdd = idx === SIDEBAR_ITEMS.length - 1 && SIDEBAR_ITEMS.length % 2 === 1;
@@ -369,7 +525,7 @@ export const UserDashboardClient: React.FC = () => {
                 <button
                   key={item.key}
                   type="button"
-                  onClick={() => setActiveTab(item.key)}
+                  onClick={() => handleSelectTab(item.key)}
                   className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-2 lg:px-4 lg:py-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer text-left ${
                     isLastOdd ? 'col-span-2 sm:col-span-1' : ''
                   } ${
@@ -382,6 +538,16 @@ export const UserDashboardClient: React.FC = () => {
                     <Icon className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0" />
                     <span className="truncate lg:whitespace-normal">{item.label}</span>
                   </span>
+                  {item.key === 'enquiries' && sellerEnquiries.length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] shrink-0">
+                      {sellerEnquiries.length}
+                    </span>
+                  )}
+                  {item.key === 'compare' && compareIds.length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] shrink-0">
+                      {compareIds.length}
+                    </span>
+                  )}
                   {item.key === 'notifications' && unreadCount > 0 && (
                     <span className="px-1.5 py-0.5 rounded-full bg-[#E11D2E] text-white text-[10px] shrink-0">
                       {unreadCount}
@@ -417,7 +583,10 @@ export const UserDashboardClient: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setEditingProfile(!editingProfile)}
+                    onClick={() => {
+                      setProfileError(null);
+                      setEditingProfile(!editingProfile);
+                    }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold transition-colors cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
@@ -427,6 +596,11 @@ export const UserDashboardClient: React.FC = () => {
 
                 {editingProfile ? (
                   <form onSubmit={handleSaveProfile} className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {profileError && (
+                      <div className="sm:col-span-2 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+                        {profileError}
+                      </div>
+                    )}
                     <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1">Full Name</label>
                       <input
@@ -444,6 +618,38 @@ export const UserDashboardClient: React.FC = () => {
                         onChange={(e) => setEditEmail(e.target.value)}
                         className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl"
                       />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Phone Number</label>
+                      <div className="flex items-center border border-slate-200 rounded-xl overflow-hidden bg-white">
+                        <span className="px-3 py-2 text-xs font-bold text-slate-500 bg-slate-50 border-r border-slate-200">
+                          +91
+                        </span>
+                        <input
+                          type="tel"
+                          maxLength={10}
+                          placeholder="10-digit mobile (6-9xxxxxxxx)"
+                          value={editMobile}
+                          onChange={(e) => setEditMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                          className="w-full px-3 py-2 text-sm outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">User Type</label>
+                      <select
+                        value={editUserRole}
+                        onChange={(e) =>
+                          setEditUserRole(e.target.value as NonNullable<WebsiteUser['user_role']>)
+                        }
+                        className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl bg-white"
+                      >
+                        <option value="BUYER">Buyer</option>
+                        <option value="TENANT">Tenant</option>
+                        <option value="OWNER">Property Owner</option>
+                        <option value="AGENT">Agent / Broker</option>
+                        <option value="BUILDER">Builder / Developer</option>
+                      </select>
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-600 mb-1">City</label>
@@ -469,16 +675,30 @@ export const UserDashboardClient: React.FC = () => {
                     <div className="sm:col-span-2 flex justify-end">
                       <button
                         type="submit"
-                        className="px-5 py-2 rounded-xl bg-[#CE0000] text-white text-xs font-bold cursor-pointer"
+                        disabled={profileSaving}
+                        className="px-5 py-2 rounded-xl bg-[#CE0000] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                       >
-                        Save Profile
+                        {profileSaving ? 'Saving...' : 'Save Profile'}
                       </button>
                     </div>
                   </form>
                 ) : (
                   <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                     <div className="space-y-3">
-                      <div className="text-lg font-extrabold text-slate-900">{user.name}</div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <div className="text-lg font-extrabold text-slate-900">{user.name}</div>
+                        <span className="px-2.5 py-0.5 rounded-full bg-red-50 text-[#CE0000] border border-red-200 text-[11px] font-bold">
+                          {roleUpper === 'OWNER'
+                            ? 'Property Owner'
+                            : roleUpper === 'AGENT'
+                              ? 'Agent / Broker'
+                              : roleUpper === 'BUILDER'
+                                ? 'Builder'
+                                : roleUpper === 'TENANT'
+                                  ? 'Tenant'
+                                  : 'Buyer'}
+                        </span>
+                      </div>
                       <div className="flex items-center gap-2 text-slate-600">
                         <Mail className="w-4 h-4 text-[#CE0000]" />
                         <span>{user.email}</span>
@@ -699,39 +919,6 @@ export const UserDashboardClient: React.FC = () => {
                 </div>
               )}
 
-              {editingListing && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs overflow-y-auto p-3 sm:p-6 flex items-start justify-center">
-                  <div className="w-full max-w-4xl my-4 sm:my-8">
-                    <div className="flex items-center justify-between bg-white rounded-t-3xl border border-b-0 border-slate-200 px-5 sm:px-8 pt-5 pb-2">
-                      <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
-                        Edit Property ({editingListing.propertyid_no || `#${editingListing.property_id}`})
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => setEditingListing(null)}
-                        className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
-                      >
-                        Close ✕
-                      </button>
-                    </div>
-                    <div className="[&>div]:rounded-t-none [&>div]:border-t-0">
-                      <PostPropertyWizard
-                        key={editingListing.property_id}
-                        editProperty={editingListing}
-                        onCancelEdit={() => setEditingListing(null)}
-                        onCompleted={async () => {
-                          setEditingListing(null);
-                          await loadServerListings();
-                          setActionFeedback({
-                            type: 'ok',
-                            text: 'Property updated successfully.',
-                          });
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -822,11 +1009,46 @@ export const UserDashboardClient: React.FC = () => {
                                 >
                                   {item.verification_status || 'Pending Admin Verification'}
                                 </span>
+                                {typeof item.completeness_score === 'number' && (
+                                  <span
+                                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                      item.completeness_score >= 80
+                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                        : item.completeness_score >= 55
+                                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                          : 'bg-red-50 text-[#CE0000] border border-red-200'
+                                    }`}
+                                  >
+                                    {item.completeness_score}% Complete
+                                  </span>
+                                )}
                               </div>
 
                               <h3 className="text-base font-extrabold text-slate-900 truncate">
                                 {item.project_name || item.title}
                               </h3>
+
+                              {typeof item.completeness_score === 'number' && item.completeness_score < 100 && (
+                                <div className="space-y-1 max-w-md">
+                                  <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                    <div
+                                      className={`h-full rounded-full ${
+                                        item.completeness_score >= 80
+                                          ? 'bg-emerald-500'
+                                          : item.completeness_score >= 55
+                                            ? 'bg-amber-500'
+                                            : 'bg-[#CE0000]'
+                                      }`}
+                                      style={{ width: `${item.completeness_score}%` }}
+                                    />
+                                  </div>
+                                  {Array.isArray(item.missing_fields) && item.missing_fields.length > 0 && (
+                                    <div className="text-[10px] text-slate-500">
+                                      Missing: {item.missing_fields.join(', ')}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
 
                               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
                                 <span className="font-extrabold text-[#E11D2E]">
@@ -928,38 +1150,183 @@ export const UserDashboardClient: React.FC = () => {
                 </div>
               )}
 
-              {editingListing && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs overflow-y-auto p-3 sm:p-6 flex items-start justify-center">
-                  <div className="w-full max-w-4xl my-4 sm:my-8">
-                    <div className="flex items-center justify-between bg-white rounded-t-3xl border border-b-0 border-slate-200 px-5 sm:px-8 pt-5 pb-2">
-                      <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
-                        Edit Property ({editingListing.propertyid_no || `#${editingListing.property_id}`})
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => setEditingListing(null)}
-                        className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
-                      >
-                        Close ✕
-                      </button>
-                    </div>
-                    <div className="[&>div]:rounded-t-none [&>div]:border-t-0">
-                      <PostPropertyWizard
-                        key={editingListing.property_id}
-                        editProperty={editingListing}
-                        onCancelEdit={() => setEditingListing(null)}
-                        onCompleted={async () => {
-                          setEditingListing(null);
-                          await loadServerListings();
-                          setActionFeedback({
-                            type: 'ok',
-                            text: 'Property updated successfully.',
-                          });
-                        }}
-                      />
-                    </div>
-                  </div>
+            </div>
+          )}
+
+          {activeTab === 'enquiries' && (
+            <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                <div>
+                  <h2 className="text-lg font-extrabold text-slate-900">
+                    Enquiries Received ({sellerEnquiries.length})
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Aapki properties par aaye saare buyer aur tenant callbacks / enquiries.
+                  </p>
                 </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {serverListings.length > 1 && (
+                    <select
+                      value={enquiryPropertyFilter}
+                      onChange={(e) => setEnquiryPropertyFilter(e.target.value)}
+                      className="px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-white text-slate-700"
+                    >
+                      <option value="ALL">All Properties</option>
+                      {serverListings.map((p) => (
+                        <option key={p.property_id} value={p.propertyid_no || String(p.property_id)}>
+                          {p.title || p.project_name || p.propertyid_no}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void loadSellerEnquiries()}
+                    disabled={enquiriesLoading}
+                    className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-60"
+                  >
+                    {enquiriesLoading ? 'Refreshing...' : 'Refresh'}
+                  </button>
+                </div>
+              </div>
+
+              {enquiriesLoading && sellerEnquiries.length === 0 ? (
+                <div className="py-12 text-center text-xs text-slate-500">
+                  Loading enquiries...
+                </div>
+              ) : (
+                (() => {
+                  const filteredEnquiries =
+                    enquiryPropertyFilter === 'ALL'
+                      ? sellerEnquiries
+                      : sellerEnquiries.filter(
+                          (enq) =>
+                            enq.property_code === enquiryPropertyFilter ||
+                            String(enq.property_id || '') === enquiryPropertyFilter
+                        );
+                  if (filteredEnquiries.length === 0) {
+                    return (
+                      <div className="py-12 text-center bg-[#F7F7F8] rounded-2xl px-4">
+                        <MessageCircle className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                        <div className="text-sm font-extrabold text-slate-700">
+                          Abhi tak koi enquiry nahi aayi hai
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1 mb-4">
+                          Jab bhi koi buyer ya tenant aapki property par callback ya enquiry submit karega, woh yahan dikhega.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTab('my-properties')}
+                          className="px-4 py-2 rounded-xl bg-[#CE0000] text-white text-xs font-bold cursor-pointer"
+                        >
+                          View My Properties
+                        </button>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="space-y-3">
+                      {filteredEnquiries.map((enq) => {
+                        const phone10 = (enq.enquirer_mobile || '').replace(/\D/g, '').slice(-10);
+                        const propHref = enq.slug
+                          ? `/properties/${enq.slug}`
+                          : enq.property_id
+                            ? `/properties/${enq.property_id}`
+                            : null;
+                        const dateLabel = enq.created_at
+                          ? new Date(enq.created_at).toLocaleString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : '';
+                        return (
+                          <div
+                            key={enq.id}
+                            className="p-4 rounded-2xl border border-slate-200/80 bg-[#F7F7F8] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                          >
+                            <div className="space-y-1.5 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-extrabold text-slate-900">
+                                  {enq.enquirer_name || 'Interested Buyer'}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-red-50 text-[#CE0000] border border-red-200 text-[10px] font-bold">
+                                  {enq.source_kind}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                  {enq.status}
+                                </span>
+                                {dateLabel && (
+                                  <span className="text-[11px] text-slate-400">{dateLabel}</span>
+                                )}
+                              </div>
+                              <div className="text-xs font-semibold text-slate-700">
+                                Property:{' '}
+                                {propHref ? (
+                                  <a
+                                    href={propHref}
+                                    className="text-[#CE0000] hover:underline font-bold"
+                                  >
+                                    {enq.property_title || enq.property_code}
+                                  </a>
+                                ) : (
+                                  <span className="font-bold">
+                                    {enq.property_title || enq.property_code}
+                                  </span>
+                                )}
+                                {enq.property_code ? ` (${enq.property_code})` : ''}
+                                {enq.locality ? ` • ${enq.locality}` : ''}
+                              </div>
+                              {enq.message && (
+                                <p className="text-xs text-slate-600 bg-white rounded-xl px-3 py-2 border border-slate-200/70">
+                                  “{enq.message}”
+                                </p>
+                              )}
+                              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 pt-0.5">
+                                {phone10 && (
+                                  <span className="inline-flex items-center gap-1 font-bold text-slate-800">
+                                    <Phone className="w-3.5 h-3.5 text-[#25D366]" />
+                                    +91 {phone10}
+                                  </span>
+                                )}
+                                {enq.enquirer_email && (
+                                  <span className="inline-flex items-center gap-1 text-slate-600">
+                                    <Mail className="w-3.5 h-3.5 text-[#CE0000]" />
+                                    {enq.enquirer_email}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            {phone10 && (
+                              <div className="flex items-center gap-2 shrink-0">
+                                <a
+                                  href={`tel:+91${phone10}`}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800"
+                                >
+                                  <Phone className="w-3.5 h-3.5" />
+                                  Call
+                                </a>
+                                <a
+                                  href={`https://wa.me/91${phone10}?text=${encodeURIComponent(
+                                    `Hi ${enq.enquirer_name || ''}, regarding your enquiry for ${enq.property_title || enq.property_code || 'my property'} on Propira.`
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25D366] text-white text-xs font-bold hover:bg-[#1fb857]"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  WhatsApp
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()
               )}
             </div>
           )}
@@ -996,6 +1363,11 @@ export const UserDashboardClient: React.FC = () => {
                     className="px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
                   />
                 </div>
+                {reqError && (
+                  <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 p-3 rounded-xl">
+                    {reqError}
+                  </p>
+                )}
                 {reqStatus && (
                   <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 p-3 rounded-xl">
                     {reqStatus}
@@ -1003,43 +1375,169 @@ export const UserDashboardClient: React.FC = () => {
                 )}
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold cursor-pointer"
+                  disabled={reqSaving}
+                  className="px-6 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
                 >
-                  Save Property Alert
+                  {reqSaving ? 'Saving Alert...' : 'Save Property Alert'}
                 </button>
               </form>
+
+              {myAlerts.length > 0 && (
+                <div className="mt-8 pt-6 border-t border-slate-100 space-y-3">
+                  <h3 className="text-sm font-extrabold text-slate-800">
+                    Your Active Property Alerts ({myAlerts.length})
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {myAlerts.map((al) => (
+                      <div
+                        key={al.id}
+                        className="p-3.5 rounded-2xl bg-[#F7F7F8] border border-slate-200/70 space-y-1 text-xs"
+                      >
+                        <div className="font-extrabold text-slate-900">{al.requirement}</div>
+                        <div className="text-slate-600">
+                          Locality: <span className="font-bold">{al.locality}</span> • Budget:{' '}
+                          <span className="font-bold">{al.budget}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-400">Saved: {al.createdAt}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
           {activeTab === 'notifications' && (
-            <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-extrabold text-slate-900">Notifications</h2>
-                <button
-                  type="button"
-                  onClick={markNotificationsRead}
-                  className="text-xs font-bold text-[#CE0000] hover:underline cursor-pointer"
-                >
-                  Mark all as read
-                </button>
-              </div>
-              <div className="space-y-3">
-                {notifications.map((n) => (
-                  <div
-                    key={n.id}
-                    className={`p-4 rounded-2xl border ${
-                      n.unread
-                        ? 'bg-[#CE0000]/5 border-[#CE0000]/20'
-                        : 'bg-[#F7F7F8] border-slate-100'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-xs font-extrabold text-slate-900">
-                      <span>{n.title}</span>
-                      <span className="text-[11px] font-normal text-slate-400">{n.time}</span>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-600">{n.desc}</p>
+            <div className="space-y-6">
+              {/* Notification Settings */}
+              <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <div>
+                    <h2 className="text-lg font-extrabold text-slate-900">Notification Settings</h2>
+                    <p className="text-xs text-slate-500">
+                      Control how Propira notifies you for matching properties and enquiries.
+                    </p>
                   </div>
-                ))}
+                  {notifPrefsMsg && (
+                    <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+                      {notifPrefsMsg}
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {(
+                    [
+                      {
+                        key: 'whatsapp_alerts',
+                        label: 'WhatsApp Property Alerts',
+                        desc: 'Instant WhatsApp message when matching properties go live',
+                      },
+                      {
+                        key: 'email_alerts',
+                        label: 'Email Alerts',
+                        desc: 'Email updates for saved requirement alerts',
+                      },
+                      {
+                        key: 'in_app_alerts',
+                        label: 'In-App Notifications',
+                        desc: 'Show matching listing alerts inside your dashboard',
+                      },
+                      {
+                        key: 'price_drop_alerts',
+                        label: 'Price Drop Alerts',
+                        desc: 'Notify when shortlisted property prices drop',
+                      },
+                      {
+                        key: 'new_enquiry_alerts',
+                        label: 'Seller Enquiry Alerts',
+                        desc: 'Instant alert when a buyer/tenant enquires on your property',
+                      },
+                    ] as const
+                  ).map((item) => {
+                    const checked = notifPrefs[item.key];
+                    return (
+                      <label
+                        key={item.key}
+                        className="flex items-start justify-between gap-3 p-3.5 rounded-2xl border border-slate-200/80 bg-[#F7F7F8] cursor-pointer hover:bg-white transition-colors"
+                      >
+                        <div>
+                          <div className="text-xs font-extrabold text-slate-900">{item.label}</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">{item.desc}</div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={notifPrefsSaving}
+                          onChange={async (e) => {
+                            const nextVal = e.target.checked;
+                            const nextState = { ...notifPrefs, [item.key]: nextVal };
+                            setNotifPrefs(nextState);
+                            setNotifPrefsMsg(null);
+                            if (!token) return;
+                            setNotifPrefsSaving(true);
+                            try {
+                              const res = await fetch(
+                                `${API_BASE}/v1/public/account/notification-settings`,
+                                {
+                                  method: 'PATCH',
+                                  headers: {
+                                    'Content-Type': 'application/json',
+                                    Authorization: `Bearer ${token}`,
+                                  },
+                                  body: JSON.stringify({ [item.key]: nextVal }),
+                                }
+                              );
+                              if (res.ok) {
+                                const d = await res.json();
+                                if (d?.notification_prefs) {
+                                  setNotifPrefs((p) => ({ ...p, ...d.notification_prefs }));
+                                }
+                                setNotifPrefsMsg('Settings saved!');
+                              }
+                            } catch {
+                              // ignore
+                            } finally {
+                              setNotifPrefsSaving(false);
+                            }
+                          }}
+                          className="mt-0.5 h-4 w-4 accent-[#CE0000] cursor-pointer shrink-0"
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Notifications List */}
+              <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-lg font-extrabold text-slate-900">Notifications</h2>
+                  <button
+                    type="button"
+                    onClick={markNotificationsRead}
+                    className="text-xs font-bold text-[#CE0000] hover:underline cursor-pointer"
+                  >
+                    Mark all as read
+                  </button>
+                </div>
+                <div className="space-y-3">
+                  {notifications.map((n) => (
+                    <div
+                      key={n.id}
+                      className={`p-4 rounded-2xl border ${
+                        n.unread
+                          ? 'bg-[#CE0000]/5 border-[#CE0000]/20'
+                          : 'bg-[#F7F7F8] border-slate-100'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-xs font-extrabold text-slate-900">
+                        <span>{n.title}</span>
+                        <span className="text-[11px] font-normal text-slate-400">{n.time}</span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-600">{n.desc}</p>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -1091,6 +1589,45 @@ export const UserDashboardClient: React.FC = () => {
           )}
         </div>
       </div>
+
+      {editingListing && (
+        <div
+          className="fixed inset-0 z-[90] bg-black/65 backdrop-blur-xs overflow-y-auto p-3 sm:p-6 flex items-start justify-center"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingListing(null);
+          }}
+        >
+          <div className="w-full max-w-4xl my-4 sm:my-8 shadow-2xl rounded-3xl">
+            <div className="flex items-center justify-between bg-white rounded-t-3xl border border-b-0 border-slate-200 px-5 sm:px-8 pt-5 pb-2">
+              <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                Edit Property ({editingListing.propertyid_no || `#${editingListing.property_id}`})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingListing(null)}
+                className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                Close ✕
+              </button>
+            </div>
+            <div className="[&>div]:rounded-t-none [&>div]:border-t-0">
+              <PostPropertyWizard
+                key={editingListing.property_id}
+                editProperty={editingListing}
+                onCancelEdit={() => setEditingListing(null)}
+                onCompleted={async () => {
+                  setEditingListing(null);
+                  await loadServerListings();
+                  setActionFeedback({
+                    type: 'ok',
+                    text: 'Property updated successfully.',
+                  });
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

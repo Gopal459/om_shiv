@@ -158,17 +158,30 @@ class IntakeService:
                 dedup_days = 30
 
         cutoff_time = datetime.now(timezone.utc) - timedelta(days=dedup_days)
-        stmt_dedup = (
-            select(Lead)
-            .where(
-                and_(
-                    Lead.mobile == normalized_mobile,
-                    Lead.created_at >= cutoff_time,
-                    Lead.deleted_at.is_(None),
+        if normalized_mobile == "919999999999" and email:
+            stmt_dedup = (
+                select(Lead)
+                .where(
+                    and_(
+                        Lead.email == email.strip().lower(),
+                        Lead.created_at >= cutoff_time,
+                        Lead.deleted_at.is_(None),
+                    )
                 )
+                .order_by(desc(Lead.created_at))
             )
-            .order_by(desc(Lead.created_at))
-        )
+        else:
+            stmt_dedup = (
+                select(Lead)
+                .where(
+                    and_(
+                        Lead.mobile == normalized_mobile,
+                        Lead.created_at >= cutoff_time,
+                        Lead.deleted_at.is_(None),
+                    )
+                )
+                .order_by(desc(Lead.created_at))
+            )
         res_dedup = await db.execute(stmt_dedup)
         recent_leads = list(res_dedup.scalars().all())
 
@@ -365,6 +378,7 @@ class IntakeService:
         mobile: str,
         email: Optional[str] = None,
         details: Optional[Dict[str, Any]] = None,
+        consent_flag: bool = False,
     ) -> WebsiteInquiry:
         """Create a raw website inquiry from public web forms."""
         normalized_mobile = normalize_phone(mobile)
@@ -423,6 +437,53 @@ class IntakeService:
 
         await db.commit()
         await db.refresh(inquiry)
+
+        # Auto-create CRM Lead for Contact, Services, Facilities, Newsletter, Owner Listing, etc.
+        it_upper = (inquiry_type or "").strip().upper()
+        if it_upper != "FRANCHISEE_REQUEST":
+            lead_type_map = {
+                "OWNER_LISTING": "SELLER",
+                "NEWSLETTER": "BUYER",
+                "SERVICE_LOAN": "BUYER",
+                "SERVICE_LEGAL": "BUYER",
+                "SERVICE_INTERIOR": "BUYER",
+                "SERVICE_FACILITY": "BUYER",
+                "CONTACT_US": "BUYER",
+            }
+            resolved_lead_type = lead_type_map.get(it_upper, "BUYER")
+            loc_val = raw_details.get("locality") or raw_details.get("city") or None
+            lead_name = (
+                email.strip()
+                if (it_upper == "NEWSLETTER" and email and full_name.strip() == "Newsletter Subscriber")
+                else full_name.strip()
+            )
+            utm_detail_parts = [
+                f"{k}={raw_details[k]}"
+                for k in ("utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content")
+                if raw_details.get(k)
+            ]
+            try:
+                lead_res = await self.create_or_dedup_lead(
+                    db=db,
+                    source=f"WEBSITE_{it_upper}" if it_upper else "WEBSITE_INQUIRY",
+                    full_name=lead_name,
+                    mobile=normalized_mobile or "919999999999",
+                    email=email.strip().lower() if email else None,
+                    lead_type=resolved_lead_type,
+                    related_listing_id=related_property_code,
+                    preferred_locality=str(loc_val).strip()[:100] if loc_val else None,
+                    consent_flag=consent_flag,
+                    source_detail="; ".join(utm_detail_parts) if utm_detail_parts else None,
+                )
+                if lead_res.get("lead_id"):
+                    inquiry.converted_lead_id = lead_res["lead_id"]
+                    inquiry.is_converted = True
+                    inquiry.converted_at = datetime.now(timezone.utc)
+                    await db.commit()
+                    await db.refresh(inquiry)
+            except Exception as exc:
+                logger.warning("Auto-lead creation failed for inquiry %s: %s", inquiry.id, exc)
+
         return inquiry
 
     async def list_unconverted_inquiries(
@@ -438,7 +499,11 @@ class IntakeService:
         if is_converted is not None:
             stmt = stmt.where(WebsiteInquiry.is_converted == is_converted)
         if inquiry_type:
-            stmt = stmt.where(WebsiteInquiry.inquiry_type == inquiry_type.strip().upper())
+            it_clean = inquiry_type.strip().upper()
+            if it_clean in ("SERVICE", "CONTACT"):
+                stmt = stmt.where(WebsiteInquiry.inquiry_type.ilike(f"{it_clean}%"))
+            else:
+                stmt = stmt.where(WebsiteInquiry.inquiry_type == it_clean)
         stmt = stmt.order_by(desc(WebsiteInquiry.created_at)).offset(offset).limit(limit)
         res = await db.execute(stmt)
         return list(res.scalars().all())

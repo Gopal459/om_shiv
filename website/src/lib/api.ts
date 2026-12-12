@@ -5,6 +5,7 @@ import {
   DUMMY_PROJECTS,
   DUMMY_TESTIMONIALS,
 } from '@/data/dummyData';
+import { getReferralCodeCookie, getSavedUtmParams } from '@/lib/utm';
 import type {
   ListingBadge,
   PublicBlog,
@@ -476,11 +477,19 @@ export async function submitProjectLead(payload: {
   contact_email?: string;
   terms_accepted?: boolean;
   marketing_consent?: boolean;
+  referral_code?: string;
 }): Promise<{ enquiry_id: number; lead_id: number; lead_code: string; message: string }> {
+  const utm = getSavedUtmParams();
+  const refCode = payload.referral_code || getReferralCodeCookie();
   const res = await fetch(`${API_BASE}/v1/public/projects/lead`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone_code: '+91', ...payload }),
+    body: JSON.stringify({
+      phone_code: '+91',
+      ...utm,
+      ...(refCode ? { referral_code: refCode } : {}),
+      ...payload,
+    }),
   });
   if (!res.ok) throw new Error(await parseApiError(res, 'Could not submit project enquiry.'));
   return res.json();
@@ -615,12 +624,16 @@ export async function submitLeadIntake(payload: {
   terms_accepted?: boolean;
   marketing_consent?: boolean;
 }) {
+  const utm = getSavedUtmParams();
+  const refCode = payload.referral_code || getReferralCodeCookie();
   const res = await fetch(`${API_BASE}/v1/intake/lead`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       source: payload.source || 'WEBSITE_INQUIRY',
       preferred_city: 'Alwar',
+      ...utm,
+      ...(refCode ? { referral_code: refCode } : {}),
       ...payload,
     }),
   });
@@ -637,10 +650,11 @@ export async function submitCallback(payload: {
   terms_accepted?: boolean;
   marketing_consent?: boolean;
 }) {
+  const utm = getSavedUtmParams();
   const res = await fetch(`${API_BASE}/v1/intake/callback`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone_code: '+91', ...payload }),
+    body: JSON.stringify({ phone_code: '+91', ...utm, ...payload }),
   });
   if (!res.ok) throw new Error(await parseApiError(res, 'Could not submit callback request.'));
   return res.json();
@@ -655,10 +669,11 @@ export async function submitWebsiteInquiry(payload: {
   terms_accepted?: boolean;
   marketing_consent?: boolean;
 }) {
+  const utm = getSavedUtmParams();
   const res = await fetch(`${API_BASE}/v1/intake/inquiry`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...utm, ...payload }),
   });
   if (!res.ok) throw new Error(await parseApiError(res, 'Could not submit form.'));
   return res.json();

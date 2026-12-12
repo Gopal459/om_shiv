@@ -6,34 +6,18 @@ import {
   Bus,
   Check,
   Compass,
-  CreditCard,
-  Dumbbell,
-  Film,
-  Fuel,
   Hospital,
   Landmark,
   MapPin,
-  Pill,
   ShoppingBag,
-  ShoppingCart,
-  Trees,
-  Utensils,
 } from 'lucide-react';
 
 const NEIGHBOURHOOD_CATEGORIES = [
-  { key: 'Bus Station', label: 'Bus Station', query: 'bus station', icon: Bus },
-  { key: 'Petrol Pump', label: 'Petrol Station', query: 'petrol pump', icon: Fuel },
-  { key: 'Bank', label: 'Bank', query: 'bank', icon: Landmark },
   { key: 'School', label: 'School', query: 'school', icon: Building2 },
-  { key: 'Shopping Mall', label: 'Shopping Mall', query: 'shopping mall', icon: ShoppingBag },
   { key: 'Hospital', label: 'Hospital', query: 'hospital', icon: Hospital },
-  { key: 'ATM', label: 'ATM', query: 'ATM', icon: CreditCard },
-  { key: 'Grocery', label: 'Grocery', query: 'grocery store', icon: ShoppingCart },
-  { key: 'Pharmacy', label: 'Pharmacy', query: 'pharmacy', icon: Pill },
-  { key: 'Restaurant', label: 'Restaurant', query: 'restaurant', icon: Utensils },
-  { key: 'Park', label: 'Park', query: 'park', icon: Trees },
-  { key: 'Fitness', label: 'Fitness', query: 'gym fitness', icon: Dumbbell },
-  { key: 'Movie Theater', label: 'Movie Theater', query: 'cinema movie theater', icon: Film },
+  { key: 'Bus Station', label: 'Bus Station', query: 'bus station', icon: Bus },
+  { key: 'Bank', label: 'Bank', query: 'bank', icon: Landmark },
+  { key: 'Market', label: 'Market', query: 'market', icon: ShoppingBag },
 ];
 
 export const ProjectNeighbourhoodMap: React.FC<{

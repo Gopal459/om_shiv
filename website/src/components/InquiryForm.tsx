@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, Send } from 'lucide-react';
 import { submitCallback, submitLeadIntake, submitWebsiteInquiry } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import { ConsentCheckboxes } from '@/components/ConsentCheckboxes';
 
 interface InquiryFormProps {
@@ -24,9 +25,23 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
   propertyTitle,
   defaultInquiryType = 'CONTACT_US',
 }) => {
+  const { user } = useAuth();
   const [fullName, setFullName] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
+
+  useEffect(() => {
+    if (!user) return;
+    if (!fullName && user.name && !user.name.startsWith('Propira User')) {
+      setFullName(user.name);
+    }
+    if (!mobile && user.mobile) {
+      setMobile(user.mobile.replace(/\D/g, '').slice(-10));
+    }
+    if (!email && user.email) {
+      setEmail(user.email);
+    }
+  }, [user, fullName, mobile, email]);
   const [locality, setLocality] = useState('');
   const [propertyCategory, setPropertyCategory] = useState('Residential Villa / Flat');
   const [transactionType, setTransactionType] = useState('Sell');

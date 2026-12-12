@@ -89,7 +89,6 @@ export const Footer: React.FC = () => {
           <ul className="space-y-2 text-xs text-slate-300">
             <li><Link href="/list-property" className="hover:text-white">List Your Property</Link></li>
             <li><Link href="/franchisee-request" className="hover:text-white">Franchisee Request</Link></li>
-            <li><Link href="/contact" className="hover:text-white">Find an Agent</Link></li>
             <li><Link href="/services#valuation" className="hover:text-white">Property Valuation</Link></li>
             <li><Link href="/services#legal" className="hover:text-white">Legal Assistance</Link></li>
             <li><Link href="/services#loan" className="hover:text-white">Home Loan</Link></li>
@@ -100,11 +99,9 @@ export const Footer: React.FC = () => {
         <div className="col-span-full lg:col-span-2 space-y-2.5 sm:space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-white">Resources</h3>
           <ul className="grid grid-cols-2 lg:block gap-y-2 gap-x-4 lg:space-y-2 text-xs text-slate-300">
-            <li><Link href="/blogs" className="hover:text-white">Blogs</Link></li>
-            <li><Link href="/blogs" className="hover:text-white">Real Estate Guide</Link></li>
-            <li><Link href="/blogs" className="hover:text-white">Market Updates</Link></li>
+            <li><Link href="/blogs" className="hover:text-white">Blog</Link></li>
             <li><Link href="/properties" className="hover:text-white">Alwar Localities</Link></li>
-            <li><Link href="/contact" className="hover:text-white">FAQs</Link></li>
+            <li><Link href="/faqs" className="hover:text-white">FAQs</Link></li>
           </ul>
         </div>
 

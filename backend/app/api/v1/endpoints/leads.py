@@ -784,6 +784,28 @@ async def get_kanban_board(
     return board
 
 
+def _to_naive_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    """Strip tzinfo (converting to UTC first) for naive TIMESTAMP WITHOUT TIME ZONE columns."""
+    if dt is None:
+        return None
+    if dt.tzinfo is not None:
+        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
+
+
+async def _valid_emp_id(db: AsyncSession, emp_id: Optional[str]) -> Optional[str]:
+    """Return emp_id only if it exists in employees table (avoids FK violation on LeadActivity)."""
+    if not emp_id or emp_id == "SYSTEM":
+        return None
+    clean = emp_id.strip()
+    if not clean:
+        return None
+    exists = (
+        await db.execute(select(Employee.employee_id).where(Employee.employee_id == clean))
+    ).scalar_one_or_none()
+    return exists
+
+
 @router.patch(
     "/{id}/stage",
     status_code=status.HTTP_200_OK,
@@ -806,13 +828,14 @@ async def update_lead_stage(
         )
 
     now = datetime.now(timezone.utc)
+    now_naive = _to_naive_utc(now)
     if tbl_lead:
         tbl_lead.lead_status = payload.lead_status
         if payload.stage is not None:
             tbl_lead.stage = payload.stage
         if payload.remark:
             tbl_lead.lead_remark = payload.remark
-        tbl_lead.last_callstatus_updatetime = now
+        tbl_lead.last_callstatus_updatetime = now_naive
 
     if modern_lead:
         stage_map = {0: "NEW", 1: "IN_PROGRESS", 2: "DISQUALIFIED", 3: "SOLVED", 4: "QUALIFIED", 5: "CONVERTED"}
@@ -863,26 +886,34 @@ async def reassign_lead(
         )
 
     now = datetime.now(timezone.utc)
+    now_naive = _to_naive_utc(now)
+    assigned_to_val = payload.assigned_to.strip() if payload.assigned_to else None
+    if assigned_to_val == "":
+        assigned_to_val = None
+    if assigned_to_val is not None:
+        assigned_to_val = await _valid_emp_id(db, assigned_to_val)
+    actor_emp_id = await _valid_emp_id(db, actor_id)
+
     if tbl_lead:
         if payload.assign_franch_id is not None:
             tbl_lead.assign_franch_id = payload.assign_franch_id
-            tbl_lead.assignfranchisee_date = now
+            tbl_lead.assignfranchisee_date = now_naive
         if payload.assign_franchstaff_id is not None:
             tbl_lead.assign_franchstaff_id = payload.assign_franchstaff_id
-            tbl_lead.assignfranchiseestaff_date = now
+            tbl_lead.assignfranchiseestaff_date = now_naive
         if payload.remark:
             tbl_lead.lead_remark = payload.remark
 
     if modern_lead:
-        modern_lead.assigned_to = payload.assigned_to
+        modern_lead.assigned_to = assigned_to_val
         modern_lead.updated_at = now
         transfer_act = LeadActivity(
             lead_id=modern_lead.lead_id,
             action_type="TRANSFER",
             outcome="Reassigned",
-            note=payload.remark or f"Reassigned to {payload.assigned_to or 'Om Shiv Central Desk'}",
-            logged_by=actor_id,
-            performed_by=actor_id,
+            note=payload.remark or f"Reassigned to {assigned_to_val or 'Om Shiv Central Desk'}",
+            logged_by=actor_emp_id,
+            performed_by=actor_emp_id,
             created_at=now,
         )
         db.add(transfer_act)
@@ -890,7 +921,7 @@ async def reassign_lead(
     await db.commit()
     return {
         "status": "success",
-        "assigned_to": payload.assigned_to,
+        "assigned_to": assigned_to_val,
         "assign_franch_id": payload.assign_franch_id,
         "assign_franchstaff_id": payload.assign_franchstaff_id,
     }
@@ -1571,6 +1602,7 @@ async def log_sales_action(
             detail=f"Lead '{id}' not found",
         )
 
+    actor_emp_id = await _valid_emp_id(db, actor_id)
     updated_lead, activity = await pipeline_service.log_sales_action(
         db=db,
         lead=lead,
@@ -1582,19 +1614,19 @@ async def log_sales_action(
         temperature=payload.temperature,
         follow_up_date=payload.follow_up_date,
         lost_reason=payload.lost_reason,
-        actor_id=actor_id,
+        actor_id=actor_emp_id,
     )
 
     # Sync tbl_leads if exists
     tbl_lead = await find_tbl_lead_by_id_or_unique_id(db, lead.lead_id)
     if tbl_lead:
         if payload.follow_up_date:
-            tbl_lead.nextfollowup_datetime = payload.follow_up_date
+            tbl_lead.nextfollowup_datetime = _to_naive_utc(payload.follow_up_date)
         if payload.note:
             tbl_lead.lead_remark = payload.note
         if payload.temperature:
             tbl_lead.rating = 1 if payload.temperature == "HOT" else 2 if payload.temperature == "WARM" else 3
-        tbl_lead.last_callstatus_updatetime = datetime.now(timezone.utc)
+        tbl_lead.last_callstatus_updatetime = _to_naive_utc(datetime.now(timezone.utc))
         await db.commit()
 
     # Re-query lead with activities to ensure response serialization

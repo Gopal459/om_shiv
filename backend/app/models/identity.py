@@ -12,6 +12,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     JSON,
+    Text,
     UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -168,6 +169,12 @@ class WebsiteUser(Base):
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     mobile: Mapped[Optional[str]] = mapped_column(String(15), index=True, nullable=True)
     email: Mapped[Optional[str]] = mapped_column(String(255), index=True, nullable=True)
+    city: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    gender: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    wishlist_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    alerts_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    notification_prefs_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    user_role: Mapped[str] = mapped_column(String(32), default="BUYER", nullable=False)
     provider: Mapped[str] = mapped_column(String(32), default="whatsapp", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

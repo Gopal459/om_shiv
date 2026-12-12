@@ -96,11 +96,13 @@ class FollowupJourneyAgent:
         Returns:
             Dictionary indicating execution status, determined step, and action metadata.
         """
-        # 1. Fetch Lead
+        # 1. Fetch Lead (skip test leads)
         stmt = select(Lead).where(Lead.lead_id == lead_id, Lead.deleted_at.is_(None))
         lead = (await self.db.execute(stmt)).scalar_one_or_none()
         if not lead:
             return {"success": False, "reason": "LEAD_NOT_FOUND"}
+        if getattr(lead, "is_test", False):
+            return {"success": True, "action": "SKIPPED_TEST_LEAD"}
 
         # 2. Check Terminal Stage
         if lead.stage and lead.stage.upper() in TERMINAL_LEAD_STAGES:
@@ -116,19 +118,35 @@ class FollowupJourneyAgent:
         if not has_consent:
             return {"success": False, "reason": "NO_CONSENT"}
 
-        # 5. Anti-spam & Cooldown Check (Outreach/Nurture within last 24 hours)
+        # 5. Anti-spam & Cooldown Check (LeadActivity OR AIAgentExecutionLog within last 24 hours)
+        from app.models.ai_agents import AIAgentExecutionLog
+
         cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
         recent_act_stmt = (
-            select(LeadActivity)
+            select(LeadActivity.id)
             .where(
                 LeadActivity.lead_id == lead.lead_id,
                 LeadActivity.created_at >= cutoff,
             )
-            .order_by(LeadActivity.created_at.desc())
             .limit(1)
         )
         recent_act = (await self.db.execute(recent_act_stmt)).scalar_one_or_none()
         if recent_act:
+            return {"success": True, "action": "COOLDOWN_ACTIVE"}
+
+        recent_log_stmt = (
+            select(AIAgentExecutionLog.id)
+            .where(
+                AIAgentExecutionLog.lead_id == lead.lead_id,
+                AIAgentExecutionLog.agent_name.in_([self.agent_name, "ai_scheduler"]),
+                AIAgentExecutionLog.trigger_event.in_(["EVALUATE_NURTURING_STEP", "NURTURING_CYCLE"]),
+                AIAgentExecutionLog.status.in_(["SUCCESS", "SHADOW_LOGGED"]),
+                AIAgentExecutionLog.created_at >= cutoff,
+            )
+            .limit(1)
+        )
+        recent_log = (await self.db.execute(recent_log_stmt)).scalar_one_or_none()
+        if recent_log:
             return {"success": True, "action": "COOLDOWN_ACTIVE"}
 
         # 6. Calculate Days Since Lead Creation & Determine Step
@@ -151,7 +169,11 @@ class FollowupJourneyAgent:
         else:
             step_name = "DAY_30"
 
-        client_name = (lead.full_name or "Valued Client").strip()
+        raw_name = (lead.full_name or "").strip()
+        if not raw_name or raw_name.lower() in ("facebook user", "unknown", "test", "test user", "guest"):
+            client_name = "Valued Client"
+        else:
+            client_name = raw_name
         city_name = (lead.preferred_city or "Alwar").strip()
         template = STEP_TEMPLATES.get(step_name, STEP_TEMPLATES["DAY_0"])
         message_text = template.format(name=client_name, city=city_name)
@@ -230,11 +252,13 @@ class FollowupJourneyAgent:
         Returns:
             Dictionary containing processed intent, summary, scheduled follow-up days, and mode.
         """
-        # 1. Fetch Lead
+        # 1. Fetch Lead (skip test leads)
         stmt = select(Lead).where(Lead.lead_id == lead_id, Lead.deleted_at.is_(None))
         lead = (await self.db.execute(stmt)).scalar_one_or_none()
         if not lead:
             return {"success": False, "reason": "LEAD_NOT_FOUND"}
+        if getattr(lead, "is_test", False):
+            return {"success": True, "action": "SKIPPED_TEST_LEAD"}
 
         # 2. Check Agent Mode
         mode = await self._get_mode()

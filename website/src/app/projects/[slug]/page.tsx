@@ -145,7 +145,7 @@ export default async function ProjectDetailPage({
                   href="#contact-seller"
                   className="px-5 py-2 rounded-lg bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-extrabold shadow-sm transition-colors"
                 >
-                  Contact Developer
+                  Builder se baat karein
                 </a>
               </div>
             </div>
@@ -273,15 +273,6 @@ export default async function ProjectDetailPage({
                     </div>
                   </div>
                 </div>
-
-                <div className="pt-2 text-center">
-                  <a
-                    href="#contact-seller"
-                    className="inline-block px-6 py-2.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-extrabold shadow-sm"
-                  >
-                    Ask For Details
-                  </a>
-                </div>
               </div>
 
               {/* 2. About Project */}
@@ -387,13 +378,9 @@ export default async function ProjectDetailPage({
                       Download Brochure
                     </a>
                   ) : (
-                    <a
-                      href="#contact-seller"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[#E11D2E] text-[#E11D2E] hover:bg-[#E11D2E] hover:text-white text-xs font-extrabold transition-colors"
-                    >
-                      <FileDown className="w-4 h-4" />
-                      Request Official Brochure
-                    </a>
+                    <p className="text-xs text-slate-500">
+                      Official brochure builder se directly maang sakte hain.
+                    </p>
                   )}
                 </div>
               </div>

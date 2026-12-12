@@ -19,6 +19,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { API_BASE, resolveImageUrl, submitWebsiteInquiry } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+import { ConsentCheckboxes } from '@/components/ConsentCheckboxes';
 
 interface FacilityItem {
   id: string;
@@ -142,11 +144,25 @@ export const FacilitiesSection: React.FC = () => {
       })
       .catch(() => {});
   }, []);
+  const { user } = useAuth();
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [locality, setLocality] = useState('');
+
+  useEffect(() => {
+    if (!user) return;
+    if (!name && user.name && !user.name.startsWith('Propira User')) {
+      setName(user.name);
+    }
+    if (!mobile && user.mobile) {
+      setMobile(user.mobile.replace(/\D/g, '').slice(-10));
+    }
+  }, [user, name, mobile]);
   const [submitting, setSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
 
   const scrollByAmount = (dir: -1 | 1) => {
     const el = scrollRef.current;
@@ -157,13 +173,20 @@ export const FacilitiesSection: React.FC = () => {
   const handleBookFacility = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected || !name.trim() || !mobile.trim()) return;
+    if (!termsAccepted) {
+      setErrorMsg('Please agree to the Terms of Use and Privacy Policy to continue.');
+      return;
+    }
     setSubmitting(true);
     setStatusMsg(null);
+    setErrorMsg(null);
     try {
       await submitWebsiteInquiry({
         inquiry_type: 'SERVICE_FACILITY',
         full_name: name.trim(),
         mobile: mobile.trim(),
+        terms_accepted: termsAccepted,
+        marketing_consent: marketingConsent,
         details: {
           facility: selected.label,
           locality: locality.trim() || 'Alwar',
@@ -173,8 +196,10 @@ export const FacilitiesSection: React.FC = () => {
       setName('');
       setMobile('');
       setLocality('');
+      setTermsAccepted(false);
+      setMarketingConsent(false);
     } catch (err: unknown) {
-      setStatusMsg(err instanceof Error ? err.message : 'Unable to submit request.');
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to submit request.');
     } finally {
       setSubmitting(false);
     }
@@ -301,16 +326,27 @@ export const FacilitiesSection: React.FC = () => {
                   type="text"
                   value={locality}
                   onChange={(e) => setLocality(e.target.value)}
-                  placeholder="e.g. Scheme No. 3, Vaishali Nagar"
+                  placeholder="e.g. Scheme No. 8, Kala Kuan, Alwar"
                   className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25"
                 />
               </div>
+              {errorMsg && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+                  {errorMsg}
+                </div>
+              )}
               {statusMsg && (
                 <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
                   <span>{statusMsg}</span>
                 </div>
               )}
+              <ConsentCheckboxes
+                termsAccepted={termsAccepted}
+                onTermsChange={setTermsAccepted}
+                marketingConsent={marketingConsent}
+                onMarketingChange={setMarketingConsent}
+              />
               <button
                 type="submit"
                 disabled={submitting}

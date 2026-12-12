@@ -30,7 +30,7 @@ interface WebsiteInquiriesPanelProps {
 export const WebsiteInquiriesPanel: React.FC<WebsiteInquiriesPanelProps> = ({ assignees }) => {
   const [items, setItems] = useState<WebsiteInquiryItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [showConverted, setShowConverted] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'converted'>('all');
   const [typeFilter, setTypeFilter] = useState<string>('');
   const [convertingId, setConvertingId] = useState<number | null>(null);
   const [selectedAssignee, setSelectedAssignee] = useState<string>('');
@@ -45,9 +45,10 @@ export const WebsiteInquiriesPanel: React.FC<WebsiteInquiriesPanelProps> = ({ as
     setLoading(true);
     try {
       const qs = new URLSearchParams({
-        is_converted: String(showConverted),
         limit: '100',
       });
+      if (statusFilter === 'pending') qs.set('is_converted', 'false');
+      else if (statusFilter === 'converted') qs.set('is_converted', 'true');
       if (typeFilter) qs.set('inquiry_type', typeFilter);
       const res = await fetch(`/v1/crm/inquiries?${qs.toString()}`, {
         headers: authHeaders(),
@@ -61,7 +62,7 @@ export const WebsiteInquiriesPanel: React.FC<WebsiteInquiriesPanelProps> = ({ as
     } finally {
       setLoading(false);
     }
-  }, [showConverted, typeFilter]);
+  }, [statusFilter, typeFilter]);
 
   useEffect(() => {
     fetchInquiries();
@@ -129,19 +130,32 @@ export const WebsiteInquiriesPanel: React.FC<WebsiteInquiriesPanelProps> = ({ as
             <option value="">All Types</option>
             <option value="CONTACT">Contact Page</option>
             <option value="PROPERTY_LEAD">Property Lead</option>
-            <option value="SERVICE">Service Request</option>
+            <option value="SERVICE">All Services & Facilities</option>
+            <option value="SERVICE_LOAN">Home Loan Service</option>
+            <option value="SERVICE_LEGAL">Legal / RERA Service</option>
+            <option value="SERVICE_FACILITY">Facilities Booking</option>
+            <option value="NEWSLETTER">Newsletter</option>
+            <option value="OWNER_LISTING">Owner Listing</option>
             <option value="FRANCHISEE_REQUEST">Franchise Request</option>
           </select>
           <button
             type="button"
-            onClick={() => setShowConverted((v) => !v)}
+            onClick={() =>
+              setStatusFilter((s) => (s === 'all' ? 'pending' : s === 'pending' ? 'converted' : 'all'))
+            }
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
-              showConverted
+              statusFilter === 'converted'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                : 'bg-slate-50 border-slate-200 text-slate-600'
+                : statusFilter === 'pending'
+                  ? 'bg-amber-50 border-amber-200 text-amber-700'
+                  : 'bg-slate-50 border-slate-200 text-slate-700'
             }`}
           >
-            {showConverted ? 'Showing Converted' : 'Showing Pending'}
+            {statusFilter === 'all'
+              ? 'All Status'
+              : statusFilter === 'converted'
+                ? 'Converted'
+                : 'Pending'}
           </button>
           <button
             type="button"
@@ -166,7 +180,7 @@ export const WebsiteInquiriesPanel: React.FC<WebsiteInquiriesPanelProps> = ({ as
           <div className="text-xs text-slate-500 py-8 text-center">Loading website inquiries...</div>
         ) : items.length === 0 ? (
           <div className="text-xs text-slate-500 py-8 text-center">
-            No {showConverted ? 'converted' : 'pending'} inquiries found.
+            No inquiries found.
           </div>
         ) : (
           <div className="space-y-3">

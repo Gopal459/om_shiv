@@ -238,10 +238,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       path: '/users',
       label: 'Users',
       icon: UserCheck,
-      subItems: [
-        { label: 'Registered Buyers', path: '/users?type=buyers' },
-        { label: 'Property Owners & Sellers', path: '/users?type=owners' },
-      ],
     },
     // {
     //   id: 'PAGES',

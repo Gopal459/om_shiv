@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import { Inter, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { WishlistProvider } from '@/context/WishlistContext';
+import { PropertyActivityProvider } from '@/context/PropertyActivityContext';
 import { AuthProvider } from '@/context/AuthContext';
 import { FloatingCallbackWidget } from '@/components/FloatingCallbackWidget';
+import { FloatingCompareBar } from '@/components/FloatingCompareBar';
 import { FloatingDocsAIButton } from '@/components/FloatingDocsAIButton';
 import { FloatingWhatsAppButton } from '@/components/FloatingWhatsAppButton';
 import { MobileStickyBar } from '@/components/MobileStickyBar';
@@ -68,12 +70,15 @@ export default function RootLayout({
       <body className="antialiased min-h-screen flex flex-col bg-white text-slate-900 pb-12 md:pb-0">
         <AuthProvider>
           <WishlistProvider>
-            {children}
-            <FloatingDocsAIButton />
-            <FloatingWhatsAppButton />
-            <FloatingCallbackWidget />
-            <MobileStickyBar />
-            <CookieConsentBanner />
+            <PropertyActivityProvider>
+              {children}
+              <FloatingCompareBar />
+              <FloatingDocsAIButton />
+              <FloatingWhatsAppButton />
+              <FloatingCallbackWidget />
+              <MobileStickyBar />
+              <CookieConsentBanner />
+            </PropertyActivityProvider>
           </WishlistProvider>
         </AuthProvider>
       </body>
