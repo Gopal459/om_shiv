@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, MessageSquare, PhoneCall } from 'lucide-react';
+import { BookOpen, MessageSquare, PhoneCall, Send } from 'lucide-react';
 
 const WHATSAPP_NUMBER =
   (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '919829012345').replace(/\D/g, '');
@@ -86,12 +86,14 @@ export function MobileStickyBar() {
     'Hi Propira! I am interested in properties on your website and would like more details.'
   );
 
+  const enquireHref = pathname.startsWith('/projects/') && pathname !== '/projects' ? '#inquiry-form' : '/contact';
+
   return (
-    <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2.5 py-1.5 shadow-[0_-4px_16px_rgba(15,23,42,0.08)]">
-      <div className="grid grid-cols-3 gap-1.5">
+    <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-1.5 shadow-[0_-4px_16px_rgba(15,23,42,0.08)]">
+      <div className="grid grid-cols-4 gap-1.5">
         <Link
           href="/docs-ai"
-          className="h-8 inline-flex items-center justify-center gap-1 px-2 rounded-lg bg-indigo-50 text-indigo-700 text-[10px] font-bold border border-indigo-200 whitespace-nowrap"
+          className="h-8 inline-flex items-center justify-center gap-1 px-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-[10px] font-bold border border-indigo-200 whitespace-nowrap"
         >
           <BookOpen className="w-3 h-3 shrink-0" />
           <span>Guide</span>
@@ -100,18 +102,25 @@ export function MobileStickyBar() {
           href={`https://wa.me/${WHATSAPP_NUMBER}?text=${defaultWhatsappText}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="h-8 inline-flex items-center justify-center gap-1 px-2 rounded-lg bg-[#25D366] text-white text-[10px] font-bold whitespace-nowrap"
+          className="h-8 inline-flex items-center justify-center gap-1 px-1.5 rounded-lg bg-[#25D366] text-white text-[10px] font-bold whitespace-nowrap"
         >
           <MessageSquare className="w-3 h-3 shrink-0" />
           <span>WhatsApp</span>
         </a>
         <a
           href={`tel:${CALL_NUMBER}`}
-          className="h-8 inline-flex items-center justify-center gap-1 px-2 rounded-lg bg-[#CE0000] text-white text-[10px] font-bold whitespace-nowrap"
+          className="h-8 inline-flex items-center justify-center gap-1 px-1.5 rounded-lg bg-slate-900 text-white text-[10px] font-bold whitespace-nowrap"
         >
           <PhoneCall className="w-3 h-3 shrink-0" />
-          <span>Call Us</span>
+          <span>Call</span>
         </a>
+        <Link
+          href={enquireHref}
+          className="h-8 inline-flex items-center justify-center gap-1 px-1.5 rounded-lg bg-[#CE0000] text-white text-[10px] font-bold whitespace-nowrap"
+        >
+          <Send className="w-3 h-3 shrink-0" />
+          <span>Enquire</span>
+        </Link>
       </div>
     </div>
   );

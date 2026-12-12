@@ -15,6 +15,8 @@ export interface PublicProperty {
   location: string | null;
   sublocality_address: string | null;
   nearby_area: string | null;
+  location_lat?: string | null;
+  location_long?: string | null;
   noof_bhk: number;
   baathroom: number;
   balcony?: number;
@@ -61,6 +63,11 @@ export interface PublicProperty {
   whichpart_torent?: number;
   floor_torent?: number;
   rentalallow_forid?: string;
+  security_deposit?: string | null;
+  maintenance_per_month?: string | null;
+  available_from?: string | null;
+  pets_allowed?: string | null;
+  non_veg_allowed?: string | null;
   width_facing_road?: string;
   feature_furnished?: number;
   furnished_type?: string;
@@ -84,11 +91,26 @@ export interface PublicProperty {
   nearby_multiplex?: number;
   nearby_departmental?: number;
   video?: string | null;
+  verified_status?: number;
+  document_submit?: number;
+  document_approve_date?: string | null;
+  verification_description?: string | null;
   // UI display helpers
   badge?: ListingBadge;
   imageUrl?: string;
   imageUrls?: string[];
   priceSuffix?: string;
+  price_per_sqft?: number | null;
+  price_per_gaj?: number | null;
+}
+
+export interface LocalityRateItem {
+  locality: string;
+  avg_per_sqft: number;
+  avg_per_gaj: number;
+  min_price: number;
+  max_price: number;
+  listing_count: number;
 }
 
 export interface PublicProject {

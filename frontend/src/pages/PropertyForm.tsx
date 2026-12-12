@@ -146,15 +146,137 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
     d.setMonth(d.getMonth() + 3);
     return d.toISOString().split('T')[0];
   });
-  const [stateName, setStateName] = useState('Rajasthan');
-  const [cityName, setCityName] = useState('Alwar');
-  const [locationText, setLocationText] = useState('Tijara Road, Bhagwanpura, Alwar');
-  const [sublocality, setSublocality] = useState('Alwar Bypass Road');
-  const [nearbyArea, setNearbyArea] = useState('Near Cross Point Mall');
-  const [pincode, setPincode] = useState('301001');
-  const [lat, setLat] = useState('27.5530');
-  const [long, setLong] = useState('76.6346');
+  const [stateName, setStateName] = useState('');
+  const [cityName, setCityName] = useState('');
+  const [locationText, setLocationText] = useState('');
+  const [sublocality, setSublocality] = useState('');
+  const [nearbyArea, setNearbyArea] = useState('');
+  const [pincode, setPincode] = useState('');
+  const [lat, setLat] = useState('');
+  const [long, setLong] = useState('');
+  const [locationResolved, setLocationResolved] = useState(false);
   const [copiedCoords, setCopiedCoords] = useState(false);
+  const [addressSuggestions, setAddressSuggestions] = useState<
+    { description: string; place_id?: string; lat?: string; lng?: string; address?: Record<string, string> }[]
+  >([]);
+  const [showAddressDropdown, setShowAddressDropdown] = useState(false);
+  const [geocodingBusy, setGeocodingBusy] = useState(false);
+  const [geocodeMsg, setGeocodeMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const q = locationText.trim();
+    if (!showAddressDropdown || q.length < 3) {
+      setAddressSuggestions([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const token = localStorage.getItem('access_token');
+        const res = await fetch(
+          `/v1/properties/geocode/autocomplete?q=${encodeURIComponent(q)}`,
+          { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          setAddressSuggestions(Array.isArray(data?.suggestions) ? data.suggestions : []);
+        }
+      } catch {
+        // ignore transient errors
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [locationText, showAddressDropdown]);
+
+  const applyResolvedGeo = (geo: {
+    formatted_address?: string;
+    lat?: string;
+    lng?: string;
+    pincode?: string;
+    city?: string;
+    state?: string;
+    landmark?: string;
+  }) => {
+    if (geo.formatted_address) setLocationText(geo.formatted_address);
+    if (geo.lat) setLat(String(geo.lat));
+    if (geo.lng) setLong(String(geo.lng));
+    if (geo.pincode) setPincode(String(geo.pincode));
+    if (geo.city) setCityName(geo.city);
+    if (geo.state) setStateName(geo.state);
+    if (typeof geo.landmark === 'string') {
+      setNearbyArea(geo.landmark);
+    }
+    setLocationResolved(true);
+  };
+
+  const handleSelectAddressSuggestion = async (sugg: {
+    description: string;
+    place_id?: string;
+    lat?: string;
+    lng?: string;
+    address?: Record<string, string>;
+  }) => {
+    setShowAddressDropdown(false);
+    setLocationText(sugg.description);
+    setGeocodeMsg(null);
+    if (sugg.place_id) {
+      setGeocodingBusy(true);
+      try {
+        const token = localStorage.getItem('access_token');
+        const res = await fetch(
+          `/v1/properties/geocode/resolve?place_id=${encodeURIComponent(sugg.place_id)}&address=${encodeURIComponent(sugg.description)}`,
+          { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+        );
+        if (res.ok) {
+          applyResolvedGeo(await res.json());
+          setGeocodeMsg('Coordinates & address synced from Google API.');
+        }
+      } finally {
+        setGeocodingBusy(false);
+      }
+    } else if (sugg.lat && sugg.lng) {
+      applyResolvedGeo({
+        formatted_address: sugg.description,
+        lat: Number(sugg.lat).toFixed(6),
+        lng: Number(sugg.lng).toFixed(6),
+        pincode: sugg.address?.postcode || '',
+        city: sugg.address?.city || sugg.address?.town || sugg.address?.state_district || '',
+        state: sugg.address?.state || '',
+        landmark:
+          sugg.address?.neighbourhood ||
+          sugg.address?.suburb ||
+          sugg.address?.road ||
+          sugg.address?.quarter ||
+          sugg.address?.city_district ||
+          '',
+      });
+      setGeocodeMsg('Coordinates & address synced.');
+    }
+  };
+
+  const handleFetchLatLong = async () => {
+    const q = [locationText.trim(), cityName, stateName, pincode].filter(Boolean).join(', ');
+    if (!q) return;
+    setGeocodingBusy(true);
+    setGeocodeMsg(null);
+    try {
+      const token = localStorage.getItem('access_token');
+      const res = await fetch(
+        `/v1/properties/geocode/resolve?address=${encodeURIComponent(q)}`,
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        applyResolvedGeo(data);
+        setGeocodeMsg(`Lat/Long fetched (${data.lat}, ${data.lng}).`);
+      } else {
+        setGeocodeMsg('Could not resolve coordinates for this address.');
+      }
+    } catch {
+      setGeocodeMsg('Network error resolving address.');
+    } finally {
+      setGeocodingBusy(false);
+    }
+  };
 
   // Property Details
   const [unitStreet, setUnitStreet] = useState('');
@@ -341,9 +463,12 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         setSublocality(data.sublocality_address || '');
         setLocationText(data.location || '');
         setNearbyArea(data.nearby_area || '');
-        setPincode(data.pincode && data.pincode !== '0' ? String(data.pincode) : '301001');
-        setLat(data.location_lat || '27.5530');
-        setLong(data.location_long || '76.6346');
+        setPincode(data.pincode && data.pincode !== '0' ? String(data.pincode) : '');
+        setLat(data.location_lat || '');
+        setLong(data.location_long || '');
+        if (data.location || data.location_lat || data.location_long) {
+          setLocationResolved(true);
+        }
         setUnitStreet(data.street_no || '');
         const rawArea = data.area && data.area !== '0' ? String(data.area) : '';
         const rawSuperArea = data.super_area && data.super_area !== '0' ? String(data.super_area) : rawArea;
@@ -1134,31 +1259,107 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {/* Step 1: Search Location / Address First */}
+            <div className="sm:col-span-2 relative">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Search Location / Street Address <span className="text-rose-500">*</span>
+                </label>
+                <button
+                  type="button"
+                  disabled={geocodingBusy || !locationText.trim()}
+                  onClick={handleFetchLatLong}
+                  className="text-[11px] font-bold text-[#CE0000] hover:underline disabled:opacity-50 cursor-pointer"
+                >
+                  {geocodingBusy ? 'Fetching...' : 'Get Lat/Long'}
+                </button>
+              </div>
+              <input
+                type="text"
+                value={locationText}
+                onFocus={() => setShowAddressDropdown(true)}
+                onBlur={() => setTimeout(() => setShowAddressDropdown(false), 180)}
+                onChange={(e) => {
+                  setLocationText(e.target.value);
+                  setShowAddressDropdown(true);
+                }}
+                placeholder="Search location first (e.g. Tijara Road, Bhagwanpura, Alwar) — auto-fills State, City, Pincode & Lat/Long"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+              />
+              {showAddressDropdown && addressSuggestions.length > 0 && (
+                <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl overflow-hidden">
+                  {addressSuggestions.map((s, i) => (
+                    <button
+                      key={`${s.description}-${i}`}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        void handleSelectAddressSuggestion(s);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 border-b last:border-b-0 border-slate-100 dark:border-slate-800 cursor-pointer"
+                    >
+                      <MapPin className="w-3.5 h-3.5 text-[#CE0000] shrink-0" />
+                      <span className="truncate">{s.description}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {geocodeMsg && (
+                <p className="mt-1 text-[11px] font-semibold text-emerald-600">{geocodeMsg}</p>
+              )}
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+                Prominent Nearby Landmark (Optional)
+              </label>
+              <input
+                type="text"
+                value={nearbyArea}
+                onChange={(e) => setNearbyArea(e.target.value)}
+                placeholder="e.g. 500m from Cross Point Mall, Near Civil Lines"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+              />
+            </div>
+
+            {/* Step 2: Auto-filled State, City, Pincode & Validity */}
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">State</label>
-              <select
+              <input
+                type="text"
+                list="propira-state-list"
+                disabled={!locationResolved}
                 value={stateName}
                 onChange={(e) => setStateName(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-              >
-                <option value="Rajasthan">Rajasthan</option>
-                <option value="Haryana">Haryana</option>
-                <option value="Delhi">Delhi NCR</option>
-              </select>
+                placeholder={locationResolved ? 'e.g. Rajasthan' : 'Search location first'}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 disabled:opacity-60 disabled:cursor-not-allowed"
+              />
+              <datalist id="propira-state-list">
+                <option value="Rajasthan" />
+                <option value="Haryana" />
+                <option value="Delhi" />
+              </datalist>
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">City</label>
-              <select
+              <input
+                type="text"
+                list="propira-city-list"
+                disabled={!locationResolved}
                 value={cityName}
                 onChange={(e) => setCityName(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-              >
-                <option value="Alwar">Alwar</option>
-                <option value="Bhiwadi">Bhiwadi</option>
-                <option value="Neemrana">Neemrana</option>
-                <option value="Jaipur">Jaipur</option>
-              </select>
+                placeholder={locationResolved ? 'e.g. Alwar' : 'Search location first'}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 disabled:opacity-60 disabled:cursor-not-allowed"
+              />
+              <datalist id="propira-city-list">
+                <option value="Alwar" />
+                <option value="Bhiwadi" />
+                <option value="Neemrana" />
+                <option value="Tapukara" />
+                <option value="Behror" />
+                <option value="Jaipur" />
+              </datalist>
             </div>
 
             <div>
@@ -1183,32 +1384,6 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                 />
               </div>
             </div>
-
-            <div className="lg:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                Complete Location / Street Address <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={locationText}
-                onChange={(e) => setLocationText(e.target.value)}
-                placeholder="e.g. Tijara Road, Bhagwanpura, Alwar, Rajasthan"
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-              />
-            </div>
-
-            <div className="lg:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                Prominent Nearby Landmark (Optional)
-              </label>
-              <input
-                type="text"
-                value={nearbyArea}
-                onChange={(e) => setNearbyArea(e.target.value)}
-                placeholder="e.g. 500m from Cross Point Mall, Near Civil Lines"
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-              />
-            </div>
           </div>
 
           {/* Interactive Coordinates Card */}
@@ -1219,11 +1394,24 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               </div>
               <div>
                 <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                  Geographic Pinpoint: {lat}° N, {long}° E
+                  {lat && long ? `Geographic Pinpoint: ${lat}° N, ${long}° E` : 'Geographic Pinpoint: Search location to auto-fill'}
                 </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Pre-calibrated for Alwar urban zone. Used for map view & radius search.
-                </span>
+                <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                  <input
+                    type="text"
+                    value={lat}
+                    onChange={(e) => setLat(e.target.value)}
+                    placeholder="Latitude"
+                    className="w-28 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-mono text-slate-800 dark:text-slate-200"
+                  />
+                  <input
+                    type="text"
+                    value={long}
+                    onChange={(e) => setLong(e.target.value)}
+                    placeholder="Longitude"
+                    className="w-28 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-mono text-slate-800 dark:text-slate-200"
+                  />
+                </div>
               </div>
             </div>
             <div className="flex items-center gap-2">

@@ -224,7 +224,7 @@ export const FacilitiesSection: React.FC = () => {
                     className={`w-14 h-14 rounded-2xl ${item.bgTint} flex items-center justify-center mb-3 group-hover:scale-110 transition-transform duration-300 overflow-hidden`}
                   >
                     {item.imageUrl ? (
-                      <img src={item.imageUrl} alt={item.label} className="w-full h-full object-cover" />
+                      <img src={item.imageUrl} alt={item.label} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     ) : (
                       <Icon className={`w-7 h-7 ${item.iconColor}`} />
                     )}

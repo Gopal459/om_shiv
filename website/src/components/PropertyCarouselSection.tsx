@@ -60,12 +60,12 @@ export const PropertyCarouselSection: React.FC<PropertyCarouselSectionProps> = (
 
         <div
           ref={scrollRef}
-          className="flex gap-4 overflow-x-auto scroll-smooth snap-x snap-mandatory scrollbar-hide py-1 px-0.5"
+          className="flex items-stretch gap-4 overflow-x-auto scroll-smooth snap-x snap-mandatory scrollbar-hide py-1 px-0.5"
         >
           {properties.map((prop) => (
             <div
               key={prop.property_id}
-              className="snap-start shrink-0 w-[265px] sm:w-[285px] lg:w-[calc(25%-12px)]"
+              className="snap-start shrink-0 w-[265px] sm:w-[285px] lg:w-[calc(25%-12px)] flex"
             >
               <PropertyCard property={prop} />
             </div>

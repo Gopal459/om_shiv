@@ -105,13 +105,16 @@ class PublicPropertySubmitRequest(BaseModel):
     storage_capacity_mt: Optional[str] = None
     amenities: Optional[str] = None
     images: Optional[List[str]] = None
-    expected_price: float = Field(..., gt=0, le=100_000_000_000)
+    expected_price: float = Field(default=0, ge=0, le=100_000_000_000)
+    quick_submit: bool = False
     description: Optional[str] = None
     source_type: int = Field(default=2, ge=1, le=3, description="1=Agent, 2=Owner, 3=Builder")
     security_deposit: Optional[str] = None
     maintenance_per_month: Optional[str] = None
     available_from: Optional[str] = None
     preferred_tenants: Optional[str] = None
+    pets_allowed: Optional[str] = None
+    non_veg_allowed: Optional[str] = None
     pg_sharing: Optional[str] = None
     # PG specific
     pg_name: Optional[str] = None
@@ -198,23 +201,54 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
         "location": prop.location,
         "sublocality_address": prop.sublocality_address,
         "nearby_area": prop.nearby_area,
+        "location_lat": getattr(prop, "location_lat", None),
+        "location_long": getattr(prop, "location_long", None),
         "noof_bhk": prop.noof_bhk,
         "baathroom": prop.baathroom,
         "balcony": prop.balcony,
         "area": prop.area,
         "area_unit_label": AREA_UNIT_LABELS.get(prop.area_unit, "Sq.Ft."),
         "expected_price": float(prop.expected_price or 0),
+        "price_per_sqft": None,
+        "price_per_gaj": None,
         "price_negociable": prop.price_negociable,
         "possession_status": prop.possession_status,
         "is_exclusive": prop.is_exclusive,
         "hide_owner_phone": bool(getattr(prop, "hide_owner_phone", 0)),
         "hide_images": hide_images,
         "is_associate_listing": bool(getattr(prop, "is_associate_listing", 0)),
+        "verified_status": int(getattr(prop, "verified_status", 0) or 0),
+        "document_submit": int(getattr(prop, "document_submit", 0) or 0),
+        "document_approve_date": prop.document_approve_date.isoformat() if getattr(prop, "document_approve_date", None) else None,
+        "verification_description": getattr(prop, "verification_description", None),
         "images": None if hide_images else prop.images,
         "amenities": prop.amenities,
+        "rentalallow_forid": prop.rentalallow_forid,
         "created_date": prop.created_date.isoformat() if prop.created_date else None,
         "modified_date": prop.modified_date.isoformat() if prop.modified_date else None,
     }
+    if prop.property_type == 2 and float(prop.expected_price or 0) > 0:
+        try:
+            area_num = float(str(prop.area or "0").replace(",", "").strip())
+            unit_to_sqft = {0: 1.0, 1: 1.0, 2: 9.0, 3: 9.0, 4: 10.7639, 5: 43560.0, 6: 27225.0}
+            sqft = area_num * unit_to_sqft.get(int(prop.area_unit or 1), 1.0)
+            if sqft > 0:
+                ppsqft = round(float(prop.expected_price) / sqft)
+                data["price_per_sqft"] = ppsqft
+                data["price_per_gaj"] = round(ppsqft * 9)
+        except (ValueError, TypeError):
+            pass
+    if prop.property_type == 1:
+        import re as _rent_re
+        desc_txt = prop.description or ""
+        def _extract_meta(label: str) -> Optional[str]:
+            m = _rent_re.search(rf"{label}:\s*([^|]+)", desc_txt, _rent_re.IGNORECASE)
+            return m.group(1).strip() if m else None
+        data["security_deposit"] = _extract_meta(r"Security Deposit")
+        data["maintenance_per_month"] = _extract_meta(r"Maintenance")
+        data["available_from"] = _extract_meta(r"Available From")
+        data["pets_allowed"] = _extract_meta(r"Pets Allowed")
+        data["non_veg_allowed"] = _extract_meta(r"Non-Veg Allowed")
     if include_description:
         data["description"] = prop.description
         data["facing"] = prop.facing
@@ -540,6 +574,7 @@ async def list_public_properties(
         raw_q = search.strip()
         typo_map = {
             "alwr": "alwar",
+            "alvr": "alwar",
             "alwar": "alwar",
             "tijra": "tijara",
             "tijara": "tijara",
@@ -549,6 +584,9 @@ async def list_public_properties(
             "neemrna": "neemrana",
             "aravli": "aravali",
             "skeme": "scheme",
+            "vaishli": "vaishali",
+            "kalakuan": "kala kuan",
+            "ricco": "riico",
         }
         tokens = [typo_map.get(tok.lower(), tok) for tok in raw_q.split()]
         normalized_q = " ".join(tokens)
@@ -1104,17 +1142,18 @@ async def submit_public_property(
     mobile = _normalize_indian_mobile(payload.owner_mobile)
 
     valid_images = [u.strip() for u in (payload.images or []) if u and u.strip()]
-    if len(valid_images) < 1:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Please upload at least 1 photo of your property.",
-        )
+    if not payload.quick_submit:
+        if len(valid_images) < 1:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Please upload at least 1 photo of your property.",
+            )
 
-    if payload.expected_price <= 0:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Please enter a valid expected price greater than 0.",
-        )
+        if payload.expected_price <= 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Please enter a valid expected price greater than 0.",
+            )
 
     # Spec Section 11 validations
     try:
@@ -1156,6 +1195,10 @@ async def submit_public_property(
         desc_parts.append(f"Available From: {payload.available_from}")
     if payload.preferred_tenants:
         desc_parts.append(f"Preferred Tenants: {payload.preferred_tenants}")
+    if payload.pets_allowed:
+        desc_parts.append(f"Pets Allowed: {payload.pets_allowed}")
+    if payload.non_veg_allowed:
+        desc_parts.append(f"Non-Veg Allowed: {payload.non_veg_allowed}")
     if payload.pg_sharing:
         desc_parts.append(f"PG Sharing: {payload.pg_sharing}")
     if payload.whatsapp_opt_in:
@@ -1278,7 +1321,12 @@ async def list_owner_submitted_properties(
     rows = list((await db.execute(stmt)).scalars().all())
     items = []
     for r in rows:
-        item = _serialize_public_property(r, include_description=False)
+        item = _serialize_public_property(r, include_description=True)
+        item["locality"] = r.sublocality_address or ""
+        item["city"] = r.nearby_area or "Alwar"
+        item["source_type"] = r.source_type
+        item["hide_owner_phone"] = r.hide_owner_phone
+        item["is_exclusive"] = r.is_exclusive
         item["verification_status"] = (
             "Live / Active"
             if (r.verified_status == 1 and r.is_active == 1)
@@ -1291,16 +1339,50 @@ async def list_owner_submitted_properties(
 
 class SellerPropertyActionRequest(BaseModel):
     action: str = Field(..., description="pause | resume | mark_sold | edit")
-    expected_price: Optional[float] = Field(None, gt=0)
+    expected_price: Optional[float] = Field(None, ge=0)
     description: Optional[str] = None
+    property_type: Optional[int] = None
+    looking_type: Optional[int] = None
+    looking_subcat_type: Optional[int] = None
+    project_name: Optional[str] = None
+    city: Optional[str] = None
+    locality: Optional[str] = None
+    location_lat: Optional[str] = None
+    location_long: Optional[str] = None
+    noof_bhk: Optional[int] = None
+    baathroom: Optional[int] = None
+    balcony: Optional[int] = None
+    room: Optional[int] = None
+    kitchen: Optional[int] = None
+    total_floors: Optional[int] = None
+    floor_no: Optional[str] = None
+    area: Optional[str] = None
+    carpet_area: Optional[str] = None
+    area_unit: Optional[int] = None
+    furnishing: Optional[str] = None
+    flooring: Optional[int] = None
+    facing: Optional[int] = None
+    corner: Optional[int] = None
+    ownership: Optional[int] = None
+    transaction_type: Optional[int] = None
+    possession_status: Optional[int] = None
+    boundary: Optional[int] = None
+    road_width: Optional[str] = None
+    shed: Optional[str] = None
+    amenities: Optional[str] = None
+    images: Optional[List[str]] = None
+    is_exclusive: Optional[bool] = None
+    hide_owner_phone: Optional[bool] = None
+    source_type: Optional[int] = None
+    preferred_tenants: Optional[str] = None
 
 
 def _assert_seller_owns_property(prop: TblProperty, token_data: Dict[str, Any]) -> None:
-    mobile = str(token_data.get("mobile") or "").strip()
+    raw_mobile = "".join(ch for ch in str(token_data.get("mobile") or "") if ch.isdigit())
+    mobile = raw_mobile[-10:] if len(raw_mobile) >= 10 else raw_mobile
     email = str(token_data.get("email") or "").strip().lower()
-    if len(mobile) == 12 and mobile.startswith("91"):
-        mobile = mobile[2:]
-    owner_mobile = str(prop.source_owner_mobile or "").strip()
+    raw_owner = "".join(ch for ch in str(prop.source_owner_mobile or "") if ch.isdigit())
+    owner_mobile = raw_owner[-10:] if len(raw_owner) >= 10 else raw_owner
     owner_email = str(prop.source_owner_email or "").strip().lower()
     owns_by_mobile = bool(mobile and owner_mobile and mobile == owner_mobile)
     owns_by_email = bool(email and owner_email and email == owner_email)
@@ -1333,6 +1415,7 @@ async def update_seller_property(
     if act == "pause":
         prop.is_active = 0
     elif act == "resume":
+        prop.sold_status = 0
         if prop.verified_status == 1:
             prop.is_active = 1
         else:
@@ -1345,6 +1428,78 @@ async def update_seller_property(
             prop.expected_price = payload.expected_price
         if payload.description is not None:
             prop.description = payload.description.strip() or prop.description
+        if payload.property_type is not None:
+            prop.property_type = payload.property_type
+        if payload.looking_type is not None:
+            prop.looking_type = payload.looking_type
+        if payload.looking_subcat_type is not None:
+            prop.looking_subcat_type = payload.looking_subcat_type
+        if payload.project_name is not None:
+            prop.project_name = payload.project_name.strip() or prop.project_name
+        if payload.locality is not None or payload.city is not None:
+            loc = (payload.locality if payload.locality is not None else prop.sublocality_address or "Alwar").strip()
+            cty = (payload.city if payload.city is not None else prop.nearby_area or "Alwar").strip()
+            prop.sublocality_address = loc
+            prop.nearby_area = cty
+            prop.location = f"{loc}, {cty}"
+        if payload.location_lat is not None:
+            prop.location_lat = payload.location_lat
+        if payload.location_long is not None:
+            prop.location_long = payload.location_long
+        if payload.noof_bhk is not None:
+            prop.noof_bhk = payload.noof_bhk
+        if payload.baathroom is not None:
+            prop.baathroom = payload.baathroom
+        if payload.balcony is not None:
+            prop.balcony = payload.balcony
+        if payload.room is not None:
+            prop.room = payload.room
+        if payload.kitchen is not None:
+            prop.kitchen = payload.kitchen
+        if payload.total_floors is not None:
+            prop.noof_floors = payload.total_floors
+        if payload.floor_no is not None:
+            prop.property_which_floors = payload.floor_no
+        if payload.area is not None:
+            prop.area = payload.area
+        if payload.carpet_area is not None:
+            prop.carpet_area = payload.carpet_area
+        if payload.area_unit is not None:
+            prop.area_unit = payload.area_unit
+        if payload.furnishing is not None:
+            prop.furnished_type = payload.furnishing or "0"
+            prop.feature_furnished = 1 if payload.furnishing and payload.furnishing != "Unfurnished" else 0
+        if payload.flooring is not None:
+            prop.flooring = payload.flooring
+        if payload.facing is not None:
+            prop.facing = payload.facing
+        if payload.corner is not None:
+            prop.corner = payload.corner
+        if payload.ownership is not None:
+            prop.property_ownership = payload.ownership
+        if payload.transaction_type is not None:
+            prop.transaction_type = payload.transaction_type
+        if payload.possession_status is not None:
+            prop.possession_status = payload.possession_status
+        if payload.boundary is not None:
+            prop.boundary = payload.boundary
+        if payload.road_width is not None:
+            prop.width_facing_road = payload.road_width
+        if payload.shed is not None:
+            prop.shade = payload.shed
+        if payload.amenities is not None:
+            prop.amenities = payload.amenities
+        if payload.images is not None:
+            valid_imgs = [u.strip() for u in payload.images if u and u.strip()]
+            prop.images = ",".join(valid_imgs)
+        if payload.is_exclusive is not None:
+            prop.is_exclusive = 1 if payload.is_exclusive else 0
+        if payload.hide_owner_phone is not None:
+            prop.hide_owner_phone = 1 if payload.hide_owner_phone else 0
+        if payload.source_type is not None:
+            prop.source_type = payload.source_type
+        if payload.preferred_tenants is not None:
+            prop.rentalallow_forid = payload.preferred_tenants or "0"
     else:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid action.")
 
@@ -1379,3 +1534,80 @@ async def delete_seller_property(
     await db.commit()
     await cache_delete_prefix("pub:")
     return {"deleted": True, "property_id": prop.property_id}
+
+
+@router.get("/locality-rates", status_code=status.HTTP_200_OK)
+async def get_public_locality_rates(
+    locality: Optional[str] = Query(None, description="Optional locality filter"),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Compute colony-wise average price per Sq.Ft. and per Gaj from active Sale listings."""
+    loc_filter = (locality or "").strip()
+    cache_key = f"pub:locrates:{loc_filter.lower()}"
+    cached = await cache_get_json(cache_key)
+    if cached is not None:
+        return cached
+
+    stmt = select(
+        TblProperty.sublocality_address,
+        TblProperty.location,
+        TblProperty.expected_price,
+        TblProperty.area,
+        TblProperty.area_unit,
+    ).where(
+        TblProperty.deleted_at.is_(None),
+        TblProperty.recyclebin_status == 0,
+        TblProperty.verified_status == 1,
+        TblProperty.is_active == 1,
+        TblProperty.sold_status == 0,
+        TblProperty.property_type == 2,
+        TblProperty.expected_price > 0,
+    )
+    rows = (await db.execute(stmt)).all()
+    unit_to_sqft = {0: 1.0, 1: 1.0, 2: 9.0, 3: 9.0, 4: 10.7639, 5: 43560.0, 6: 27225.0}
+
+    grouped: Dict[str, Dict[str, Any]] = {}
+    for subloc, loc, price, area_str, area_unit in rows:
+        colony_raw = (subloc or (loc or "").split(",")[0] or "Alwar").strip()
+        if not colony_raw:
+            colony_raw = "Alwar"
+        if loc_filter and loc_filter.lower() not in colony_raw.lower() and colony_raw.lower() not in loc_filter.lower():
+            continue
+        try:
+            area_val = float(str(area_str or "0").replace(",", "").strip())
+            sqft = area_val * unit_to_sqft.get(int(area_unit or 1), 1.0)
+        except (ValueError, TypeError):
+            sqft = 0.0
+        if sqft <= 0:
+            continue
+        ppsqft = float(price) / sqft
+        bucket = grouped.setdefault(
+            colony_raw.lower(),
+            {
+                "locality": colony_raw,
+                "sqft_rates": [],
+                "prices": [],
+            },
+        )
+        bucket["sqft_rates"].append(ppsqft)
+        bucket["prices"].append(float(price))
+
+    items = []
+    for bucket in grouped.values():
+        rates = bucket["sqft_rates"]
+        prices = bucket["prices"]
+        avg_sqft = round(sum(rates) / len(rates))
+        items.append(
+            {
+                "locality": bucket["locality"],
+                "avg_per_sqft": avg_sqft,
+                "avg_per_gaj": round(avg_sqft * 9),
+                "min_price": round(min(prices)),
+                "max_price": round(max(prices)),
+                "listing_count": len(rates),
+            }
+        )
+    items.sort(key=lambda x: (-x["listing_count"], x["locality"]))
+    payload = {"total": len(items), "items": items}
+    await cache_set_json(cache_key, payload, ttl_seconds=120)
+    return payload

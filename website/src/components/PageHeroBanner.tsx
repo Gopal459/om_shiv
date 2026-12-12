@@ -29,8 +29,9 @@ export const PageHeroBanner: React.FC<PageHeroBannerProps> = ({
   return (
     <section className="relative overflow-hidden bg-gradient-to-br from-[#1E1E1E] via-[#2D2D2D] to-[#1E1E1E] text-white">
       <img
-        src="/images/hero-alwar-palace.jpg"
+        src="/images/hero-alwar-palace.webp"
         alt={title}
+        decoding="async"
         className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none"
       />
       <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[#E11D2E]/15 blur-3xl pointer-events-none" />

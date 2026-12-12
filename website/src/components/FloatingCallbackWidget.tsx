@@ -97,8 +97,10 @@ export const FloatingCallbackWidget: React.FC = () => {
             <div className="flex items-center gap-3">
               <div className="w-14 h-14 -mt-7 rounded-full bg-white border-2 border-[#CE0000]/30 shadow-lg flex items-center justify-center p-1.5 shrink-0 overflow-hidden">
                 <img
-                  src="/images/logo1.png"
+                  src="/images/logo1.webp"
                   alt="Propira"
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-contain"
                 />
               </div>

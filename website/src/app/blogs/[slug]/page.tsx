@@ -7,6 +7,8 @@ import { CtaBanner } from '@/components/CtaBanner';
 import { BlogDetailClient } from '@/components/BlogDetailClient';
 import { fetchPublicBlogBySlug, fetchPublicBlogs } from '@/lib/api';
 
+export const dynamic = 'force-dynamic';
+
 interface BlogDetailProps {
   params: Promise<{ slug: string }>;
 }
@@ -15,9 +17,23 @@ export async function generateMetadata({ params }: BlogDetailProps): Promise<Met
   const { slug } = await params;
   const blog = await fetchPublicBlogBySlug(slug);
   if (!blog) return { title: 'Article Not Found' };
+  const ogImage = blog.featured_image || '/images/blog-localities.svg';
   return {
     title: blog.title,
     description: blog.excerpt,
+    alternates: { canonical: `/blogs/${blog.slug}` },
+    openGraph: {
+      title: blog.title,
+      description: blog.excerpt,
+      url: `/blogs/${blog.slug}`,
+      images: [{ url: ogImage, alt: blog.title }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: blog.title,
+      description: blog.excerpt,
+      images: [ogImage],
+    },
   };
 }
 

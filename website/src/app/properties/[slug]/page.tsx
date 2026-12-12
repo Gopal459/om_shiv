@@ -21,7 +21,10 @@ import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { InquiryForm } from '@/components/InquiryForm';
 import { PropertyImageSlider } from '@/components/PropertyImageSlider';
-import { fetchPublicPropertyBySlug, formatInrPrice } from '@/lib/api';
+import { VerificationBadge } from '@/components/VerificationBadge';
+import { fetchPublicLocalityRates, fetchPublicPropertyBySlug, formatInrPrice } from '@/lib/api';
+
+export const dynamic = 'force-dynamic';
 
 const FACING_LABELS: Record<number, string> = {
   1: 'East',
@@ -79,22 +82,38 @@ export async function generateMetadata({ params }: PropertyDetailPageProps): Pro
   if (!prop) {
     return { title: 'Property No Longer Available | Propira.com' };
   }
-  const title = `${prop.project_name || prop.title} in ${prop.location || 'Alwar'}`;
-  const description =
-    prop.description ||
-    `${prop.title} available at ${formatInrPrice(prop.expected_price)} in ${prop.location || 'Alwar, Rajasthan'}.`;
-  const ogImages =
-    !prop.hide_images && prop.imageUrl ? [{ url: prop.imageUrl, alt: title }] : undefined;
+  const priceText = formatInrPrice(prop.expected_price);
+  const localityText = prop.location || 'Alwar, Rajasthan';
+  const title = `${prop.project_name || prop.title} in ${localityText}`;
+  const summaryPrefix = `${priceText} • ${localityText}`;
+  const description = prop.description
+    ? `${summaryPrefix} — ${prop.description}`.slice(0, 220)
+    : `${summaryPrefix} — ${prop.title} verified on Propira.com.`;
+
+  const nonSvgImage = !prop.hide_images
+    ? [prop.imageUrl, ...(prop.images || [])].find(
+        (u) => typeof u === 'string' && u.trim() !== '' && !u.toLowerCase().endsWith('.svg')
+      )
+    : undefined;
+  const ogImageUrl = nonSvgImage || '/images/hero-alwar-palace.jpg';
+  const ogImages = [{ url: ogImageUrl, width: 1200, height: 630, alt: title }];
 
   return {
     title,
     description,
     alternates: { canonical: `/properties/${prop.slug}` },
     openGraph: {
-      title: `${title} — ${formatInrPrice(prop.expected_price)}`,
+      type: 'website',
+      title: `${title} — ${priceText}`,
       description,
       url: `/properties/${prop.slug}`,
-      ...(ogImages ? { images: ogImages } : {}),
+      images: ogImages,
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `${title} — ${priceText}`,
+      description,
+      images: [ogImageUrl],
     },
   };
 }
@@ -134,6 +153,13 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
       </>
     );
   }
+
+  const colonyName = prop.sublocality_address || (prop.location || '').split(',')[0] || '';
+  const localityRates =
+    prop.property_type === 2 && colonyName
+      ? await fetchPublicLocalityRates(colonyName)
+      : [];
+  const colonyRate = localityRates[0] || null;
 
   const parseAmenities = (raw?: string | null): string[] => {
     if (!raw) return [];
@@ -260,6 +286,21 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
     ...(prop.property_type === 1 && prop.rentalallow_forid && prop.rentalallow_forid !== '0'
       ? [{ label: 'Preferred Tenants', value: prop.rentalallow_forid }]
       : []),
+    ...(prop.property_type === 1 && prop.security_deposit
+      ? [{ label: 'Security Deposit', value: prop.security_deposit }]
+      : []),
+    ...(prop.property_type === 1 && prop.maintenance_per_month
+      ? [{ label: 'Maintenance / Month', value: prop.maintenance_per_month }]
+      : []),
+    ...(prop.property_type === 1 && prop.available_from
+      ? [{ label: 'Available From', value: prop.available_from }]
+      : []),
+    ...(prop.property_type === 1 && prop.pets_allowed
+      ? [{ label: 'Pets Allowed', value: prop.pets_allowed }]
+      : []),
+    ...(prop.property_type === 1 && prop.non_veg_allowed
+      ? [{ label: 'Non-Veg Allowed', value: prop.non_veg_allowed }]
+      : []),
     ...(prop.source_type && SOURCE_LABELS[prop.source_type]
       ? [{ label: 'Listed By', value: SOURCE_LABELS[prop.source_type] }]
       : []),
@@ -351,10 +392,30 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                           </span>
                         ) : null}
                       </div>
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 mt-1">
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        Verified by Propira.com
-                      </span>
+                      {prop.property_type === 2 && prop.price_per_sqft && prop.price_per_sqft > 0 && (
+                        <div className="text-[11px] font-bold text-slate-600 mt-0.5">
+                          ₹{prop.price_per_sqft.toLocaleString('en-IN')} / Sq.Ft. • ₹
+                          {(prop.price_per_gaj || prop.price_per_sqft * 9).toLocaleString('en-IN')} / Gaj
+                        </div>
+                      )}
+                      {colonyRate && (
+                        <Link
+                          href="/locality-rates"
+                          className="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 hover:bg-[#CE0000]/10 text-[10px] font-bold text-slate-700 hover:text-[#CE0000] transition-colors"
+                        >
+                          Colony Avg ({colonyRate.locality}): ₹
+                          {colonyRate.avg_per_gaj.toLocaleString('en-IN')}/Gaj
+                        </Link>
+                      )}
+                      <div>
+                        <VerificationBadge
+                          verifiedStatus={prop.verified_status}
+                          documentSubmit={prop.document_submit}
+                          documentApproveDate={prop.document_approve_date}
+                          modifiedDate={prop.modified_date}
+                          verificationDescription={prop.verification_description}
+                        />
+                      </div>
                       {prop.is_associate_listing && (
                         <div className="mt-1.5">
                           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">

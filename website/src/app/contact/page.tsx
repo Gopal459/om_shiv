@@ -136,8 +136,10 @@ export default function ContactPage() {
               >
                 <div className="h-44 bg-slate-100 relative">
                   <img
-                    src="/images/hero-alwar-palace.jpg"
+                    src="/images/hero-alwar-palace.webp"
                     alt="Propira Office Region"
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-900/70 to-transparent" />

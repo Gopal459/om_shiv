@@ -54,5 +54,8 @@ class Settings(BaseSettings):
     R2_BUCKET_NAME: str = os.environ.get("R2_BUCKET_NAME", "")
     R2_PUBLIC_URL: str = os.environ.get("R2_PUBLIC_URL", "")
 
+    # Google Maps / Places / Geocoding API
+    GOOGLE_MAPS_API_KEY: str = os.environ.get("GOOGLE_MAPS_API_KEY", "")
+
 
 settings = Settings()

@@ -4,6 +4,7 @@ import React, { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Compass, Loader2, MapPin, Mic, MicOff, Search } from 'lucide-react';
 import { useAdvisorVoice } from '@/hooks/useAdvisorVoice';
+import { suggestLocalitiesAndProjects } from '@/lib/alwarLocalities';
 
 const SEARCH_TABS = [
   { key: 'buy', label: 'Buy' },
@@ -24,6 +25,7 @@ export const HeroSearch: React.FC = () => {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<'buy' | 'rent' | 'pg' | 'projects'>('buy');
   const [query, setQuery] = useState('');
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
 
   const triggerNavigation = (targetUrl: string) => {
@@ -68,8 +70,10 @@ export const HeroSearch: React.FC = () => {
       {/* Full-bleed Heritage Backdrop Image */}
       <div className="absolute inset-0 pointer-events-none">
         <img
-          src="/images/hero-alwar-palace.jpg"
+          src="/images/hero-alwar-palace.webp"
           alt="Alwar City Palace and Heritage Architecture"
+          fetchPriority="high"
+          decoding="async"
           onError={(e) => {
             e.currentTarget.src = '/images/hero-alwar-palace.svg';
           }}
@@ -141,33 +145,76 @@ export const HeroSearch: React.FC = () => {
 
             {/* Search Input */}
             <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2.5">
-              <div className="flex-1 flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white focus-within:border-[#CE0000] focus-within:ring-2 focus-within:ring-[#CE0000]/15">
-                <MapPin className="w-4 h-4 text-[#E11D2E] shrink-0" />
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={
-                    isListening
-                      ? 'Listening... speak your property requirement'
-                      : 'Describe what you want (e.g. 3 BHK apartment in Alwar under ₹80 lakh)...'
-                  }
-                  className="w-full text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={toggleVoiceInput}
-                  disabled={isSearching}
-                  title={isListening ? 'Stop voice search' : 'Search by voice'}
-                  aria-label={isListening ? 'Stop voice search' : 'Search by voice'}
-                  className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${
-                    isListening
-                      ? 'bg-[#CE0000] text-white animate-pulse ring-2 ring-[#CE0000]/25'
-                      : 'text-slate-500 hover:bg-slate-100 hover:text-[#CE0000]'
-                  }`}
-                >
-                  {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                </button>
+              <div className="relative flex-1">
+                <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white focus-within:border-[#CE0000] focus-within:ring-2 focus-within:ring-[#CE0000]/15">
+                  <MapPin className="w-4 h-4 text-[#E11D2E] shrink-0" />
+                  <input
+                    type="text"
+                    value={query}
+                    onFocus={() => setShowSuggestions(true)}
+                    onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setShowSuggestions(true);
+                    }}
+                    placeholder={
+                      isListening
+                        ? 'Listening... speak your property requirement'
+                        : 'Search Alwar colony, Scheme 1-10, Aravali Vihar, Kala Kuan...'
+                    }
+                    className="w-full text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={toggleVoiceInput}
+                    disabled={isSearching}
+                    title={isListening ? 'Stop voice search' : 'Search by voice'}
+                    aria-label={isListening ? 'Stop voice search' : 'Search by voice'}
+                    className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${
+                      isListening
+                        ? 'bg-[#CE0000] text-white animate-pulse ring-2 ring-[#CE0000]/25'
+                        : 'text-slate-500 hover:bg-slate-100 hover:text-[#CE0000]'
+                    }`}
+                  >
+                    {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  </button>
+                </div>
+
+                {showSuggestions && (() => {
+                  const suggestions = suggestLocalitiesAndProjects(query, [
+                    'Shreeji Residency',
+                    'Aravalli Greens',
+                    'Royal Heritage Villa',
+                    'Ashiana Imperial',
+                    'Tapukara Heritage Enclave',
+                    'Alwar Trade Center',
+                  ]);
+                  if (suggestions.length === 0) return null;
+                  return (
+                    <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden text-left">
+                      {suggestions.map((item) => (
+                        <button
+                          key={`${item.kind}-${item.label}`}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setQuery(item.label);
+                            setShowSuggestions(false);
+                          }}
+                          className="w-full px-3.5 py-2 text-xs hover:bg-[#F7F7F8] flex items-center justify-between gap-2 text-slate-800 cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2 font-semibold truncate">
+                            <MapPin className="w-3.5 h-3.5 text-[#CE0000] shrink-0" />
+                            {item.label}
+                          </span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 shrink-0">
+                            {item.kind}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
               <button
                 type="submit"

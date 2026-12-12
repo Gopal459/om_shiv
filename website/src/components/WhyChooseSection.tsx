@@ -52,16 +52,20 @@ export const WhyChooseSection: React.FC = () => {
         <div className="lg:col-span-4">
           <div className="relative rounded-3xl overflow-hidden shadow-lg border border-slate-200/80 bg-[#F7F7F8]">
             <img
-              src="/images/why-choose-propira.jpg"
+              src="/images/why-choose-propira.webp"
               alt="Propira.com — Alwar's Trusted Real Estate Platform"
+              loading="lazy"
+              decoding="async"
               className="w-full h-64 lg:h-72 object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-transparent pointer-events-none" />
             <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
               <div className="inline-flex items-center rounded-xl bg-white/95 backdrop-blur-md px-3 py-1.5 shadow-md border border-white/60">
                 <img
-                  src="/images/logo1.png"
+                  src="/images/logo1.webp"
                   alt="Propira — Your Local Property Expert"
+                  loading="lazy"
+                  decoding="async"
                   className="h-6 w-auto object-contain"
                 />
               </div>

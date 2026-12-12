@@ -26,6 +26,8 @@ import { ProjectNeighbourhoodMap } from '@/components/ProjectNeighbourhoodMap';
 import { ProjectImageSlider } from '@/components/ProjectImageSlider';
 import { fetchPublicProjectBySlug } from '@/lib/api';
 
+export const dynamic = 'force-dynamic';
+
 export async function generateMetadata({
   params,
 }: {
@@ -34,9 +36,24 @@ export async function generateMetadata({
   const { slug } = await params;
   const project = await fetchPublicProjectBySlug(slug);
   if (!project) return { title: 'Project Not Found | Propira.com' };
+  const title = `${project.name} in ${project.locality} | Propira.com`;
+  const ogImage = project.imageUrl || '/images/hero-alwar-palace.jpg';
   return {
-    title: `${project.name} in ${project.locality} | Propira.com`,
+    title,
     description: project.description,
+    alternates: { canonical: `/projects/${project.slug}` },
+    openGraph: {
+      title,
+      description: project.description,
+      url: `/projects/${project.slug}`,
+      images: [{ url: ogImage, alt: project.name }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description: project.description,
+      images: [ogImage],
+    },
   };
 }
 

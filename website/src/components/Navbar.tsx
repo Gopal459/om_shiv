@@ -59,9 +59,11 @@ const NAV_ITEMS = [
     href: '/blogs',
     children: [
       { label: 'Blogs & Insights', href: '/blogs' },
+      { label: 'Colony Rates', href: '/locality-rates' },
       { label: 'About Us', href: '/about' },
       { label: 'Franchisee Request', href: '/franchisee-request' },
-      { label: 'Report A Problem / Feedback', href: '/report-problem' },
+      { label: 'Report A Problem', href: '/report-problem' },
+      { label: 'Feedback', href: '/feedback' },
       { label: 'Contact Us', href: '/contact' },
     ],
   },
@@ -81,8 +83,9 @@ export const Navbar: React.FC = () => {
           {/* Logo (matches AdminLayout logo1.png) */}
           <Link href="/" className="flex items-center shrink-0">
             <img
-              src="/images/logo1.png"
+              src="/images/logo1.webp"
               alt="Propira — Your Local Property Expert"
+              decoding="async"
               className="h-9 sm:h-14 w-auto object-contain"
             />
           </Link>

@@ -98,6 +98,8 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
                     <img
                       src={proj.imageUrl}
                       alt={proj.name}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
                     />
                     <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-md bg-[#CE0000] text-white text-[11px] font-bold shadow-sm">
@@ -154,6 +156,8 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
                   <img
                     src={proj.imageUrl}
                     alt={proj.name}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
                   />
                   <span

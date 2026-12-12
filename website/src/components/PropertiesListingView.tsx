@@ -1,9 +1,6 @@
 import React from 'react';
-import Link from 'next/link';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
-import { PropertiesFilterBar } from '@/components/PropertiesFilterBar';
-import { PageHeroBanner } from '@/components/PageHeroBanner';
 import { PropertiesExplorerClient } from '@/components/PropertiesExplorerClient';
 import { fetchPublicPropertiesPaged } from '@/lib/api';
 
@@ -12,6 +9,7 @@ interface PropertiesListingViewProps {
   lookingType?: number;
   lookingSubcatType?: number;
   featured?: boolean;
+  sort?: 'featured' | 'newest' | 'price_asc' | 'price_desc';
   search?: string;
   activeType?: string;
   activeCategory?: string;
@@ -28,63 +26,28 @@ export async function PropertiesListingView({
   lookingType,
   lookingSubcatType,
   featured,
+  sort,
   search,
-  activeType,
-  activeCategory,
-  activeSubcat,
-  badge = 'Verified Alwar Inventory',
   title = 'Properties in',
   highlight = 'Alwar',
-  breadcrumbs = [{ label: 'Home', href: '/' }, { label: 'Properties' }],
-  basePath = '/properties',
 }: PropertiesListingViewProps) {
   const { items, total } = await fetchPublicPropertiesPaged({
     property_type: propertyType,
     looking_type: lookingType,
     looking_subcat_type: lookingSubcatType,
     featured,
+    sort,
     search,
     limit: 12,
     offset: 0,
   });
 
-  const hasFilters = Boolean(
-    search || propertyType || lookingType || lookingSubcatType || featured || basePath !== '/properties'
-  );
+  const heading = search ? `Results for “${search}” in ${highlight}` : `${title} ${highlight}`.trim();
 
   return (
     <>
       <Navbar />
       <main className="flex-1 bg-[#F7F7F8]">
-        <PageHeroBanner
-          breadcrumbs={breadcrumbs}
-          badge={badge}
-          title={search ? `Results for “${search}” in` : title}
-          highlight={highlight}
-          subtitle={`Showing ${total} verified listings${search ? ` matching “${search}”` : ''}`}
-        >
-          <div className="hidden lg:block bg-white/95 backdrop-blur-md rounded-2xl p-4 sm:p-5 text-slate-900 shadow-xl border border-white/60">
-            {hasFilters && (
-              <div className="flex justify-end mb-2">
-                <Link
-                  href="/properties"
-                  className="text-xs font-bold text-[#E11D2E] hover:underline"
-                >
-                  Clear All Filters
-                </Link>
-              </div>
-            )}
-
-            <PropertiesFilterBar
-              initialSearch={search || ''}
-              activeType={activeType}
-              activeCategory={activeCategory}
-              activeSubcat={activeSubcat}
-              basePath={basePath}
-            />
-          </div>
-        </PageHeroBanner>
-
         <PropertiesExplorerClient
           initialItems={items}
           initialTotal={total}
@@ -92,7 +55,9 @@ export async function PropertiesListingView({
           initialLookingType={lookingType}
           initialSubcatType={lookingSubcatType}
           initialFeatured={featured}
+          initialSort={sort}
           initialSearch={search || ''}
+          heading={heading}
         />
       </main>
       <Footer />

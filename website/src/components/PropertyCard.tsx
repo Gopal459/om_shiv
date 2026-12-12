@@ -32,7 +32,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
         : 'bg-[#CE0000] text-white';
 
   return (
-    <article className="group bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col">
+    <article className="h-full w-full group bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col">
       {/* Image Slider / Hidden Placeholder */}
       <div className="relative h-48 bg-slate-100 overflow-hidden">
         <PropertyImageSlider
@@ -91,7 +91,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
           <span className="truncate">{property.location || 'Alwar, Rajasthan'}</span>
         </p>
 
-        <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-slate-600">
+        <div className="mt-auto pt-3 border-t border-slate-100 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-slate-600">
           {property.noof_bhk > 0 && (
             <span className="inline-flex items-center gap-1">
               <BedDouble className="w-3.5 h-3.5 text-slate-400" />
@@ -111,6 +111,43 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
             </span>
           )}
         </div>
+
+        {property.property_type === 1 &&
+          (property.security_deposit ||
+            (property.rentalallow_forid && property.rentalallow_forid !== '0') ||
+            property.available_from ||
+            property.pets_allowed ||
+            property.non_veg_allowed) && (
+            <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap gap-1 text-[9.5px] leading-tight font-bold">
+              {property.security_deposit && (
+                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                  Dep: {property.security_deposit}
+                </span>
+              )}
+              {property.rentalallow_forid && property.rentalallow_forid !== '0' && (
+                <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">
+                  {property.rentalallow_forid.includes('Family') && property.rentalallow_forid.includes('Bachelor')
+                    ? 'Family / Bachelor'
+                    : property.rentalallow_forid}
+                </span>
+              )}
+              {property.available_from && (
+                <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                  Avail: {property.available_from}
+                </span>
+              )}
+              {property.pets_allowed && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800">
+                  Pets: {property.pets_allowed}
+                </span>
+              )}
+              {property.non_veg_allowed && (
+                <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700">
+                  Non-Veg: {property.non_veg_allowed}
+                </span>
+              )}
+            </div>
+          )}
       </Link>
     </article>
   );

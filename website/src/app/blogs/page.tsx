@@ -34,8 +34,9 @@ export default async function BlogsPage({ searchParams }: BlogsPageProps) {
         {/* Hero Banner matching About Us */}
         <section className="relative overflow-hidden bg-[#1E1E1E] text-white">
           <img
-            src="/images/hero-alwar-palace.jpg"
+            src="/images/hero-alwar-palace.webp"
             alt="Alwar Real Estate Blogs & Insights"
+            decoding="async"
             className="absolute inset-0 w-full h-full object-cover opacity-25"
           />
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-18 animate-fade-up">

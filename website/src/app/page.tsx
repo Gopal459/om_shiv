@@ -19,6 +19,8 @@ import {
 } from '@/lib/api';
 import { DUMMY_FEATURED_PROPERTIES, DUMMY_LATEST_PROPERTIES } from '@/data/dummyData';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
   title: "Propira.com — Find, Buy, Rent & Invest Properties in Alwar",
   description:
@@ -28,8 +30,8 @@ export const metadata: Metadata = {
 export default async function HomePage() {
   const [projects, featuredProps, latestProps, testimonials, blogs] = await Promise.all([
     fetchPublicProjects(),
-    fetchPublicProperties({ featured: true, limit: 8 }),
-    fetchPublicProperties({ limit: 8 }),
+    fetchPublicProperties({ featured: true, sort: 'newest', limit: 15 }),
+    fetchPublicProperties({ sort: 'newest', limit: 15 }),
     fetchPublicTestimonials(),
     fetchPublicBlogs(5),
   ]);
@@ -68,7 +70,7 @@ export default async function HomePage() {
           titlePrefix="Latest Properties"
           titleHighlight=""
           viewAllLabel="View All"
-          viewAllHref="/properties"
+          viewAllHref="/properties?sort=newest"
           properties={latestList}
         />
         <PropertyCarouselSection

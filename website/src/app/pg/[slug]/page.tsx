@@ -12,7 +12,17 @@ export async function generateMetadata({
   const { slug } = await params;
   const preset = PG_CATEGORY_PRESETS[slug];
   if (!preset) return { title: 'PG & Co-Living in Alwar | Propira.com' };
-  return { title: preset.metaTitle, description: preset.metaDescription };
+  return {
+    title: preset.metaTitle,
+    description: preset.metaDescription,
+    alternates: { canonical: `/pg/${slug}` },
+    openGraph: {
+      title: preset.metaTitle,
+      description: preset.metaDescription,
+      url: `/pg/${slug}`,
+      images: [{ url: '/images/hero-alwar-palace.jpg', alt: preset.metaTitle }],
+    },
+  };
 }
 
 export default async function PgCategoryPage({

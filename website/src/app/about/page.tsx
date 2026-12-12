@@ -108,8 +108,9 @@ export default async function AboutPage() {
         {/* Hero Banner */}
         <section className="relative overflow-hidden bg-[#1E1E1E] text-white">
           <img
-            src="/images/hero-alwar-palace.jpg"
+            src="/images/hero-alwar-palace.webp"
             alt="Alwar City Heritage"
+            decoding="async"
             className="absolute inset-0 w-full h-full object-cover opacity-25"
           />
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-14 sm:py-20 animate-fade-up">

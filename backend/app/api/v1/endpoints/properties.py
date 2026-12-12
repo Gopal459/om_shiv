@@ -1,10 +1,12 @@
 from typing import Dict, Any, Optional
 import os
 import uuid
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.properties import Property
 from app.repositories import property_repo
@@ -39,6 +41,196 @@ async def upload_property_image(
 ) -> Dict[str, Any]:
     """Uploads a property image, optimizes to WebP KB, and stores in R2 object storage (or local fallback)."""
     return await optimize_and_store_property_image(file)
+
+
+@router.get("/properties/geocode/autocomplete", status_code=status.HTTP_200_OK)
+async def geocode_address_autocomplete(
+    q: str = Query(..., min_length=2, description="Address or locality search query"),
+) -> Dict[str, Any]:
+    """Autocomplete Indian addresses via Google Places API (with Nominatim fallback if key unset)."""
+    query = q.strip()
+    api_key = (settings.GOOGLE_MAPS_API_KEY or "").strip()
+    async with httpx.AsyncClient(timeout=6.0) as client:
+        if api_key:
+            try:
+                res = await client.get(
+                    "https://maps.googleapis.com/maps/api/place/autocomplete/json",
+                    params={
+                        "input": query,
+                        "components": "country:in",
+                        "key": api_key,
+                    },
+                )
+                data = res.json()
+                if data.get("status") in ("OK", "ZERO_RESULTS"):
+                    return {
+                        "provider": "google",
+                        "suggestions": [
+                            {
+                                "description": p.get("description", ""),
+                                "place_id": p.get("place_id", ""),
+                            }
+                            for p in data.get("predictions", [])[:6]
+                        ],
+                    }
+            except Exception:
+                pass
+
+        # Fallback: OpenStreetMap Nominatim
+        try:
+            res = await client.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={
+                    "q": query,
+                    "format": "json",
+                    "addressdetails": 1,
+                    "countrycodes": "in",
+                    "limit": 6,
+                },
+                headers={"User-Agent": "PropiraCRM/1.0"},
+            )
+            items = res.json() if res.status_code == 200 else []
+            return {
+                "provider": "nominatim",
+                "suggestions": [
+                    {
+                        "description": it.get("display_name", ""),
+                        "place_id": "",
+                        "lat": str(it.get("lat", "")),
+                        "lng": str(it.get("lon", "")),
+                        "address": it.get("address") or {},
+                    }
+                    for it in items
+                    if isinstance(it, dict)
+                ],
+            }
+        except Exception:
+            return {"provider": "none", "suggestions": []}
+
+
+@router.get("/properties/geocode/resolve", status_code=status.HTTP_200_OK)
+async def geocode_resolve_address(
+    place_id: Optional[str] = Query(None, description="Google Place ID"),
+    address: Optional[str] = Query(None, description="Address string to geocode"),
+) -> Dict[str, Any]:
+    """Resolve an address or Google Place ID into formatted address, lat, lng, city, state, pincode."""
+    api_key = (settings.GOOGLE_MAPS_API_KEY or "").strip()
+    async with httpx.AsyncClient(timeout=6.0) as client:
+        if api_key and place_id:
+            try:
+                res = await client.get(
+                    "https://maps.googleapis.com/maps/api/place/details/json",
+                    params={
+                        "place_id": place_id,
+                        "fields": "formatted_address,geometry,address_components",
+                        "key": api_key,
+                    },
+                )
+                data = res.json()
+                result = data.get("result") or {}
+                loc = (result.get("geometry") or {}).get("location") or {}
+                if loc.get("lat") is not None and loc.get("lng") is not None:
+                    comp_map = {}
+                    for c in result.get("address_components") or []:
+                        for t in c.get("types") or []:
+                            comp_map[t] = c.get("long_name", "")
+                    return {
+                        "provider": "google",
+                        "formatted_address": result.get("formatted_address", address or ""),
+                        "lat": f"{float(loc['lat']):.6f}",
+                        "lng": f"{float(loc['lng']):.6f}",
+                        "city": comp_map.get("locality") or comp_map.get("administrative_area_level_2") or "",
+                        "state": comp_map.get("administrative_area_level_1") or "",
+                        "pincode": comp_map.get("postal_code") or "",
+                        "landmark": (
+                            comp_map.get("sublocality_level_1")
+                            or comp_map.get("sublocality")
+                            or comp_map.get("neighborhood")
+                            or comp_map.get("route")
+                            or comp_map.get("point_of_interest")
+                            or ""
+                        ),
+                    }
+            except Exception:
+                pass
+
+        if api_key and address:
+            try:
+                res = await client.get(
+                    "https://maps.googleapis.com/maps/api/geocode/json",
+                    params={"address": address.strip(), "region": "in", "key": api_key},
+                )
+                data = res.json()
+                first = (data.get("results") or [None])[0]
+                if first:
+                    loc = (first.get("geometry") or {}).get("location") or {}
+                    comp_map = {}
+                    for c in first.get("address_components") or []:
+                        for t in c.get("types") or []:
+                            comp_map[t] = c.get("long_name", "")
+                    return {
+                        "provider": "google",
+                        "formatted_address": first.get("formatted_address", address.strip()),
+                        "lat": f"{float(loc['lat']):.6f}",
+                        "lng": f"{float(loc['lng']):.6f}",
+                        "city": comp_map.get("locality") or comp_map.get("administrative_area_level_2") or "",
+                        "state": comp_map.get("administrative_area_level_1") or "",
+                        "pincode": comp_map.get("postal_code") or "",
+                        "landmark": (
+                            comp_map.get("sublocality_level_1")
+                            or comp_map.get("sublocality")
+                            or comp_map.get("neighborhood")
+                            or comp_map.get("route")
+                            or comp_map.get("point_of_interest")
+                            or ""
+                        ),
+                    }
+            except Exception:
+                pass
+
+        if address:
+            candidates = [address.strip()]
+            first_part = address.split(",")[0].strip()
+            if first_part and first_part != address.strip():
+                candidates.append(f"{first_part}, Alwar, India")
+            for cand in candidates:
+                try:
+                    res = await client.get(
+                        "https://nominatim.openstreetmap.org/search",
+                        params={
+                            "q": cand,
+                            "format": "json",
+                            "addressdetails": 1,
+                            "countrycodes": "in",
+                            "limit": 1,
+                        },
+                        headers={"User-Agent": "PropiraCRM/1.0"},
+                    )
+                    items = res.json() if res.status_code == 200 else []
+                    if items:
+                        first = items[0]
+                        addr = first.get("address") or {}
+                        return {
+                            "provider": "nominatim",
+                            "formatted_address": first.get("display_name", address.strip()),
+                            "lat": f"{float(first['lat']):.6f}",
+                            "lng": f"{float(first['lon']):.6f}",
+                            "city": addr.get("city") or addr.get("town") or addr.get("state_district") or "",
+                            "state": addr.get("state") or "",
+                            "pincode": addr.get("postcode") or "",
+                            "landmark": (
+                                addr.get("neighbourhood")
+                                or addr.get("suburb")
+                                or addr.get("road")
+                                or addr.get("quarter")
+                                or addr.get("city_district")
+                                or ""
+                            ),
+                        }
+                except Exception:
+                    pass
+
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Could not resolve address coordinates.")
 
 
 @router.get("/properties/hub", response_model=TblPropertyHubListResponse, status_code=status.HTTP_200_OK)

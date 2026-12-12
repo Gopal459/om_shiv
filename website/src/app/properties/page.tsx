@@ -15,6 +15,7 @@ interface PropertiesPageProps {
     subcat?: string;
     search?: string;
     featured?: string;
+    sort?: string;
   }>;
 }
 
@@ -25,6 +26,10 @@ export default async function PropertiesPage({ searchParams }: PropertiesPagePro
   const lookingType = sp.category ? Number(sp.category) : undefined;
   const lookingSubcatType = sp.subcat ? Number(sp.subcat) : undefined;
   const featured = sp.featured === '1';
+  const sort =
+    sp.sort === 'newest' || sp.sort === 'price_asc' || sp.sort === 'price_desc' || sp.sort === 'featured'
+      ? sp.sort
+      : undefined;
 
   return (
     <PropertiesListingView
@@ -32,6 +37,7 @@ export default async function PropertiesPage({ searchParams }: PropertiesPagePro
       lookingType={lookingType}
       lookingSubcatType={lookingSubcatType}
       featured={featured}
+      sort={sort}
       search={sp.search}
       activeType={sp.type}
       activeCategory={sp.category}

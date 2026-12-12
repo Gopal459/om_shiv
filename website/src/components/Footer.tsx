@@ -40,8 +40,10 @@ export const Footer: React.FC = () => {
         <div className="col-span-full lg:col-span-3 space-y-3 sm:space-y-4">
           <Link href="/" className="inline-flex items-center bg-white rounded-xl px-3 py-1.5 shadow-sm">
             <img
-              src="/images/logo1.png"
+              src="/images/logo1.webp"
               alt="Propira — Your Local Property Expert"
+              loading="lazy"
+              decoding="async"
               className="h-10 w-auto object-contain"
             />
           </Link>
