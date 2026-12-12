@@ -20,7 +20,7 @@ DEFAULT_ROLES: List[Dict[str, Any]] = [
         "name": "Super Administrator",
         "dept": "MANAGEMENT",
         "permissions": {
-            "website_forms": ["view", "call_log", "reschedule", "status_lock", "transfer", "convert", "export"],
+            "website_forms": ["menu_callbacks", "menu_problems", "menu_inquiries", "view", "call_log", "reschedule", "status_lock", "transfer", "convert", "convert_inquiry", "export"],
             "leads": ["view_all", "create", "call_log", "whatsapp", "follow_up", "edit_stage", "reassign", "link_property", "convert_inquiries", "delete"],
             "opportunities": ["view_all", "create", "call_user", "reschedule", "edit", "transfer", "export", "delete"],
             "properties": ["view_all", "post_listing", "verify", "approve_reject", "recycle_bin"],

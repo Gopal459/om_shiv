@@ -6,6 +6,7 @@ import { AuthProvider } from '@/context/AuthContext';
 import { FloatingCallbackWidget } from '@/components/FloatingCallbackWidget';
 import { FloatingDocsAIButton } from '@/components/FloatingDocsAIButton';
 import { FloatingWhatsAppButton } from '@/components/FloatingWhatsAppButton';
+import { MobileStickyBar } from '@/components/MobileStickyBar';
 import { CookieConsentBanner } from '@/components/CookieConsentBanner';
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -64,13 +65,14 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${plusJakarta.variable} ${inter.variable}`}>
-      <body className="antialiased min-h-screen flex flex-col bg-white text-slate-900">
+      <body className="antialiased min-h-screen flex flex-col bg-white text-slate-900 pb-12 md:pb-0">
         <AuthProvider>
           <WishlistProvider>
             {children}
             <FloatingDocsAIButton />
             <FloatingWhatsAppButton />
             <FloatingCallbackWidget />
+            <MobileStickyBar />
             <CookieConsentBanner />
           </WishlistProvider>
         </AuthProvider>

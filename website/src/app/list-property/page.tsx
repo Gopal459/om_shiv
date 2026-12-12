@@ -21,7 +21,7 @@ export default function ListPropertyPage() {
           badge="100% Free Property Listing"
           title="List Your Property on"
           highlight="Propira.com"
-          subtitle="Reach 2,500+ active buyers, tenants, and investors across Alwar, Tapukara, RIICO, Neemrana, and Bhiwadi."
+          subtitle="Connect directly with verified buyers and tenants across Alwar, Tapukara, RIICO, Neemrana, and Bhiwadi. Free listing!"
         />
 
         <section className="max-w-6xl mx-auto px-4 sm:px-6 py-10">

@@ -18,7 +18,7 @@ export function FloatingWhatsAppButton() {
       rel="noopener noreferrer"
       aria-label="Chat with Propira on WhatsApp"
       title="Chat with us on WhatsApp"
-      className="fixed bottom-5 left-5 z-40 group inline-flex items-center gap-2 rounded-full bg-[#25D366] hover:bg-[#1EBE5D] text-white px-4 py-3 shadow-lg shadow-[#25D366]/30 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl"
+      className="hidden md:inline-flex fixed bottom-20 right-5 z-40 group items-center gap-2 rounded-full bg-[#25D366] hover:bg-[#1EBE5D] text-white px-3.5 py-2.5 shadow-lg shadow-[#25D366]/30 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl"
     >
       <svg
         viewBox="0 0 32 32"

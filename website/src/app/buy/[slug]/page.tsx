@@ -12,7 +12,17 @@ export async function generateMetadata({
   const { slug } = await params;
   const preset = BUY_CATEGORY_PRESETS[slug];
   if (!preset) return { title: 'Buy Properties in Alwar | Propira.com' };
-  return { title: preset.metaTitle, description: preset.metaDescription };
+  return {
+    title: preset.metaTitle,
+    description: preset.metaDescription,
+    alternates: { canonical: `/buy/${slug}` },
+    openGraph: {
+      title: preset.metaTitle,
+      description: preset.metaDescription,
+      url: `/buy/${slug}`,
+      images: [{ url: '/images/hero-alwar-palace.jpg', alt: preset.metaTitle }],
+    },
+  };
 }
 
 export default async function BuyCategoryPage({

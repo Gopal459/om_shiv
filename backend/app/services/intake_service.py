@@ -205,7 +205,7 @@ class IntakeService:
                 action_type="REPEAT_INQUIRY",
                 outcome="Existing Request Updated",
                 note=f"Repeat inquiry for {property_label} via source {clean_source}; existing request updated (first-recorded owner preserved)",
-                logged_by="SYSTEM",
+                logged_by=None,
             )
             db.add(activity)
             db.add(
@@ -310,7 +310,7 @@ class IntakeService:
             action_type="INTAKE",
             outcome="Lead Ingested",
             note=f"New inbound lead created via {clean_source}",
-            logged_by="SYSTEM",
+            logged_by=None,
         )
         db.add(activity)
         db.add(

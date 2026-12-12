@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { getStoredUser, hasAnyPermission, isSuperAdmin } from '../utils/permissions';
+import { canAccessSubItem, getStoredUser, hasAnyPermission, isSuperAdmin } from '../utils/permissions';
 import {
   AlertCircle,
   AlertTriangle,
@@ -41,6 +41,7 @@ import {
   authHeaders,
 } from '../types/websiteForms';
 import ReportProblemPanel from '../components/website-forms/ReportProblemPanel';
+import { WebsiteInquiriesPanel } from '../components/website-forms/WebsiteInquiriesPanel';
 
 type ModalKind =
   | 'reschedule'
@@ -114,10 +115,10 @@ function getStatusMeta(code: number) {
 export const WebsiteFormsHub: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const modeParam = (searchParams.get('tab') || 'callbacks').toLowerCase();
-  const activeMode: 'callbacks' | 'problems' =
-    modeParam === 'problems' ? 'problems' : 'callbacks';
+  const activeMode: 'callbacks' | 'inquiries' | 'problems' =
+    modeParam === 'problems' ? 'problems' : modeParam === 'inquiries' ? 'inquiries' : 'callbacks';
 
-  const setMode = (mode: 'callbacks' | 'problems') => {
+  const setMode = (mode: 'callbacks' | 'inquiries' | 'problems') => {
     setSearchParams({ tab: mode }, { replace: true });
   };
 
@@ -857,30 +858,48 @@ export const WebsiteFormsHub: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             {/* Mode Switcher Pills */}
             <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700">
-              <button
-                type="button"
-                onClick={() => setMode('callbacks')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  activeMode === 'callbacks'
-                    ? 'bg-[#CE0000] hover:bg-[#A60000] text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <PhoneCall className="w-3.5 h-3.5" />
-                Request A Callback
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('problems')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  activeMode === 'problems'
-                    ? 'bg-[#CE0000] hover:bg-[#A60000] text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <AlertTriangle className="w-3.5 h-3.5" />
-                Report A Problem
-              </button>
+              {canAccessSubItem(getStoredUser(), 'WEBSITE_FORMS', '/website-forms?tab=callbacks') && (
+                <button
+                  type="button"
+                  onClick={() => setMode('callbacks')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    activeMode === 'callbacks'
+                      ? 'bg-[#CE0000] hover:bg-[#A60000] text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <PhoneCall className="w-3.5 h-3.5" />
+                  Request A Callback
+                </button>
+              )}
+              {canAccessSubItem(getStoredUser(), 'WEBSITE_FORMS', '/website-forms?tab=problems') && (
+                <button
+                  type="button"
+                  onClick={() => setMode('problems')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    activeMode === 'problems'
+                      ? 'bg-[#CE0000] hover:bg-[#A60000] text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  Report A Problem
+                </button>
+              )}
+              {canAccessSubItem(getStoredUser(), 'WEBSITE_FORMS', '/website-forms?tab=inquiries') && (
+                <button
+                  type="button"
+                  onClick={() => setMode('inquiries')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    activeMode === 'inquiries'
+                      ? 'bg-[#CE0000] hover:bg-[#A60000] text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  Inquiries
+                </button>
+              )}
             </div>
 
             {activeMode === 'callbacks' && (
@@ -995,6 +1014,14 @@ export const WebsiteFormsHub: React.FC = () => {
       {/* Mode Content */}
       {activeMode === 'problems' ? (
         <ReportProblemPanel assignees={assignees} />
+      ) : activeMode === 'inquiries' ? (
+        canAccessSubItem(getStoredUser(), 'WEBSITE_FORMS', '/website-forms?tab=inquiries') ? (
+          <WebsiteInquiriesPanel assignees={assignees} />
+        ) : (
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center text-xs font-semibold text-slate-500">
+            You do not have permission to view Website Inquiries.
+          </div>
+        )
       ) : (
         <div className="flex flex-col lg:flex-row gap-4 items-start">
           {/* LEFT PANEL (~360px): Search, Sort, Order, Callback Cards */}

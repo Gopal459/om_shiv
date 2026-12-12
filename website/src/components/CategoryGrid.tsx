@@ -58,19 +58,19 @@ const CATEGORIES = [
 export const CategoryGrid: React.FC = () => {
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 -mt-4 relative z-10">
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+      <div className="flex overflow-x-auto scrollbar-hide gap-2.5 pb-1 sm:pb-0 sm:grid sm:grid-cols-4 lg:grid-cols-7 sm:gap-3">
         {CATEGORIES.map((cat) => {
           const Icon = cat.icon;
           return (
             <Link
               key={cat.label}
               href={cat.href}
-              className="group bg-white rounded-xl border border-slate-200/80 hover:border-[#CE0000]/40 p-4 flex flex-col items-center text-center shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300"
+              className="group shrink-0 w-28 sm:w-auto bg-white rounded-xl border border-slate-200/80 hover:border-[#CE0000]/40 p-3 sm:p-4 flex flex-col items-center text-center shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300"
             >
-              <div className="w-11 h-11 rounded-xl bg-[#F7F7F8] group-hover:bg-[#CE0000]/10 flex items-center justify-center mb-2.5 transition-colors">
-                <Icon className={`w-5 h-5 ${cat.color}`} />
+              <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#F7F7F8] group-hover:bg-[#CE0000]/10 flex items-center justify-center mb-2 transition-colors">
+                <Icon className={`w-4 h-4 sm:w-5 sm:h-5 ${cat.color}`} />
               </div>
-              <span className="text-xs font-bold text-slate-800 group-hover:text-[#CE0000] leading-snug">
+              <span className="text-[11px] sm:text-xs font-bold text-slate-800 group-hover:text-[#CE0000] leading-snug">
                 {cat.label}
               </span>
             </Link>

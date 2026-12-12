@@ -95,26 +95,6 @@ export const ProjectImageSlider: React.FC<{
             </button>
           </div>
         </div>
-
-        {/* Clickable Thumbnail Strip */}
-        {safeImages.length > 1 && (
-          <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
-            {safeImages.map((img, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setCurrentIdx(idx)}
-                className={`relative w-24 h-16 rounded-xl overflow-hidden border-2 shrink-0 bg-slate-100 cursor-pointer transition-all ${
-                  idx === currentIdx
-                    ? 'border-[#E11D2E] ring-2 ring-[#E11D2E]/25'
-                    : 'border-slate-200 opacity-75 hover:opacity-100'
-                }`}
-              >
-                <img src={img} alt={`${projectName} thumb ${idx + 1}`} className="w-full h-full object-cover" />
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* Fullscreen Lightbox Slider Modal */}

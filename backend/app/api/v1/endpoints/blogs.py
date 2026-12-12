@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.api.v1.endpoints.callbacks import get_current_employee
 from app.services.blog_service import BlogService
 from app.services.ai_blog_service import AIBlogGeneratorService
 from app.schemas.blog_schemas import (
@@ -73,7 +74,7 @@ def _format_blog_response(blog: Any, categories_map: Dict[int, str] = {}, tags_m
 
 
 # ==================== AI Blog Generator Agent ====================
-@router.post("/ai-generate", response_model=AIBlogGenerateResponse, status_code=status.HTTP_200_OK)
+@router.post("/ai-generate", response_model=AIBlogGenerateResponse, status_code=status.HTTP_200_OK, dependencies=[Depends(get_current_employee)])
 async def generate_blog_with_ai(
     req: AIBlogGenerateRequest,
 ) -> AIBlogGenerateResponse:
@@ -82,7 +83,7 @@ async def generate_blog_with_ai(
 
 
 # ==================== Media Uploads ====================
-@router.post("/upload-image", status_code=status.HTTP_200_OK)
+@router.post("/upload-image", status_code=status.HTTP_200_OK, dependencies=[Depends(get_current_employee)])
 async def upload_blog_image(file: UploadFile = File(...)) -> Dict[str, Any]:
     """Uploads featured or body blog image to uploads/blogs/."""
     ext = os.path.splitext(file.filename or "")[1].lower()
@@ -123,7 +124,7 @@ async def list_blog_categories(
     return await service.list_categories(status=status_filter)
 
 
-@router.post("/meta/categories", response_model=BlogCategoryResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/meta/categories", response_model=BlogCategoryResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(get_current_employee)])
 async def create_blog_category(
     data: BlogCategoryCreate,
     db: AsyncSession = Depends(get_db),
@@ -132,7 +133,7 @@ async def create_blog_category(
     return await service.create_category(data)
 
 
-@router.put("/meta/categories/{cat_id}", response_model=BlogCategoryResponse)
+@router.put("/meta/categories/{cat_id}", response_model=BlogCategoryResponse, dependencies=[Depends(get_current_employee)])
 async def update_blog_category(
     cat_id: int,
     data: BlogCategoryUpdate,
@@ -145,7 +146,7 @@ async def update_blog_category(
     return cat
 
 
-@router.delete("/meta/categories/{cat_id}")
+@router.delete("/meta/categories/{cat_id}", dependencies=[Depends(get_current_employee)])
 async def delete_blog_category(
     cat_id: int,
     db: AsyncSession = Depends(get_db),
@@ -167,7 +168,7 @@ async def list_blog_tags(
     return await service.list_tags(status=status_filter)
 
 
-@router.post("/meta/tags", response_model=BlogTagResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/meta/tags", response_model=BlogTagResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(get_current_employee)])
 async def create_blog_tag(
     data: BlogTagCreate,
     db: AsyncSession = Depends(get_db),
@@ -176,7 +177,7 @@ async def create_blog_tag(
     return await service.create_tag(data)
 
 
-@router.delete("/meta/tags/{tag_id}")
+@router.delete("/meta/tags/{tag_id}", dependencies=[Depends(get_current_employee)])
 async def delete_blog_tag(
     tag_id: int,
     db: AsyncSession = Depends(get_db),
@@ -198,7 +199,7 @@ async def list_blog_authors(
     return await service.list_authors(status=status_filter)
 
 
-@router.post("/meta/authors", response_model=BlogAuthorResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/meta/authors", response_model=BlogAuthorResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(get_current_employee)])
 async def create_blog_author(
     data: BlogAuthorCreate,
     db: AsyncSession = Depends(get_db),
@@ -207,7 +208,7 @@ async def create_blog_author(
     return await service.create_author(data)
 
 
-@router.put("/meta/authors/{author_id}", response_model=BlogAuthorResponse)
+@router.put("/meta/authors/{author_id}", response_model=BlogAuthorResponse, dependencies=[Depends(get_current_employee)])
 async def update_blog_author(
     author_id: int,
     data: BlogAuthorUpdate,
@@ -220,7 +221,7 @@ async def update_blog_author(
     return author
 
 
-@router.delete("/meta/authors/{author_id}")
+@router.delete("/meta/authors/{author_id}", dependencies=[Depends(get_current_employee)])
 async def delete_blog_author(
     author_id: int,
     db: AsyncSession = Depends(get_db),
@@ -233,7 +234,7 @@ async def delete_blog_author(
 
 
 # ==================== Comments Moderation Queue ====================
-@router.get("/comments/moderation")
+@router.get("/comments/moderation", dependencies=[Depends(get_current_employee)])
 async def list_comments_for_moderation(
     status_filter: Optional[int] = Query(None, alias="status"),
     page: int = Query(1, ge=1),
@@ -251,7 +252,7 @@ async def list_comments_for_moderation(
     }
 
 
-@router.patch("/comments/{comm_id}/status")
+@router.patch("/comments/{comm_id}/status", dependencies=[Depends(get_current_employee)])
 async def moderate_comment_status(
     comm_id: int,
     body: Dict[str, int],
@@ -265,7 +266,7 @@ async def moderate_comment_status(
     return comment
 
 
-@router.delete("/comments/{comm_id}")
+@router.delete("/comments/{comm_id}", dependencies=[Depends(get_current_employee)])
 async def delete_comment(
     comm_id: int,
     db: AsyncSession = Depends(get_db),
@@ -316,7 +317,7 @@ async def list_blogs(
     }
 
 
-@router.post("", response_model=BlogResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=BlogResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(get_current_employee)])
 async def create_blog_article(
     data: BlogCreate,
     db: AsyncSession = Depends(get_db),
@@ -352,7 +353,7 @@ async def get_single_blog(
     return _format_blog_response(blog, cat_map, tag_map)
 
 
-@router.put("/{blog_id}", response_model=BlogResponse)
+@router.put("/{blog_id}", response_model=BlogResponse, dependencies=[Depends(get_current_employee)])
 async def update_blog_article(
     blog_id: int,
     data: BlogUpdate,
@@ -374,7 +375,7 @@ async def update_blog_article(
     return _format_blog_response(blog, cat_map, tag_map)
 
 
-@router.patch("/{blog_id}/toggle", response_model=BlogResponse)
+@router.patch("/{blog_id}/toggle", response_model=BlogResponse, dependencies=[Depends(get_current_employee)])
 async def toggle_blog_field(
     blog_id: int,
     body: BlogToggleRequest,
@@ -392,7 +393,7 @@ async def toggle_blog_field(
     return _format_blog_response(blog, cat_map, tag_map)
 
 
-@router.delete("/{blog_id}")
+@router.delete("/{blog_id}", dependencies=[Depends(get_current_employee)])
 async def delete_blog_article(
     blog_id: int,
     db: AsyncSession = Depends(get_db),
@@ -429,7 +430,7 @@ async def post_blog_comment(
 
 
 # ==================== Publish Blog to Facebook Page ====================
-@router.post("/{blog_id}/publish-facebook", status_code=status.HTTP_200_OK)
+@router.post("/{blog_id}/publish-facebook", status_code=status.HTTP_200_OK, dependencies=[Depends(get_current_employee)])
 async def publish_blog_to_facebook(
     blog_id: int,
     db: AsyncSession = Depends(get_db),

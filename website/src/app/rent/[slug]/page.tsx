@@ -12,7 +12,17 @@ export async function generateMetadata({
   const { slug } = await params;
   const preset = RENT_CATEGORY_PRESETS[slug];
   if (!preset) return { title: 'Properties for Rent in Alwar | Propira.com' };
-  return { title: preset.metaTitle, description: preset.metaDescription };
+  return {
+    title: preset.metaTitle,
+    description: preset.metaDescription,
+    alternates: { canonical: `/rent/${slug}` },
+    openGraph: {
+      title: preset.metaTitle,
+      description: preset.metaDescription,
+      url: `/rent/${slug}`,
+      images: [{ url: '/images/hero-alwar-palace.jpg', alt: preset.metaTitle }],
+    },
+  };
 }
 
 export default async function RentCategoryPage({

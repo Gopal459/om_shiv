@@ -948,10 +948,10 @@ class OpportunityService:
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail=f"Disqualified lead '{canonical_lead_id}' cannot be converted to an Opportunity.",
                     )
-                if tbl_lead.lead_status == 5 or (tbl_lead.property_id or 0) > 0:
+                if tbl_lead.lead_status == 5:
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"Closed/property-converted lead '{canonical_lead_id}' cannot be converted to an Opportunity.",
+                        detail=f"Closed/converted lead '{canonical_lead_id}' cannot be converted to an Opportunity.",
                     )
 
             if lead and (lead.stage or "").upper() in ("LOST", "WON"):

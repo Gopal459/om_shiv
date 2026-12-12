@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Camera,
@@ -8,11 +8,12 @@ import {
   Loader2,
   MapPin,
   MessageCircle,
+  Send,
   Sparkles,
   X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { API_BASE, parseApiError } from '@/lib/api';
+import { API_BASE, formatInrPrice, parseApiError } from '@/lib/api';
 
 const PURPOSE_OPTIONS = [
   { id: 2, label: 'Sale' },
@@ -35,11 +36,11 @@ const PROPERTY_TYPES_BY_CATEGORY: Record<
   1: [
     { id: 'res_apt', subcatId: 1, label: 'Apartment/Flat /Builder Floor' },
     { id: 'res_house', subcatId: 2, label: 'Independent House' },
-    { id: 'res_plot', subcatId: 4, label: 'Plot/Land' },
+    { id: 'res_plot', subcatId: 3, label: 'Plot/Land' },
   ],
   2: [
-    { id: 'com_shop', subcatId: 5, label: 'Shops/Showroom' },
-    { id: 'com_office', subcatId: 6, label: 'Office/Space' },
+    { id: 'com_shop', subcatId: 6, label: 'Shops/Showroom' },
+    { id: 'com_office', subcatId: 5, label: 'Office/Space' },
     { id: 'com_plot', subcatId: 7, label: 'Plot/Land' },
   ],
   3: [
@@ -47,8 +48,8 @@ const PROPERTY_TYPES_BY_CATEGORY: Record<
     { id: 'agr_farm', subcatId: 9, label: 'Farmhouse' },
   ],
   4: [
-    { id: 'ind_plot', subcatId: 10, label: 'Industrial Plot' },
-    { id: 'ind_wh', subcatId: 11, label: 'Warehouse' },
+    { id: 'ind_plot', subcatId: 11, label: 'Industrial Plot' },
+    { id: 'ind_wh', subcatId: 10, label: 'Warehouse' },
     { id: 'ind_cold', subcatId: 12, label: 'Cold Storage' },
     { id: 'ind_fact', subcatId: 13, label: 'Factory' },
   ],
@@ -153,24 +154,101 @@ const Label: React.FC<{ text: string; required?: boolean }> = ({ text, required 
   </label>
 );
 
+export interface EditablePropertyData {
+  property_id: number;
+  propertyid_no?: string;
+  property_type?: number;
+  looking_type?: number;
+  looking_subcat_type?: number;
+  project_name?: string | null;
+  city?: string | null;
+  locality?: string | null;
+  location?: string | null;
+  location_lat?: string | null;
+  location_long?: string | null;
+  expected_price?: number | null;
+  noof_bhk?: number | null;
+  baathroom?: number | null;
+  balcony?: number | null;
+  room?: number | null;
+  kitchen?: number | null;
+  noof_floors?: number | null;
+  property_which_floors?: string | null;
+  area?: string | null;
+  carpet_area?: string | null;
+  area_unit?: number | null;
+  furnished_type?: string | null;
+  flooring?: number | null;
+  facing?: number | null;
+  corner?: number | null;
+  property_ownership?: number | null;
+  transaction_type?: number | null;
+  possession_status?: number | null;
+  boundary?: number | null;
+  width_facing_road?: string | null;
+  shade?: string | null;
+  amenities?: string | null;
+  images?: string[] | string | null;
+  description?: string | null;
+  is_exclusive?: number | boolean | null;
+  hide_owner_phone?: number | boolean | null;
+  source_type?: number | null;
+  rentalallow_forid?: string | null;
+}
+
+function resolveInitialPropType(lookingType: number, subcatId: number): { propTypeId: string; subCategory: string } {
+  if (subcatId === 4) {
+    return { propTypeId: 'res_apt', subCategory: 'Builder Floor' };
+  }
+  const list = PROPERTY_TYPES_BY_CATEGORY[lookingType] || PROPERTY_TYPES_BY_CATEGORY[1];
+  const found = list.find((p) => p.subcatId === subcatId) || list[0];
+  const subList = SUBCATEGORIES_BY_PROP_TYPE[found.id];
+  return {
+    propTypeId: found.id,
+    subCategory: subList ? subList[0] : found.label,
+  };
+}
+
+const PROPIRA_DRAFT_KEY = 'propira_post_property_draft_v1';
+
 export const PostPropertyWizard: React.FC<{
   onCompleted?: (refCode?: string) => void;
   onViewMyProperties?: () => void;
-}> = ({ onCompleted, onViewMyProperties }) => {
-  const { user, loginSuccess, addListing } = useAuth();
+  editProperty?: EditablePropertyData | null;
+  onCancelEdit?: () => void;
+}> = ({ onCompleted, onViewMyProperties, editProperty, onCancelEdit }) => {
+  const { user, token, loginSuccess, addListing } = useAuth();
+  const isEditMode = Boolean(editProperty);
 
-  const [step, setStep] = useState<'step1' | 'otp' | 'step2' | 'done'>('step1');
+  const initialCat = editProperty ? (editProperty.property_type === 3 ? 1 : Number(editProperty.looking_type) || 1) : 1;
+  const initialResolved = editProperty
+    ? resolveInitialPropType(initialCat, Number(editProperty.looking_subcat_type) || 1)
+    : { propTypeId: 'res_apt', subCategory: 'Apartment' };
+
+  const initialImages = (() => {
+    if (!editProperty?.images) return [];
+    const arr = Array.isArray(editProperty.images)
+      ? editProperty.images
+      : String(editProperty.images).split(',').map((s) => s.trim()).filter(Boolean);
+    return arr.map((url) => ({ url, preview: url, sizeKb: 0, format: 'saved', storage: 'server' }));
+  })();
+
+  const [step, setStep] = useState<'step1' | 'otp' | 'step2' | 'step3' | 'done'>(
+    editProperty ? 'step2' : 'step1'
+  );
+  const [hasDraft, setHasDraft] = useState(false);
+  const [draftHydrated, setDraftHydrated] = useState(isEditMode);
 
   // Step 1 state
-  const [purpose, setPurpose] = useState<number>(2);
-  const [category, setCategory] = useState<number>(1);
-  const [propTypeId, setPropTypeId] = useState<string>('res_apt');
-  const [subCategory, setSubCategory] = useState<string>('Apartment');
-  const [isExclusive, setIsExclusive] = useState<boolean>(true);
-  const [agreeTerms, setAgreeTerms] = useState<boolean>(false);
+  const [purpose, setPurpose] = useState<number>(editProperty?.property_type || 2);
+  const [category, setCategory] = useState<number>(initialCat);
+  const [propTypeId, setPropTypeId] = useState<string>(initialResolved.propTypeId);
+  const [subCategory, setSubCategory] = useState<string>(initialResolved.subCategory);
+  const [isExclusive, setIsExclusive] = useState<boolean>(Boolean(editProperty?.is_exclusive));
+  const [agreeTerms, setAgreeTerms] = useState<boolean>(Boolean(editProperty));
   const [whatsappConsent, setWhatsappConsent] = useState<boolean>(false);
-  const [hideOwnerPhone, setHideOwnerPhone] = useState<boolean>(false);
-  const [isAssociateListing, setIsAssociateListing] = useState<boolean>(false);
+  const [hideOwnerPhone, setHideOwnerPhone] = useState<boolean>(Boolean(editProperty?.hide_owner_phone));
+  const [sourceType, setSourceType] = useState<number>(Number(editProperty?.source_type) || 2); // 2=Owner, 1=Agent, 3=Builder
 
   // Guest OTP Gate
   const [guestName, setGuestName] = useState('');
@@ -180,50 +258,189 @@ export const PostPropertyWizard: React.FC<{
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
 
   // Step 2 dynamic details
-  const [projectName, setProjectName] = useState('');
-  const [city, setCity] = useState('Alwar');
-  const [locality, setLocality] = useState('');
-  const [lat, setLat] = useState('');
-  const [lng, setLng] = useState('');
-  const [expectedPrice, setExpectedPrice] = useState('');
-  const [bhk, setBhk] = useState('2');
-  const [rooms, setRooms] = useState('3');
-  const [kitchen, setKitchen] = useState('1');
-  const [bathrooms, setBathrooms] = useState('2');
-  const [balconies, setBalconies] = useState('1');
-  const [totalFloors, setTotalFloors] = useState('4');
-  const [floorNo, setFloorNo] = useState('1');
-  const [superArea, setSuperArea] = useState('');
-  const [carpetArea, setCarpetArea] = useState('');
-  const [areaUnit, setAreaUnit] = useState('1');
-  const [furnishing, setFurnishing] = useState('Semi-Furnished');
-  const [flooring, setFlooring] = useState('1');
-  const [facing, setFacing] = useState('1');
-  const [corner, setCorner] = useState('0');
-  const [ownership, setOwnership] = useState('2');
-  const [transactionType, setTransactionType] = useState('2');
-  const [possession, setPossession] = useState('1');
+  const [projectName, setProjectName] = useState(editProperty?.project_name || '');
+  const [city, setCity] = useState(editProperty?.city || 'Alwar');
+  const [locality, setLocality] = useState(editProperty?.locality || '');
+  const [lat, setLat] = useState(editProperty?.location_lat || '');
+  const [lng, setLng] = useState(editProperty?.location_long || '');
+  const [expectedPrice, setExpectedPrice] = useState(
+    editProperty?.expected_price ? String(editProperty.expected_price) : ''
+  );
+  const [bhk, setBhk] = useState(editProperty?.noof_bhk ? String(editProperty.noof_bhk) : '2');
+  const [rooms, setRooms] = useState(editProperty?.room ? String(editProperty.room) : '3');
+  const [kitchen, setKitchen] = useState(editProperty?.kitchen ? String(editProperty.kitchen) : '1');
+  const [bathrooms, setBathrooms] = useState(editProperty?.baathroom ? String(editProperty.baathroom) : '2');
+  const [balconies, setBalconies] = useState(editProperty?.balcony ? String(editProperty.balcony) : '1');
+  const [totalFloors, setTotalFloors] = useState(editProperty?.noof_floors ? String(editProperty.noof_floors) : '4');
+  const [floorNo, setFloorNo] = useState(editProperty?.property_which_floors || '1');
+  const [superArea, setSuperArea] = useState(editProperty?.area && editProperty.area !== '0' ? String(editProperty.area) : '');
+  const [carpetArea, setCarpetArea] = useState(
+    editProperty?.carpet_area && editProperty.carpet_area !== '0' ? String(editProperty.carpet_area) : ''
+  );
+  const [areaUnit, setAreaUnit] = useState(editProperty?.area_unit ? String(editProperty.area_unit) : '1');
+  const [furnishing, setFurnishing] = useState(
+    editProperty?.furnished_type && editProperty.furnished_type !== '0' ? editProperty.furnished_type : 'Semi-Furnished'
+  );
+  const [flooring, setFlooring] = useState(editProperty?.flooring ? String(editProperty.flooring) : '1');
+  const [facing, setFacing] = useState(editProperty?.facing ? String(editProperty.facing) : '1');
+  const [corner, setCorner] = useState(editProperty?.corner ? String(editProperty.corner) : '0');
+  const [ownership, setOwnership] = useState(
+    editProperty?.property_ownership ? String(editProperty.property_ownership) : '2'
+  );
+  const [transactionType, setTransactionType] = useState(
+    editProperty?.transaction_type ? String(editProperty.transaction_type) : '2'
+  );
+  const [possession, setPossession] = useState(
+    editProperty?.possession_status ? String(editProperty.possession_status) : '1'
+  );
   const [dimensions, setDimensions] = useState('');
-  const [boundary, setBoundary] = useState('1');
-  const [roadWidth, setRoadWidth] = useState('30');
-  const [shed, setShed] = useState('Yes');
+  const [boundary, setBoundary] = useState(editProperty?.boundary ? String(editProperty.boundary) : '1');
+  const [roadWidth, setRoadWidth] = useState(
+    editProperty?.width_facing_road && editProperty.width_facing_road !== '0' ? String(editProperty.width_facing_road) : '30'
+  );
+  const [shed, setShed] = useState(editProperty?.shade || 'Yes');
   const [storageCapacity, setStorageCapacity] = useState('');
-  const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
-  const [description, setDescription] = useState('');
+  const [selectedAmenities, setSelectedAmenities] = useState<string[]>(
+    editProperty?.amenities
+      ? String(editProperty.amenities).split(',').map((s) => s.trim()).filter(Boolean)
+      : []
+  );
+  const [description, setDescription] = useState(editProperty?.description || '');
   const [uploadedPhotos, setUploadedPhotos] = useState<
     { url: string; preview: string; sizeKb: number; format: string; storage: string }[]
-  >([]);
+  >(initialImages);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
 
-  // PG fields
+  // PG & Rent fields
   const [pgName, setPgName] = useState('');
   const [pgGender, setPgGender] = useState('3');
   const [pgRoomType, setPgRoomType] = useState('3');
   const [pgFood, setPgFood] = useState('1');
+  const [pgSharing, setPgSharing] = useState('2');
+  const [securityDeposit, setSecurityDeposit] = useState('');
+  const [maintenancePerMonth, setMaintenancePerMonth] = useState('');
+  const [availableFrom, setAvailableFrom] = useState('');
+  const [preferredTenants, setPreferredTenants] = useState('Any');
+  const [petsAllowed, setPetsAllowed] = useState('No');
+  const [nonVegAllowed, setNonVegAllowed] = useState('Yes');
 
   const [submitting, setSubmitting] = useState(false);
+  const [quickSubmitPending, setQuickSubmitPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedCode, setSubmittedCode] = useState<string | null>(null);
+
+  const clearDraft = () => {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.removeItem(PROPIRA_DRAFT_KEY);
+    } catch {}
+    setHasDraft(false);
+  };
+
+  // Restore draft on mount (create mode only)
+  useEffect(() => {
+    if (isEditMode || typeof window === 'undefined') {
+      setDraftHydrated(true);
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(PROPIRA_DRAFT_KEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d && typeof d === 'object') {
+          if (typeof d.purpose === 'number') setPurpose(d.purpose);
+          if (typeof d.category === 'number') setCategory(d.category);
+          if (typeof d.propTypeId === 'string') setPropTypeId(d.propTypeId);
+          if (typeof d.subCategory === 'string') setSubCategory(d.subCategory);
+          if (typeof d.sourceType === 'number') setSourceType(d.sourceType);
+          if (typeof d.isExclusive === 'boolean') setIsExclusive(d.isExclusive);
+          if (typeof d.hideOwnerPhone === 'boolean') setHideOwnerPhone(d.hideOwnerPhone);
+          if (typeof d.projectName === 'string') setProjectName(d.projectName);
+          if (typeof d.city === 'string') setCity(d.city);
+          if (typeof d.locality === 'string') setLocality(d.locality);
+          if (typeof d.expectedPrice === 'string') setExpectedPrice(d.expectedPrice);
+          if (typeof d.bhk === 'string') setBhk(d.bhk);
+          if (typeof d.bathrooms === 'string') setBathrooms(d.bathrooms);
+          if (typeof d.balconies === 'string') setBalconies(d.balconies);
+          if (typeof d.superArea === 'string') setSuperArea(d.superArea);
+          if (typeof d.carpetArea === 'string') setCarpetArea(d.carpetArea);
+          if (typeof d.areaUnit === 'string') setAreaUnit(d.areaUnit);
+          if (typeof d.ownership === 'string') setOwnership(d.ownership);
+          if (typeof d.facing === 'string') setFacing(d.facing);
+          if (typeof d.description === 'string') setDescription(d.description);
+          if (Array.isArray(d.selectedAmenities)) setSelectedAmenities(d.selectedAmenities);
+          if (d.step === 'step2' || d.step === 'step3') {
+            setStep(d.step);
+          }
+          setHasDraft(true);
+        }
+      }
+    } catch {
+      // ignore corrupt draft
+    } finally {
+      setDraftHydrated(true);
+    }
+  }, [isEditMode]);
+
+  // Auto-save draft after every step/field update (create mode only)
+  useEffect(() => {
+    if (isEditMode || !draftHydrated || step === 'done' || typeof window === 'undefined') return;
+    try {
+      const payload = {
+        step: step === 'otp' ? 'step1' : step,
+        purpose,
+        category,
+        propTypeId,
+        subCategory,
+        sourceType,
+        isExclusive,
+        hideOwnerPhone,
+        projectName,
+        city,
+        locality,
+        expectedPrice,
+        bhk,
+        bathrooms,
+        balconies,
+        superArea,
+        carpetArea,
+        areaUnit,
+        ownership,
+        facing,
+        description,
+        selectedAmenities,
+      };
+      localStorage.setItem(PROPIRA_DRAFT_KEY, JSON.stringify(payload));
+      setHasDraft(true);
+    } catch {
+      // ignore quota errors
+    }
+  }, [
+    isEditMode,
+    draftHydrated,
+    step,
+    purpose,
+    category,
+    propTypeId,
+    subCategory,
+    sourceType,
+    isExclusive,
+    hideOwnerPhone,
+    projectName,
+    city,
+    locality,
+    expectedPrice,
+    bhk,
+    bathrooms,
+    balconies,
+    superArea,
+    carpetArea,
+    areaUnit,
+    ownership,
+    facing,
+    description,
+    selectedAmenities,
+  ]);
 
   const availablePropTypes = PROPERTY_TYPES_BY_CATEGORY[category] || [];
   const selectedPropObj =
@@ -274,12 +491,102 @@ export const PostPropertyWizard: React.FC<{
     );
   };
 
+  const submitQuickProperty = async (
+    activeUser?: { name?: string; mobile?: string; email?: string } | null
+  ) => {
+    const u = activeUser ?? user;
+    const ownerMobileDigits = (u?.mobile || guestMobile).replace(/\D/g, '').slice(-10);
+    if (ownerMobileDigits.length !== 10) {
+      setError('Please verify your 10-digit mobile number to submit.');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    const ownerName = u?.name || guestName.trim() || 'Property Owner';
+    const resolvedSubcatId =
+      purpose === 3
+        ? 1
+        : currentPropId === 'res_apt' && subCategory === 'Builder Floor'
+          ? 4
+          : selectedPropObj?.subcatId ?? 1;
+    const subLabel =
+      purpose === 3
+        ? 'Paying Guest (PG)'
+        : SUBCATEGORIES_BY_PROP_TYPE[currentPropId]
+          ? subCategory
+          : selectedPropObj?.label || 'Property';
+    const resolvedLocality = locality.trim() || 'Alwar';
+
+    try {
+      const res = await fetch(`${API_BASE}/v1/public/properties/submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          property_type: purpose,
+          looking_type: purpose === 3 ? 1 : category,
+          looking_subcat_type: resolvedSubcatId,
+          sub_category_label: subLabel,
+          is_exclusive: isExclusive,
+          hide_owner_phone: hideOwnerPhone,
+          is_associate_listing: false,
+          source_type: sourceType,
+          whatsapp_opt_in: whatsappConsent,
+          owner_name: ownerName,
+          owner_mobile: ownerMobileDigits,
+          owner_email: u?.email,
+          project_name: `${subLabel} in ${resolvedLocality}`,
+          city: city.trim() || 'Alwar',
+          locality: resolvedLocality,
+          expected_price: 0,
+          quick_submit: true,
+          ownership: Number(ownership) || 2,
+          transaction_type: Number(transactionType) || 2,
+          possession_status: Number(possession) || 1,
+          images: [],
+        }),
+      });
+      if (!res.ok) throw new Error(await parseApiError(res, 'Could not submit property.'));
+      const data = await res.json();
+      setSubmittedCode(data.propertyid_no);
+      addListing({
+        title: `${subLabel} in ${resolvedLocality}`,
+        transactionType: purpose === 1 ? 'Rent' : purpose === 3 ? 'PG' : 'Sale',
+        category: subLabel,
+        locality: resolvedLocality,
+        expectedPrice: 'Price on Request',
+      });
+      setQuickSubmitPending(false);
+      clearDraft();
+      setStep('done');
+      if (onCompleted) onCompleted(data.propertyid_no);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Submission failed. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStep1QuickSubmit = async () => {
+    setError(null);
+    if (!agreeTerms) {
+      setError('Please agree to Propira.com T&C, Privacy Policy & Cookie Policy to continue.');
+      return;
+    }
+    if (!user) {
+      setQuickSubmitPending(true);
+      setStep('otp');
+      return;
+    }
+    await submitQuickProperty(user);
+  };
+
   const handleStep1Continue = () => {
     setError(null);
     if (!agreeTerms) {
       setError('Please agree to Propira.com T&C, Privacy Policy & Cookie Policy to continue.');
       return;
     }
+    setQuickSubmitPending(false);
     setStep(user ? 'step2' : 'otp');
   };
 
@@ -325,7 +632,11 @@ export const PostPropertyWizard: React.FC<{
       if (!res.ok) throw new Error(await parseApiError(res, 'Invalid OTP.'));
       const data = await res.json();
       loginSuccess(data.user, data.token);
-      setStep('step2');
+      if (quickSubmitPending) {
+        await submitQuickProperty(data.user);
+      } else {
+        setStep('step2');
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'OTP verification failed.');
     } finally {
@@ -390,6 +701,21 @@ export const PostPropertyWizard: React.FC<{
       return;
     }
 
+    const ownerMobileDigits = (user?.mobile || guestMobile).replace(/\D/g, '').slice(-10);
+    if (ownerMobileDigits.length !== 10) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    const priceNum = Number(expectedPrice);
+    if (!isEditMode && (!Number.isFinite(priceNum) || priceNum <= 0)) {
+      setError('Please enter a valid Expected Price.');
+      return;
+    }
+    if (!isEditMode && uploadedPhotos.length < 1) {
+      setError('Please upload at least 1 property photo.');
+      return;
+    }
+
     // Spec Section 11 Client Validations
     const supVal = parseFloat(superArea || '0');
     const carpVal = parseFloat(carpetArea || '0');
@@ -406,7 +732,13 @@ export const PostPropertyWizard: React.FC<{
 
     setSubmitting(true);
     const ownerName = user?.name || guestName.trim() || 'Property Owner';
-    const ownerMobile = user?.mobile || guestMobile.trim() || '9829012345';
+    const ownerMobile = ownerMobileDigits;
+    const resolvedSubcatId =
+      purpose === 3
+        ? 1
+        : currentPropId === 'res_apt' && subCategory === 'Builder Floor'
+          ? 4
+          : selectedPropObj?.subcatId ?? 1;
     const subLabel =
       purpose === 3
         ? 'Paying Guest (PG)'
@@ -415,57 +747,81 @@ export const PostPropertyWizard: React.FC<{
           : selectedPropObj?.label || 'Property';
 
     try {
+      const commonPayload = {
+        property_type: purpose,
+        looking_type: purpose === 3 ? 1 : category,
+        looking_subcat_type: resolvedSubcatId,
+        sub_category_label: subLabel,
+        is_exclusive: isExclusive,
+        hide_owner_phone: hideOwnerPhone,
+        is_associate_listing: false,
+        source_type: sourceType,
+        whatsapp_opt_in: whatsappConsent,
+        owner_name: ownerName,
+        owner_mobile: ownerMobile,
+        owner_email: user?.email,
+        project_name: projectName.trim() || pgName.trim() || `${subLabel} in ${locality.trim()}`,
+        city: city.trim() || 'Alwar',
+        locality: locality.trim(),
+        location_lat: lat.trim() || null,
+        location_long: lng.trim() || null,
+        noof_bhk: isPlotType || purpose === 3 || subCategory === 'Studio' ? 0 : Number(bhk) || 0,
+        baathroom: isPlotType || purpose === 3 || category === 2 ? 0 : Number(bathrooms) || 0,
+        balcony: isPlotType || purpose === 3 || category === 2 ? 0 : Number(balconies) || 0,
+        room: isHouseOrFarm || currentPropId === 'ind_fact' ? Number(rooms) || 0 : 0,
+        kitchen: isHouseOrFarm ? Number(kitchen) || 0 : 0,
+        total_floors: Number(totalFloors) || 0,
+        floor_no: floorNo,
+        area: superArea || '0',
+        carpet_area: carpetArea || '0',
+        area_unit: Number(areaUnit) || 1,
+        furnishing: isPlotType ? null : furnishing,
+        flooring: Number(flooring) || 1,
+        facing: Number(facing) || 1,
+        corner: Number(corner) || 0,
+        ownership: Number(ownership) || 2,
+        transaction_type: Number(transactionType) || 2,
+        possession_status: Number(possession) || 1,
+        boundary: Number(boundary) || 0,
+        road_width: roadWidth,
+        dimensions: dimensions.trim() || null,
+        shed: isIndustrialBuilding || currentPropId === 'ind_plot' ? shed : null,
+        storage_capacity_mt: currentPropId === 'ind_cold' ? storageCapacity.trim() || null : null,
+        amenities: selectedAmenities.join(','),
+        images: uploadedPhotos.map((p) => p.url),
+        expected_price: Number(expectedPrice) || 0,
+        description: description.trim() || null,
+        pg_name: pgName.trim() || null,
+        pg_gender: Number(pgGender) || 3,
+        pg_room_type: Number(pgRoomType) || 3,
+        pg_food_option: Number(pgFood) || 1,
+        pg_sharing: purpose === 3 ? pgSharing : null,
+        security_deposit: purpose === 1 ? securityDeposit.trim() || null : null,
+        maintenance_per_month: purpose === 1 ? maintenancePerMonth.trim() || null : null,
+        available_from: purpose === 1 ? availableFrom.trim() || null : null,
+        preferred_tenants: purpose === 1 ? preferredTenants : null,
+        pets_allowed: purpose === 1 ? petsAllowed : null,
+        non_veg_allowed: purpose === 1 ? nonVegAllowed : null,
+      };
+
+      if (isEditMode && editProperty) {
+        const res = await fetch(`${API_BASE}/v1/public/my-properties/${editProperty.property_id}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ action: 'edit', ...commonPayload }),
+        });
+        if (!res.ok) throw new Error(await parseApiError(res, 'Could not update property.'));
+        if (onCompleted) onCompleted(editProperty.propertyid_no);
+        return;
+      }
+
       const res = await fetch(`${API_BASE}/v1/public/properties/submit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          property_type: purpose,
-          looking_type: purpose === 3 ? 1 : category,
-          looking_subcat_type: purpose === 3 ? 1 : selectedPropObj?.subcatId ?? 1,
-          sub_category_label: subLabel,
-          is_exclusive: isExclusive,
-          hide_owner_phone: hideOwnerPhone,
-          is_associate_listing: isAssociateListing,
-          whatsapp_opt_in: whatsappConsent,
-          owner_name: ownerName,
-          owner_mobile: ownerMobile,
-          owner_email: user?.email,
-          project_name: projectName.trim() || pgName.trim() || `${subLabel} in ${locality.trim()}`,
-          city: city.trim() || 'Alwar',
-          locality: locality.trim(),
-          location_lat: lat.trim() || null,
-          location_long: lng.trim() || null,
-          noof_bhk: isPlotType || purpose === 3 || subCategory === 'Studio' ? 0 : Number(bhk) || 0,
-          baathroom: isPlotType || purpose === 3 ? 0 : Number(bathrooms) || 0,
-          balcony: isPlotType || purpose === 3 ? 0 : Number(balconies) || 0,
-          room: isHouseOrFarm || currentPropId === 'ind_fact' ? Number(rooms) || 0 : 0,
-          kitchen: isHouseOrFarm ? Number(kitchen) || 0 : 0,
-          total_floors: Number(totalFloors) || 0,
-          floor_no: floorNo,
-          area: superArea || '0',
-          carpet_area: carpetArea || '0',
-          area_unit: Number(areaUnit) || 1,
-          furnishing: isPlotType ? null : furnishing,
-          flooring: Number(flooring) || 1,
-          facing: Number(facing) || 1,
-          corner: Number(corner) || 0,
-          ownership: Number(ownership) || 2,
-          transaction_type: Number(transactionType) || 2,
-          possession_status: Number(possession) || 1,
-          boundary: Number(boundary) || 0,
-          road_width: roadWidth,
-          dimensions: dimensions.trim() || null,
-          shed: isIndustrialBuilding || currentPropId === 'ind_plot' ? shed : null,
-          storage_capacity_mt: currentPropId === 'ind_cold' ? storageCapacity.trim() || null : null,
-          amenities: selectedAmenities.join(','),
-          images: uploadedPhotos.map((p) => p.url),
-          expected_price: Number(expectedPrice) || 0,
-          description: description.trim() || null,
-          pg_name: pgName.trim() || null,
-          pg_gender: Number(pgGender) || 3,
-          pg_room_type: Number(pgRoomType) || 3,
-          pg_food_option: Number(pgFood) || 1,
-        }),
+        body: JSON.stringify(commonPayload),
       });
       if (!res.ok) throw new Error(await parseApiError(res, 'Could not submit property.'));
       const data = await res.json();
@@ -481,6 +837,7 @@ export const PostPropertyWizard: React.FC<{
           : 'Price on Request',
       });
 
+      clearDraft();
       setStep('done');
       if (onCompleted) onCompleted(data.propertyid_no);
     } catch (err: unknown) {
@@ -491,9 +848,95 @@ export const PostPropertyWizard: React.FC<{
   };
 
   const amenitiesList = getAmenitiesForPropType(currentPropId);
+  const currentStepNum = step === 'step1' || step === 'otp' ? 1 : step === 'step2' ? 2 : step === 'step3' ? 3 : 3;
+  const progressPct = currentStepNum === 1 ? 33 : currentStepNum === 2 ? 66 : 100;
+
+  const handleStep2Next = () => {
+    setError(null);
+    if (!locality.trim()) {
+      setError('Please enter property locality in Alwar.');
+      return;
+    }
+    const supVal = parseFloat(superArea || '0');
+    const carpVal = parseFloat(carpetArea || '0');
+    if (supVal > 0 && carpVal > 0 && carpVal >= supVal) {
+      setError('Carpet Area must be strictly less than Super Area.');
+      return;
+    }
+    const tf = parseInt(totalFloors || '0', 10);
+    const fn = parseInt(floorNo || '0', 10);
+    if (isFlatOrCommercial && tf > 0 && fn > tf) {
+      setError('Property Floor cannot be greater than Total Floors.');
+      return;
+    }
+    setStep('step3');
+  };
 
   return (
-    <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xl p-6 sm:p-8 animate-fade-up">
+    <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xl p-5 sm:p-8 animate-fade-up">
+      {/* 3-Step Progress Bar + Draft Indicator */}
+      {step !== 'done' && (
+        <div className="mb-6 pb-4 border-b border-slate-100 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+            <div className="flex items-center gap-1.5 sm:gap-3 overflow-x-auto scrollbar-hide">
+              {[
+                { num: 1, label: 'Basic', target: 'step1' as const },
+                { num: 2, label: 'Location & Details', target: 'step2' as const },
+                { num: 3, label: 'Photos & Price', target: 'step3' as const },
+              ].map((s) => {
+                const active = currentStepNum === s.num;
+                const done = currentStepNum > s.num;
+                return (
+                  <button
+                    key={s.num}
+                    type="button"
+                    disabled={!done && !isEditMode}
+                    onClick={() => {
+                      if (done || isEditMode) setStep(s.target);
+                    }}
+                    className={`inline-flex items-center gap-1.5 whitespace-nowrap ${
+                      active
+                        ? 'text-[#CE0000]'
+                        : done
+                          ? 'text-emerald-700 cursor-pointer'
+                          : 'text-slate-400'
+                    }`}
+                  >
+                    <span
+                      className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-extrabold ${
+                        active
+                          ? 'bg-[#CE0000] text-white'
+                          : done
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {done ? '✓' : s.num}
+                    </span>
+                    <span>{s.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {!isEditMode && hasDraft && (
+              <button
+                type="button"
+                onClick={clearDraft}
+                className="shrink-0 text-[10px] font-bold text-slate-400 hover:text-[#CE0000] cursor-pointer whitespace-nowrap"
+              >
+                Draft saved • Clear
+              </button>
+            )}
+          </div>
+          <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-[#CE0000] to-[#E11D2E] rounded-full transition-all duration-300"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Step 1 */}
       {step === 'step1' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
@@ -503,7 +946,7 @@ export const PostPropertyWizard: React.FC<{
                 Post Your Property <span className="text-[#CE0000]">Here</span>
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Step 1 of 2 — Choose your property purpose and category
+                Step 1 of 3 — Basic purpose and property category
               </p>
             </div>
 
@@ -645,17 +1088,29 @@ export const PostPropertyWizard: React.FC<{
                 </span>
               </label>
 
-              <label className="flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isAssociateListing}
-                  onChange={(e) => setIsAssociateListing(e.target.checked)}
-                  className="w-4 h-4 accent-[#E11D2E] rounded"
-                />
-                <span>
-                  Mark as <strong>Associate Listing</strong>
-                </span>
-              </label>
+              <div>
+                <Label text="Posted By" />
+                <div className="flex flex-wrap gap-2 mt-1">
+                  {[
+                    { id: 2, label: 'Owner' },
+                    { id: 1, label: 'Agent' },
+                    { id: 3, label: 'Builder' },
+                  ].map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setSourceType(s.id)}
+                      className={`px-3.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                        sourceType === s.id
+                          ? 'bg-[#CE0000] border-[#CE0000] text-white'
+                          : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
             {error && (
@@ -664,13 +1119,29 @@ export const PostPropertyWizard: React.FC<{
               </p>
             )}
 
-            <button
-              type="button"
-              onClick={handleStep1Continue}
-              className="w-full sm:w-80 py-3 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all cursor-pointer"
-            >
-              Post property
-            </button>
+            <div className="grid grid-cols-2 gap-2.5 w-full">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleStep1QuickSubmit}
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs sm:text-sm font-bold shadow-sm hover:shadow transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              >
+                {submitting ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                ) : (
+                  <Send className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{submitting ? 'Submitting...' : 'Just Submit'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleStep1Continue}
+                className="w-full inline-flex items-center justify-center py-2.5 px-3 rounded-xl border border-[#CE0000] text-[#CE0000] hover:bg-[#CE0000] hover:text-white text-xs sm:text-sm font-bold transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              >
+                Add More Details →
+              </button>
+            </div>
           </div>
 
           <div className="lg:col-span-4 hidden lg:flex flex-col items-center justify-center p-6 rounded-2xl bg-[#F7F7F8] border border-slate-100 text-center space-y-3">
@@ -778,35 +1249,39 @@ export const PostPropertyWizard: React.FC<{
                 disabled={submitting}
                 className="w-full py-3 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-sm font-extrabold cursor-pointer"
               >
-                {submitting ? 'Verifying...' : 'Verify & Continue to Step 2'}
+                {submitting
+                  ? 'Verifying...'
+                  : quickSubmitPending
+                    ? 'Verify & Submit Property'
+                    : 'Verify & Continue to Step 2'}
               </button>
             </form>
           )}
         </div>
       )}
 
-      {/* Step 2: Category-Aware Labeled Specifications */}
+      {/* Step 2: Location & Category-Aware Labeled Specifications */}
       {step === 'step2' && (
-        <form onSubmit={handleFinalSubmit} className="space-y-6 animate-fade-up">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-            <div>
-              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#CE0000] uppercase">
-                <Sparkles className="w-3.5 h-3.5 text-[#E11D2E]" />
-                Step 2 of 2 — Property Specifications
+        <div className="space-y-6 animate-fade-up">
+          <div className="border-b border-slate-100 pb-3.5 sm:pb-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-[#CE0000] uppercase tracking-wide">
+                <Sparkles className="w-3.5 h-3.5 text-[#E11D2E] shrink-0" />
+                <span>Step 2 of 3 — Location &amp; Details</span>
               </span>
-              <h2 className="text-xl font-extrabold text-slate-900 mt-0.5">
-                {purpose === 3
-                  ? 'Paying Guest (PG) Details'
-                  : `${selectedPropObj?.label || 'Property'} (${subCategory}) Details`}
-              </h2>
+              <button
+                type="button"
+                onClick={() => setStep('step1')}
+                className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#CE0000]/10 hover:bg-[#CE0000]/15 text-[11px] sm:text-xs font-bold text-[#CE0000] cursor-pointer transition-colors"
+              >
+                Change Type
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setStep('step1')}
-              className="text-xs font-bold text-[#CE0000] hover:underline cursor-pointer"
-            >
-              Change Type
-            </button>
+            <h2 className="text-base sm:text-xl font-extrabold text-slate-900 mt-1.5 leading-snug">
+              {purpose === 3
+                ? 'Paying Guest (PG) Details'
+                : `${selectedPropObj?.label || 'Property'} (${subCategory}) Details`}
+            </h2>
           </div>
 
           {/* 9. PG Form */}
@@ -867,9 +1342,8 @@ export const PostPropertyWizard: React.FC<{
               <div>
                 <Label text="Area Unit" required />
                 <select value={areaUnit} onChange={(e) => setAreaUnit(e.target.value)} className={inputCls}>
-                  <option value="2">Sq.Yd.</option>
+                  <option value="2">Gaj (Sq.Yd.)</option>
                   <option value="1">Sq.Ft.</option>
-                  <option value="3">Gaj</option>
                   <option value="4">Sq.Mtr</option>
                   <option value="5">Acre</option>
                   <option value="6">Bigha</option>
@@ -941,24 +1415,28 @@ export const PostPropertyWizard: React.FC<{
                   </select>
                 </div>
               )}
-              <div>
-                <Label text="Bathrooms" required />
-                <select value={bathrooms} onChange={(e) => setBathrooms(e.target.value)} className={inputCls}>
-                  <option value="1">1 Bathroom</option>
-                  <option value="2">2 Bathrooms</option>
-                  <option value="3">3 Bathrooms</option>
-                  <option value="4">4+ Bathrooms</option>
-                </select>
-              </div>
-              <div>
-                <Label text="Balconies" />
-                <select value={balconies} onChange={(e) => setBalconies(e.target.value)} className={inputCls}>
-                  <option value="0">0</option>
-                  <option value="1">1 Balcony</option>
-                  <option value="2">2 Balconies</option>
-                  <option value="3">3+ Balconies</option>
-                </select>
-              </div>
+              {category !== 2 && (
+                <>
+                  <div>
+                    <Label text="Bathrooms" required />
+                    <select value={bathrooms} onChange={(e) => setBathrooms(e.target.value)} className={inputCls}>
+                      <option value="1">1 Bathroom</option>
+                      <option value="2">2 Bathrooms</option>
+                      <option value="3">3 Bathrooms</option>
+                      <option value="4">4+ Bathrooms</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label text="Balconies" />
+                    <select value={balconies} onChange={(e) => setBalconies(e.target.value)} className={inputCls}>
+                      <option value="0">0</option>
+                      <option value="1">1 Balcony</option>
+                      <option value="2">2 Balconies</option>
+                      <option value="3">3+ Balconies</option>
+                    </select>
+                  </div>
+                </>
+              )}
               <div>
                 <Label text="Total Floors in Building" required />
                 <input
@@ -1096,8 +1574,7 @@ export const PostPropertyWizard: React.FC<{
                 <Label text="Area Unit" />
                 <select value={areaUnit} onChange={(e) => setAreaUnit(e.target.value)} className={inputCls}>
                   <option value="1">Sq.Ft.</option>
-                  <option value="2">Sq.Yd.</option>
-                  <option value="3">Gaj</option>
+                  <option value="2">Gaj (Sq.Yd.)</option>
                 </select>
               </div>
               <div>
@@ -1209,24 +1686,8 @@ export const PostPropertyWizard: React.FC<{
             </div>
           )}
 
-          {/* Common Pricing, Ownership, Facing & Location */}
+          {/* Common Ownership, Facing & Location */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
-            <div>
-              <Label
-                text={purpose === 1 || purpose === 3 ? 'Expected Monthly Rent (₹)' : 'Expected Price (₹)'}
-                required
-              />
-              <input
-                type="number"
-                required
-                min={1}
-                value={expectedPrice}
-                onChange={(e) => setExpectedPrice(e.target.value)}
-                placeholder={purpose === 1 || purpose === 3 ? 'e.g. 18000' : 'e.g. 5500000'}
-                className={inputCls}
-              />
-            </div>
-
             <div>
               <Label text="City" required />
               <input
@@ -1313,26 +1774,163 @@ export const PostPropertyWizard: React.FC<{
               </>
             )}
 
+            {purpose === 1 && (
+              <>
+                <div>
+                  <Label text="Security Deposit (₹)" />
+                  <input
+                    type="number"
+                    min={0}
+                    value={securityDeposit}
+                    onChange={(e) => setSecurityDeposit(e.target.value)}
+                    placeholder="e.g. 25000"
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <Label text="Maintenance / Month (₹)" />
+                  <input
+                    type="number"
+                    min={0}
+                    value={maintenancePerMonth}
+                    onChange={(e) => setMaintenancePerMonth(e.target.value)}
+                    placeholder="e.g. 1500"
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <Label text="Available From" />
+                  <input
+                    type="date"
+                    value={availableFrom}
+                    onChange={(e) => setAvailableFrom(e.target.value)}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <Label text="Preferred Tenants" />
+                  <select
+                    value={preferredTenants}
+                    onChange={(e) => setPreferredTenants(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="Any">Any (Family / Bachelor)</option>
+                    <option value="Family">Family</option>
+                    <option value="Bachelor">Bachelor</option>
+                  </select>
+                </div>
+                <div>
+                  <Label text="Pets Allowed" />
+                  <select
+                    value={petsAllowed}
+                    onChange={(e) => setPetsAllowed(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="No">No</option>
+                    <option value="Yes">Yes</option>
+                  </select>
+                </div>
+                <div>
+                  <Label text="Non-Veg Allowed" />
+                  <select
+                    value={nonVegAllowed}
+                    onChange={(e) => setNonVegAllowed(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="Yes">Yes</option>
+                    <option value="No">No</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            {purpose === 3 && (
+              <div>
+                <Label text="PG Sharing Type" />
+                <select
+                  value={pgSharing}
+                  onChange={(e) => setPgSharing(e.target.value)}
+                  className={inputCls}
+                >
+                  <option value="1">Single (1 Sharing)</option>
+                  <option value="2">Double (2 Sharing)</option>
+                  <option value="3">Triple (3 Sharing)</option>
+                </select>
+              </div>
+            )}
+          </div>
+
+          {error && (
+            <p className="text-xs font-semibold text-[#E11D2E] bg-red-50 p-3 rounded-xl">{error}</p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setStep('step1');
+              }}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back
+            </button>
+            <button
+              type="button"
+              onClick={handleStep2Next}
+              className="inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs sm:text-sm font-extrabold shadow-md cursor-pointer"
+            >
+              Next: Photos &amp; Price →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Step 3: Photos, Price, Amenities & Submit */}
+      {step === 'step3' && (
+        <form onSubmit={handleFinalSubmit} className="space-y-6 animate-fade-up">
+          <div className="border-b border-slate-100 pb-3.5 sm:pb-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-[#CE0000] uppercase tracking-wide">
+                <Sparkles className="w-3.5 h-3.5 text-[#E11D2E] shrink-0" />
+                <span>Step 3 of 3 — Photos &amp; Price</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setStep('step2')}
+                className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] sm:text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                ← Edit Details
+              </button>
+            </div>
+            <h2 className="text-base sm:text-xl font-extrabold text-slate-900 mt-1.5 leading-snug">
+              Pricing, Photos &amp; Amenities
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <Label text="Google Map Pin Lat (Optional)" />
+              <Label
+                text={purpose === 1 || purpose === 3 ? 'Expected Monthly Rent (₹)' : 'Expected Price (₹)'}
+                required={!isEditMode}
+              />
               <input
-                type="text"
-                value={lat}
-                onChange={(e) => setLat(e.target.value)}
-                placeholder="e.g. 27.5530"
+                type="number"
+                required={!isEditMode}
+                min={isEditMode ? 0 : 1}
+                value={expectedPrice}
+                onChange={(e) => setExpectedPrice(e.target.value)}
+                placeholder={purpose === 1 || purpose === 3 ? 'e.g. 18000' : 'e.g. 5500000'}
                 className={inputCls}
               />
+              {Number(expectedPrice) > 0 && (
+                <div className="mt-1 text-[11px] font-bold text-[#CE0000]">
+                  {formatInrPrice(Number(expectedPrice))}
+                </div>
+              )}
             </div>
-            <div>
-              <Label text="Google Map Pin Lng (Optional)" />
-              <input
-                type="text"
-                value={lng}
-                onChange={(e) => setLng(e.target.value)}
-                placeholder="e.g. 76.6346"
-                className={inputCls}
-              />
-            </div>
+
             <div className="flex items-end">
               <label className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-[#CE0000]/40 bg-[#F7F7F8] text-xs font-bold text-[#CE0000] cursor-pointer hover:bg-[#CE0000]/5">
                 {uploadingPhotos ? (
@@ -1425,14 +2023,31 @@ export const PostPropertyWizard: React.FC<{
             <p className="text-xs font-semibold text-[#E11D2E] bg-red-50 p-3 rounded-xl">{error}</p>
           )}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="inline-flex items-center justify-center gap-2 px-8 py-3 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-extrabold shadow-md cursor-pointer"
-          >
-            {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-            {submitting ? 'Submitting to Verification Queue...' : 'Submit Property for Verification'}
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center justify-center gap-2 px-8 py-3 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-extrabold shadow-md cursor-pointer"
+            >
+              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              {submitting
+                ? isEditMode
+                  ? 'Saving Changes...'
+                  : 'Submitting to Verification Queue...'
+                : isEditMode
+                  ? 'Save Changes'
+                  : 'Submit Property for Verification'}
+            </button>
+            {isEditMode && onCancelEdit && (
+              <button
+                type="button"
+                onClick={onCancelEdit}
+                className="px-6 py-3 rounded-xl border border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+            )}
+          </div>
         </form>
       )}
 
@@ -1451,8 +2066,7 @@ export const PostPropertyWizard: React.FC<{
             </span>
           )}
           <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
-            Your property has been saved to <strong>tbl_property</strong> and sent to our Admin
-            Verification Team. Once verified, it will go Live on Propira.com!
+            Your listing has been received. Our team will verify and publish it live within 24 hours.
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-2">
             {onViewMyProperties && (
@@ -1466,7 +2080,24 @@ export const PostPropertyWizard: React.FC<{
             )}
             <button
               type="button"
-              onClick={() => setStep('step1')}
+              onClick={() => {
+                setProjectName('');
+                setLocality('');
+                setExpectedPrice('');
+                setSuperArea('');
+                setCarpetArea('');
+                setDimensions('');
+                setDescription('');
+                setSelectedAmenities([]);
+                setUploadedPhotos([]);
+                setPgName('');
+                setSecurityDeposit('');
+                setMaintenancePerMonth('');
+                setAvailableFrom('');
+                setSubmittedCode(null);
+                setError(null);
+                setStep('step1');
+              }}
               className="px-5 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold cursor-pointer"
             >
               Post Another Property

@@ -11,10 +11,11 @@ from app.models.identity import Employee, Role
 from app.core.passwords import hash_password
 from app.repositories import staff_repo, role_repo, department_repo
 from app.services.cp_governance_service import sync_franchisee_staff_to_partners
+from app.api.v1.endpoints.callbacks import get_current_employee
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_employee)])
 
 
 # --- Pydantic Schemas ---

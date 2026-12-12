@@ -55,17 +55,17 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
-      <div className="flex items-center justify-between mb-5">
-        <h2 className="text-2xl font-extrabold text-slate-900">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 py-7 sm:py-10">
+      <div className="flex items-center justify-between gap-2 mb-4 sm:mb-5">
+        <h2 className="text-base sm:text-2xl font-extrabold text-slate-900 leading-tight whitespace-nowrap">
           Trending <span className="text-[#CE0000]">Projects</span>
         </h2>
         <Link
           href="/projects"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#CE0000] hover:text-[#A60000] transition-colors"
+          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-[#CE0000] hover:text-[#A60000] transition-colors"
         >
-          View All Projects
-          <ArrowRight className="w-3.5 h-3.5" />
+          <span>View All</span>
+          <ArrowRight className="w-3.5 h-3.5 shrink-0" />
         </Link>
       </div>
 
@@ -98,6 +98,8 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
                     <img
                       src={proj.imageUrl}
                       alt={proj.name}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
                     />
                     <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-md bg-[#CE0000] text-white text-[11px] font-bold shadow-sm">
@@ -154,6 +156,8 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
                   <img
                     src={proj.imageUrl}
                     alt={proj.name}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
                   />
                   <span

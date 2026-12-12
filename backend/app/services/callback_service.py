@@ -880,11 +880,42 @@ class CallbackService:
                 linked_inquiry.converted_by_emp_id = actor.employee_id
                 linked_inquiry.converted_at = datetime.now(timezone.utc)
 
+            tbl_existing = (
+                await db.execute(
+                    select(TblLead).where(
+                        TblLead.lead_unique_id == existing_lead.lead_id,
+                        TblLead.deleted_at.is_(None),
+                    )
+                )
+            ).scalars().first()
+            if tbl_existing is None:
+                tbl_existing = TblLead(
+                    lead_unique_id=existing_lead.lead_id,
+                    contact_name=clean_name,
+                    mobile=norm_mobile,
+                    email=existing_lead.email,
+                    address=clean_address or existing_lead.preferred_locality,
+                    lead_table_name=lead_type,
+                    lead_source_id=4,
+                    property_id=cb.property_id or 0,
+                    property_idno=cb.property_code or existing_lead.related_listing_id,
+                    indv_property_address=clean_address or existing_lead.preferred_locality,
+                    reference_relation_by=refer_by_relation,
+                    refer_by_name=refer_by_name,
+                    refer_by_mobile=refer_by_mobile,
+                    alternate_contact_mobile=alternate_mobile,
+                    lead_remark=cb.last_remark or cb.message,
+                    calls_status=cb.calls_status,
+                    lead_status=0,
+                    stage=1,
+                    lead_open=1,
+                    rating=3,
+                    create_by=actor.employee_id,
+                )
+                db.add(tbl_existing)
+
             await db.commit()
             await db.refresh(cb)
-            tbl_existing = (
-                await db.execute(select(TblLead).where(TblLead.lead_unique_id == existing_lead.lead_id))
-            ).scalars().first()
             name_map = await self._employee_name_map(db, [cb.assigned_user_id])
             return {
                 "lead_id": existing_lead.lead_id,

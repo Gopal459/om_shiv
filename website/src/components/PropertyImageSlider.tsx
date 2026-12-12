@@ -98,6 +98,8 @@ export const PropertyImageSlider: React.FC<PropertyImageSliderProps> = ({
             key={`${src}-${idx}`}
             src={src}
             alt={`${alt} - Photo ${idx + 1}`}
+            loading={variant === 'card' ? 'lazy' : 'eager'}
+            decoding="async"
             onError={(e) => {
               if (e.currentTarget.src !== window.location.origin + fallbackSrc) {
                 e.currentTarget.src = fallbackSrc;

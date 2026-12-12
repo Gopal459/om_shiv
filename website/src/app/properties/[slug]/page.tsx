@@ -21,7 +21,10 @@ import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { InquiryForm } from '@/components/InquiryForm';
 import { PropertyImageSlider } from '@/components/PropertyImageSlider';
-import { fetchPublicPropertyBySlug, formatInrPrice } from '@/lib/api';
+import { VerificationBadge } from '@/components/VerificationBadge';
+import { fetchPublicLocalityRates, fetchPublicPropertyBySlug, formatInrPrice } from '@/lib/api';
+
+export const dynamic = 'force-dynamic';
 
 const FACING_LABELS: Record<number, string> = {
   1: 'East',
@@ -35,10 +38,15 @@ const FACING_LABELS: Record<number, string> = {
 };
 
 const OWNERSHIP_LABELS: Record<number, string> = {
-  1: 'Leasehold',
-  2: 'Freehold',
-  3: 'Co-operative Society',
-  4: 'Power of Attorney',
+  1: 'Agreement',
+  2: 'Registry',
+  3: 'Society Patta',
+  4: 'Agriculture Patta',
+  5: 'UIT',
+  6: 'RHB',
+  7: 'RIICO',
+  8: 'Registry by Builder',
+  9: 'Other',
 };
 
 const POSSESSION_LABELS: Record<number, string> = {
@@ -72,20 +80,86 @@ export async function generateMetadata({ params }: PropertyDetailPageProps): Pro
   const { slug } = await params;
   const prop = await fetchPublicPropertyBySlug(slug);
   if (!prop) {
-    return { title: 'Property Not Found' };
+    return { title: 'Property No Longer Available | Propira.com' };
   }
+  const priceText = formatInrPrice(prop.expected_price);
+  const localityText = prop.location || 'Alwar, Rajasthan';
+  const title = `${prop.project_name || prop.title} in ${localityText}`;
+  const summaryPrefix = `${priceText} • ${localityText}`;
+  const description = prop.description
+    ? `${summaryPrefix} — ${prop.description}`.slice(0, 220)
+    : `${summaryPrefix} — ${prop.title} verified on Propira.com.`;
+
+  const nonSvgImage = !prop.hide_images
+    ? [prop.imageUrl, ...(prop.images || [])].find(
+        (u) => typeof u === 'string' && u.trim() !== '' && !u.toLowerCase().endsWith('.svg')
+      )
+    : undefined;
+  const ogImageUrl = nonSvgImage || '/images/hero-alwar-palace.jpg';
+  const ogImages = [{ url: ogImageUrl, width: 1200, height: 630, alt: title }];
+
   return {
-    title: `${prop.project_name || prop.title} in ${prop.location || 'Alwar'}`,
-    description:
-      prop.description ||
-      `${prop.title} available at ${formatInrPrice(prop.expected_price)} in ${prop.location || 'Alwar, Rajasthan'}.`,
+    title,
+    description,
+    alternates: { canonical: `/properties/${prop.slug}` },
+    openGraph: {
+      type: 'website',
+      title: `${title} — ${priceText}`,
+      description,
+      url: `/properties/${prop.slug}`,
+      images: ogImages,
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `${title} — ${priceText}`,
+      description,
+      images: [ogImageUrl],
+    },
   };
 }
 
 export default async function PropertyDetailPage({ params }: PropertyDetailPageProps) {
   const { slug } = await params;
   const prop = await fetchPublicPropertyBySlug(slug);
-  if (!prop) notFound();
+  if (!prop) {
+    return (
+      <>
+        <Navbar />
+        <main className="flex-1 bg-[#F7F7F8] py-16 px-4">
+          <div className="max-w-xl mx-auto bg-white rounded-3xl border border-slate-200 p-8 text-center shadow-sm space-y-4">
+            <h1 className="text-2xl font-extrabold text-slate-900">
+              This Property Is No Longer Available
+            </h1>
+            <p className="text-sm text-slate-600">
+              This listing has been sold, paused, or removed by the owner. Explore similar verified properties in Alwar.
+            </p>
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <Link
+                href="/buy"
+                className="px-5 py-2.5 rounded-xl bg-[#CE0000] text-white text-xs font-bold"
+              >
+                Browse Properties for Sale
+              </Link>
+              <Link
+                href="/rent"
+                className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold"
+              >
+                Browse Rentals
+              </Link>
+            </div>
+          </div>
+        </main>
+        <Footer />
+      </>
+    );
+  }
+
+  const colonyName = prop.sublocality_address || (prop.location || '').split(',')[0] || '';
+  const localityRates =
+    prop.property_type === 2 && colonyName
+      ? await fetchPublicLocalityRates(colonyName)
+      : [];
+  const colonyRate = localityRates[0] || null;
 
   const parseAmenities = (raw?: string | null): string[] => {
     if (!raw) return [];
@@ -212,6 +286,21 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
     ...(prop.property_type === 1 && prop.rentalallow_forid && prop.rentalallow_forid !== '0'
       ? [{ label: 'Preferred Tenants', value: prop.rentalallow_forid }]
       : []),
+    ...(prop.property_type === 1 && prop.security_deposit
+      ? [{ label: 'Security Deposit', value: prop.security_deposit }]
+      : []),
+    ...(prop.property_type === 1 && prop.maintenance_per_month
+      ? [{ label: 'Maintenance / Month', value: prop.maintenance_per_month }]
+      : []),
+    ...(prop.property_type === 1 && prop.available_from
+      ? [{ label: 'Available From', value: prop.available_from }]
+      : []),
+    ...(prop.property_type === 1 && prop.pets_allowed
+      ? [{ label: 'Pets Allowed', value: prop.pets_allowed }]
+      : []),
+    ...(prop.property_type === 1 && prop.non_veg_allowed
+      ? [{ label: 'Non-Veg Allowed', value: prop.non_veg_allowed }]
+      : []),
     ...(prop.source_type && SOURCE_LABELS[prop.source_type]
       ? [{ label: 'Listed By', value: SOURCE_LABELS[prop.source_type] }]
       : []),
@@ -303,10 +392,30 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                           </span>
                         ) : null}
                       </div>
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 mt-1">
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        Verified by Propira.com
-                      </span>
+                      {prop.property_type === 2 && prop.price_per_sqft && prop.price_per_sqft > 0 && (
+                        <div className="text-[11px] font-bold text-slate-600 mt-0.5">
+                          ₹{prop.price_per_sqft.toLocaleString('en-IN')} / Sq.Ft. • ₹
+                          {(prop.price_per_gaj || prop.price_per_sqft * 9).toLocaleString('en-IN')} / Gaj
+                        </div>
+                      )}
+                      {colonyRate && (
+                        <Link
+                          href="/locality-rates"
+                          className="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 hover:bg-[#CE0000]/10 text-[10px] font-bold text-slate-700 hover:text-[#CE0000] transition-colors"
+                        >
+                          Colony Avg ({colonyRate.locality}): ₹
+                          {colonyRate.avg_per_gaj.toLocaleString('en-IN')}/Gaj
+                        </Link>
+                      )}
+                      <div>
+                        <VerificationBadge
+                          verifiedStatus={prop.verified_status}
+                          documentSubmit={prop.document_submit}
+                          documentApproveDate={prop.document_approve_date}
+                          modifiedDate={prop.modified_date}
+                          verificationDescription={prop.verification_description}
+                        />
+                      </div>
                       {prop.is_associate_listing && (
                         <div className="mt-1.5">
                           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
@@ -323,47 +432,47 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                   </div>
 
                   {/* Key Highlights */}
-                  <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-[#F7F7F8]">
-                    <div className="flex items-center gap-2.5">
-                      <BedDouble className="w-5 h-5 text-[#CE0000] shrink-0" />
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">
+                  <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3.5 sm:gap-3 p-3.5 sm:p-4 rounded-xl bg-[#F7F7F8]">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <BedDouble className="w-4 h-4 sm:w-5 sm:h-5 text-[#CE0000] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 truncate">
                           {prop.noof_bhk > 0 ? `${prop.noof_bhk} BHK` : prop.subcat_label || 'Open'}
                         </div>
-                        <div className="text-[11px] text-slate-500">Configuration</div>
+                        <div className="text-[11px] text-slate-500 truncate">Configuration</div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2.5">
-                      <Bath className="w-5 h-5 text-[#CE0000] shrink-0" />
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Bath className="w-4 h-4 sm:w-5 sm:h-5 text-[#CE0000] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 truncate">
                           {prop.baathroom > 0 ? `${prop.baathroom} Baths` : 'Standard'}
                         </div>
-                        <div className="text-[11px] text-slate-500">Bathrooms</div>
+                        <div className="text-[11px] text-slate-500 truncate">Bathrooms</div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2.5">
-                      <Maximize2 className="w-5 h-5 text-[#CE0000] shrink-0" />
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Maximize2 className="w-4 h-4 sm:w-5 sm:h-5 text-[#CE0000] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 truncate">
                           {prop.area && prop.area !== '0'
                             ? `${prop.area} ${prop.area_unit_label}`
                             : prop.super_area && prop.super_area !== '0'
                               ? `${prop.super_area} ${prop.area_unit_label}`
                               : 'On Request'}
                         </div>
-                        <div className="text-[11px] text-slate-500">Area</div>
+                        <div className="text-[11px] text-slate-500 truncate">Area</div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2.5">
-                      <Compass className="w-5 h-5 text-[#CE0000] shrink-0" />
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Compass className="w-4 h-4 sm:w-5 sm:h-5 text-[#CE0000] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 truncate">
                           {(prop.facing && FACING_LABELS[prop.facing]) ||
                             (prop.possession_status && POSSESSION_LABELS[prop.possession_status]) ||
                             'Verified'}
                         </div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-slate-500 truncate">
                           {prop.facing && FACING_LABELS[prop.facing] ? 'Facing' : 'Status'}
                         </div>
                       </div>
@@ -460,7 +569,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
             </div>
 
             {/* Right Sticky Lead Inquiry Form */}
-            <div id="inquiry-form" className="lg:col-span-4 lg:sticky lg:top-20 scroll-mt-24">
+            <div id="inquiry-form" className="lg:col-span-4 lg:sticky lg:top-24 lg:self-start scroll-mt-24">
               <InquiryForm
                 mode="property_lead"
                 title="Book Site Visit / Get Price"
