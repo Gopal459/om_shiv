@@ -81,6 +81,9 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
   // Reassignment state
   const [selectedAssignee, setSelectedAssignee] = useState('');
   const [assignRemark, setAssignRemark] = useState('');
+  const [assignees, setAssignees] = useState<
+    { employee_id: string; name: string; role_name?: string | null; role_code?: string | null }[]
+  >([]);
 
   // Inline quick note state
   const [inlineNote, setInlineNote] = useState('');
@@ -160,6 +163,17 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
         setSelectedStage(data.stage || 'NEW');
         if (data.temperature) setTemperature(data.temperature);
         if (data.assigned_to) setSelectedAssignee(data.assigned_to);
+
+        if (assignees.length === 0) {
+          fetch('/v1/leads/assignees', {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          })
+            .then((r) => (r.ok ? r.json() : []))
+            .then((list) => {
+              if (Array.isArray(list)) setAssignees(list);
+            })
+            .catch(() => {});
+        }
 
         // Fetch AI execution history and consent status for this lead
         try {
@@ -312,9 +326,9 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
         body: JSON.stringify(payload),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
-        throw new Error(data.detail || 'Failed to record interaction');
+        throw new Error(data?.detail || `Failed to record interaction (HTTP ${res.status})`);
       }
 
       setSuccess('Interaction recorded and lead profile updated successfully!');
@@ -350,8 +364,8 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
       });
 
       if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.detail || 'Failed to update pipeline stage');
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.detail || `Failed to update pipeline stage (HTTP ${res.status})`);
       }
 
       setSuccess(`Pipeline stage updated to ${targetOption.label}!`);
@@ -383,8 +397,8 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
         }),
       });
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.detail || 'Failed to reassign lead');
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.detail || `Failed to reassign lead (HTTP ${res.status})`);
       }
       setSuccess(`Lead reassigned to ${selectedAssignee || 'Om Shiv Central Desk'} successfully!`);
       setActiveModal(null);
@@ -1435,6 +1449,13 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
               </button>
             </div>
 
+            {error && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
             {/* Modal Body Content */}
             {activeModal === 'STATUS' ? (
               <div className="space-y-4 text-xs">
@@ -1572,11 +1593,11 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
                   >
                     <option value="">Om Shiv Central Desk (Unassigned)</option>
-                    <option value="EMP-001">Super Admin (Executive Desk)</option>
-                    <option value="EMP-002">Rahul Sharma (Senior Sales Telecaller)</option>
-                    <option value="EMP-003">Pooja Verma (Verification Officer)</option>
-                    <option value="FRANCH-001">Alwar Franchisee Desk</option>
-                    <option value="FRANCH-002">Jaipur Franchisee Desk</option>
+                    {assignees.map((emp) => (
+                      <option key={emp.employee_id} value={emp.employee_id}>
+                        {emp.name} ({emp.role_name || emp.role_code || emp.employee_id})
+                      </option>
+                    ))}
                   </select>
                 </div>
 

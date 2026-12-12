@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, ShieldCheck, UserRound, Zap } from 'lucide-react';
 import { submitProjectLead } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import { ConsentCheckboxes } from '@/components/ConsentCheckboxes';
 
 export const ProjectEnquiryForm: React.FC<{
@@ -11,6 +12,7 @@ export const ProjectEnquiryForm: React.FC<{
   builderName?: string;
   builderMobile?: string;
 }> = ({ projectId, projectName, builderName, builderMobile }) => {
+  const { user } = useAuth();
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
@@ -20,9 +22,22 @@ export const ProjectEnquiryForm: React.FC<{
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const maskedMobile = builderMobile
-    ? `+91 ${builderMobile.slice(0, 5)}XXXXX`
-    : '+91 98290XXXXX';
+  useEffect(() => {
+    if (!user) return;
+    if (!name && user.name && !user.name.startsWith('Propira User')) {
+      setName(user.name);
+    }
+    if (!mobile && user.mobile) {
+      setMobile(user.mobile.replace(/\D/g, '').slice(-10));
+    }
+    if (!email && user.email) {
+      setEmail(user.email);
+    }
+  }, [user, name, mobile, email]);
+
+  const contactLabel = builderMobile
+    ? `+91 ${builderMobile}`
+    : 'Verified Developer Desk';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,7 +102,7 @@ export const ProjectEnquiryForm: React.FC<{
               {builderName || 'Authorized Developer'}
             </div>
             <div className="text-[11px] font-semibold text-slate-500">Developer</div>
-            <div className="text-xs font-mono font-bold text-slate-700">{maskedMobile}</div>
+            <div className="text-xs font-mono font-bold text-slate-700">{contactLabel}</div>
           </div>
         </div>
 
@@ -154,7 +169,7 @@ export const ProjectEnquiryForm: React.FC<{
             ) : (
               <ShieldCheck className="w-4 h-4" />
             )}
-            {submitting ? 'Submitting...' : 'Get Contact Detail'}
+            {submitting ? 'Submitting...' : 'Request Callback / Enquiry'}
           </button>
         </form>
       </div>

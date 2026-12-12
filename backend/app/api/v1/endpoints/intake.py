@@ -41,6 +41,11 @@ class LeadIntakeRequest(BaseModel):
     accompanied_by: Optional[str] = Field(None, description="Omshiv employee ID for L1 accompanied visit")
     terms_accepted: bool = Field(default=False, description="User accepted Terms of Use and Privacy Policy")
     marketing_consent: bool = Field(default=False, description="Optional opt-in for property updates and offers")
+    utm_source: Optional[str] = None
+    utm_medium: Optional[str] = None
+    utm_campaign: Optional[str] = None
+    utm_term: Optional[str] = None
+    utm_content: Optional[str] = None
 
 
 class LeadIntakeResponse(BaseModel):
@@ -65,6 +70,11 @@ class WebsiteInquiryCreateRequest(BaseModel):
     details: Optional[Dict[str, Any]] = Field(None, description="Custom form payload/specifications")
     terms_accepted: bool = Field(default=False, description="User accepted Terms of Use and Privacy Policy")
     marketing_consent: bool = Field(default=False, description="Optional opt-in for property updates and offers")
+    utm_source: Optional[str] = None
+    utm_medium: Optional[str] = None
+    utm_campaign: Optional[str] = None
+    utm_term: Optional[str] = None
+    utm_content: Optional[str] = None
 
 
 class CallbackIntakeRequest(BaseModel):
@@ -81,6 +91,11 @@ class CallbackIntakeRequest(BaseModel):
     property_code: Optional[str] = Field(default=None, max_length=32, description="Optional property code OP-YYYY-NNNNN")
     terms_accepted: bool = Field(default=False, description="User accepted Terms of Use and Privacy Policy")
     marketing_consent: bool = Field(default=False, description="Optional opt-in for property updates and offers")
+    utm_source: Optional[str] = None
+    utm_medium: Optional[str] = None
+    utm_campaign: Optional[str] = None
+    utm_term: Optional[str] = None
+    utm_content: Optional[str] = None
 
     @field_validator("name")
     @classmethod
@@ -186,6 +201,19 @@ async def intake_lead(
     db: AsyncSession = Depends(get_db),
 ):
     """Ingest inbound leads with phone normalization, test suppression, and 24h deduplication."""
+    utm_parts = [
+        f"{k}={v.strip()}"
+        for k, v in (
+            ("utm_source", payload.utm_source),
+            ("utm_medium", payload.utm_medium),
+            ("utm_campaign", payload.utm_campaign),
+            ("utm_term", payload.utm_term),
+            ("utm_content", payload.utm_content),
+        )
+        if v and v.strip()
+    ]
+    utm_detail = "; ".join(utm_parts) if utm_parts else None
+    has_consent = bool(payload.marketing_consent or payload.terms_accepted)
     result = await intake_service.create_or_dedup_lead(
         db=db,
         source=payload.source,
@@ -203,14 +231,18 @@ async def intake_lead(
         referral_code=payload.referral_code,
         partner_id=payload.partner_id,
         accompanied_by=payload.accompanied_by,
+        consent_flag=has_consent,
+        source_detail=utm_detail,
     )
-    if payload.marketing_consent and payload.mobile:
-        await SafetyGuardrailsService(db).register_consent(
-            mobile=payload.mobile,
-            channel="WHATSAPP",
-            is_opted_in=True,
-            source="WEBSITE_LEAD_INTAKE",
-        )
+    if has_consent and payload.mobile:
+        guardrails = SafetyGuardrailsService(db)
+        for ch in ("WHATSAPP", "CALL"):
+            await guardrails.register_consent(
+                mobile=payload.mobile,
+                channel=ch,
+                is_opted_in=True,
+                source="WEBSITE_LEAD_INTAKE",
+            )
 
     if result.get("status") == "created":
         response.status_code = status.HTTP_201_CREATED
@@ -231,22 +263,40 @@ async def submit_callback_request(
     db: AsyncSession = Depends(get_db),
 ):
     """Submit a public Request A Callback form with automatic TELECALLER round-robin."""
+    utm_parts = [
+        f"{k}={v.strip()}"
+        for k, v in (
+            ("utm_source", payload.utm_source),
+            ("utm_medium", payload.utm_medium),
+            ("utm_campaign", payload.utm_campaign),
+            ("utm_term", payload.utm_term),
+            ("utm_content", payload.utm_content),
+        )
+        if v and v.strip()
+    ]
+    msg_val = payload.message
+    if utm_parts:
+        utm_tag = f"[{'; '.join(utm_parts)}]"
+        msg_val = f"{msg_val} {utm_tag}".strip() if msg_val else utm_tag
+
     callback = await callback_service.create_callback(
         db,
         name=payload.name,
         mobile_number=payload.mobile_number,
         phone_code=payload.phone_code,
-        message=payload.message,
+        message=msg_val,
         property_id=payload.property_id,
         property_code=payload.property_code,
     )
-    if payload.marketing_consent and payload.mobile_number:
-        await SafetyGuardrailsService(db).register_consent(
-            mobile=payload.mobile_number,
-            channel="WHATSAPP",
-            is_opted_in=True,
-            source="WEBSITE_CALLBACK",
-        )
+    if (payload.marketing_consent or payload.terms_accepted) and payload.mobile_number:
+        guardrails = SafetyGuardrailsService(db)
+        for ch in ("WHATSAPP", "CALL"):
+            await guardrails.register_consent(
+                mobile=payload.mobile_number,
+                channel=ch,
+                is_opted_in=True,
+                source="WEBSITE_CALLBACK",
+            )
     return callback
 
 
@@ -261,21 +311,36 @@ async def submit_website_inquiry(
     db: AsyncSession = Depends(get_db),
 ):
     """Submit a public inquiry (Callback, Problem Report, Services, Help Center)."""
+    utm_dict = {
+        k: v.strip()
+        for k, v in (
+            ("utm_source", payload.utm_source),
+            ("utm_medium", payload.utm_medium),
+            ("utm_campaign", payload.utm_campaign),
+            ("utm_term", payload.utm_term),
+            ("utm_content", payload.utm_content),
+        )
+        if v and v.strip()
+    }
+    merged_details = {**(payload.details or {}), **utm_dict} if utm_dict else payload.details
     inquiry = await intake_service.create_website_inquiry(
         db=db,
         inquiry_type=payload.inquiry_type,
         full_name=payload.full_name,
         mobile=payload.mobile,
         email=payload.email,
-        details=payload.details,
+        details=merged_details,
+        consent_flag=bool(payload.marketing_consent or payload.terms_accepted),
     )
-    if payload.marketing_consent and payload.mobile:
-        await SafetyGuardrailsService(db).register_consent(
-            mobile=payload.mobile,
-            channel="WHATSAPP",
-            is_opted_in=True,
-            source=f"WEBSITE_{payload.inquiry_type}",
-        )
+    if (payload.marketing_consent or payload.terms_accepted) and payload.mobile:
+        guardrails = SafetyGuardrailsService(db)
+        for ch in ("WHATSAPP", "CALL"):
+            await guardrails.register_consent(
+                mobile=payload.mobile,
+                channel=ch,
+                is_opted_in=True,
+                source=f"WEBSITE_{payload.inquiry_type}",
+            )
     return inquiry
 
 

@@ -19,6 +19,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { API_BASE, resolveImageUrl, submitWebsiteInquiry } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 
 interface FacilityItem {
   id: string;
@@ -142,9 +143,20 @@ export const FacilitiesSection: React.FC = () => {
       })
       .catch(() => {});
   }, []);
+  const { user } = useAuth();
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [locality, setLocality] = useState('');
+
+  useEffect(() => {
+    if (!user) return;
+    if (!name && user.name && !user.name.startsWith('Propira User')) {
+      setName(user.name);
+    }
+    if (!mobile && user.mobile) {
+      setMobile(user.mobile.replace(/\D/g, '').slice(-10));
+    }
+  }, [user, name, mobile]);
   const [submitting, setSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 

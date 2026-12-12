@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { API_BASE, formatInrPrice, parseApiError } from '@/lib/api';
+import { API_BASE, formatInrPrice, parseApiError, resolveImageUrl } from '@/lib/api';
 
 const PURPOSE_OPTIONS = [
   { id: 2, label: 'Sale' },
@@ -230,12 +230,16 @@ export const PostPropertyWizard: React.FC<{
     const arr = Array.isArray(editProperty.images)
       ? editProperty.images
       : String(editProperty.images).split(',').map((s) => s.trim()).filter(Boolean);
-    return arr.map((url) => ({ url, preview: url, sizeKb: 0, format: 'saved', storage: 'server' }));
+    return arr.map((url) => ({
+      url,
+      preview: resolveImageUrl(url),
+      sizeKb: 0,
+      format: 'saved',
+      storage: 'server',
+    }));
   })();
 
-  const [step, setStep] = useState<'step1' | 'otp' | 'step2' | 'step3' | 'done'>(
-    editProperty ? 'step2' : 'step1'
-  );
+  const [step, setStep] = useState<'step1' | 'otp' | 'step2' | 'step3' | 'done'>('step1');
   const [hasDraft, setHasDraft] = useState(false);
   const [draftHydrated, setDraftHydrated] = useState(isEditMode);
 
@@ -247,6 +251,9 @@ export const PostPropertyWizard: React.FC<{
   const [isExclusive, setIsExclusive] = useState<boolean>(Boolean(editProperty?.is_exclusive));
   const [agreeTerms, setAgreeTerms] = useState<boolean>(Boolean(editProperty));
   const [whatsappConsent, setWhatsappConsent] = useState<boolean>(false);
+  const [aiFillText, setAiFillText] = useState('');
+  const [aiFillBusy, setAiFillBusy] = useState(false);
+  const [aiFillMsg, setAiFillMsg] = useState<string | null>(null);
   const [hideOwnerPhone, setHideOwnerPhone] = useState<boolean>(Boolean(editProperty?.hide_owner_phone));
   const [sourceType, setSourceType] = useState<number>(Number(editProperty?.source_type) || 2); // 2=Owner, 1=Agent, 3=Builder
 
@@ -328,6 +335,8 @@ export const PostPropertyWizard: React.FC<{
   const [quickSubmitPending, setQuickSubmitPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedCode, setSubmittedCode] = useState<string | null>(null);
+  const [draftPropertyId, setDraftPropertyId] = useState<number | null>(null);
+  const [draftCode, setDraftCode] = useState<string | null>(null);
 
   const clearDraft = () => {
     if (typeof window === 'undefined') return;
@@ -335,6 +344,8 @@ export const PostPropertyWizard: React.FC<{
       localStorage.removeItem(PROPIRA_DRAFT_KEY);
     } catch {}
     setHasDraft(false);
+    setDraftPropertyId(null);
+    setDraftCode(null);
   };
 
   // Restore draft on mount (create mode only)
@@ -491,6 +502,130 @@ export const PostPropertyWizard: React.FC<{
     );
   };
 
+  const saveDraftToDb = async (
+    activeUser?: { name?: string; mobile?: string; email?: string } | null,
+    authToken?: string | null
+  ) => {
+    if (isEditMode) return;
+    const u = activeUser ?? user;
+    const tkn = authToken ?? token;
+    const ownerMobileDigits = (u?.mobile || guestMobile || '').replace(/\D/g, '').slice(-10);
+    if (ownerMobileDigits.length !== 10 && !tkn) return;
+
+    const resolvedSubcatId =
+      purpose === 3
+        ? 1
+        : currentPropId === 'res_apt' && subCategory === 'Builder Floor'
+          ? 4
+          : selectedPropObj?.subcatId ?? 1;
+    const subLabel =
+      purpose === 3
+        ? 'Paying Guest (PG)'
+        : SUBCATEGORIES_BY_PROP_TYPE[currentPropId]
+          ? subCategory
+          : selectedPropObj?.label || 'Property';
+
+    try {
+      const res = await fetch(`${API_BASE}/v1/public/properties/draft`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(tkn ? { Authorization: `Bearer ${tkn}` } : {}),
+        },
+        body: JSON.stringify({
+          property_id: draftPropertyId,
+          property_type: purpose,
+          looking_type: purpose === 3 ? 1 : category,
+          looking_subcat_type: resolvedSubcatId,
+          sub_category_label: subLabel,
+          owner_name: u?.name || guestName.trim() || 'Property Owner',
+          owner_mobile: ownerMobileDigits || undefined,
+          owner_email: u?.email || undefined,
+          project_name: projectName.trim() || pgName.trim() || undefined,
+          city: city.trim() || 'Alwar',
+          locality: locality.trim(),
+          location_lat: lat.trim() || null,
+          location_long: lng.trim() || null,
+          noof_bhk: isPlotType || purpose === 3 || subCategory === 'Studio' ? 0 : Number(bhk) || 0,
+          baathroom: isPlotType || purpose === 3 || category === 2 ? 0 : Number(bathrooms) || 0,
+          balcony: isPlotType || purpose === 3 || category === 2 ? 0 : Number(balconies) || 0,
+          room: isHouseOrFarm || currentPropId === 'ind_fact' ? Number(rooms) || 0 : 0,
+          kitchen: isHouseOrFarm ? Number(kitchen) || 0 : 0,
+          total_floors: Number(totalFloors) || 0,
+          floor_no: floorNo,
+          area: superArea || '0',
+          carpet_area: carpetArea || '0',
+          area_unit: Number(areaUnit) || 1,
+          furnishing: isPlotType ? null : furnishing,
+          flooring: Number(flooring) || 1,
+          facing: Number(facing) || 1,
+          corner: Number(corner) || 0,
+          ownership: Number(ownership) || 2,
+          transaction_type: Number(transactionType) || 2,
+          possession_status: Number(possession) || 1,
+          boundary: Number(boundary) || 0,
+          road_width: roadWidth || null,
+          expected_price: Number(expectedPrice) || 0,
+          description: description.trim() || null,
+          source_type: sourceType,
+          is_exclusive: isExclusive,
+          hide_owner_phone: hideOwnerPhone,
+          images: uploadedPhotos.map((p) => p.url).filter(Boolean),
+        }),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        if (d.property_id) setDraftPropertyId(Number(d.property_id));
+        if (d.propertyid_no) setDraftCode(String(d.propertyid_no));
+      }
+    } catch {
+      // ignore transient draft sync error
+    }
+  };
+
+  const handleAiAutoFill = async () => {
+    const q = aiFillText.trim();
+    if (!q || q.length < 3) return;
+    setAiFillBusy(true);
+    setAiFillMsg(null);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE}/v1/public/properties/ai-parse`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: q }),
+      });
+      if (!res.ok) throw new Error('AI Fill failed');
+      const d = await res.json();
+      if (d.property_type) setPurpose(Number(d.property_type));
+      if (d.looking_type) {
+        const lt = Number(d.looking_type);
+        setCategory(lt);
+        const resolved = resolveInitialPropType(lt, Number(d.looking_subcat_type) || 1);
+        setPropTypeId(resolved.propTypeId);
+        setSubCategory(resolved.subCategory);
+      }
+      if (d.noof_bhk != null && Number(d.noof_bhk) > 0) setBhk(String(d.noof_bhk));
+      if (d.area) setSuperArea(String(d.area));
+      if (d.area_unit) setAreaUnit(String(d.area_unit));
+      if (d.expected_price && Number(d.expected_price) > 0) {
+        setExpectedPrice(String(Math.round(Number(d.expected_price))));
+      }
+      if (d.locality) setLocality(String(d.locality));
+      if (d.city) setCity(String(d.city));
+      if (d.road_width) setRoadWidth(String(d.road_width));
+      if (d.boundary != null) setBoundary(String(d.boundary));
+      if (d.corner != null) setCorner(String(d.corner));
+      if (d.furnishing) setFurnishing(String(d.furnishing));
+      if (d.description) setDescription(String(d.description));
+      setAiFillMsg('AI ne saari fields auto-fill kar di hain — ab verify karke Quick Submit karein!');
+    } catch {
+      setAiFillMsg('Could not auto-fill right now. Please fill manually.');
+    } finally {
+      setAiFillBusy(false);
+    }
+  };
+
   const submitQuickProperty = async (
     activeUser?: { name?: string; mobile?: string; email?: string } | null
   ) => {
@@ -537,8 +672,16 @@ export const PostPropertyWizard: React.FC<{
           project_name: `${subLabel} in ${resolvedLocality}`,
           city: city.trim() || 'Alwar',
           locality: resolvedLocality,
-          expected_price: 0,
+          expected_price: Number(expectedPrice) || 0,
           quick_submit: true,
+          draft_property_id: draftPropertyId,
+          area: superArea || '0',
+          area_unit: Number(areaUnit) || 1,
+          noof_bhk: isPlotType || purpose === 3 || subCategory === 'Studio' ? 0 : Number(bhk) || 0,
+          road_width: roadWidth || null,
+          boundary: Number(boundary) || 0,
+          corner: Number(corner) || 0,
+          description: description.trim() || null,
           ownership: Number(ownership) || 2,
           transaction_type: Number(transactionType) || 2,
           possession_status: Number(possession) || 1,
@@ -587,7 +730,12 @@ export const PostPropertyWizard: React.FC<{
       return;
     }
     setQuickSubmitPending(false);
-    setStep(user ? 'step2' : 'otp');
+    if (user) {
+      void saveDraftToDb(user, token);
+      setStep('step2');
+    } else {
+      setStep('otp');
+    }
   };
 
   const handleSendGuestOtp = async (e: React.FormEvent) => {
@@ -790,6 +938,7 @@ export const PostPropertyWizard: React.FC<{
         amenities: selectedAmenities.join(','),
         images: uploadedPhotos.map((p) => p.url),
         expected_price: Number(expectedPrice) || 0,
+        draft_property_id: draftPropertyId,
         description: description.trim() || null,
         pg_name: pgName.trim() || null,
         pg_gender: Number(pgGender) || 3,
@@ -869,6 +1018,7 @@ export const PostPropertyWizard: React.FC<{
       setError('Property Floor cannot be greater than Total Floors.');
       return;
     }
+    void saveDraftToDb(user, token);
     setStep('step3');
   };
 
@@ -924,7 +1074,7 @@ export const PostPropertyWizard: React.FC<{
                 onClick={clearDraft}
                 className="shrink-0 text-[10px] font-bold text-slate-400 hover:text-[#CE0000] cursor-pointer whitespace-nowrap"
               >
-                Draft saved • Clear
+                {draftCode ? `Draft saved (${draftCode})` : 'Draft saved'} • Clear
               </button>
             )}
           </div>
@@ -946,8 +1096,43 @@ export const PostPropertyWizard: React.FC<{
                 Post Your Property <span className="text-[#CE0000]">Here</span>
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Step 1 of 3 — Basic purpose and property category
+                Step 1 of 3 — Basic purpose and property category (or use AI Fill)
               </p>
+            </div>
+
+            {/* AI Auto-Fill Bar */}
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#CE0000]/5 via-amber-50/60 to-white border border-[#CE0000]/20 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#CE0000]">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>AI Auto-Fill (1 line likhein, form khud bhar jayega)</span>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={aiFillText}
+                  onChange={(e) => setAiFillText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleAiAutoFill();
+                    }
+                  }}
+                  placeholder='e.g. "150 gaj residential plot Tijara Road Alwar 45 lakh 30 ft road boundary wall"'
+                  className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#CE0000]"
+                />
+                <button
+                  type="button"
+                  disabled={aiFillBusy || aiFillText.trim().length < 3}
+                  onClick={handleAiAutoFill}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  {aiFillBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-amber-300" />}
+                  <span>{aiFillBusy ? 'Filling...' : 'AI Fill'}</span>
+                </button>
+              </div>
+              {aiFillMsg && (
+                <p className="text-[11px] font-semibold text-emerald-700">{aiFillMsg}</p>
+              )}
             </div>
 
             <div>
@@ -1109,6 +1294,54 @@ export const PostPropertyWizard: React.FC<{
                       {s.label}
                     </button>
                   ))}
+                </div>
+              </div>
+              {/* Quick-Post 4-5 Field Essentials */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-100">
+                <div>
+                  <Label text="Locality / Colony" />
+                  <input
+                    type="text"
+                    value={locality}
+                    onChange={(e) => setLocality(e.target.value)}
+                    placeholder="e.g. Tijara Road"
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <Label text="Area & Unit" />
+                  <div className="flex gap-1.5">
+                    <input
+                      type="number"
+                      min={1}
+                      value={superArea}
+                      onChange={(e) => setSuperArea(e.target.value)}
+                      placeholder="150"
+                      className={`${inputCls} w-1/2`}
+                    />
+                    <select
+                      value={areaUnit}
+                      onChange={(e) => setAreaUnit(e.target.value)}
+                      className={`${inputCls} w-1/2`}
+                    >
+                      <option value="1">Sq.Ft.</option>
+                      <option value="2">Gaj (Sq.Yd.)</option>
+                      <option value="4">Sq.Meter</option>
+                      <option value="5">Acre</option>
+                      <option value="6">Bigha</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <Label text="Expected Price (₹)" />
+                  <input
+                    type="number"
+                    min={0}
+                    value={expectedPrice}
+                    onChange={(e) => setExpectedPrice(e.target.value)}
+                    placeholder="e.g. 4500000"
+                    className={inputCls}
+                  />
                 </div>
               </div>
             </div>
@@ -1575,6 +1808,9 @@ export const PostPropertyWizard: React.FC<{
                 <select value={areaUnit} onChange={(e) => setAreaUnit(e.target.value)} className={inputCls}>
                   <option value="1">Sq.Ft.</option>
                   <option value="2">Gaj (Sq.Yd.)</option>
+                  <option value="4">Sq.Meter</option>
+                  <option value="5">Acre</option>
+                  <option value="6">Bigha</option>
                 </select>
               </div>
               <div>
@@ -1931,7 +2167,8 @@ export const PostPropertyWizard: React.FC<{
               )}
             </div>
 
-            <div className="flex items-end">
+            <div>
+              <Label text="Property Photos (Max 5)" />
               <label className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-[#CE0000]/40 bg-[#F7F7F8] text-xs font-bold text-[#CE0000] cursor-pointer hover:bg-[#CE0000]/5">
                 {uploadingPhotos ? (
                   <Loader2 className="w-4 h-4 animate-spin" />

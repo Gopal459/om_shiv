@@ -3,9 +3,10 @@ import time
 import logging
 from typing import Dict, Any
 from contextlib import asynccontextmanager
-from fastapi import Depends, FastAPI, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
@@ -73,19 +74,33 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS Middleware
+# Compression & CORS Middleware (CORSMiddleware added LAST so it wraps all responses)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
 origins = [origin.strip() for origin in os.environ.get("CORS_ORIGINS", "*").split(",") if origin.strip()]
 use_wildcard_cors = not origins or "*" in origins
+is_dev_env = getattr(settings, "DEBUG", False) or os.environ.get("DEBUG", "").lower() in ("true", "1") or settings.ENVIRONMENT.lower() in ("development", "dev", "local")
+dev_origin_regex = r"https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|([a-zA-Z0-9-]+\.)?propira\.com)(:\d+)?"
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[] if use_wildcard_cors else origins,
-    allow_origin_regex="https?://.*" if use_wildcard_cors else None,
+    allow_origin_regex="https?://.*" if use_wildcard_cors else (dev_origin_regex if is_dev_env else None),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["*"],
 )
-app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Ensure unhandled exceptions still return JSON through CORSMiddleware."""
+    logger.exception("Unhandled error on %s %s: %s", request.method, request.url.path, exc)
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": "Internal server error"},
+    )
 
 # Mount Static Files & Media Uploads
 os.makedirs("uploads/properties", exist_ok=True)

@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, Send } from 'lucide-react';
 import { submitWebsiteInquiry } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 
 const SUBJECT_OPTIONS = [
   'Incorrect Property Information',
@@ -15,9 +16,23 @@ const SUBJECT_OPTIONS = [
 ];
 
 export const ReportProblemForm: React.FC = () => {
+  const { user } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+
+  useEffect(() => {
+    if (!user) return;
+    if (!name && user.name && !user.name.startsWith('Propira User')) {
+      setName(user.name);
+    }
+    if (!phone && user.mobile) {
+      setPhone(user.mobile.replace(/\D/g, '').slice(-10));
+    }
+    if (!email && user.email) {
+      setEmail(user.email);
+    }
+  }, [user, name, phone, email]);
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);

@@ -33,6 +33,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [userRole, setUserRole] = useState<'BUYER' | 'OWNER' | 'AGENT' | 'BUILDER'>('BUYER');
   const [mobile, setMobile] = useState('');
   const [otp, setOtp] = useState('');
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
@@ -56,6 +57,11 @@ export const AuthCard: React.FC<AuthCardProps> = ({
 
   const handleSendWhatsAppOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    const digits = mobile.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '');
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      setError('Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.');
+      return;
+    }
     if (mode === 'signup' && !termsAccepted) {
       setError('Please agree to the Terms of Use and Privacy Policy to continue.');
       return;
@@ -67,9 +73,10 @@ export const AuthCard: React.FC<AuthCardProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          mobile: mobile.trim(),
+          mobile: digits,
           mode,
           full_name: fullName.trim() || undefined,
+          user_role: mode === 'signup' ? userRole : undefined,
           terms_accepted: mode === 'signup' ? termsAccepted : true,
           marketing_consent: marketingConsent,
         }),
@@ -95,10 +102,11 @@ export const AuthCard: React.FC<AuthCardProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          mobile: mobile.trim(),
+          mobile: mobile.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, ''),
           otp: otp.trim(),
           full_name: fullName.trim() || undefined,
           email: email.trim() || undefined,
+          user_role: mode === 'signup' ? userRole : undefined,
           terms_accepted: mode === 'signup' ? termsAccepted : true,
           marketing_consent: marketingConsent,
         }),
@@ -190,6 +198,34 @@ export const AuthCard: React.FC<AuthCardProps> = ({
           <form onSubmit={handleSendWhatsAppOtp} className="space-y-3.5">
             {mode === 'signup' && (
               <>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    I am a <span className="text-[#E11D2E]">*</span>
+                  </label>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { id: 'BUYER', label: 'Buyer' },
+                        { id: 'OWNER', label: 'Owner' },
+                        { id: 'AGENT', label: 'Agent' },
+                        { id: 'BUILDER', label: 'Builder' },
+                      ] as const
+                    ).map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => setUserRole(r.id)}
+                        className={`py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                          userRole === r.id
+                            ? 'border-[#CE0000] bg-[#CE0000] text-white shadow-xs'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <div className="relative">
                   <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                   <input

@@ -1,6 +1,8 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { API_BASE } from '@/lib/api';
+import { captureUtmParams } from '@/lib/utm';
 
 export interface WebsiteUser {
   id: string;
@@ -9,6 +11,7 @@ export interface WebsiteUser {
   email: string;
   city: string;
   gender: string;
+  user_role?: 'BUYER' | 'OWNER' | 'AGENT' | 'BUILDER';
   provider: 'whatsapp' | 'google' | 'facebook';
   whatsapp_verified: boolean;
   avatarUrl?: string;
@@ -81,7 +84,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [notifications, setNotifications] = useState<UserNotificationItem[]>([]);
   const [ready, setReady] = useState(false);
 
+  const syncFromServer = async (authToken: string) => {
+    try {
+      const res = await fetch(`${API_BASE}/v1/public/account/state`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.user) {
+        setUser(data.user);
+      }
+      if (Array.isArray(data?.alerts)) {
+        setMyAlerts(data.alerts);
+      }
+      persist({
+        user: data?.user || user,
+        token: authToken,
+        myListings,
+        myAlerts: Array.isArray(data?.alerts) ? data.alerts : myAlerts,
+        notifications,
+      });
+    } catch {
+      // ignore network error
+    }
+  };
+
   useEffect(() => {
+    captureUtmParams();
     try {
       const raw = localStorage.getItem(AUTH_KEY);
       if (raw) {
@@ -92,6 +122,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (Array.isArray(parsed.myListings)) setMyListings(parsed.myListings);
           if (Array.isArray(parsed.myAlerts)) setMyAlerts(parsed.myAlerts);
           if (Array.isArray(parsed.notifications)) setNotifications(parsed.notifications);
+          void syncFromServer(parsed.token);
         }
       }
     } catch {
@@ -99,6 +130,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       setReady(true);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const persist = (next: {
@@ -142,6 +174,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       myAlerts,
       notifications: initialNotifs,
     });
+    void syncFromServer(newToken);
   };
 
   const updateProfile = (patch: Partial<WebsiteUser>) => {
@@ -149,6 +182,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const updated = { ...user, ...patch };
     setUser(updated);
     persist({ user: updated, token, myListings, myAlerts, notifications });
+    if (token) {
+      fetch(`${API_BASE}/v1/public/account/profile`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          name: patch.name,
+          email: patch.email,
+          city: patch.city,
+          gender: patch.gender,
+        }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((res) => {
+          if (res?.user) {
+            setUser(res.user);
+            persist({ user: res.user, token, myListings, myAlerts, notifications });
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   const addListing = (item: Omit<UserListingItem, 'id' | 'status' | 'createdAt'>) => {
@@ -194,6 +250,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setMyAlerts(nextAlerts);
     setNotifications(nextNotifs);
     persist({ user, token, myListings, myAlerts: nextAlerts, notifications: nextNotifs });
+    if (token) {
+      fetch(`${API_BASE}/v1/public/account/alerts`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          requirement: item.requirement,
+          locality: item.locality,
+          budget: item.budget,
+        }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((res) => {
+          if (Array.isArray(res?.alerts)) {
+            setMyAlerts(res.alerts);
+            persist({ user, token, myListings, myAlerts: res.alerts, notifications: nextNotifs });
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   const markNotificationsRead = () => {

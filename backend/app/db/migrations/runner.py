@@ -34,6 +34,7 @@ MIGRATION_STEPS = [
     "app.db.migrations.0024_tbl_website_pages",
     "app.db.migrations.0025_tbl_messenger_sessions",
     "app.db.migrations.0026_property_hide_images",
+    "app.db.migrations.0027_website_users_profile_wishlist_alerts",
 ]
 
 

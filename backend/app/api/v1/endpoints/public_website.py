@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -38,6 +39,7 @@ class WhatsAppOtpSendRequest(BaseModel):
     mobile: str = Field(..., min_length=10, max_length=15)
     mode: str = Field(default="login", description="login or signup")
     full_name: Optional[str] = None
+    user_role: Optional[str] = Field(default="BUYER", description="BUYER, OWNER, AGENT, or BUILDER")
     terms_accepted: bool = False
     marketing_consent: bool = False
 
@@ -47,6 +49,7 @@ class WhatsAppOtpVerifyRequest(BaseModel):
     otp: str = Field(..., min_length=4, max_length=8)
     full_name: Optional[str] = None
     email: Optional[str] = None
+    user_role: Optional[str] = Field(default="BUYER", description="BUYER, OWNER, AGENT, or BUILDER")
     terms_accepted: bool = False
     marketing_consent: bool = False
 
@@ -107,6 +110,7 @@ class PublicPropertySubmitRequest(BaseModel):
     images: Optional[List[str]] = None
     expected_price: float = Field(default=0, ge=0, le=100_000_000_000)
     quick_submit: bool = False
+    draft_property_id: Optional[int] = None
     description: Optional[str] = None
     source_type: int = Field(default=2, ge=1, le=3, description="1=Agent, 2=Owner, 3=Builder")
     security_deposit: Optional[str] = None
@@ -127,17 +131,24 @@ def _normalize_indian_mobile(raw: str) -> str:
     digits = "".join(ch for ch in raw if ch.isdigit())
     if len(digits) == 12 and digits.startswith("91"):
         digits = digits[2:]
-    if len(digits) != 10:
+    elif len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    if len(digits) != 10 or digits[0] not in ("6", "7", "8", "9"):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Please enter a valid 10-digit mobile number.",
+            detail="Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.",
         )
     return digits
+
+
+def _normalize_website_user_role(raw: Optional[str]) -> str:
+    val = (raw or "BUYER").strip().upper()
+    return val if val in ("BUYER", "OWNER", "AGENT", "BUILDER") else "BUYER"
 
 AREA_UNIT_LABELS: Dict[int, str] = {
     0: "Sq.Ft.",
     1: "Sq.Ft.",
-    2: "Sq.Yd.",
+    2: "Gaj (Sq.Yd.)",
     3: "Gaj",
     4: "Sq.Meter",
     5: "Acre",
@@ -207,6 +218,7 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
         "baathroom": prop.baathroom,
         "balcony": prop.balcony,
         "area": prop.area,
+        "area_unit": int(prop.area_unit or 1),
         "area_unit_label": AREA_UNIT_LABELS.get(prop.area_unit, "Sq.Ft."),
         "expected_price": float(prop.expected_price or 0),
         "price_per_sqft": None,
@@ -407,6 +419,26 @@ def _stream_tts_response(cleaned: str, voice: str) -> StreamingResponse | Respon
         media_type="audio/mpeg",
         headers={"Cache-Control": "no-store"},
     )
+
+
+async def _prewarm_tts_task(raw_text: str, lang: Optional[str], gender: Optional[str]) -> None:
+    """Background task to pre-synthesize and cache TTS audio for faster playback."""
+    try:
+        import edge_tts
+
+        cleaned, voice = _prepare_tts_params(raw_text[:1500], lang, gender)
+        cache_key = hashlib.sha256(f"{voice}:{cleaned}".encode("utf-8")).hexdigest()[:24]
+        if cache_key in _TTS_MEMORY_CACHE:
+            return
+        chunks: List[bytes] = []
+        communicate = edge_tts.Communicate(cleaned, voice, rate="+8%")
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                chunks.append(chunk["data"])
+        if chunks and len(_TTS_MEMORY_CACHE) < 120:
+            _TTS_MEMORY_CACHE[cache_key] = b"".join(chunks)
+    except Exception:
+        pass
 
 
 @router.get("/tts", status_code=status.HTTP_200_OK)
@@ -682,6 +714,7 @@ async def send_whatsapp_otp(payload: WhatsAppOtpSendRequest) -> Dict[str, Any]:
         "otp": otp_code,
         "expires_at": expires_at,
         "full_name": (payload.full_name or "").strip(),
+        "user_role": _normalize_website_user_role(payload.user_role),
     }
 
     wa_token = os.environ.get("WHATSAPP_CLOUD_TOKEN", "").strip()
@@ -758,30 +791,47 @@ async def verify_whatsapp_otp(
             is_opted_in=True,
             source="WEBSITE_SIGNUP",
         )
-    name = (payload.full_name or record.get("full_name") or f"Propira User {mobile[-4:]}").strip()
-    email_val = (payload.email or f"user{mobile[-4:]}@Propira.com").strip()
-    user_uid = f"USR-{mobile[-6:]}"
+    explicit_name = (payload.full_name or record.get("full_name") or "").strip()
+    explicit_email = (payload.email or "").strip()
+    resolved_role = _normalize_website_user_role(payload.user_role or record.get("user_role"))
 
     existing_user = (
         await db.execute(
-            select(WebsiteUser).where(
-                or_(WebsiteUser.mobile == mobile, WebsiteUser.user_uid == user_uid)
-            ).limit(1)
+            select(WebsiteUser).where(WebsiteUser.mobile == mobile).limit(1)
         )
     ).scalar_one_or_none()
     if existing_user:
-        existing_user.name = name
+        if explicit_name and not explicit_name.lower().startswith("propira user "):
+            existing_user.name = explicit_name
         existing_user.mobile = mobile
-        existing_user.email = email_val
+        if explicit_email:
+            existing_user.email = explicit_email
+        if payload.user_role or record.get("user_role"):
+            existing_user.user_role = resolved_role
         existing_user.is_active = True
         existing_user.deleted_at = None
+        user_uid = existing_user.user_uid
+        final_name = existing_user.name or explicit_name or "Propira Member"
+        final_email = existing_user.email or explicit_email or ""
+        final_city = existing_user.city or "Alwar, Rajasthan"
+        final_gender = existing_user.gender or "Not Specified"
+        final_role = existing_user.user_role or resolved_role
     else:
+        user_uid = f"USR-{secrets.token_hex(4).upper()}"
+        final_name = explicit_name or "Propira Member"
+        final_email = explicit_email or ""
+        final_city = "Alwar, Rajasthan"
+        final_gender = "Not Specified"
+        final_role = resolved_role
         db.add(
             WebsiteUser(
                 user_uid=user_uid,
-                name=name,
+                name=final_name,
                 mobile=mobile,
-                email=email_val,
+                email=final_email or None,
+                city=final_city,
+                gender=final_gender,
+                user_role=final_role,
                 provider="whatsapp",
                 is_active=True,
                 deleted_at=None,
@@ -794,16 +844,17 @@ async def verify_whatsapp_otp(
         "token": _sign_website_token({
             "uid": user_uid,
             "mobile": mobile,
-            "email": email_val,
+            "email": final_email,
             "exp": int((datetime.now(timezone.utc) + timedelta(days=30)).timestamp()),
         }),
         "user": {
             "id": user_uid,
-            "name": name,
+            "name": final_name,
             "mobile": mobile,
-            "email": email_val,
-            "city": "Alwar, Rajasthan",
-            "gender": "Not Specified",
+            "email": final_email,
+            "city": final_city,
+            "gender": final_gender,
+            "user_role": final_role,
             "provider": "whatsapp",
             "whatsapp_verified": True,
         },
@@ -881,17 +932,28 @@ async def _upsert_social_website_user(
         )
     ).scalar_one_or_none()
     if existing_user:
-        existing_user.name = name
+        if not existing_user.name or existing_user.name.lower().startswith("propira user "):
+            existing_user.name = name
         existing_user.is_active = True
         existing_user.deleted_at = None
         user_uid = existing_user.user_uid
+        final_name = existing_user.name
+        final_mobile = existing_user.mobile or ""
+        final_city = existing_user.city or "Alwar, Rajasthan"
+        final_gender = existing_user.gender or "Not Specified"
     else:
+        final_name = name
+        final_mobile = ""
+        final_city = "Alwar, Rajasthan"
+        final_gender = "Not Specified"
         db.add(
             WebsiteUser(
                 user_uid=user_uid,
                 name=name,
                 mobile=None,
                 email=email,
+                city=final_city,
+                gender=final_gender,
                 provider=provider,
                 is_active=True,
                 deleted_at=None,
@@ -903,19 +965,19 @@ async def _upsert_social_website_user(
         "authenticated": True,
         "token": _sign_website_token({
             "uid": user_uid,
-            "mobile": existing_user.mobile or "" if existing_user else "",
+            "mobile": final_mobile,
             "email": email,
             "exp": int((datetime.now(timezone.utc) + timedelta(days=30)).timestamp()),
         }),
         "user": {
             "id": user_uid,
-            "name": name,
-            "mobile": "",
+            "name": final_name,
+            "mobile": final_mobile,
             "email": email,
-            "city": "Alwar, Rajasthan",
-            "gender": "Not Specified",
+            "city": final_city,
+            "gender": final_gender,
             "provider": provider,
-            "whatsapp_verified": False,
+            "whatsapp_verified": bool(final_mobile),
         },
     }
 
@@ -1205,56 +1267,116 @@ async def submit_public_property(
         desc_parts.append("WhatsApp alerts opted-in")
     full_desc = " | ".join(p for p in desc_parts if p)
 
-    prop = TblProperty(
-        propertyid_no=prop_code,
-        slug=slug,
-        property_type=payload.property_type,
-        looking_type=1 if payload.property_type == 3 else payload.looking_type,
-        looking_subcat_type=payload.looking_subcat_type,
-        project_name=payload.project_name or payload.pg_name or payload.sub_category_label,
-        location=f"{payload.locality.strip()}, {payload.city.strip()}",
-        sublocality_address=payload.locality.strip(),
-        nearby_area=payload.city.strip(),
-        location_lat=payload.location_lat,
-        location_long=payload.location_long,
-        noof_bhk=payload.noof_bhk,
-        baathroom=payload.baathroom,
-        balcony=payload.balcony,
-        room=payload.room,
-        kitchen=payload.kitchen,
-        noof_floors=payload.total_floors,
-        property_which_floors=payload.floor_no or "0",
-        area=payload.area or "0",
-        carpet_area=payload.carpet_area or "0",
-        area_unit=payload.area_unit,
-        flooring=payload.flooring,
-        facing=payload.facing,
-        corner=payload.corner,
-        property_ownership=payload.ownership,
-        transaction_type=payload.transaction_type,
-        possession_status=payload.possession_status,
-        boundary=payload.boundary,
-        width_facing_road=payload.road_width or "0",
-        shade=payload.shed,
-        amenities=payload.amenities,
-        images=",".join(valid_images),
-        feature_furnished=1 if payload.furnishing and payload.furnishing != "Unfurnished" else 0,
-        furnished_type=payload.furnishing or "0",
-        expected_price=payload.expected_price,
-        is_exclusive=1 if payload.is_exclusive else 0,
-        hide_owner_phone=1 if payload.hide_owner_phone else 0,
-        is_associate_listing=0,
-        description=full_desc or None,
-        verified_status=0,
-        is_active=0,
-        live_request_sent=1,
-        source_type=payload.source_type,
-        rentalallow_forid=payload.preferred_tenants or "0",
-        source_owner_name=payload.owner_name.strip(),
-        source_owner_mobile=mobile,
-        source_owner_email=(payload.owner_email or "").strip() or None,
-    )
-    db.add(prop)
+    prop: Optional[TblProperty] = None
+    if payload.draft_property_id:
+        existing_draft = (
+            await db.execute(
+                select(TblProperty).where(
+                    TblProperty.property_id == payload.draft_property_id,
+                    TblProperty.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if existing_draft and (
+            existing_draft.source_owner_mobile == mobile
+            or existing_draft.live_request_sent == 0
+        ):
+            prop = existing_draft
+
+    if prop is not None:
+        prop.property_type = payload.property_type
+        prop.looking_type = 1 if payload.property_type == 3 else payload.looking_type
+        prop.looking_subcat_type = payload.looking_subcat_type
+        prop.project_name = payload.project_name or payload.pg_name or payload.sub_category_label
+        prop.location = f"{payload.locality.strip()}, {payload.city.strip()}"
+        prop.sublocality_address = payload.locality.strip()
+        prop.nearby_area = payload.city.strip()
+        prop.location_lat = payload.location_lat
+        prop.location_long = payload.location_long
+        prop.noof_bhk = payload.noof_bhk
+        prop.baathroom = payload.baathroom
+        prop.balcony = payload.balcony
+        prop.room = payload.room
+        prop.kitchen = payload.kitchen
+        prop.noof_floors = payload.total_floors
+        prop.property_which_floors = payload.floor_no or "0"
+        prop.area = payload.area or "0"
+        prop.carpet_area = payload.carpet_area or "0"
+        prop.area_unit = payload.area_unit
+        prop.flooring = payload.flooring
+        prop.facing = payload.facing
+        prop.corner = payload.corner
+        prop.property_ownership = payload.ownership
+        prop.transaction_type = payload.transaction_type
+        prop.possession_status = payload.possession_status
+        prop.boundary = payload.boundary
+        prop.width_facing_road = payload.road_width or "0"
+        prop.shade = payload.shed
+        prop.amenities = payload.amenities
+        prop.images = ",".join(valid_images)
+        prop.feature_furnished = 1 if payload.furnishing and payload.furnishing != "Unfurnished" else 0
+        prop.furnished_type = payload.furnishing or "0"
+        prop.expected_price = payload.expected_price
+        prop.is_exclusive = 1 if payload.is_exclusive else 0
+        prop.hide_owner_phone = 1 if payload.hide_owner_phone else 0
+        prop.description = full_desc or None
+        prop.live_request_sent = 1
+        prop.source_type = payload.source_type
+        prop.rentalallow_forid = payload.preferred_tenants or "0"
+        prop.source_owner_name = payload.owner_name.strip()
+        prop.source_owner_mobile = mobile
+        prop.source_owner_email = (payload.owner_email or "").strip() or None
+    else:
+        prop = TblProperty(
+            propertyid_no=prop_code,
+            slug=slug,
+            property_type=payload.property_type,
+            looking_type=1 if payload.property_type == 3 else payload.looking_type,
+            looking_subcat_type=payload.looking_subcat_type,
+            project_name=payload.project_name or payload.pg_name or payload.sub_category_label,
+            location=f"{payload.locality.strip()}, {payload.city.strip()}",
+            sublocality_address=payload.locality.strip(),
+            nearby_area=payload.city.strip(),
+            location_lat=payload.location_lat,
+            location_long=payload.location_long,
+            noof_bhk=payload.noof_bhk,
+            baathroom=payload.baathroom,
+            balcony=payload.balcony,
+            room=payload.room,
+            kitchen=payload.kitchen,
+            noof_floors=payload.total_floors,
+            property_which_floors=payload.floor_no or "0",
+            area=payload.area or "0",
+            carpet_area=payload.carpet_area or "0",
+            area_unit=payload.area_unit,
+            flooring=payload.flooring,
+            facing=payload.facing,
+            corner=payload.corner,
+            property_ownership=payload.ownership,
+            transaction_type=payload.transaction_type,
+            possession_status=payload.possession_status,
+            boundary=payload.boundary,
+            width_facing_road=payload.road_width or "0",
+            shade=payload.shed,
+            amenities=payload.amenities,
+            images=",".join(valid_images),
+            feature_furnished=1 if payload.furnishing and payload.furnishing != "Unfurnished" else 0,
+            furnished_type=payload.furnishing or "0",
+            expected_price=payload.expected_price,
+            is_exclusive=1 if payload.is_exclusive else 0,
+            hide_owner_phone=1 if payload.hide_owner_phone else 0,
+            is_associate_listing=0,
+            description=full_desc or None,
+            verified_status=0,
+            is_active=0,
+            live_request_sent=1,
+            source_type=payload.source_type,
+            rentalallow_forid=payload.preferred_tenants or "0",
+            source_owner_name=payload.owner_name.strip(),
+            source_owner_mobile=mobile,
+            source_owner_email=(payload.owner_email or "").strip() or None,
+        )
+        db.add(prop)
     await db.flush()
 
     if payload.property_type == 3:
@@ -1330,6 +1452,8 @@ async def list_owner_submitted_properties(
         item["verification_status"] = (
             "Live / Active"
             if (r.verified_status == 1 and r.is_active == 1)
+            else "Draft"
+            if (r.live_request_sent == 0 and r.verified_status == 0 and r.is_active == 0)
             else "Pending Admin Verification"
         )
         items.append(item)
@@ -1611,3 +1735,497 @@ async def get_public_locality_rates(
     payload = {"total": len(items), "items": items}
     await cache_set_json(cache_key, payload, ttl_seconds=120)
     return payload
+
+
+# ---------------------------------------------------------------------------
+# Authenticated Website Member Account: Profile, Wishlist & Alerts
+# ---------------------------------------------------------------------------
+
+async def _resolve_website_user_from_token(
+    token_data: Dict[str, Any],
+    db: AsyncSession,
+) -> WebsiteUser:
+    uid = str(token_data.get("uid") or "").strip()
+    mobile = str(token_data.get("mobile") or "").strip()
+    email = str(token_data.get("email") or "").strip().lower()
+
+    clauses = []
+    if uid:
+        clauses.append(WebsiteUser.user_uid == uid)
+    if mobile:
+        clauses.append(WebsiteUser.mobile == mobile)
+    if email:
+        clauses.append(func.lower(WebsiteUser.email) == email)
+
+    user: Optional[WebsiteUser] = None
+    if clauses:
+        user = (
+            await db.execute(
+                select(WebsiteUser).where(or_(*clauses), WebsiteUser.deleted_at.is_(None)).limit(1)
+            )
+        ).scalar_one_or_none()
+
+    if not user:
+        fallback_uid = uid or f"USR-{secrets.token_hex(4).upper()}"
+        user = WebsiteUser(
+            user_uid=fallback_uid,
+            name="Propira Member",
+            mobile=mobile or None,
+            email=email or None,
+            city="Alwar, Rajasthan",
+            gender="Not Specified",
+            user_role="BUYER",
+            provider="whatsapp" if mobile else "google",
+            is_active=True,
+        )
+        db.add(user)
+        await db.commit()
+        await db.refresh(user)
+    return user
+
+
+def _parse_json_list(raw: Optional[str]) -> list:
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, list) else []
+    except Exception:
+        return []
+
+
+def _serialize_website_user(u: WebsiteUser) -> Dict[str, Any]:
+    return {
+        "id": u.user_uid,
+        "name": u.name,
+        "mobile": u.mobile or "",
+        "email": u.email or "",
+        "city": u.city or "Alwar, Rajasthan",
+        "gender": u.gender or "Not Specified",
+        "user_role": getattr(u, "user_role", "BUYER") or "BUYER",
+        "provider": u.provider or "whatsapp",
+        "whatsapp_verified": bool(u.mobile),
+    }
+
+
+@router.get("/account/state", status_code=status.HTTP_200_OK)
+async def get_website_account_state(
+    db: AsyncSession = Depends(get_db),
+    token_data: Dict[str, Any] = Depends(_verify_website_token),
+) -> Dict[str, Any]:
+    u = await _resolve_website_user_from_token(token_data, db)
+    wishlist_ids = [int(x) for x in _parse_json_list(u.wishlist_json) if isinstance(x, (int, float)) or str(x).isdigit()]
+    alerts = _parse_json_list(u.alerts_json)
+    return {
+        "user": _serialize_website_user(u),
+        "wishlist_ids": wishlist_ids,
+        "alerts": alerts,
+    }
+
+
+class ProfilePatchRequest(BaseModel):
+    name: Optional[str] = Field(None, max_length=150)
+    email: Optional[str] = Field(None, max_length=255)
+    city: Optional[str] = Field(None, max_length=120)
+    gender: Optional[str] = Field(None, max_length=40)
+
+
+@router.patch("/account/profile", status_code=status.HTTP_200_OK)
+async def update_website_account_profile(
+    payload: ProfilePatchRequest,
+    db: AsyncSession = Depends(get_db),
+    token_data: Dict[str, Any] = Depends(_verify_website_token),
+) -> Dict[str, Any]:
+    u = await _resolve_website_user_from_token(token_data, db)
+    if payload.name is not None and payload.name.strip():
+        u.name = payload.name.strip()[:150]
+    if payload.email is not None:
+        u.email = payload.email.strip()[:255] or None
+    if payload.city is not None:
+        u.city = payload.city.strip()[:120] or "Alwar, Rajasthan"
+    if payload.gender is not None:
+        u.gender = payload.gender.strip()[:40] or "Not Specified"
+    await db.commit()
+    await db.refresh(u)
+    return {"status": "success", "user": _serialize_website_user(u)}
+
+
+class WishlistToggleRequest(BaseModel):
+    property_id: int = Field(..., gt=0)
+
+
+@router.post("/account/wishlist/toggle", status_code=status.HTTP_200_OK)
+async def toggle_website_wishlist(
+    payload: WishlistToggleRequest,
+    db: AsyncSession = Depends(get_db),
+    token_data: Dict[str, Any] = Depends(_verify_website_token),
+) -> Dict[str, Any]:
+    u = await _resolve_website_user_from_token(token_data, db)
+    current = [int(x) for x in _parse_json_list(u.wishlist_json) if isinstance(x, (int, float)) or str(x).isdigit()]
+    pid = int(payload.property_id)
+    if pid in current:
+        nxt = [x for x in current if x != pid]
+    else:
+        nxt = [pid, *current]
+    u.wishlist_json = json.dumps(nxt)
+    await db.commit()
+    return {"status": "success", "wishlist_ids": nxt}
+
+
+class AccountAlertCreateRequest(BaseModel):
+    requirement: str = Field(..., min_length=2, max_length=255)
+    locality: str = Field(..., min_length=2, max_length=150)
+    budget: str = Field(default="Flexible", max_length=80)
+
+
+@router.post("/account/alerts", status_code=status.HTTP_201_CREATED)
+async def create_website_account_alert(
+    payload: AccountAlertCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    token_data: Dict[str, Any] = Depends(_verify_website_token),
+) -> Dict[str, Any]:
+    u = await _resolve_website_user_from_token(token_data, db)
+    alerts = _parse_json_list(u.alerts_json)
+    new_alert = {
+        "id": int(datetime.now(timezone.utc).timestamp() * 1000),
+        "requirement": payload.requirement.strip(),
+        "locality": payload.locality.strip(),
+        "budget": payload.budget.strip() or "Flexible",
+        "createdAt": datetime.now(timezone.utc).strftime("%d %b %Y"),
+    }
+    alerts = [new_alert, *alerts][:30]
+    u.alerts_json = json.dumps(alerts)
+    await db.commit()
+    return {"status": "success", "alert": new_alert, "alerts": alerts}
+
+
+# ---------------------------------------------------------------------------
+# AI Auto-Fill Property Parser (Website Post Wizard & CRM Property Form)
+# ---------------------------------------------------------------------------
+
+class PublicPropertyAIParseRequest(BaseModel):
+    text: str = Field(..., min_length=3, max_length=1500)
+
+
+_AI_LOCALITIES = [
+    "Tijara Road",
+    "Alwar Bypass",
+    "Scheme No. 1",
+    "Scheme No. 2",
+    "Scheme No. 3",
+    "Scheme No. 4",
+    "Scheme No. 5",
+    "Scheme No. 8",
+    "Scheme No. 10",
+    "Scheme 1",
+    "Scheme 2",
+    "Scheme 3",
+    "Scheme 10",
+    "Aravali Vihar",
+    "Kala Kuan",
+    "Vaishali Nagar",
+    "Bhagwanpura",
+    "Tapukara",
+    "Bhiwadi",
+    "Neemrana",
+    "Behror",
+    "Ramgarh",
+    "MIA",
+    "RIICO",
+    "Jaipur Road",
+    "Jaipur",
+    "Alwar",
+]
+
+
+@router.post("/properties/ai-parse", status_code=status.HTTP_200_OK)
+async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[str, Any]:
+    """Parse a natural-language (English/Hinglish/Hindi) property description into structured fields."""
+    import re
+
+    raw = payload.text.strip()
+    lower = raw.lower()
+
+    # 1. Purpose: 1=Rent, 2=Sell/Buy, 3=PG
+    property_type = 2
+    if re.search(r"\b(pg|paying guest|hostel|co-?living)\b", lower):
+        property_type = 3
+    elif re.search(r"\b(rent|kiraye|kiraya|lease|to-?let)\b", lower):
+        property_type = 1
+
+    # 2. Category & Sub-category
+    looking_type = 1
+    looking_subcat_type = 1  # Flat/Apartment default
+    sub_label = "Flat"
+
+    if re.search(r"\b(farmhouse|farm house)\b", lower):
+        looking_type, looking_subcat_type, sub_label = 3, 9, "Farmhouse"
+    elif re.search(r"\b(agri|agricultural|kheti|farmland|krishi)\b", lower):
+        looking_type, looking_subcat_type, sub_label = 3, 8, "Agricultural Land"
+    elif re.search(r"\b(cold storage)\b", lower):
+        looking_type, looking_subcat_type, sub_label = 4, 12, "Cold Storage"
+    elif re.search(r"\b(warehouse|godown|shed)\b", lower):
+        looking_type, looking_subcat_type, sub_label = 4, 10, "Warehouse"
+    elif re.search(r"\b(factory)\b", lower):
+        looking_type, looking_subcat_type, sub_label = 4, 13, "Factory"
+    elif re.search(r"\b(industrial plot|riico plot)\b", lower):
+        looking_type, looking_subcat_type, sub_label = 4, 11, "Industrial Plot"
+    elif re.search(r"\b(commercial plot|commercial land)\b", lower):
+        looking_type, looking_subcat_type, sub_label = 2, 7, "Commercial Plot"
+    elif re.search(r"\b(shop|showroom|dukan|dukkan)\b", lower):
+        looking_type, looking_subcat_type, sub_label = 2, 6, "Shop"
+    elif re.search(r"\b(office|commercial space)\b", lower):
+        looking_type, looking_subcat_type, sub_label = 2, 5, "Office"
+    elif re.search(r"\b(builder floor|independent floor)\b", lower):
+        looking_type, looking_subcat_type, sub_label = 1, 4, "Builder Floor"
+    elif re.search(r"\b(villa|independent house|kothi|duplex|makan|ghar|house)\b", lower):
+        looking_type, looking_subcat_type, sub_label = 1, 2, "Independent House"
+    elif re.search(r"\b(plot|land|zameen|jamin|bigha|gaj)\b", lower):
+        looking_type, looking_subcat_type, sub_label = 1, 3, "Plot"
+
+    is_plot = looking_subcat_type in (3, 7, 8, 11)
+
+    # 3. BHK
+    noof_bhk = 0
+    if not is_plot and property_type != 3:
+        bhk_m = re.search(r"\b([1-9])\s*(?:bhk|bed|bedroom|rk)\b", lower)
+        if bhk_m:
+            noof_bhk = int(bhk_m.group(1))
+
+    # 4. Area & Unit (1=Sq.Ft, 2=Gaj/Sq.Yd, 4=Sq.Meter, 5=Acre, 6=Bigha)
+    area = ""
+    area_unit = 1
+    area_m = re.search(
+        r"(\d+(?:\.\d+)?)\s*(gaj|sq\.?\s*yd|sqyd|yard|bigha|acre|acres|sq\.?\s*m|sqm|sq\.?\s*meter|sq\.?\s*ft|sqft)\b",
+        lower,
+    )
+    if area_m:
+        area = area_m.group(1)
+        u_tok = area_m.group(2).replace(".", "").replace(" ", "")
+        if u_tok in ("gaj", "sqyd", "yard"):
+            area_unit = 2
+        elif u_tok == "bigha":
+            area_unit = 6
+        elif u_tok in ("acre", "acres"):
+            area_unit = 5
+        elif u_tok in ("sqm", "sqmeter"):
+            area_unit = 4
+        else:
+            area_unit = 1
+
+    # 5. Expected Price
+    expected_price = 0.0
+    cr_m = re.search(r"(\d+(?:\.\d+)?)\s*(?:cr|crore|crores)\b", lower)
+    lac_m = re.search(r"(\d+(?:\.\d+)?)\s*(?:lakh|lakhs|lac|lacs|l)\b", lower)
+    k_m = re.search(r"(\d+(?:\.\d+)?)\s*k\b", lower)
+    if cr_m:
+        expected_price = round(float(cr_m.group(1)) * 10_000_000)
+    elif lac_m:
+        expected_price = round(float(lac_m.group(1)) * 100_000)
+    elif k_m:
+        expected_price = round(float(k_m.group(1)) * 1_000)
+    else:
+        num_m = re.search(r"(?:₹|rs\.?|inr|price|rent)?\s*(\d{4,9})\b", lower)
+        if num_m:
+            val = float(num_m.group(1))
+            if str(int(val)) != area:
+                expected_price = val
+
+    # 6. Road Width, Boundary, Corner, Furnishing
+    road_width = ""
+    road_m = re.search(r"(\d+(?:\.\d+)?)\s*(?:ft|feet|foot)?\s*road\b", lower)
+    if road_m:
+        road_width = road_m.group(1)
+
+    boundary = 1 if re.search(r"\b(boundary|fenced|char\s*diwari|wall)\b", lower) else 0
+    corner = 1 if re.search(r"\bcorner\b", lower) else 0
+
+    furnishing = ""
+    if re.search(r"\bsemi[- ]?furnished\b", lower):
+        furnishing = "Semi-Furnished"
+    elif re.search(r"\bunfurnished\b", lower):
+        furnishing = "Unfurnished"
+    elif re.search(r"\bfurnished\b", lower):
+        furnishing = "Furnished"
+
+    # 7. Locality & City
+    locality = ""
+    city = "Alwar"
+    for loc in _AI_LOCALITIES:
+        if loc.lower() in lower:
+            if loc in ("Alwar", "Jaipur", "Bhiwadi", "Neemrana", "Behror"):
+                city = loc
+                if not locality:
+                    locality = loc
+            else:
+                locality = loc
+            if locality and locality != city:
+                break
+
+    return {
+        "property_type": property_type,
+        "looking_type": looking_type,
+        "looking_subcat_type": looking_subcat_type,
+        "sub_category_label": sub_label,
+        "noof_bhk": noof_bhk,
+        "area": area,
+        "area_unit": area_unit,
+        "expected_price": expected_price,
+        "locality": locality,
+        "city": city,
+        "road_width": road_width,
+        "boundary": boundary,
+        "corner": corner,
+        "furnishing": furnishing,
+        "description": raw,
+    }
+
+
+class PropertyDraftRequest(BaseModel):
+    property_id: Optional[int] = None
+    property_type: int = Field(default=2, ge=1, le=3)
+    looking_type: int = Field(default=1, ge=1, le=4)
+    looking_subcat_type: int = Field(default=1, ge=1, le=20)
+    sub_category_label: Optional[str] = None
+    owner_name: Optional[str] = None
+    owner_mobile: Optional[str] = None
+    owner_email: Optional[str] = None
+    project_name: Optional[str] = None
+    city: Optional[str] = "Alwar"
+    locality: Optional[str] = ""
+    location_lat: Optional[str] = None
+    location_long: Optional[str] = None
+    noof_bhk: int = 0
+    baathroom: int = 0
+    balcony: int = 0
+    room: int = 0
+    kitchen: int = 0
+    total_floors: int = 0
+    floor_no: Optional[str] = None
+    area: Optional[str] = "0"
+    carpet_area: Optional[str] = "0"
+    area_unit: int = 1
+    furnishing: Optional[str] = None
+    flooring: int = 0
+    facing: int = 0
+    corner: int = 0
+    ownership: int = 0
+    transaction_type: int = 0
+    possession_status: int = 1
+    boundary: int = 0
+    road_width: Optional[str] = None
+    expected_price: float = 0
+    description: Optional[str] = None
+    source_type: int = 2
+    is_exclusive: bool = False
+    hide_owner_phone: bool = False
+    images: Optional[List[str]] = None
+
+
+@router.post("/properties/draft", status_code=status.HTTP_200_OK)
+async def save_user_property_draft(
+    payload: PropertyDraftRequest,
+    db: AsyncSession = Depends(get_db),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False)),
+) -> Dict[str, Any]:
+    """Create or update a DB draft in tbl_property after each wizard step."""
+    token_mobile = ""
+    token_email = ""
+    if credentials and credentials.credentials:
+        try:
+            td = _verify_website_token(credentials)
+            token_mobile = str(td.get("mobile") or "").strip()
+            token_email = str(td.get("email") or "").strip()
+        except Exception:
+            pass
+
+    raw_mobile = (payload.owner_mobile or token_mobile or "").strip()
+    digits = "".join(ch for ch in raw_mobile if ch.isdigit())
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    if len(digits) != 10 and not token_email:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Valid mobile number or login session required to save draft.",
+        )
+
+    loc = (payload.locality or "").strip()
+    cty = (payload.city or "Alwar").strip()
+    sub_lbl = (payload.sub_category_label or SUBCAT_LABELS.get(payload.looking_subcat_type, "Property")).strip()
+    proj_name = (payload.project_name or (f"{sub_lbl} in {loc}" if loc else sub_lbl)).strip()
+
+    prop: Optional[TblProperty] = None
+    if payload.property_id:
+        prop = (
+            await db.execute(
+                select(TblProperty).where(
+                    TblProperty.property_id == payload.property_id,
+                    TblProperty.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if prop and prop.live_request_sent == 1:
+            prop = None
+
+    if prop is None:
+        year = datetime.now(timezone.utc).year
+        prop_code = f"OP-{year}-{secrets.randbelow(90000) + 10000}"
+        slug_base = (proj_name or "draft").lower()
+        slug_clean = "".join(ch if ch.isalnum() else "-" for ch in slug_base).strip("-")
+        prop = TblProperty(
+            propertyid_no=prop_code,
+            slug=f"{slug_clean}-{prop_code.lower()}",
+            verified_status=0,
+            is_active=0,
+            live_request_sent=0,
+            is_associate_listing=0,
+        )
+        db.add(prop)
+
+    prop.property_type = payload.property_type
+    prop.looking_type = 1 if payload.property_type == 3 else payload.looking_type
+    prop.looking_subcat_type = payload.looking_subcat_type
+    prop.project_name = proj_name
+    prop.location = f"{loc}, {cty}" if loc else cty
+    prop.sublocality_address = loc or None
+    prop.nearby_area = cty
+    prop.location_lat = payload.location_lat
+    prop.location_long = payload.location_long
+    prop.noof_bhk = payload.noof_bhk
+    prop.baathroom = payload.baathroom
+    prop.balcony = payload.balcony
+    prop.room = payload.room
+    prop.kitchen = payload.kitchen
+    prop.noof_floors = payload.total_floors
+    prop.property_which_floors = payload.floor_no or "0"
+    prop.area = payload.area or "0"
+    prop.carpet_area = payload.carpet_area or "0"
+    prop.area_unit = payload.area_unit
+    prop.flooring = payload.flooring
+    prop.facing = payload.facing
+    prop.corner = payload.corner
+    prop.property_ownership = payload.ownership
+    prop.transaction_type = payload.transaction_type
+    prop.possession_status = payload.possession_status
+    prop.boundary = payload.boundary
+    prop.width_facing_road = payload.road_width or "0"
+    prop.feature_furnished = 1 if payload.furnishing and payload.furnishing != "Unfurnished" else 0
+    prop.furnished_type = payload.furnishing or "0"
+    prop.expected_price = payload.expected_price
+    prop.is_exclusive = 1 if payload.is_exclusive else 0
+    prop.hide_owner_phone = 1 if payload.hide_owner_phone else 0
+    prop.description = (payload.description or "").strip() or None
+    prop.source_type = payload.source_type
+    prop.source_owner_name = (payload.owner_name or "Property Owner").strip()
+    prop.source_owner_mobile = digits or prop.source_owner_mobile
+    prop.source_owner_email = (payload.owner_email or token_email or "").strip() or prop.source_owner_email
+    if payload.images is not None:
+        prop.images = ",".join(u.strip() for u in payload.images if u and u.strip())
+
+    await db.commit()
+    await db.refresh(prop)
+    return {
+        "status": "draft",
+        "property_id": prop.property_id,
+        "propertyid_no": prop.propertyid_no,
+    }

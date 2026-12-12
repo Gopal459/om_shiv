@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -15,6 +15,7 @@ import {
   Smile,
 } from 'lucide-react';
 import { submitFeedback, verifyFeedbackOtp } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 
 type RatingOption = 'Awesome' | 'Good' | 'Needs Improvement';
 
@@ -29,10 +30,21 @@ const RATINGS: {
 ];
 
 export const FeedbackWizard: React.FC = () => {
+  const { user } = useAuth();
   const [rating, setRating] = useState<RatingOption | null>(null);
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
+
+  useEffect(() => {
+    if (!user) return;
+    if (!mobile && user.mobile) {
+      setMobile(user.mobile.replace(/\D/g, '').slice(-10));
+    }
+    if (!email && user.email) {
+      setEmail(user.email);
+    }
+  }, [user, mobile, email]);
   const [message, setMessage] = useState('');
   const [otp, setOtp] = useState('');
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);

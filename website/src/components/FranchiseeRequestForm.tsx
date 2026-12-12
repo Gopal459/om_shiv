@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Building2, CheckCircle2, Loader2, Mail, MapPin, Phone, Send, User } from 'lucide-react';
 import { submitWebsiteInquiry } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 
 export const FranchiseeRequestForm: React.FC = () => {
+  const { user } = useAuth();
   const [companyName, setCompanyName] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [city, setCity] = useState('');
@@ -12,6 +14,19 @@ export const FranchiseeRequestForm: React.FC = () => {
   const [officeAddress, setOfficeAddress] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
+
+  useEffect(() => {
+    if (!user) return;
+    if (!ownerName && user.name && !user.name.startsWith('Propira User')) {
+      setOwnerName(user.name);
+    }
+    if (!mobile && user.mobile) {
+      setMobile(user.mobile.replace(/\D/g, '').slice(-10));
+    }
+    if (!email && user.email) {
+      setEmail(user.email);
+    }
+  }, [user, ownerName, mobile, email]);
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);

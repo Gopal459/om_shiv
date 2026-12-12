@@ -335,7 +335,11 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <Navbar />
-      <main className="flex-1 bg-[#F7F7F8] py-8">
+      <main
+        className="flex-1 bg-[#F7F7F8] py-8"
+        data-propira-property-id={prop.property_id}
+        data-propira-property-code={prop.propertyid_no}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
           <Link
             href="/properties"

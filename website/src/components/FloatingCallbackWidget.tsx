@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Car,
   CheckCircle2,
@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { submitCallback } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import { ConsentCheckboxes } from '@/components/ConsentCheckboxes';
 
 const PROMISE_ITEMS = [
@@ -24,6 +25,7 @@ const PROMISE_ITEMS = [
 ];
 
 export const FloatingCallbackWidget: React.FC = () => {
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
@@ -33,6 +35,16 @@ export const FloatingCallbackWidget: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    if (!name && user.name && !user.name.startsWith('Propira User')) {
+      setName(user.name);
+    }
+    if (!mobile && user.mobile) {
+      setMobile(user.mobile.replace(/\D/g, '').slice(-10));
+    }
+  }, [user, name, mobile]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,10 +73,20 @@ export const FloatingCallbackWidget: React.FC = () => {
       const refCode = refMatch ? decodeURIComponent(refMatch[1]) : undefined;
       const noteParts = [message.trim(), refCode ? `[Ref: ${refCode}]` : ''].filter(Boolean);
 
+      const propEl =
+        typeof document !== 'undefined'
+          ? document.querySelector('[data-propira-property-id]')
+          : null;
+      const rawPropId = propEl?.getAttribute('data-propira-property-id');
+      const rawPropCode = propEl?.getAttribute('data-propira-property-code') || undefined;
+      const parsedPropId = rawPropId && Number(rawPropId) > 0 ? Number(rawPropId) : undefined;
+
       await submitCallback({
         name: name.trim(),
         mobile_number: cleanMobile,
         message: noteParts.join(' ') || undefined,
+        property_id: parsedPropId,
+        property_code: rawPropCode,
         terms_accepted: termsAccepted,
         marketing_consent: marketingConsent,
       });

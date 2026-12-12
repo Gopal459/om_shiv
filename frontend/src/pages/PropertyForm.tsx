@@ -339,6 +339,9 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
   // Uploads & REAL FILE UPLOAD STATE
   const [description, setDescription] = useState('');
   const [images, setImages] = useState<string[]>([]);
+  const [aiFillText, setAiFillText] = useState('');
+  const [aiFillBusy, setAiFillBusy] = useState(false);
+  const [aiFillMsg, setAiFillMsg] = useState<string | null>(null);
   const [hideImages, setHideImages] = useState(false);
   const [newImageUrl, setNewImageUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -436,6 +439,62 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
     return Math.round((c / s) * 100);
   }, [carpetArea, superArea]);
 
+  const handleAiAutoFill = async () => {
+    const q = aiFillText.trim();
+    if (!q || q.length < 3) return;
+    setAiFillBusy(true);
+    setAiFillMsg(null);
+    try {
+      const res = await fetch('/v1/public/properties/ai-parse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: q }),
+      });
+      if (!res.ok) throw new Error('AI Fill failed');
+      const d = await res.json();
+      if (d.property_type) setPropertyType(Number(d.property_type));
+      if (d.looking_type) setLookingType(Number(d.looking_type));
+      if (d.looking_subcat_type) setSubcatType(Number(d.looking_subcat_type));
+      if (d.noof_bhk != null) setNoofBhk(Number(d.noof_bhk));
+      if (d.area) {
+        setArea(String(d.area));
+        setSuperArea(String(d.area));
+      }
+      if (d.area_unit) {
+        const mapInt: Record<number, string> = {
+          1: 'Sq.Ft',
+          2: 'Sq.Yd',
+          3: 'Sq.Yd',
+          4: 'Ares',
+          5: 'Acre',
+          6: 'Bigha',
+        };
+        setAreaUnit(mapInt[Number(d.area_unit)] || 'Sq.Ft');
+      }
+      if (d.expected_price && Number(d.expected_price) > 0) {
+        setExpectedPrice(String(Math.round(Number(d.expected_price))));
+      }
+      if (d.locality) {
+        setSublocality(String(d.locality));
+        setLocationText(`${d.locality}, ${d.city || 'Alwar'}`);
+        setLocationResolved(true);
+      }
+      if (d.city) {
+        setCityName(String(d.city));
+        setLocationResolved(true);
+      }
+      if (d.road_width) setRoadWidth(String(d.road_width));
+      if (d.boundary != null) setBoundary(Boolean(d.boundary));
+      if (d.corner != null) setIsCorner(Boolean(d.corner));
+      if (d.description) setDescription(String(d.description));
+      setAiFillMsg('AI auto-filled property fields. Please review before saving.');
+    } catch {
+      setAiFillMsg('Could not parse property text right now.');
+    } finally {
+      setAiFillBusy(false);
+    }
+  };
+
   // Load existing property if in Edit mode
   useEffect(() => {
     if (!propertyId) return;
@@ -476,6 +535,17 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         setArea(rawArea || rawSuperArea || '');
         setSuperArea(rawSuperArea || '');
         setCarpetArea(rawCarpetArea || '');
+        const unitIntToStr: Record<number, string> = {
+          1: 'Sq.Ft',
+          2: 'Sq.Yd',
+          3: 'Sq.Yd',
+          4: 'Ares',
+          5: 'Acre',
+          6: 'Bigha',
+        };
+        if (data.area_unit != null) {
+          setAreaUnit(unitIntToStr[Number(data.area_unit)] || 'Sq.Ft');
+        }
         setExpectedPrice(data.expected_price != null ? String(data.expected_price) : '0');
         setPricePerUnit(data.priceper_unitvalue != null ? String(data.priceper_unitvalue) : '0');
         setPriceNegotiable(Number(data.price_negociable) === 1);
@@ -884,7 +954,17 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
       super_area: superArea,
       carpet_area: carpetArea,
       area: area || superArea || '0',
-      noof_bhk: noofBhk,
+      area_unit:
+        areaUnit === 'Sq.Yd'
+          ? 2
+          : areaUnit === 'Ares'
+            ? 4
+            : areaUnit === 'Acre'
+              ? 5
+              : areaUnit === 'Bigha'
+                ? 6
+                : 1,
+      noof_bhk: [3, 7, 8, 11].includes(subcatType) ? 0 : noofBhk,
       constructed_floors: constructedFloors,
       noof_floors: totalFloors,
       property_which_floors: whichFloor,
@@ -1105,6 +1185,38 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
       </div>
 
       {/* Notifications */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-[#CE0000]/20 shadow-sm p-5 space-y-2.5">
+        <div className="flex items-center gap-2 text-xs font-extrabold text-[#CE0000]">
+          <Sparkles className="w-4 h-4" />
+          <span>AI Auto-Fill Property (Paste 1-line description to auto-fill all fields)</span>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            type="text"
+            value={aiFillText}
+            onChange={(e) => setAiFillText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void handleAiAutoFill();
+              }
+            }}
+            placeholder='e.g. "150 gaj residential plot Tijara Road Alwar 45 lakh 30 ft road boundary wall"'
+            className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:border-[#CE0000]"
+          />
+          <button
+            type="button"
+            disabled={aiFillBusy || aiFillText.trim().length < 3}
+            onClick={handleAiAutoFill}
+            className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+            <span>{aiFillBusy ? 'Parsing...' : 'AI Fill'}</span>
+          </button>
+        </div>
+        {aiFillMsg && <p className="text-[11px] font-semibold text-emerald-600">{aiFillMsg}</p>}
+      </div>
+
       {error && (
         <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center gap-3 text-red-600 dark:text-red-400 text-sm shadow-sm animate-shake">
           <AlertCircle className="w-5 h-5 flex-shrink-0" />
@@ -1560,8 +1672,8 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                   className="w-1/3 px-2 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white"
                 >
                   <option value="Sq.Ft">Sq.Ft</option>
-                  <option value="Sq.Yd">Sq.Yd</option>
-                  <option value="Ares">Ares</option>
+                  <option value="Sq.Yd">Gaj (Sq.Yd.)</option>
+                  <option value="Ares">Sq.Meter</option>
                   <option value="Bigha">Bigha</option>
                   <option value="Acre">Acre</option>
                 </select>

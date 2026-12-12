@@ -699,39 +699,6 @@ export const UserDashboardClient: React.FC = () => {
                 </div>
               )}
 
-              {editingListing && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs overflow-y-auto p-3 sm:p-6 flex items-start justify-center">
-                  <div className="w-full max-w-4xl my-4 sm:my-8">
-                    <div className="flex items-center justify-between bg-white rounded-t-3xl border border-b-0 border-slate-200 px-5 sm:px-8 pt-5 pb-2">
-                      <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
-                        Edit Property ({editingListing.propertyid_no || `#${editingListing.property_id}`})
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => setEditingListing(null)}
-                        className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
-                      >
-                        Close ✕
-                      </button>
-                    </div>
-                    <div className="[&>div]:rounded-t-none [&>div]:border-t-0">
-                      <PostPropertyWizard
-                        key={editingListing.property_id}
-                        editProperty={editingListing}
-                        onCancelEdit={() => setEditingListing(null)}
-                        onCompleted={async () => {
-                          setEditingListing(null);
-                          await loadServerListings();
-                          setActionFeedback({
-                            type: 'ok',
-                            text: 'Property updated successfully.',
-                          });
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -928,39 +895,6 @@ export const UserDashboardClient: React.FC = () => {
                 </div>
               )}
 
-              {editingListing && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs overflow-y-auto p-3 sm:p-6 flex items-start justify-center">
-                  <div className="w-full max-w-4xl my-4 sm:my-8">
-                    <div className="flex items-center justify-between bg-white rounded-t-3xl border border-b-0 border-slate-200 px-5 sm:px-8 pt-5 pb-2">
-                      <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
-                        Edit Property ({editingListing.propertyid_no || `#${editingListing.property_id}`})
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => setEditingListing(null)}
-                        className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
-                      >
-                        Close ✕
-                      </button>
-                    </div>
-                    <div className="[&>div]:rounded-t-none [&>div]:border-t-0">
-                      <PostPropertyWizard
-                        key={editingListing.property_id}
-                        editProperty={editingListing}
-                        onCancelEdit={() => setEditingListing(null)}
-                        onCompleted={async () => {
-                          setEditingListing(null);
-                          await loadServerListings();
-                          setActionFeedback({
-                            type: 'ok',
-                            text: 'Property updated successfully.',
-                          });
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -1091,6 +1025,45 @@ export const UserDashboardClient: React.FC = () => {
           )}
         </div>
       </div>
+
+      {editingListing && (
+        <div
+          className="fixed inset-0 z-[90] bg-black/65 backdrop-blur-xs overflow-y-auto p-3 sm:p-6 flex items-start justify-center"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingListing(null);
+          }}
+        >
+          <div className="w-full max-w-4xl my-4 sm:my-8 shadow-2xl rounded-3xl">
+            <div className="flex items-center justify-between bg-white rounded-t-3xl border border-b-0 border-slate-200 px-5 sm:px-8 pt-5 pb-2">
+              <h3 className="text-base sm:text-lg font-extrabold text-slate-900">
+                Edit Property ({editingListing.propertyid_no || `#${editingListing.property_id}`})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingListing(null)}
+                className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                Close ✕
+              </button>
+            </div>
+            <div className="[&>div]:rounded-t-none [&>div]:border-t-0">
+              <PostPropertyWizard
+                key={editingListing.property_id}
+                editProperty={editingListing}
+                onCancelEdit={() => setEditingListing(null)}
+                onCompleted={async () => {
+                  setEditingListing(null);
+                  await loadServerListings();
+                  setActionFeedback({
+                    type: 'ok',
+                    text: 'Property updated successfully.',
+                  });
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -142,6 +142,7 @@ async def run_nurturing_cycle(db: AsyncSession) -> Dict[str, Any]:
         select(Lead.lead_id, Lead.stage, Lead.created_at)
         .where(
             Lead.deleted_at.is_(None),
+            Lead.is_test.is_(False),
             Lead.stage.notin_(terminal_stages_tuple),
         )
     )
@@ -177,20 +178,15 @@ async def run_nurturing_cycle(db: AsyncSession) -> Dict[str, Any]:
             action = result.get("action", "")
             reason = result.get("reason", "")
 
-            if reason in ("AGENT_DISABLED",):
+            if reason in ("AGENT_DISABLED", "NO_CONSENT", "LEAD_NOT_FOUND"):
                 summary["skipped_terminal"] += 1
-            elif action == "SKIPPED_TERMINAL_STAGE":
+            elif action in ("SKIPPED_TERMINAL_STAGE", "SKIPPED_TEST_LEAD"):
                 summary["skipped_terminal"] += 1
             elif action == "COOLDOWN_ACTIVE":
                 summary["skipped_cooldown"] += 1
             elif mode == "SHADOW":
+                # FollowupJourneyAgent already logged SHADOW_LOGGED to AIAgentExecutionLog
                 summary["shadow_logged"] += 1
-                await _log_execution(
-                    db, _SCHEDULER_AGENT_NAME, "NURTURING_CYCLE", mode,
-                    lead_id, "SHADOW_LOGGED",
-                    f"lead_id={lead_id}",
-                    f"shadow_result={result}",
-                )
             else:
                 summary["succeeded"] += 1
 
