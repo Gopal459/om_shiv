@@ -2,12 +2,15 @@ import logging
 import re
 from typing import Dict, Any, List, Optional
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
+from sqlalchemy import select, or_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.models.identity import Employee, Role
+from app.models.identity import Employee, Role, WebsiteUser
+from app.models.leads import Lead
+from app.models.properties import TblProperty
 from app.core.passwords import hash_password
 from app.repositories import staff_repo, role_repo, department_repo
 from app.services.cp_governance_service import sync_franchisee_staff_to_partners
@@ -580,4 +583,293 @@ async def delete_staff(
         "status": "success",
         "message": f"Staff member '{emp.name}' ({emp.employee_id}) soft-deleted successfully.",
         "deleted_at": emp.deleted_at.isoformat() if emp.deleted_at else datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@router.get(
+    "/admin/website-users",
+    status_code=status.HTTP_200_OK,
+    summary="List registered Propira website users (Buyers, Tenants, Owners, Agents, Builders)",
+)
+async def list_registered_website_users(
+    role: Optional[str] = Query(None, description="Optional user_role filter"),
+    search: Optional[str] = Query(None, description="Search by name, mobile, email, or user_uid"),
+    limit: int = Query(100, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    stmt = select(WebsiteUser).where(WebsiteUser.deleted_at.is_(None)).order_by(WebsiteUser.id.desc())
+    rows = list((await db.execute(stmt)).scalars().all())
+
+    role_counts: Dict[str, int] = {"BUYER": 0, "TENANT": 0, "OWNER": 0, "AGENT": 0, "BUILDER": 0}
+    for u in rows:
+        r = (getattr(u, "user_role", None) or "BUYER").upper()
+        role_counts[r] = role_counts.get(r, 0) + 1
+
+    filtered = rows
+    if role and role.strip():
+        r_clean = role.strip().upper()
+        filtered = [u for u in filtered if (getattr(u, "user_role", None) or "BUYER").upper() == r_clean]
+    if search and search.strip():
+        q = search.strip().lower()
+        filtered = [
+            u
+            for u in filtered
+            if q in (u.name or "").lower()
+            or q in (u.mobile or "").lower()
+            or q in (u.email or "").lower()
+            or q in (u.user_uid or "").lower()
+            or q in (u.city or "").lower()
+        ]
+
+    # Aggregate property_count and lead_count per mobile/email
+    page_rows = filtered[:limit]
+    mobiles_10 = {
+        "".join(ch for ch in (u.mobile or "") if ch.isdigit())[-10:]
+        for u in page_rows
+        if u.mobile
+    }
+    mobiles_10.discard("")
+    mobiles_12 = {f"91{m}" for m in mobiles_10 if len(m) == 10}
+    all_mobiles = mobiles_10 | mobiles_12
+    emails_lower = {u.email.strip().lower() for u in page_rows if u.email and u.email.strip()}
+
+    prop_rows = []
+    if all_mobiles or emails_lower:
+        p_clauses = []
+        if all_mobiles:
+            p_clauses.append(TblProperty.source_owner_mobile.in_(all_mobiles))
+        if emails_lower:
+            p_clauses.append(func.lower(TblProperty.source_owner_email).in_(emails_lower))
+        prop_rows = (
+            await db.execute(
+                select(TblProperty.source_owner_mobile, TblProperty.source_owner_email).where(
+                    TblProperty.deleted_at.is_(None),
+                    TblProperty.recyclebin_status == 0,
+                    or_(*p_clauses),
+                )
+            )
+        ).all()
+
+    lead_rows = []
+    if all_mobiles or emails_lower:
+        l_clauses = []
+        if all_mobiles:
+            l_clauses.append(Lead.mobile.in_(all_mobiles))
+        if emails_lower:
+            l_clauses.append(func.lower(Lead.email).in_(emails_lower))
+        lead_rows = (
+            await db.execute(
+                select(Lead.mobile, Lead.email).where(
+                    Lead.deleted_at.is_(None),
+                    or_(*l_clauses),
+                )
+            )
+        ).all()
+
+    def _count_for(u: WebsiteUser, rows_list: list) -> int:
+        um = "".join(ch for ch in (u.mobile or "") if ch.isdigit())[-10:]
+        ue = (u.email or "").strip().lower()
+        cnt = 0
+        for rm, re_ in rows_list:
+            rm10 = "".join(ch for ch in (rm or "") if ch.isdigit())[-10:]
+            re_l = (re_ or "").strip().lower()
+            if (um and rm10 and um == rm10) or (ue and re_l and ue == re_l):
+                cnt += 1
+        return cnt
+
+    return {
+        "total": len(rows),
+        "filtered_total": len(filtered),
+        "role_counts": role_counts,
+        "items": [
+            {
+                "id": u.id,
+                "user_uid": u.user_uid,
+                "name": u.name,
+                "mobile": u.mobile,
+                "email": u.email,
+                "city": u.city or "Alwar, Rajasthan",
+                "gender": u.gender or "Not Specified",
+                "user_role": (getattr(u, "user_role", None) or "BUYER").upper(),
+                "provider": u.provider,
+                "is_active": u.is_active,
+                "property_count": _count_for(u, prop_rows),
+                "lead_count": _count_for(u, lead_rows),
+                "created_at": u.created_at.isoformat() if u.created_at else None,
+            }
+            for u in page_rows
+        ],
+    }
+
+
+class WebsiteUserUpdateRequest(BaseModel):
+    name: Optional[str] = Field(None, max_length=150)
+    email: Optional[str] = Field(None, max_length=255)
+    city: Optional[str] = Field(None, max_length=120)
+    user_role: Optional[str] = Field(None, max_length=32)
+    is_active: Optional[bool] = None
+
+
+@router.patch(
+    "/admin/website-users/{user_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Update a registered website user's profile, role, or active status",
+)
+async def update_registered_website_user(
+    user_id: int,
+    payload: WebsiteUserUpdateRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    u = (
+        await db.execute(
+            select(WebsiteUser).where(WebsiteUser.id == user_id, WebsiteUser.deleted_at.is_(None))
+        )
+    ).scalar_one_or_none()
+    if not u:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Website user not found.")
+
+    if payload.name is not None and payload.name.strip():
+        u.name = payload.name.strip()[:150]
+    if payload.email is not None:
+        u.email = payload.email.strip()[:255] or None
+    if payload.city is not None:
+        u.city = payload.city.strip()[:120] or "Alwar, Rajasthan"
+    if payload.user_role is not None:
+        r_up = payload.user_role.strip().upper()
+        if r_up in ("BUYER", "TENANT", "OWNER", "AGENT", "BUILDER"):
+            u.user_role = r_up
+    if payload.is_active is not None:
+        u.is_active = payload.is_active
+
+    await db.commit()
+    await db.refresh(u)
+    return {
+        "status": "success",
+        "id": u.id,
+        "is_active": u.is_active,
+        "user_role": u.user_role,
+        "name": u.name,
+    }
+
+
+@router.delete(
+    "/admin/website-users/{user_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Soft delete a registered website user",
+)
+async def delete_registered_website_user(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    u = (
+        await db.execute(
+            select(WebsiteUser).where(WebsiteUser.id == user_id, WebsiteUser.deleted_at.is_(None))
+        )
+    ).scalar_one_or_none()
+    if not u:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Website user not found.")
+
+    u.deleted_at = datetime.now(timezone.utc)
+    u.is_active = False
+    await db.commit()
+    return {"status": "success", "id": u.id}
+
+
+@router.get(
+    "/admin/website-users/{user_id}/activity",
+    status_code=status.HTTP_200_OK,
+    summary="Get properties and leads submitted by a registered website user",
+)
+async def get_registered_website_user_activity(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    u = (
+        await db.execute(
+            select(WebsiteUser).where(WebsiteUser.id == user_id, WebsiteUser.deleted_at.is_(None))
+        )
+    ).scalar_one_or_none()
+    if not u:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Website user not found.")
+
+    m10 = "".join(ch for ch in (u.mobile or "") if ch.isdigit())[-10:]
+    m_variants = {m10, f"91{m10}"} if len(m10) == 10 else set()
+    email_l = (u.email or "").strip().lower()
+
+    properties: List[Dict[str, Any]] = []
+    if m_variants or email_l:
+        p_clauses = []
+        if m_variants:
+            p_clauses.append(TblProperty.source_owner_mobile.in_(m_variants))
+        if email_l:
+            p_clauses.append(func.lower(TblProperty.source_owner_email) == email_l)
+        props = (
+            await db.execute(
+                select(TblProperty)
+                .where(
+                    TblProperty.deleted_at.is_(None),
+                    TblProperty.recyclebin_status == 0,
+                    or_(*p_clauses),
+                )
+                .order_by(TblProperty.property_id.desc())
+                .limit(50)
+            )
+        ).scalars().all()
+        for p in props:
+            st = (
+                "Live / Active"
+                if (p.verified_status == 1 and p.is_active == 1)
+                else "Draft"
+                if (p.live_request_sent == 0 and p.verified_status == 0 and p.is_active == 0)
+                else "Pending Verification"
+            )
+            properties.append(
+                {
+                    "property_id": p.property_id,
+                    "propertyid_no": p.propertyid_no,
+                    "title": p.project_name or p.location or p.propertyid_no,
+                    "location": p.sublocality_address or p.location or "",
+                    "expected_price": float(p.expected_price or 0),
+                    "status": st,
+                }
+            )
+
+    leads: List[Dict[str, Any]] = []
+    if m_variants or email_l:
+        l_clauses = []
+        if m_variants:
+            l_clauses.append(Lead.mobile.in_(m_variants))
+        if email_l:
+            l_clauses.append(func.lower(Lead.email) == email_l)
+        lead_rows = (
+            await db.execute(
+                select(Lead)
+                .where(Lead.deleted_at.is_(None), or_(*l_clauses))
+                .order_by(Lead.id.desc())
+                .limit(50)
+            )
+        ).scalars().all()
+        for ld in lead_rows:
+            leads.append(
+                {
+                    "lead_id": ld.lead_id,
+                    "source": ld.source,
+                    "lead_type": ld.lead_type,
+                    "stage": ld.stage,
+                    "preferred_locality": ld.preferred_locality,
+                    "created_at": ld.created_at.isoformat() if ld.created_at else None,
+                }
+            )
+
+    return {
+        "user": {
+            "id": u.id,
+            "user_uid": u.user_uid,
+            "name": u.name,
+            "mobile": u.mobile,
+            "email": u.email,
+            "user_role": (getattr(u, "user_role", None) or "BUYER").upper(),
+        },
+        "properties": properties,
+        "leads": leads,
     }

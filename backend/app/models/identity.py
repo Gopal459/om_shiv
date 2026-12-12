@@ -173,6 +173,7 @@ class WebsiteUser(Base):
     gender: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     wishlist_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     alerts_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    notification_prefs_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     user_role: Mapped[str] = mapped_column(String(32), default="BUYER", nullable=False)
     provider: Mapped[str] = mapped_column(String(32), default="whatsapp", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

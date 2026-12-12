@@ -22,6 +22,7 @@ import { Footer } from '@/components/Footer';
 import { InquiryForm } from '@/components/InquiryForm';
 import { PropertyImageSlider } from '@/components/PropertyImageSlider';
 import { VerificationBadge } from '@/components/VerificationBadge';
+import { RecordRecentlyViewed } from '@/components/RecordRecentlyViewed';
 import { fetchPublicLocalityRates, fetchPublicPropertyBySlug, formatInrPrice } from '@/lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -341,13 +342,16 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
         data-propira-property-code={prop.propertyid_no}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
-          <Link
-            href="/properties"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#CE0000] hover:underline"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Back to All Properties
-          </Link>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link
+              href="/properties"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#CE0000] hover:underline"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to All Properties
+            </Link>
+            <RecordRecentlyViewed propertyId={prop.property_id} />
+          </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Details */}

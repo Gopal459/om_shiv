@@ -75,12 +75,6 @@ export const ProjectFloorPlansTabs: React.FC<{
               Floor plan preview available on request
             </div>
           )}
-          <a
-            href="#contact-seller"
-            className="mt-4 px-5 py-2.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-extrabold shadow-sm"
-          >
-            Ask For Floor Plan
-          </a>
         </div>
       </div>
     </div>

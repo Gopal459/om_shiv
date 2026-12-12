@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import decode_access_token
 from app.db.session import get_db
-from app.models.site_pages import TblWebsitePage
+from app.models.site_pages import TblWebsiteFaq, TblWebsitePage
 
 router = APIRouter(tags=["website-pages"])
 security = HTTPBearer(auto_error=False)
@@ -124,3 +124,101 @@ async def upsert_admin_page(
     await db.commit()
     await db.refresh(row)
     return _serialize(row)
+
+
+class WebsiteFaqCreateRequest(BaseModel):
+    question: str = Field(..., min_length=3, max_length=400)
+    answer: str = Field(..., min_length=3)
+    category: str = Field("General", min_length=1, max_length=80)
+    sort_order: int = Field(0, ge=0, le=9999)
+    is_active: int = Field(1, ge=0, le=1)
+
+
+class WebsiteFaqPatchRequest(BaseModel):
+    question: Optional[str] = Field(None, min_length=3, max_length=400)
+    answer: Optional[str] = Field(None, min_length=3)
+    category: Optional[str] = Field(None, min_length=1, max_length=80)
+    sort_order: Optional[int] = Field(None, ge=0, le=9999)
+    is_active: Optional[int] = Field(None, ge=0, le=1)
+
+
+def _serialize_faq(f: TblWebsiteFaq) -> Dict[str, Any]:
+    return {
+        "id": f.id,
+        "question": f.question,
+        "answer": f.answer,
+        "category": f.category,
+        "sort_order": f.sort_order,
+        "is_active": f.is_active,
+        "updated_at": f.updated_at.isoformat() if f.updated_at else None,
+    }
+
+
+@router.get("/admin/faqs", status_code=status.HTTP_200_OK)
+async def list_admin_faqs(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
+    rows = list(
+        (
+            await db.execute(
+                select(TblWebsiteFaq).order_by(asc(TblWebsiteFaq.sort_order), asc(TblWebsiteFaq.id))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {"total": len(rows), "items": [_serialize_faq(r) for r in rows]}
+
+
+@router.post("/admin/faqs", status_code=status.HTTP_201_CREATED)
+async def create_admin_faq(
+    payload: WebsiteFaqCreateRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    row = TblWebsiteFaq(
+        question=payload.question.strip(),
+        answer=payload.answer.strip(),
+        category=payload.category.strip() or "General",
+        sort_order=payload.sort_order,
+        is_active=payload.is_active,
+    )
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return _serialize_faq(row)
+
+
+@router.patch("/admin/faqs/{faq_id}", status_code=status.HTTP_200_OK)
+async def update_admin_faq(
+    faq_id: int,
+    payload: WebsiteFaqPatchRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    row = (await db.execute(select(TblWebsiteFaq).where(TblWebsiteFaq.id == faq_id))).scalar_one_or_none()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="FAQ not found")
+    if payload.question is not None:
+        row.question = payload.question.strip()
+    if payload.answer is not None:
+        row.answer = payload.answer.strip()
+    if payload.category is not None:
+        row.category = payload.category.strip() or "General"
+    if payload.sort_order is not None:
+        row.sort_order = payload.sort_order
+    if payload.is_active is not None:
+        row.is_active = payload.is_active
+    row.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(row)
+    return _serialize_faq(row)
+
+
+@router.delete("/admin/faqs/{faq_id}", status_code=status.HTTP_200_OK)
+async def delete_admin_faq(
+    faq_id: int,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    row = (await db.execute(select(TblWebsiteFaq).where(TblWebsiteFaq.id == faq_id))).scalar_one_or_none()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="FAQ not found")
+    await db.delete(row)
+    await db.commit()
+    return {"deleted": True, "id": faq_id}

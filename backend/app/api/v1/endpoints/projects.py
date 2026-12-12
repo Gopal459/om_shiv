@@ -35,6 +35,7 @@ from app.services.media_service import optimize_and_store_property_image
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["projects"])
+public_router = APIRouter(tags=["projects-public"])
 
 MOBILE_10_RE = re.compile(r"^[0-9]{10}$")
 
@@ -483,7 +484,7 @@ async def change_project_status(
 # PUBLIC WEBSITE / MOBILE APP APIS
 # ---------------------------------------------------------------------------
 
-@router.get("/public/projects", status_code=status.HTTP_200_OK)
+@public_router.get("/public/projects", status_code=status.HTTP_200_OK)
 async def public_project_list(
     segment: Optional[int] = Query(None),
     search: Optional[str] = Query(None),
@@ -508,7 +509,7 @@ async def public_project_list(
     return {"total": len(rows), "items": [_serialize_project(p) for p in rows]}
 
 
-@router.get("/public/projects/{id_or_slug}", status_code=status.HTTP_200_OK)
+@public_router.get("/public/projects/{id_or_slug}", status_code=status.HTTP_200_OK)
 async def public_project_detail(id_or_slug: str, db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
     clauses = [TblProject.project_slug == id_or_slug]
     if id_or_slug.isdigit():
@@ -520,7 +521,7 @@ async def public_project_detail(id_or_slug: str, db: AsyncSession = Depends(get_
     return _serialize_project(proj)
 
 
-@router.post("/public/projects/wishlist", status_code=status.HTTP_200_OK)
+@public_router.post("/public/projects/wishlist", status_code=status.HTTP_200_OK)
 async def toggle_project_wishlist(
     payload: ProjectWishlistRequest, db: AsyncSession = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -543,7 +544,7 @@ async def toggle_project_wishlist(
     return {"wishlisted": True, "project_id": payload.project_id}
 
 
-@router.get("/public/projects/wishlist", status_code=status.HTTP_200_OK)
+@public_router.get("/public/projects/wishlist", status_code=status.HTTP_200_OK)
 async def my_wishlist_projects(
     user_key: str = Query(..., min_length=2), db: AsyncSession = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -570,7 +571,7 @@ async def my_wishlist_projects(
     return {"items": [_serialize_project(p) for p in projects]}
 
 
-@router.post("/public/projects/lead", status_code=status.HTTP_201_CREATED)
+@public_router.post("/public/projects/lead", status_code=status.HTTP_201_CREATED)
 async def save_project_lead(
     payload: ProjectLeadSubmitRequest, db: AsyncSession = Depends(get_db)
 ) -> Dict[str, Any]:

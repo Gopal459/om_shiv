@@ -33,7 +33,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [userRole, setUserRole] = useState<'BUYER' | 'OWNER' | 'AGENT' | 'BUILDER'>('BUYER');
+  const [userRole, setUserRole] = useState<'BUYER' | 'TENANT' | 'OWNER' | 'AGENT' | 'BUILDER'>('BUYER');
   const [mobile, setMobile] = useState('');
   const [otp, setOtp] = useState('');
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
@@ -202,10 +202,11 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
                     I am a <span className="text-[#E11D2E]">*</span>
                   </label>
-                  <div className="grid grid-cols-4 gap-1.5">
+                  <div className="grid grid-cols-5 gap-1">
                     {(
                       [
                         { id: 'BUYER', label: 'Buyer' },
+                        { id: 'TENANT', label: 'Tenant' },
                         { id: 'OWNER', label: 'Owner' },
                         { id: 'AGENT', label: 'Agent' },
                         { id: 'BUILDER', label: 'Builder' },

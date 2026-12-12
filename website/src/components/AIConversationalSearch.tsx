@@ -655,7 +655,7 @@ export function AIConversationalSearch({
           placeholder={
             isListening
               ? 'Listening... speak now'
-              : 'Describe what you want (e.g. 3 BHK apartment in Jaipur under ₹80 lakh)...'
+              : 'Describe what you want (e.g. 2 BHK Scheme No. 8 under ₹50 lakh)...'
           }
           className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#CE0000] focus:outline-none focus:ring-2 focus:ring-[#CE0000]/15"
         />

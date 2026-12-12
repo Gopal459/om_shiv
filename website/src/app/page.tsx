@@ -6,6 +6,7 @@ import { HeroSearch } from '@/components/HeroSearch';
 import { CategoryGrid } from '@/components/CategoryGrid';
 import { TrendingProjectsCarousel } from '@/components/TrendingProjectsCarousel';
 import { PropertyCarouselSection } from '@/components/PropertyCarouselSection';
+import { RecentlyViewedSection } from '@/components/RecentlyViewedSection';
 import { FacilitiesSection } from '@/components/FacilitiesSection';
 import { WhyChooseSection } from '@/components/WhyChooseSection';
 import { TestimonialsSection } from '@/components/TestimonialsSection';
@@ -80,6 +81,7 @@ export default async function HomePage() {
           viewAllHref="/properties/featured"
           properties={featuredList}
         />
+        <RecentlyViewedSection limit={6} title="Recently Viewed Properties" />
         <FacilitiesSection />
         <WhyChooseSection />
         <TestimonialsSection testimonials={testimonials} />

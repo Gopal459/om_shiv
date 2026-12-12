@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.redis_client import cache_delete_prefix, cache_get_json, cache_set_json
+from app.models.callbacks import CALLBACK_STATUSES, TblCallback
 from app.models.identity import WebsiteUser
 from app.models.inquiries import WebsiteInquiry
 from app.models.leads import Lead
@@ -143,7 +144,7 @@ def _normalize_indian_mobile(raw: str) -> str:
 
 def _normalize_website_user_role(raw: Optional[str]) -> str:
     val = (raw or "BUYER").strip().upper()
-    return val if val in ("BUYER", "OWNER", "AGENT", "BUILDER") else "BUYER"
+    return val if val in ("BUYER", "TENANT", "OWNER", "AGENT", "BUILDER") else "BUYER"
 
 AREA_UNIT_LABELS: Dict[int, str] = {
     0: "Sq.Ft.",
@@ -1412,6 +1413,87 @@ async def submit_public_property(
     }
 
 
+def _compute_listing_completeness(r: TblProperty, ser_images: Any = None) -> tuple[int, List[str]]:
+    score = 0
+    missing: List[str] = []
+
+    # 1. Purpose & Category (10)
+    if (r.property_type or 0) > 0:
+        score += 10
+    else:
+        missing.append("Purpose")
+
+    # 2. Locality (15)
+    if (r.sublocality_address or "").strip():
+        score += 15
+    else:
+        missing.append("Locality")
+
+    # 3. Area (15)
+    try:
+        area_val = float(str(r.area or "0").strip() or 0)
+    except (TypeError, ValueError):
+        area_val = 0.0
+    if area_val > 0:
+        score += 15
+    else:
+        missing.append("Area")
+
+    # 4. Expected Price (15)
+    if float(r.expected_price or 0) > 0:
+        score += 15
+    else:
+        missing.append("Price")
+
+    # 5. Title / Project Name (10)
+    if (r.project_name or "").strip():
+        score += 10
+    else:
+        missing.append("Title")
+
+    # 6. Map Location Pin (10)
+    if (str(r.location_lat or "").strip() and str(r.location_long or "").strip()):
+        score += 10
+    else:
+        missing.append("Map Pin")
+
+    # 7. Specifications (10)
+    has_specs = bool(
+        (r.noof_bhk or 0) > 0
+        or (r.furnishing or "").strip()
+        or (r.road_width or "").strip()
+        or (r.boundary or 0) > 0
+        or (r.corner or 0) > 0
+        or (r.facing or 0) > 0
+        or (r.property_type == 3)
+    )
+    if has_specs:
+        score += 10
+    else:
+        missing.append("Specifications")
+
+    # 8. Description (5)
+    if len((r.description or "").strip()) >= 20:
+        score += 5
+    else:
+        missing.append("Description")
+
+    # 9. Photos (10)
+    has_photos = False
+    if isinstance(ser_images, list) and len(ser_images) > 0:
+        has_photos = True
+    elif isinstance(ser_images, str) and ser_images.strip() not in ("", "[]"):
+        has_photos = True
+    elif (r.images or "").strip() not in ("", "[]"):
+        has_photos = True
+    if has_photos:
+        score += 10
+    else:
+        missing.append("Photos")
+
+    return min(score, 100), missing
+
+
 @router.get("/my-properties", status_code=status.HTTP_200_OK)
 async def list_owner_submitted_properties(
     token_data: Dict[str, Any] = Depends(_verify_website_token),
@@ -1456,6 +1538,9 @@ async def list_owner_submitted_properties(
             if (r.live_request_sent == 0 and r.verified_status == 0 and r.is_active == 0)
             else "Pending Admin Verification"
         )
+        score, missing = _compute_listing_completeness(r, item.get("images"))
+        item["completeness_score"] = score
+        item["missing_fields"] = missing
         items.append(item)
 
     return {"total": len(items), "items": items}
@@ -1660,6 +1745,203 @@ async def delete_seller_property(
     return {"deleted": True, "property_id": prop.property_id}
 
 
+def _last10_digits(raw: Optional[str]) -> str:
+    digits = "".join(ch for ch in str(raw or "") if ch.isdigit())
+    return digits[-10:] if len(digits) >= 10 else digits
+
+
+@router.get("/my-enquiries", status_code=status.HTTP_200_OK)
+async def list_seller_property_enquiries(
+    token_data: Dict[str, Any] = Depends(_verify_website_token),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Return all buyer/tenant enquiries and callbacks received on the seller's own properties."""
+    match_clauses = []
+    mobile10 = _last10_digits(token_data.get("mobile"))
+    email = str(token_data.get("email") or "").strip().lower()
+    if mobile10:
+        match_clauses.append(
+            or_(
+                TblProperty.source_owner_mobile == mobile10,
+                TblProperty.source_owner_mobile == f"91{mobile10}",
+            )
+        )
+    if email:
+        match_clauses.append(func.lower(TblProperty.source_owner_email) == email)
+
+    if not match_clauses:
+        return {"total": 0, "items": []}
+
+    prop_rows = list(
+        (
+            await db.execute(
+                select(TblProperty).where(
+                    TblProperty.deleted_at.is_(None),
+                    TblProperty.recyclebin_status == 0,
+                    or_(*match_clauses),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not prop_rows:
+        return {"total": 0, "items": []}
+
+    prop_by_id: Dict[int, TblProperty] = {p.property_id: p for p in prop_rows}
+    prop_by_code: Dict[str, TblProperty] = {
+        p.propertyid_no.strip().upper(): p
+        for p in prop_rows
+        if p.propertyid_no and p.propertyid_no.strip()
+    }
+    prop_ids = list(prop_by_id.keys())
+    prop_codes = [p.propertyid_no.strip() for p in prop_rows if p.propertyid_no and p.propertyid_no.strip()]
+
+    cb_filters = [TblCallback.deleted_at.is_(None)]
+    cb_match = [TblCallback.property_id.in_(prop_ids)]
+    if prop_codes:
+        cb_match.append(TblCallback.property_code.in_(prop_codes))
+    cb_rows = list(
+        (
+            await db.execute(
+                select(TblCallback)
+                .where(*cb_filters, or_(*cb_match))
+                .order_by(TblCallback.created_date.desc())
+                .limit(200)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    lead_rows: List[Lead] = []
+    inq_rows: List[WebsiteInquiry] = []
+    if prop_codes:
+        lead_rows = list(
+            (
+                await db.execute(
+                    select(Lead)
+                    .where(Lead.related_listing_id.in_(prop_codes))
+                    .order_by(Lead.created_at.desc())
+                    .limit(200)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        inq_rows = list(
+            (
+                await db.execute(
+                    select(WebsiteInquiry)
+                    .where(
+                        WebsiteInquiry.deleted_at.is_(None),
+                        WebsiteInquiry.related_property_code.in_(prop_codes),
+                    )
+                    .order_by(WebsiteInquiry.created_at.desc())
+                    .limit(200)
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    def _prop_meta(pid: Optional[int], pcode: Optional[str]) -> Dict[str, Any]:
+        prop = None
+        if pid and pid in prop_by_id:
+            prop = prop_by_id[pid]
+        elif pcode and pcode.strip().upper() in prop_by_code:
+            prop = prop_by_code[pcode.strip().upper()]
+        if not prop:
+            return {
+                "property_id": pid,
+                "property_code": pcode or "",
+                "property_title": pcode or "Your Property",
+                "locality": "",
+                "slug": "",
+            }
+        ser = _serialize_public_property(prop, include_description=False)
+        return {
+            "property_id": prop.property_id,
+            "property_code": prop.propertyid_no or "",
+            "property_title": ser.get("title") or prop.project_name or prop.propertyid_no or "Property",
+            "locality": prop.sublocality_address or prop.nearby_area or "Alwar",
+            "slug": ser.get("slug") or "",
+        }
+
+    items: List[Dict[str, Any]] = []
+    seen_keys = set()
+
+    for cb in cb_rows:
+        meta = _prop_meta(cb.property_id, cb.property_code)
+        m10 = _last10_digits(cb.mobile_number)
+        dedup_key = (m10, (meta["property_code"] or str(meta["property_id"] or "")).upper())
+        if m10 and dedup_key in seen_keys:
+            continue
+        if m10:
+            seen_keys.add(dedup_key)
+        items.append(
+            {
+                "id": f"cb-{cb.callback_id}",
+                "source_kind": "Callback",
+                "enquirer_name": cb.name,
+                "enquirer_mobile": m10 or cb.mobile_number,
+                "enquirer_email": None,
+                "message": cb.message or "",
+                "status": CALLBACK_STATUSES.get(cb.lead_status, "New"),
+                "created_at": cb.created_date.isoformat() if cb.created_date else None,
+                **meta,
+            }
+        )
+
+    for ld in lead_rows:
+        meta = _prop_meta(None, ld.related_listing_id)
+        m10 = _last10_digits(ld.mobile)
+        dedup_key = (m10, (meta["property_code"] or "").upper())
+        if m10 and dedup_key in seen_keys:
+            continue
+        if m10:
+            seen_keys.add(dedup_key)
+        items.append(
+            {
+                "id": f"lead-{ld.lead_id}",
+                "source_kind": "Property Enquiry",
+                "enquirer_name": ld.full_name,
+                "enquirer_mobile": m10 or ld.mobile,
+                "enquirer_email": ld.email,
+                "message": ld.notes or ld.preferred_locality or "",
+                "status": (ld.stage or "NEW").replace("_", " ").title(),
+                "created_at": ld.created_at.isoformat() if ld.created_at else None,
+                **meta,
+            }
+        )
+
+    for inq in inq_rows:
+        meta = _prop_meta(None, inq.related_property_code)
+        m10 = _last10_digits(inq.mobile)
+        dedup_key = (m10, (meta["property_code"] or "").upper())
+        if m10 and dedup_key in seen_keys:
+            continue
+        if m10:
+            seen_keys.add(dedup_key)
+        det = inq.details if isinstance(inq.details, dict) else {}
+        items.append(
+            {
+                "id": f"inq-{inq.id}",
+                "source_kind": (inq.inquiry_type or "INQUIRY").replace("_", " ").title(),
+                "enquirer_name": inq.full_name,
+                "enquirer_mobile": m10 or inq.mobile,
+                "enquirer_email": inq.email,
+                "message": str(det.get("message") or det.get("notes") or ""),
+                "status": (inq.status or "NEW").replace("_", " ").title(),
+                "created_at": inq.created_at.isoformat() if inq.created_at else None,
+                **meta,
+            }
+        )
+
+    items.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+    return {"total": len(items), "items": items}
+
+
 @router.get("/locality-rates", status_code=status.HTTP_200_OK)
 async def get_public_locality_rates(
     locality: Optional[str] = Query(None, description="Optional locality filter"),
@@ -1808,6 +2090,30 @@ def _serialize_website_user(u: WebsiteUser) -> Dict[str, Any]:
     }
 
 
+_DEFAULT_NOTIFICATION_PREFS: Dict[str, bool] = {
+    "whatsapp_alerts": True,
+    "email_alerts": True,
+    "in_app_alerts": True,
+    "price_drop_alerts": True,
+    "new_enquiry_alerts": True,
+}
+
+
+def _parse_notification_prefs(raw: Optional[str]) -> Dict[str, bool]:
+    prefs = dict(_DEFAULT_NOTIFICATION_PREFS)
+    if not raw:
+        return prefs
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            for k in prefs:
+                if k in parsed:
+                    prefs[k] = bool(parsed[k])
+    except Exception:
+        pass
+    return prefs
+
+
 @router.get("/account/state", status_code=status.HTTP_200_OK)
 async def get_website_account_state(
     db: AsyncSession = Depends(get_db),
@@ -1816,11 +2122,58 @@ async def get_website_account_state(
     u = await _resolve_website_user_from_token(token_data, db)
     wishlist_ids = [int(x) for x in _parse_json_list(u.wishlist_json) if isinstance(x, (int, float)) or str(x).isdigit()]
     alerts = _parse_json_list(u.alerts_json)
+    notifications: List[Dict[str, Any]] = []
+    for alert in alerts:
+        if not isinstance(alert, dict):
+            continue
+        matches = alert.get("matches")
+        if not isinstance(matches, list):
+            continue
+        for m in matches:
+            if not isinstance(m, dict):
+                continue
+            pid = m.get("property_id")
+            notifications.append(
+                {
+                    "id": int(f"{alert.get('id', 1)}{pid or 0}") if str(pid or "").isdigit() else int(datetime.now(timezone.utc).timestamp() * 1000),
+                    "title": f"Matching Property Live: {m.get('title') or 'New Listing'}",
+                    "desc": f"{m.get('locality') or alert.get('locality') or 'Alwar'} • Ref {m.get('property_code') or pid}",
+                    "time": str(m.get("matched_at") or "Recently")[:10],
+                    "unread": True,
+                }
+            )
     return {
         "user": _serialize_website_user(u),
         "wishlist_ids": wishlist_ids,
         "alerts": alerts,
+        "notifications": notifications,
+        "notification_prefs": _parse_notification_prefs(getattr(u, "notification_prefs_json", None)),
     }
+
+
+class NotificationPrefsPatchRequest(BaseModel):
+    whatsapp_alerts: Optional[bool] = None
+    email_alerts: Optional[bool] = None
+    in_app_alerts: Optional[bool] = None
+    price_drop_alerts: Optional[bool] = None
+    new_enquiry_alerts: Optional[bool] = None
+
+
+@router.patch("/account/notification-settings", status_code=status.HTTP_200_OK)
+async def update_website_notification_settings(
+    payload: NotificationPrefsPatchRequest,
+    db: AsyncSession = Depends(get_db),
+    token_data: Dict[str, Any] = Depends(_verify_website_token),
+) -> Dict[str, Any]:
+    u = await _resolve_website_user_from_token(token_data, db)
+    current = _parse_notification_prefs(getattr(u, "notification_prefs_json", None))
+    updates = payload.model_dump(exclude_unset=True)
+    for k, v in updates.items():
+        if k in current and v is not None:
+            current[k] = bool(v)
+    u.notification_prefs_json = json.dumps(current)
+    await db.commit()
+    return {"status": "success", "notification_prefs": current}
 
 
 class ProfilePatchRequest(BaseModel):
@@ -1828,6 +2181,8 @@ class ProfilePatchRequest(BaseModel):
     email: Optional[str] = Field(None, max_length=255)
     city: Optional[str] = Field(None, max_length=120)
     gender: Optional[str] = Field(None, max_length=40)
+    mobile: Optional[str] = Field(None, max_length=20)
+    user_role: Optional[str] = Field(None, max_length=32)
 
 
 @router.patch("/account/profile", status_code=status.HTTP_200_OK)
@@ -1845,6 +2200,24 @@ async def update_website_account_profile(
         u.city = payload.city.strip()[:120] or "Alwar, Rajasthan"
     if payload.gender is not None:
         u.gender = payload.gender.strip()[:40] or "Not Specified"
+    if payload.mobile is not None and payload.mobile.strip():
+        normalized_mobile = _normalize_indian_mobile(payload.mobile)
+        existing_phone = (
+            await db.execute(
+                select(WebsiteUser).where(
+                    WebsiteUser.mobile == normalized_mobile,
+                    WebsiteUser.id != u.id,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing_phone:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This mobile number is already registered with another account.",
+            )
+        u.mobile = normalized_mobile
+    if payload.user_role is not None and payload.user_role.strip():
+        u.user_role = _normalize_website_user_role(payload.user_role)
     await db.commit()
     await db.refresh(u)
     return {"status": "success", "user": _serialize_website_user(u)}
@@ -2228,4 +2601,35 @@ async def save_user_property_draft(
         "status": "draft",
         "property_id": prop.property_id,
         "propertyid_no": prop.propertyid_no,
+    }
+
+
+@router.get("/faqs", status_code=status.HTTP_200_OK)
+async def list_public_faqs(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
+    """Return active admin-managed FAQs for the public /faqs page."""
+    from app.models.site_pages import TblWebsiteFaq
+
+    rows = list(
+        (
+            await db.execute(
+                select(TblWebsiteFaq)
+                .where(TblWebsiteFaq.is_active == 1)
+                .order_by(TblWebsiteFaq.sort_order.asc(), TblWebsiteFaq.id.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {
+        "total": len(rows),
+        "items": [
+            {
+                "id": r.id,
+                "question": r.question,
+                "answer": r.answer,
+                "category": r.category,
+                "sort_order": r.sort_order,
+            }
+            for r in rows
+        ],
     }

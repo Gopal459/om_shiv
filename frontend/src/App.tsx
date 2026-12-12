@@ -29,6 +29,7 @@ import TestimonialsManager from './pages/TestimonialsManager';
 import FacilitiesManager from './pages/FacilitiesManager';
 import WebsitePagesManager from './pages/WebsitePagesManager';
 import DocumentsManager from './pages/DocumentsManager';
+import RegisteredUsersHub from './pages/RegisteredUsersHub';
 import { ThemeProvider } from './context/ThemeContext';
 
 const LeadDetailPage: React.FC = () => {
@@ -244,26 +245,7 @@ const AppContent: React.FC = () => {
         <Route path="/projects/:projectId/edit" element={<ProjectForm />} />
         <Route path="/projects/enquiries" element={<ProjectsHub initialMode="enquiries" />} />
         <Route path="/projects/leads" element={<ProjectLeadsCRM />} />
-        <Route
-          path="/users"
-          element={
-            <ModuleHub
-              title="Propira Registered Users Directory"
-              subtitle="Manage verified buyers, tenants, property owners, and seller accounts."
-              badge="Customer Hub"
-              stats={[
-                { label: 'Registered Buyers', value: 520, change: 'Active OTP accounts' },
-                { label: 'Verified Owners', value: 86, change: 'Direct listings' },
-                { label: 'WhatsApp Sessions', value: 412, change: 'Dual-channel OTP' },
-                { label: 'Active Inquiries', value: 142, change: 'Pipeline engaged' },
-              ]}
-              shortcuts={[
-                { label: 'Staff & Internal Panel Users', desc: 'Manage CRM employees, roles, and granular permissions', path: '/staff' },
-                { label: 'Sales & Verification Queues', desc: 'Handle owner verification requests and buyer matches', path: '/verifications' },
-              ]}
-            />
-          }
-        />
+        <Route path="/users" element={<RegisteredUsersHub />} />
         <Route
           path="/pages"
           element={

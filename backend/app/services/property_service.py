@@ -526,6 +526,12 @@ async def update_tbl_property_status(
 
     prop.modified_date = datetime.now(timezone.utc)
     await db.commit()
+    if prop.verified_status == 1 and prop.is_active == 1 and prop.deleted_at is None:
+        try:
+            from app.services.alert_matcher import notify_matching_website_alerts
+            await notify_matching_website_alerts(prop, db)
+        except Exception:
+            pass
     try:
         from app.core.redis_client import cache_delete_prefix
         await cache_delete_prefix("pub:")

@@ -11,7 +11,7 @@ export interface WebsiteUser {
   email: string;
   city: string;
   gender: string;
-  user_role?: 'BUYER' | 'OWNER' | 'AGENT' | 'BUILDER';
+  user_role?: 'BUYER' | 'TENANT' | 'OWNER' | 'AGENT' | 'BUILDER';
   provider: 'whatsapp' | 'google' | 'facebook';
   whatsapp_verified: boolean;
   avatarUrl?: string;
@@ -52,9 +52,9 @@ interface AuthContextValue {
   myAlerts: UserAlertItem[];
   notifications: UserNotificationItem[];
   loginSuccess: (user: WebsiteUser, token: string) => void;
-  updateProfile: (patch: Partial<WebsiteUser>) => void;
+  updateProfile: (patch: Partial<WebsiteUser>) => Promise<{ ok: boolean; error?: string }>;
   addListing: (item: Omit<UserListingItem, 'id' | 'status' | 'createdAt'>) => void;
-  addAlert: (item: Omit<UserAlertItem, 'id' | 'createdAt'>) => void;
+  addAlert: (item: Omit<UserAlertItem, 'id' | 'createdAt'>) => Promise<{ ok: boolean; error?: string }>;
   markNotificationsRead: () => void;
   logout: () => void;
 }
@@ -67,9 +67,9 @@ const AuthContext = createContext<AuthContextValue>({
   myAlerts: [],
   notifications: [],
   loginSuccess: () => {},
-  updateProfile: () => {},
+  updateProfile: async () => ({ ok: false }),
   addListing: () => {},
-  addAlert: () => {},
+  addAlert: async () => ({ ok: false }),
   markNotificationsRead: () => {},
   logout: () => {},
 });
@@ -98,12 +98,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (Array.isArray(data?.alerts)) {
         setMyAlerts(data.alerts);
       }
+      let nextNotifs = notifications;
+      if (Array.isArray(data?.notifications) && data.notifications.length > 0) {
+        const existingIds = new Set(notifications.map((n) => n.id));
+        const incoming = (data.notifications as UserNotificationItem[]).filter(
+          (n) => !existingIds.has(n.id)
+        );
+        if (incoming.length > 0) {
+          nextNotifs = [...incoming, ...notifications];
+          setNotifications(nextNotifs);
+        }
+      }
       persist({
         user: data?.user || user,
         token: authToken,
         myListings,
         myAlerts: Array.isArray(data?.alerts) ? data.alerts : myAlerts,
-        notifications,
+        notifications: nextNotifs,
       });
     } catch {
       // ignore network error
@@ -177,13 +188,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void syncFromServer(newToken);
   };
 
-  const updateProfile = (patch: Partial<WebsiteUser>) => {
-    if (!user) return;
+  const updateProfile = async (
+    patch: Partial<WebsiteUser>
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!user) return { ok: false, error: 'Not signed in.' };
+    const previous = user;
     const updated = { ...user, ...patch };
     setUser(updated);
     persist({ user: updated, token, myListings, myAlerts, notifications });
-    if (token) {
-      fetch(`${API_BASE}/v1/public/account/profile`, {
+    if (!token) return { ok: true };
+    try {
+      const r = await fetch(`${API_BASE}/v1/public/account/profile`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -194,16 +209,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           email: patch.email,
           city: patch.city,
           gender: patch.gender,
+          mobile: patch.mobile,
+          user_role: patch.user_role,
         }),
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((res) => {
-          if (res?.user) {
-            setUser(res.user);
-            persist({ user: res.user, token, myListings, myAlerts, notifications });
-          }
-        })
-        .catch(() => {});
+      });
+      const res = await r.json().catch(() => null);
+      if (!r.ok) {
+        setUser(previous);
+        persist({ user: previous, token, myListings, myAlerts, notifications });
+        const detail =
+          typeof res?.detail === 'string'
+            ? res.detail
+            : Array.isArray(res?.detail) && res.detail[0]?.msg
+              ? String(res.detail[0].msg)
+              : 'Failed to update profile.';
+        return { ok: false, error: detail };
+      }
+      if (res?.user) {
+        setUser(res.user);
+        persist({ user: res.user, token, myListings, myAlerts, notifications });
+      }
+      return { ok: true };
+    } catch {
+      return { ok: true };
     }
   };
 
@@ -230,28 +258,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     persist({ user, token, myListings: nextListings, myAlerts, notifications: nextNotifs });
   };
 
-  const addAlert = (item: Omit<UserAlertItem, 'id' | 'createdAt'>) => {
-    const nextAlert: UserAlertItem = {
-      ...item,
-      id: Date.now(),
-      createdAt: 'Just now',
-    };
-    const nextAlerts = [nextAlert, ...myAlerts];
-    const nextNotifs: UserNotificationItem[] = [
-      {
-        id: Date.now() + 2,
-        title: 'Requirement Alert Activated',
-        desc: `You will receive WhatsApp & email alerts for ${item.requirement} in ${item.locality}.`,
-        time: 'Just now',
-        unread: true,
-      },
-      ...notifications,
-    ];
-    setMyAlerts(nextAlerts);
-    setNotifications(nextNotifs);
-    persist({ user, token, myListings, myAlerts: nextAlerts, notifications: nextNotifs });
-    if (token) {
-      fetch(`${API_BASE}/v1/public/account/alerts`, {
+  const addAlert = async (
+    item: Omit<UserAlertItem, 'id' | 'createdAt'>
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!token) {
+      return { ok: false, error: 'Please sign in again to save your requirement alert.' };
+    }
+    try {
+      const r = await fetch(`${API_BASE}/v1/public/account/alerts`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -262,15 +276,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           locality: item.locality,
           budget: item.budget,
         }),
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((res) => {
-          if (Array.isArray(res?.alerts)) {
-            setMyAlerts(res.alerts);
-            persist({ user, token, myListings, myAlerts: res.alerts, notifications: nextNotifs });
-          }
-        })
-        .catch(() => {});
+      });
+      const res = await r.json().catch(() => null);
+      if (!r.ok) {
+        const detail =
+          typeof res?.detail === 'string'
+            ? res.detail
+            : 'Failed to save alert on server.';
+        return { ok: false, error: detail };
+      }
+      const nextAlerts: UserAlertItem[] = Array.isArray(res?.alerts)
+        ? res.alerts
+        : [
+            {
+              ...item,
+              id: Date.now(),
+              createdAt: 'Just now',
+            },
+            ...myAlerts,
+          ];
+      const nextNotifs: UserNotificationItem[] = [
+        {
+          id: Date.now() + 2,
+          title: 'Requirement Alert Activated',
+          desc: `You will receive WhatsApp & in-app alerts for ${item.requirement} in ${item.locality}.`,
+          time: 'Just now',
+          unread: true,
+        },
+        ...notifications,
+      ];
+      setMyAlerts(nextAlerts);
+      setNotifications(nextNotifs);
+      persist({ user, token, myListings, myAlerts: nextAlerts, notifications: nextNotifs });
+      return { ok: true };
+    } catch {
+      return {
+        ok: false,
+        error: 'Server se connect nahi ho paya (network/CORS error). Kripya dubara try karein.',
+      };
     }
   };
 

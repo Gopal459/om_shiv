@@ -2,10 +2,11 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Bath, BedDouble, Heart, MapPin, Maximize2 } from 'lucide-react';
+import { Bath, BedDouble, GitCompareArrows, Heart, MapPin, Maximize2 } from 'lucide-react';
 import type { PublicProperty } from '@/types/website';
 import { formatInrPrice } from '@/lib/api';
 import { useWishlist } from '@/context/WishlistContext';
+import { usePropertyActivity } from '@/context/PropertyActivityContext';
 import { PropertyImageSlider } from '@/components/PropertyImageSlider';
 
 interface PropertyCardProps {
@@ -14,7 +15,9 @@ interface PropertyCardProps {
 
 export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
   const { isWishlisted, toggleWishlist } = useWishlist();
+  const { isCompared, toggleCompare } = usePropertyActivity();
   const liked = isWishlisted(property.property_id);
+  const compared = isCompared(property.property_id);
 
   const badge =
     property.badge ||
@@ -59,6 +62,19 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
             Associate Listing
           </span>
         )}
+        <button
+          type="button"
+          onClick={() => toggleCompare(property.property_id)}
+          aria-label="Compare property"
+          title={compared ? 'Remove from Compare' : 'Add to Compare'}
+          className={`absolute top-3 right-12 z-10 w-8 h-8 rounded-full shadow-sm flex items-center justify-center transition-all cursor-pointer hover:scale-110 active:scale-95 ${
+            compared
+              ? 'bg-[#CE0000] text-white'
+              : 'bg-white/95 hover:bg-white text-slate-600'
+          }`}
+        >
+          <GitCompareArrows className="w-4 h-4" />
+        </button>
         <button
           type="button"
           onClick={() => toggleWishlist(property.property_id)}

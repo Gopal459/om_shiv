@@ -1000,6 +1000,45 @@ export const PostPropertyWizard: React.FC<{
   const currentStepNum = step === 'step1' || step === 'otp' ? 1 : step === 'step2' ? 2 : step === 'step3' ? 3 : 3;
   const progressPct = currentStepNum === 1 ? 33 : currentStepNum === 2 ? 66 : 100;
 
+  const completeness = (() => {
+    let score = 10; // Purpose & Category selected
+    const missing: string[] = [];
+    if (locality.trim().length >= 2) score += 15;
+    else missing.push('Locality');
+
+    if (Number(superArea) > 0) score += 15;
+    else missing.push('Area');
+
+    if (Number(expectedPrice) > 0) score += 15;
+    else missing.push('Price');
+
+    if ((projectName.trim() || pgName.trim()).length >= 2) score += 10;
+    else missing.push('Title');
+
+    if (lat.trim() && lng.trim()) score += 10;
+    else missing.push('Map Pin');
+
+    const hasSpecs = Boolean(
+      Number(bhk) > 0 ||
+        furnishing.trim() ||
+        roadWidth.trim() ||
+        Number(boundary) > 0 ||
+        Number(corner) > 0 ||
+        Number(facing) > 0 ||
+        purpose === 3
+    );
+    if (hasSpecs) score += 10;
+    else missing.push('Specifications');
+
+    if (description.trim().length >= 20) score += 5;
+    else missing.push('Description');
+
+    if (uploadedPhotos.length > 0) score += 10;
+    else missing.push('Photos');
+
+    return { score: Math.min(score, 100), missing };
+  })();
+
   const handleStep2Next = () => {
     setError(null);
     if (!locality.trim()) {
@@ -1083,6 +1122,33 @@ export const PostPropertyWizard: React.FC<{
               className="h-full bg-gradient-to-r from-[#CE0000] to-[#E11D2E] rounded-full transition-all duration-300"
               style={{ width: `${progressPct}%` }}
             />
+          </div>
+          {/* Live Listing Completeness Score */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-slate-600">Listing Completeness:</span>
+              <span
+                className={`px-2 py-0.5 rounded-full font-extrabold ${
+                  completeness.score >= 80
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : completeness.score >= 55
+                      ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                      : 'bg-red-50 text-[#CE0000] border border-red-200'
+                }`}
+              >
+                {completeness.score}%
+              </span>
+            </div>
+            {completeness.missing.length > 0 ? (
+              <span className="text-[10px] text-slate-500">
+                Add for 100%: {completeness.missing.slice(0, 4).join(', ')}
+                {completeness.missing.length > 4 ? ` +${completeness.missing.length - 4} more` : ''}
+              </span>
+            ) : (
+              <span className="text-[10px] font-bold text-emerald-700">
+                100% Complete — Ready for faster buyer responses!
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -1364,7 +1430,7 @@ export const PostPropertyWizard: React.FC<{
                 ) : (
                   <Send className="w-3.5 h-3.5 shrink-0" />
                 )}
-                <span>{submitting ? 'Submitting...' : 'Just Submit'}</span>
+                <span>{submitting ? 'Submitting...' : 'Quick post'}</span>
               </button>
               <button
                 type="button"
@@ -2305,6 +2371,39 @@ export const PostPropertyWizard: React.FC<{
           <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
             Your listing has been received. Our team will verify and publish it live within 24 hours.
           </p>
+          <div className="max-w-sm mx-auto p-3.5 rounded-2xl bg-[#F7F7F8] border border-slate-200/80 text-left space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-extrabold">
+              <span className="text-slate-700">Listing Completeness Score</span>
+              <span
+                className={
+                  completeness.score >= 80
+                    ? 'text-emerald-700'
+                    : completeness.score >= 55
+                      ? 'text-amber-700'
+                      : 'text-[#CE0000]'
+                }
+              >
+                {completeness.score}%
+              </span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
+              <div
+                className={`h-full rounded-full ${
+                  completeness.score >= 80
+                    ? 'bg-emerald-500'
+                    : completeness.score >= 55
+                      ? 'bg-amber-500'
+                      : 'bg-[#CE0000]'
+                }`}
+                style={{ width: `${completeness.score}%` }}
+              />
+            </div>
+            {completeness.missing.length > 0 && (
+              <p className="text-[11px] text-slate-500">
+                Missing: {completeness.missing.join(', ')}. My Properties se Edit karke 100% karein — 3x zyada responses milte hain.
+              </p>
+            )}
+          </div>
           <div className="flex flex-wrap justify-center gap-3 pt-2">
             {onViewMyProperties && (
               <button
