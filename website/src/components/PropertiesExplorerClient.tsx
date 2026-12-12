@@ -191,8 +191,9 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
 
   const [openDropdown, setOpenDropdown] = useState<DropdownKey>(null);
   const [mobileView, setMobileView] = useState<'list' | 'map'>('list');
+  const [mobileFiltersExpanded, setMobileFiltersExpanded] = useState(false);
   const [hoveredPropertyId, setHoveredPropertyId] = useState<number | null>(null);
-  const [showAiPanel, setShowAiPanel] = useState(Boolean(initialSearch));
+  const [showAiPanel, setShowAiPanel] = useState(false);
   const [showMapView, setShowMapView] = useState(false);
 
   const [items, setItems] = useState<PublicProperty[]>(initialItems);
@@ -658,8 +659,76 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
         ref={filterBarRef}
         className="sticky top-14 sm:top-20 z-30 bg-white border-b border-slate-200 shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
       >
-        <div className="max-w-[1600px] mx-auto px-3 sm:px-5 py-2.5 flex flex-col lg:flex-row lg:items-center gap-2.5">
-          {/* Row 1: Search Input + Mobile Map/List Toggle */}
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-5 py-2 lg:py-2.5 flex flex-col gap-2">
+          {/* Mobile Compact Header Bar (1-row button to expand Search & Filters) */}
+          <div className="flex lg:hidden items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileFiltersExpanded((v) => !v)}
+              className={`flex-1 inline-flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                mobileFiltersExpanded || hasAnyFilter
+                  ? 'border-[#CE0000] bg-[#CE0000]/5 text-[#CE0000]'
+                  : 'border-slate-300 bg-white text-slate-800'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {mobileFiltersExpanded
+                    ? 'Hide Search & Filters'
+                    : debouncedQuery
+                      ? `Search: ${debouncedQuery}`
+                      : 'Search & Filters'}
+                </span>
+                {activeChips.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#CE0000] text-white text-[10px] font-extrabold leading-none">
+                    {activeChips.length}
+                  </span>
+                )}
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                  mobileFiltersExpanded ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowAdvisor((v) => !v)}
+              className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold cursor-pointer shrink-0 ${
+                showAdvisor ? 'bg-[#CE0000] text-white' : 'bg-[#CE0000]/10 text-[#CE0000]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>AI</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileView((v) => (v === 'list' ? 'map' : 'list'))}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0 cursor-pointer"
+            >
+              {mobileView === 'list' ? (
+                <>
+                  <MapIcon className="w-3.5 h-3.5" />
+                  <span>Map</span>
+                </>
+              ) : (
+                <>
+                  <List className="w-3.5 h-3.5" />
+                  <span>List</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <div
+            className={`${
+              mobileFiltersExpanded ? 'flex' : 'hidden'
+            } lg:flex flex-col lg:flex-row lg:items-center gap-2.5`}
+          >
+          {/* Row 1: Search Input */}
           <div className="flex items-center gap-2 lg:w-[340px] xl:w-[390px] shrink-0 relative">
             <div className="flex-1 relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -718,25 +787,6 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                   );
                 })()}
             </div>
-
-            {/* Mobile Map/List Toggle right beside search */}
-            <button
-              type="button"
-              onClick={() => setMobileView((v) => (v === 'list' ? 'map' : 'list'))}
-              className="lg:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0 cursor-pointer"
-            >
-              {mobileView === 'list' ? (
-                <>
-                  <MapIcon className="w-3.5 h-3.5" />
-                  <span>Map</span>
-                </>
-              ) : (
-                <>
-                  <List className="w-3.5 h-3.5" />
-                  <span>List</span>
-                </>
-              )}
-            </button>
           </div>
 
           {/* Row 2 (Horizontal Scroll on Mobile, Single Row on Laptop): Top Filter Pills */}
@@ -1163,9 +1213,9 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
             {/* 6. AI Search Toggle */}
             <button
               type="button"
-              onClick={() => setShowAiPanel((v) => !v)}
+              onClick={() => setShowAdvisor((v) => !v)}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition shrink-0 whitespace-nowrap ${
-                showAiPanel
+                showAdvisor
                   ? 'bg-[#CE0000] text-white'
                   : 'bg-[#CE0000]/10 text-[#CE0000] hover:bg-[#CE0000]/15'
               }`}
@@ -1194,6 +1244,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                 <span>Reset</span>
               </button>
             )}
+          </div>
           </div>
         </div>
       </div>
@@ -1227,22 +1278,22 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
           }`}
         >
           {/* Results Header + Sort */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-xl font-extrabold text-slate-900 leading-tight truncate">
                 {heading}
               </h1>
-              <p className="text-xs font-semibold text-slate-500 mt-0.5 flex items-center gap-1.5">
-                <span>
+              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 mt-0.5 flex items-center gap-1.5">
+                <span className="truncate">
                   Showing <strong className="text-slate-900">{items.length}</strong> of{' '}
                   <strong className="text-slate-900">{total}</strong> results
                 </span>
-                {loading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#CE0000]" />}
+                {loading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#CE0000] shrink-0" />}
               </p>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <label htmlFor="prop-sort" className="text-xs font-bold text-slate-500">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <label htmlFor="prop-sort" className="hidden sm:inline text-xs font-bold text-slate-500">
                 Sort:
               </label>
               <select
@@ -1251,7 +1302,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                 onChange={(e) =>
                   setSortBy(e.target.value as 'featured' | 'newest' | 'price_asc' | 'price_desc')
                 }
-                className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-[#CE0000] cursor-pointer"
+                className="px-2 sm:px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] sm:text-xs font-bold text-slate-800 focus:outline-none focus:border-[#CE0000] cursor-pointer"
               >
                 <option value="featured">Featured</option>
                 <option value="newest">Newest First</option>
@@ -1287,60 +1338,15 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
             </div>
           )}
 
-          {/* Collapsible AI Smart Search + Advisor */}
-          {showAiPanel && (
-            <div className="space-y-3">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  runAiSearch(aiQuery, true);
-                }}
-                className="bg-white rounded-2xl border border-slate-200 p-2.5 shadow-xs flex flex-col sm:flex-row gap-2"
-              >
-                <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F7F7F8] border border-slate-200/70 focus-within:bg-white focus-within:border-[#CE0000]">
-                  <Sparkles className="w-4 h-4 text-[#E11D2E] shrink-0" />
-                  <input
-                    type="text"
-                    value={aiQuery}
-                    onChange={(e) => setAiQuery(e.target.value)}
-                    placeholder='Ask AI: e.g. "2 BHK flat in Tijara Road under 50 lakh"'
-                    className="w-full text-xs text-slate-800 placeholder:text-slate-400 bg-transparent focus:outline-none"
-                  />
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="submit"
-                    disabled={aiLoading}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
-                  >
-                    {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-                    <span>{aiLoading ? 'Searching...' : 'Ask AI'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowAdvisor((prev) => !prev)}
-                    className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
-                      showAdvisor
-                        ? 'border-purple-600 bg-purple-50 text-purple-700'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                    <span>Advisor</span>
-                  </button>
-                </div>
-              </form>
-
-              {showAdvisor && (
-                <AIConversationalSearch
-                  initialQuery={initialSearch}
-                  initialResponse={aiState}
-                  activeTab={propertyType === 1 ? 'rent' : propertyType === 3 ? 'pg' : propertyType === 2 ? 'buy' : undefined}
-                  onResultsUpdate={applyAiResponseToGrid}
-                  onClose={() => setShowAdvisor(false)}
-                />
-              )}
-            </div>
+          {/* AI Conversational Advisor (opens on AI button click) */}
+          {showAdvisor && (
+            <AIConversationalSearch
+              initialQuery={initialSearch}
+              initialResponse={aiState}
+              activeTab={propertyType === 1 ? 'rent' : propertyType === 3 ? 'pg' : propertyType === 2 ? 'buy' : undefined}
+              onResultsUpdate={applyAiResponseToGrid}
+              onClose={() => setShowAdvisor(false)}
+            />
           )}
 
           {/* AI Insight Banner */}
