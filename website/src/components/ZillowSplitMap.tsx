@@ -715,6 +715,15 @@ export const ZillowSplitMap: React.FC<ZillowSplitMapProps> = ({
         .Propira-dark-canvas .maplibregl-canvas {
           filter: invert(93%) hue-rotate(180deg) brightness(86%) contrast(96%) saturate(55%);
         }
+        .Propira-hide-scrollbar {
+          -ms-overflow-style: none;
+          scrollbar-width: none;
+        }
+        .Propira-hide-scrollbar::-webkit-scrollbar {
+          display: none;
+          width: 0;
+          height: 0;
+        }
       `}</style>
 
       <div ref={containerRef} className="w-full h-full min-h-[420px]" />
@@ -737,7 +746,7 @@ export const ZillowSplitMap: React.FC<ZillowSplitMapProps> = ({
 
       {/* Top Controls: Luxury Pill + Clickable City/Area Boundary Chips */}
       <div className="absolute top-3 left-3 right-3 z-10 flex flex-col items-center gap-2 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#0e1118]/90 backdrop-blur-md border border-amber-400/25 shadow-2xl text-xs text-slate-200 max-w-full overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+        <div className="pointer-events-auto flex items-center flex-nowrap gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#0e1118]/90 backdrop-blur-md border border-amber-400/25 shadow-2xl text-xs text-slate-200 max-w-full overflow-x-auto Propira-hide-scrollbar">
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 font-bold whitespace-nowrap">
             <Sparkles className="w-3 h-3" />
             {properties.length} Live Pins
@@ -771,7 +780,7 @@ export const ZillowSplitMap: React.FC<ZillowSplitMapProps> = ({
         </div>
 
         {/* City / Area Selector Pills + Remove Boundary */}
-        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 max-w-full px-1 py-0.5">
+        <div className="pointer-events-auto flex items-center flex-nowrap gap-1.5 max-w-full overflow-x-auto Propira-hide-scrollbar px-1 py-0.5">
           {detectingArea && (
             <span className="px-2.5 py-1 rounded-full bg-amber-500 text-slate-950 text-[11px] font-extrabold shadow-md whitespace-nowrap">
               Detecting area...
