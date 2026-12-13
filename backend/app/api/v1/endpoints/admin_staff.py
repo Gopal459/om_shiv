@@ -619,6 +619,7 @@ async def reset_staff_password(
         )
 
     emp.password_hash = hash_password(payload.new_password)
+    emp.token_version = (getattr(emp, "token_version", 1) or 1) + 1
     emp.updated_at = datetime.now(timezone.utc)
     await db.commit()
     return {

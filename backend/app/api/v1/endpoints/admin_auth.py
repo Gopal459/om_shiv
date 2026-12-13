@@ -90,6 +90,7 @@ async def admin_login(
             "role": role_code,
             "permissions": permissions,
             "department": department_name,
+            "tv": getattr(employee, "token_version", 1) or 1,
         },
         expires_delta=timedelta(hours=24),
     )
@@ -153,6 +154,27 @@ async def get_admin_me(
         role=role_code,
         permissions=permissions,
     )
+
+
+@router.post(
+    "/admin/logout-all",
+    status_code=status.HTTP_200_OK,
+    summary="Revoke all active sessions for the current staff member",
+)
+async def logout_all_sessions(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    from app.core.rbac import _resolve_employee_from_token
+
+    if not credentials or not credentials.credentials:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    emp = await _resolve_employee_from_token(credentials.credentials, db)
+    if not emp:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    emp.token_version = (getattr(emp, "token_version", 1) or 1) + 1
+    await db.commit()
+    return {"status": "success", "message": "All sessions revoked."}
 
 
 @router.get(

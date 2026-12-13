@@ -102,7 +102,7 @@ export const MODULE_PERMISSION_SCHEMA: Record<string, ModulePermissionConfig> = 
     label: 'Panel User (Staff Directory & Role CRUD)',
     perms: [
       { key: 'view_staff', label: 'Menu: Staff Directory' },
-      { key: 'menu_roles', label: 'Menu: Dynamic Roles & CRUD' },
+      { key: 'menu_roles', label: 'Menu: Roles' },
       { key: 'create_staff', label: 'Action: Add / Edit / Toggle Staff & Roles' },
       { key: 'edit_permissions', label: 'Menu & Action: Permissions Matrix' },
     ],

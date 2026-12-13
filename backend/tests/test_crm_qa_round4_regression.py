@@ -42,6 +42,7 @@ async def _create_staff_with_role(
         "employee_id": emp.id,
         "role": role.code,
         "permissions": role.permissions,
+        "tv": getattr(emp, "token_version", 1) or 1,
     })
     return emp, token
 
@@ -312,13 +313,18 @@ async def test_qa_round4_scorecard_security_and_role_fixes(db_session: AsyncSess
             fe_h = {"Authorization": f"Bearer {sales_tok}"}
             ver_h = {"Authorization": f"Bearer {verif_tok}"}
 
-            # 1. Admin Password Reset works
+            # 1. Admin Password Reset works and revokes old session token
             rst = await client.post(
                 f"/v1/admin/staff/{sales.employee_id}/reset-password",
                 headers=sa_h,
                 json={"new_password": "NewPass@123"},
             )
             assert rst.status_code == 200
+            assert (await client.patch(f"/v1/properties/tbl/{prop.property_id}/status", headers=fe_h, json={"is_active": 0})).status_code == 401
+            await db_session.refresh(sales)
+            fe_h = {
+                "Authorization": f"Bearer {create_access_token({'sub': sales.employee_id, 'employee_id': sales.id, 'role': 'FIELD_EXECUTIVE', 'tv': sales.token_version})}"
+            }
 
             # 2. Manager permissions: can open Opportunities & Callbacks, CANNOT access System Settings
             mgr_role = (await db_session.execute(select(Role).where(Role.code == "SALES_MANAGER"))).scalar_one()
@@ -435,5 +441,24 @@ async def test_qa_round4_scorecard_security_and_role_fixes(db_session: AsyncSess
                 },
             )
             assert cp2_res.status_code == 409
+
+            # 9. Invalid 14-digit mobile rejected with 422
+            bad_phone = await client.post(
+                "/v1/leads/create",
+                headers=sa_h,
+                json={"contact_name": "Bad Phone", "mobile": "12345678901234", "lead_type": "BUY"},
+            )
+            assert bad_phone.status_code == 422
+
+            # 10. Missing roles (TEAM_LEAD, FINANCE_PAYOUTS, AUDITOR) seeded
+            for rcode in ("TEAM_LEAD", "FINANCE_PAYOUTS", "AUDITOR"):
+                r_obj = (await db_session.execute(select(Role).where(Role.code == rcode))).scalar_one_or_none()
+                assert r_obj is not None
+
+            # 11. Logout-all-devices invalidates active token via token_version
+            assert (await client.get("/v1/admin/dashboard/reports", headers=sa_h)).status_code == 200
+            logout_all = await client.post("/v1/auth/admin/logout-all", headers=sa_h)
+            assert logout_all.status_code == 200
+            assert (await client.get("/v1/admin/dashboard/reports", headers=sa_h)).status_code == 401
     finally:
         app.dependency_overrides.clear()

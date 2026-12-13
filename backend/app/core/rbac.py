@@ -44,7 +44,13 @@ async def _resolve_employee_from_token(
     else:
         return None
 
-    return (await db.execute(stmt)).scalar_one_or_none()
+    employee = (await db.execute(stmt)).scalar_one_or_none()
+    if not employee:
+        return None
+    token_tv = payload.get("tv")
+    if token_tv is not None and int(token_tv) != int(getattr(employee, "token_version", 1) or 1):
+        return None
+    return employee
 
 
 async def get_current_employee(

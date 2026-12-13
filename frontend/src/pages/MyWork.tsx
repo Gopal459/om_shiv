@@ -65,6 +65,24 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
     disqualified: [],
   });
 
+  // Unfiltered board used only for the tab counts, so counts stay stable
+  // across the Buy / Rent / PG filters.
+  const [countBoardData, setCountBoardData] = useState<{
+    new: KanbanLeadItem[];
+    in_progress: KanbanLeadItem[];
+    site_visit: KanbanLeadItem[];
+    qualified: KanbanLeadItem[];
+    converted: KanbanLeadItem[];
+    disqualified: KanbanLeadItem[];
+  }>({
+    new: [],
+    in_progress: [],
+    site_visit: [],
+    qualified: [],
+    converted: [],
+    disqualified: [],
+  });
+
   // Sync state if URL query params change
   useEffect(() => {
     if (urlType) {
@@ -98,6 +116,25 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
       setRefreshing(false);
     }
   };
+
+  const fetchKanbanCounts = async () => {
+    try {
+      const token = localStorage.getItem('access_token');
+      const res = await fetch('/v1/leads/kanban', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCountBoardData(data);
+      }
+    } catch (err) {
+      console.error('Failed to load lead counts', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchKanbanCounts();
+  }, []);
 
   useEffect(() => {
     fetchKanbanData();
@@ -180,6 +217,7 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
       if (res.ok) {
         // Silently re-sync to get official state from server
         fetchKanbanData(true);
+        fetchKanbanCounts();
       } else {
         const errData = await res.json().catch(() => null);
         setBoardData(previousBoard);
@@ -203,6 +241,18 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
       ...boardData.disqualified,
     ];
   }, [boardData]);
+
+  // Flatten the unfiltered board for stable tab counts
+  const countsList = useMemo(() => {
+    return [
+      ...countBoardData.new,
+      ...countBoardData.in_progress,
+      ...countBoardData.site_visit,
+      ...countBoardData.qualified,
+      ...countBoardData.converted,
+      ...countBoardData.disqualified,
+    ];
+  }, [countBoardData]);
 
   const handleTypeTabChange = (type: string) => {
     setActiveType(type);
@@ -275,6 +325,7 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
           <button
             onClick={() => {
               fetchKanbanData(true);
+              fetchKanbanCounts();
               if (viewMode === 'GROUPED') fetchGroupedData();
             }}
             disabled={refreshing || groupedLoading}
@@ -311,10 +362,10 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
       <div className="flex items-center justify-between gap-3 overflow-x-auto pb-1">
         <div className="flex items-center gap-2">
           {[
-            { id: 'ALL', label: 'All Inflows', count: allLeadsList.length },
-            { id: 'BUY', label: 'Buy Properties', count: allLeadsList.filter((l) => l.lead_type === 'BUY').length },
-            { id: 'RENT', label: 'Rental Inquiries', count: allLeadsList.filter((l) => l.lead_type === 'RENT').length },
-            { id: 'PG', label: 'Paying Guest (PG)', count: allLeadsList.filter((l) => l.lead_type === 'PG').length },
+            { id: 'ALL', label: 'All Inflows', count: countsList.length },
+            { id: 'BUY', label: 'Buy Properties', count: countsList.filter((l) => l.lead_type === 'BUY').length },
+            { id: 'RENT', label: 'Rental Inquiries', count: countsList.filter((l) => l.lead_type === 'RENT').length },
+            { id: 'PG', label: 'Paying Guest (PG)', count: countsList.filter((l) => l.lead_type === 'PG').length },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -348,12 +399,59 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
 
       {/* View Content (Kanban / Table / Customer Groups) */}
       {viewMode === 'KANBAN' ? (
-        <LeadKanbanBoard
-          boardData={boardData}
-          onSelectLead={onSelectLead}
-          onStageChange={handleStageChange}
-          loading={loading}
-        />
+        <>
+          {/* Mobile stacked card list (360px friendly, no horizontal Kanban scroll) */}
+          <div className="md:hidden space-y-3">
+            {allLeadsList.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-400 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+                {loading ? 'Loading leads...' : 'No leads in this view.'}
+              </div>
+            ) : (
+              allLeadsList.map((lead) => (
+                <div
+                  key={lead.lead_unique_id || lead.leads_id}
+                  onClick={() => onSelectLead(lead.lead_unique_id || String(lead.leads_id))}
+                  className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5 active:scale-[0.99] transition-transform cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-sm text-slate-900 dark:text-white">{lead.contact_name}</div>
+                      <div className="text-[11px] font-mono text-slate-500">{lead.mobile || '—'} · {lead.lead_unique_id}</div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                      {lead.status_label}
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-600 dark:text-slate-400 line-clamp-1">
+                    {lead.requirement_title || lead.property_address}
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-[11px] text-slate-400">{lead.assigned_to_name || 'Unassigned'}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectLead(lead.lead_unique_id || String(lead.leads_id));
+                      }}
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-[#CE0000] text-white text-xs font-bold"
+                    >
+                      Open Lead
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+          {/* Desktop Kanban Board */}
+          <div className="hidden md:block">
+            <LeadKanbanBoard
+              boardData={boardData}
+              onSelectLead={onSelectLead}
+              onStageChange={handleStageChange}
+              loading={loading}
+            />
+          </div>
+        </>
       ) : viewMode === 'TABLE' ? (
         <LeadTableView
           leads={allLeadsList}
@@ -397,6 +495,7 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
         }}
         onCreated={() => {
           fetchKanbanData(true);
+          fetchKanbanCounts();
           if (viewMode === 'GROUPED') fetchGroupedData();
         }}
         defaultType={activeType !== 'ALL' ? activeType : 'BUY'}
@@ -408,7 +507,10 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
           setIsImportOpen(false);
           if (urlAction === 'import') navigate('/leads', { replace: true });
         }}
-        onImported={() => fetchKanbanData(true)}
+        onImported={() => {
+          fetchKanbanData(true);
+          fetchKanbanCounts();
+        }}
       />
     </div>
   );

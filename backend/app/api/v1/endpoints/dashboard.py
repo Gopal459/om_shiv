@@ -1,19 +1,23 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import json
 from typing import Any, Dict, List
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.rbac import can_view_all_leads, get_current_employee, has_permission, is_restricted_lead_viewer
+from app.core.rbac import can_view_all_leads, get_current_employee, has_permission, is_restricted_lead_viewer, is_super_admin
 from app.models.callbacks import TblCallback
+from app.models.franchise import ChannelPartner
 from app.models.identity import Employee, Team
 from app.models.inquiries import WebsiteInquiry
 from app.models.leads import Lead, LeadActivity
 from app.models.opportunities import TblOpportunity
 from app.models.properties import TblProperty
+from app.models.settings import SystemSetting
 from app.services.problem_service import problem_service
 
 router = APIRouter(prefix="/v1/admin/dashboard", tags=["admin-dashboard"])
@@ -220,3 +224,167 @@ async def get_live_dashboard_stats(
             for a in recent_acts
         ],
     }
+
+
+DEFAULT_COMMISSION_SLABS = [
+    {"tier": "L1", "label": "Starter CP", "min_deals": 0, "commission_pct": 1.5, "co_broking_pct": 50.0},
+    {"tier": "L2", "label": "Active CP", "min_deals": 3, "commission_pct": 2.0, "co_broking_pct": 55.0},
+    {"tier": "L3", "label": "Premier CP", "min_deals": 8, "commission_pct": 2.5, "co_broking_pct": 60.0},
+    {"tier": "L4", "label": "Elite Partner", "min_deals": 15, "commission_pct": 3.0, "co_broking_pct": 65.0},
+]
+
+
+class CommissionSlabsPayload(BaseModel):
+    slabs: List[Dict[str, Any]]
+
+
+@router.get("/reports", status_code=status.HTTP_200_OK)
+async def get_crm_reports_and_today_focus(
+    db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(get_current_employee),
+) -> Dict[str, Any]:
+    """Live Today Focus, Team Performance, Lost-Reason Report, Source ROI, CP Leaderboard, and Commission Slabs."""
+    now = datetime.now(timezone.utc)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    three_hours_ago = now - timedelta(hours=3)
+    view_all = can_view_all_leads(actor)
+
+    lead_stmt = select(Lead).where(Lead.deleted_at.is_(None), Lead.is_test.is_(False))
+    if not view_all:
+        lead_stmt = lead_stmt.where(Lead.assigned_to == actor.employee_id)
+    leads = (await db.execute(lead_stmt)).scalars().all()
+
+    def _aware(dt: datetime | None) -> datetime | None:
+        if not dt:
+            return None
+        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+
+    new_today = sum(1 for l in leads if _aware(l.created_at) and _aware(l.created_at) >= today_start)
+    overdue_followups = sum(
+        1
+        for l in leads
+        if _aware(l.follow_up_date)
+        and _aware(l.follow_up_date) < now
+        and (l.stage or "").upper() not in ("WON", "CONVERTED", "LOST", "DISQUALIFIED")
+    )
+    untouched_over_3h = sum(
+        1
+        for l in leads
+        if l.is_untouched and _aware(l.created_at) and _aware(l.created_at) <= three_hours_ago
+    )
+    site_visits = sum(1 for l in leads if (l.stage or "").upper() in ("SITE_VISIT", "MEETING"))
+
+    # Lost Reasons & Source ROI
+    lost_map: Dict[str, int] = {}
+    source_map: Dict[str, Dict[str, int]] = {}
+    agent_map: Dict[str, Dict[str, int]] = {}
+
+    for l in leads:
+        stg = (l.stage or "NEW").upper()
+        if stg in ("LOST", "DISQUALIFIED"):
+            reason = (l.lost_reason or "Unspecified").strip()
+            lost_map[reason] = lost_map.get(reason, 0) + 1
+
+        src = (l.source or "UNKNOWN").strip()
+        s_bucket = source_map.setdefault(src, {"total": 0, "won": 0})
+        s_bucket["total"] += 1
+        if stg in ("WON", "CONVERTED"):
+            s_bucket["won"] += 1
+
+        emp_key = l.assigned_to or "UNASSIGNED"
+        a_bucket = agent_map.setdefault(emp_key, {"new": 0, "called": 0, "visits": 0, "won": 0, "untouched": 0})
+        if stg == "NEW":
+            a_bucket["new"] += 1
+        if not l.is_untouched:
+            a_bucket["called"] += 1
+        else:
+            a_bucket["untouched"] += 1
+        if stg in ("SITE_VISIT", "MEETING"):
+            a_bucket["visits"] += 1
+        if stg in ("WON", "CONVERTED"):
+            a_bucket["won"] += 1
+
+    emp_names = {
+        eid: ename
+        for eid, ename in (
+            await db.execute(select(Employee.employee_id, Employee.name).where(Employee.deleted_at.is_(None)))
+        ).all()
+    }
+    team_performance = [
+        {"employee_id": eid, "name": emp_names.get(eid, eid), **counts}
+        for eid, counts in agent_map.items()
+    ]
+
+    # CP Leaderboard
+    cp_rows = (
+        await db.execute(select(ChannelPartner).where(ChannelPartner.deleted_at.is_(None)))
+    ).scalars().all()
+    cp_leads_count: Dict[int, Dict[str, int]] = {}
+    for l in leads:
+        if l.partner_id:
+            cb = cp_leads_count.setdefault(l.partner_id, {"leads": 0, "won": 0})
+            cb["leads"] += 1
+            if (l.stage or "").upper() in ("WON", "CONVERTED"):
+                cb["won"] += 1
+    cp_leaderboard = sorted(
+        [
+            {
+                "partner_code": cp.partner_code,
+                "name": cp.full_name,
+                "access_level": cp.access_level,
+                "leads": cp_leads_count.get(cp.id, {}).get("leads", 0),
+                "won": cp_leads_count.get(cp.id, {}).get("won", 0),
+            }
+            for cp in cp_rows
+        ],
+        key=lambda x: (x["won"], x["leads"]),
+        reverse=True,
+    )[:10]
+
+    # Commission Slabs
+    slab_setting = (
+        await db.execute(select(SystemSetting).where(SystemSetting.key == "cp_commission_slabs"))
+    ).scalar_one_or_none()
+    slabs = DEFAULT_COMMISSION_SLABS
+    if slab_setting and slab_setting.value:
+        try:
+            slabs = json.loads(slab_setting.value)
+        except Exception:
+            slabs = DEFAULT_COMMISSION_SLABS
+
+    return {
+        "today_focus": {
+            "new_today": new_today,
+            "overdue_followups": overdue_followups,
+            "untouched_over_3h": untouched_over_3h,
+            "site_visits": site_visits,
+        },
+        "team_performance": team_performance if (view_all or has_permission(actor, "staff")) else [],
+        "lost_reasons": [{"reason": k, "count": v} for k, v in sorted(lost_map.items(), key=lambda x: -x[1])],
+        "source_roi": [{"source": k, **v} for k, v in sorted(source_map.items(), key=lambda x: -x[1]["total"])],
+        "cp_leaderboard": cp_leaderboard,
+        "commission_slabs": slabs,
+    }
+
+
+@router.put("/commission-slabs", status_code=status.HTTP_200_OK)
+async def update_commission_slabs(
+    payload: CommissionSlabsPayload,
+    db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(get_current_employee),
+) -> Dict[str, Any]:
+    if not (is_super_admin(actor) or (actor.role and actor.role.code == "FINANCE_PAYOUTS")):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only SuperAdmin or Finance & Payouts can update commission slabs.",
+        )
+    setting = (
+        await db.execute(select(SystemSetting).where(SystemSetting.key == "cp_commission_slabs"))
+    ).scalar_one_or_none()
+    val = json.dumps(payload.slabs)
+    if setting:
+        setting.value = val
+    else:
+        db.add(SystemSetting(key="cp_commission_slabs", value=val, description="CP Tier Commission Slabs"))
+    await db.commit()
+    return {"status": "success", "commission_slabs": payload.slabs}

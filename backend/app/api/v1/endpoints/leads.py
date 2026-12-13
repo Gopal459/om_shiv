@@ -202,6 +202,18 @@ class LeadCreateManual(BaseModel):
     refer_by_mobile: Optional[str] = None
     allow_duplicate: bool = Field(default=False, description="Allow creating lead even if mobile already exists")
 
+    @field_validator("mobile", mode="before")
+    @classmethod
+    def validate_mobile_digits(cls, v: Any) -> str:
+        digits = "".join(filter(str.isdigit, str(v or "")))
+        if digits.startswith("0") and len(digits) == 11:
+            digits = digits[1:]
+        if len(digits) == 12 and digits.startswith("91"):
+            digits = digits[2:]
+        if len(digits) != 10:
+            raise ValueError("Mobile number must be a valid 10-digit number")
+        return digits
+
     @field_validator("customer_type", mode="before")
     @classmethod
     def validate_customer_type(cls, v: Any) -> str:
@@ -224,6 +236,20 @@ class LeadCreateManual(BaseModel):
         if not norm:
             raise ValueError("reference_type must be Client, Relative, or Employee")
         return norm
+
+    @field_validator("mobile", mode="before")
+    @classmethod
+    def validate_mobile(cls, v: Any) -> str:
+        if v is None:
+            raise ValueError("Mobile number is required")
+        digits = "".join(filter(str.isdigit, str(v)))
+        if digits.startswith("0") and len(digits) == 11:
+            digits = digits[1:]
+        if digits.startswith("91") and len(digits) == 12:
+            digits = digits[2:]
+        if len(digits) != 10 or digits[0] not in "6789":
+            raise ValueError("Mobile number must be a valid 10-digit Indian mobile number starting with 6-9")
+        return f"91{digits}"
 
     @field_validator("assigned_to", "refer_by_name", "refer_by_mobile", mode="before")
     @classmethod
@@ -851,8 +877,6 @@ async def get_kanban_board(
         followup_dt = (
             (ml.follow_up_date if ml and ml.follow_up_date else None)
             or l.nextfollowup_datetime
-            or l.last_callstatus_updatetime
-            or l.created_date
         )
         latest_outcome = (
             ml.activities[0].outcome
@@ -1085,6 +1109,21 @@ async def update_lead_stage(
             modern_lead.stage = stage_map.get(lead_status_val, modern_lead.stage)
         modern_lead.is_untouched = False
         modern_lead.updated_at = now
+
+    # Auto-mark linked property as Sold when deal is Won / Converted
+    is_won = (lead_status_val == 5) or (modern_lead and (modern_lead.stage or "").upper() in ("CONVERTED", "WON"))
+    if is_won:
+        from app.models.properties import TblProperty
+        prop_id = tbl_lead.property_id if (tbl_lead and (tbl_lead.property_id or 0) > 0) else None
+        prop_code = (tbl_lead.property_idno if tbl_lead else None) or (modern_lead.related_listing_id if modern_lead else None)
+        linked_prop = None
+        if prop_id:
+            linked_prop = (await db.execute(select(TblProperty).where(TblProperty.property_id == prop_id))).scalar_one_or_none()
+        elif prop_code:
+            linked_prop = (await db.execute(select(TblProperty).where(TblProperty.propertyid_no == prop_code))).scalar_one_or_none()
+        if linked_prop:
+            linked_prop.sold_status = 1
+            linked_prop.is_active = 0
 
     await db.commit()
     if tbl_lead:

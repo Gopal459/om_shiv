@@ -91,8 +91,8 @@ export const COLUMNS = [
   { key: 'new', label: 'New Intake', status: 0, stage: 1, color: 'border-blue-500 text-blue-600 bg-blue-500/10' },
   { key: 'in_progress', label: 'In Progress', status: 1, stage: 1, color: 'border-indigo-500 text-indigo-600 bg-indigo-500/10' },
   { key: 'site_visit', label: 'Site Visit / Inspection', status: 1, stage: 2, color: 'border-purple-500 text-purple-600 bg-purple-500/10' },
-  { key: 'qualified', label: 'Qualified Deals', status: 4, stage: 1, color: 'border-teal-500 text-teal-600 bg-teal-500/10' },
-  { key: 'converted', label: 'Deal Closed / Won', status: 5, stage: 3, color: 'border-emerald-500 text-emerald-600 bg-emerald-500/10' },
+  { key: 'qualified', label: 'Qualified Deals', status: 4, stage: 2, color: 'border-teal-500 text-teal-600 bg-teal-500/10' },
+  { key: 'converted', label: 'Deal Closed / Won', status: 5, stage: 4, color: 'border-emerald-500 text-emerald-600 bg-emerald-500/10' },
   { key: 'disqualified', label: 'Disqualified / Lost', status: 2, stage: 1, color: 'border-rose-500 text-rose-600 bg-rose-500/10' },
 ] as const;
 

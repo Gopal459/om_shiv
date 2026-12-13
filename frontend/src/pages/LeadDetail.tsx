@@ -45,11 +45,10 @@ interface LeadDetailProps {
 
 const STAGE_OPTIONS = [
   { value: 'NEW', label: 'New Intake', statusNum: 0, stageNum: 1 },
-  { value: 'CONNECTED', label: 'In Discussion', statusNum: 1, stageNum: 1 },
-  { value: 'SITE_VISIT', label: 'Site Visit Planned', statusNum: 1, stageNum: 2 },
-  { value: 'FINALIZATION', label: 'Site Visit Completed', statusNum: 1, stageNum: 3 },
-  { value: 'QUALIFIED', label: 'Qualified Lead', statusNum: 4, stageNum: 3 },
-  { value: 'CONVERTED', label: 'Deal Closed / Converted', statusNum: 5, stageNum: 3 },
+  { value: 'CONNECTED', label: 'In Progress', statusNum: 1, stageNum: 1 },
+  { value: 'SITE_VISIT', label: 'Site Visit / Inspection', statusNum: 1, stageNum: 2 },
+  { value: 'QUALIFIED', label: 'Qualified Deals', statusNum: 4, stageNum: 2 },
+  { value: 'CONVERTED', label: 'Deal Closed / Won', statusNum: 5, stageNum: 4 },
   { value: 'LOST', label: 'Disqualified / Lost', statusNum: 2, stageNum: 1 },
 ];
 
@@ -548,6 +547,28 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
           Follow-up
         </button>
       </div>
+
+      {/* 1-TAP WHATSAPP TEMPLATES (hidden if phone is masked) */}
+      {!lead?.mobile_masked && lead?.mobile && (
+        <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900 px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs">
+          <span className="font-bold text-emerald-700 dark:text-emerald-400">WhatsApp Quick Send:</span>
+          {[
+            { label: 'Intro', text: `Hi ${customerName}, thank you for contacting Propira regarding your property requirement. When is a good time to connect?` },
+            { label: 'Site Visit', text: `Hi ${customerName}, confirming your Propira site visit schedule. Please reply to confirm your preferred slot.` },
+            { label: 'Follow-up', text: `Hi ${customerName}, following up on your property inquiry (${leadUid}) with Propira. Let us know if you need more options.` },
+          ].map((tpl) => (
+            <a
+              key={tpl.label}
+              href={`https://wa.me/${String(lead.mobile).replace(/\D/g, '')}?text=${encodeURIComponent(tpl.text)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-200 dark:border-emerald-800"
+            >
+              {tpl.label}
+            </a>
+          ))}
+        </div>
+      )}
 
       {/* FEEDBACK ALERTS */}
       {success && (

@@ -86,6 +86,40 @@ DEFAULT_ROLES: List[Dict[str, Any]] = [
             "properties": ["post_listing"],
         },
     },
+    {
+        "code": "TEAM_LEAD",
+        "name": "Team Lead",
+        "dept": "SALES",
+        "permissions": {
+            "website_forms": ["menu_callbacks", "menu_problems", "menu_inquiries", "view", "call_log", "reschedule", "transfer", "convert", "convert_inquiry"],
+            "leads": ["view_assigned", "create", "call_log", "follow_up", "edit_stage", "reassign", "convert_inquiries"],
+            "opportunities": ["menu_new", "menu_today", "menu_open", "menu_missing", "menu_in_progress", "view_assigned", "create", "call_user", "reschedule", "edit", "transfer"],
+            "properties": ["view_all"],
+        },
+    },
+    {
+        "code": "FINANCE_PAYOUTS",
+        "name": "Finance & Payouts",
+        "dept": "MANAGEMENT",
+        "permissions": {
+            "franchise": ["view", "manage"],
+            "properties": ["view_all"],
+            "settings": ["view_audit"],
+        },
+    },
+    {
+        "code": "AUDITOR",
+        "name": "Read-Only Auditor",
+        "dept": "MANAGEMENT",
+        "permissions": {
+            "leads": ["view_all"],
+            "opportunities": ["view_all"],
+            "properties": ["view_all"],
+            "franchise": ["view"],
+            "staff": ["view_staff"],
+            "settings": ["view_settings", "view_audit"],
+        },
+    },
 ]
 
 

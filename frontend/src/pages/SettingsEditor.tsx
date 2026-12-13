@@ -11,9 +11,14 @@ export const SettingsEditor: React.FC = () => {
   const [editReason, setEditReason] = useState<string>('');
   const [message, setMessage] = useState<string>('');
 
+  const getAuthHeaders = (): Record<string, string> => {
+    const token = localStorage.getItem('access_token');
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
+
   const fetchSettings = async () => {
     try {
-      const res = await fetch('/v1/settings');
+      const res = await fetch('/v1/settings', { headers: getAuthHeaders() });
       if (res.ok) {
         const data = await res.json();
         setSettings(data);
@@ -25,7 +30,7 @@ export const SettingsEditor: React.FC = () => {
 
   const fetchAuditLogs = async () => {
     try {
-      const res = await fetch('/v1/audit-logs?limit=20');
+      const res = await fetch('/v1/audit-logs?limit=20', { headers: getAuthHeaders() });
       if (res.ok) {
         const data = await res.json();
         setAuditLogs(data.items || []);
@@ -48,7 +53,7 @@ export const SettingsEditor: React.FC = () => {
     try {
       const res = await fetch(`/v1/settings/${key}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
           value: editValue,
           reason: editReason,
@@ -205,10 +210,11 @@ export const SettingsEditor: React.FC = () => {
                 <div>
                   <span className="font-mono font-bold text-blue-600 dark:text-blue-400 mr-2">{log.action}</span>
                   <span className="text-slate-700 dark:text-slate-300">{log.entity_name}</span>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Reason: {log.reason || 'None specified'}</p>
+                  <span className="ml-2 text-[10px] font-semibold text-slate-500">by {log.performed_by || 'System'}</span>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Reason: {log.reason || log.new_state?.reason || 'None specified'}</p>
                 </div>
                 <span className="text-[10px] text-slate-400">
-                  {new Date(log.created_at).toLocaleString()}
+                  {log.timestamp || log.created_at ? new Date(log.timestamp || log.created_at).toLocaleString() : '—'}
                 </span>
               </div>
             ))

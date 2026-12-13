@@ -221,7 +221,7 @@ export const AIAgentHub: React.FC = () => {
             className="px-3.5 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer"
           >
             <ShieldAlert className="w-4 h-4" />
-            <span>HITL Approvals Queue</span>
+            <span>AI Approvals</span>
             <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px]">
               {summary.pending_approvals}
             </span>

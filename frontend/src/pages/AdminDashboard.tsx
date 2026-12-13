@@ -51,6 +51,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     untouchedCount: 0,
     verificationCount: 0,
     recycleCount: 0,
+    totalLeads: 0,
+    newLeads: 0,
+    openLeads: 0,
+    qualifiedLeads: 0,
+    convertedLeads: 0,
+    totalCalls: 0,
+    totalProblems: 0,
   });
   const [opportunityData, setOpportunityData] = useState<Array<{ name: string; value: number; color: string }>>([
     { name: 'New', value: 0, color: '#10b981' },
@@ -62,6 +69,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   const [callPerformanceData, setCallPerformanceData] = useState<any[]>([]);
   const [propertyLifecycleData, setPropertyLifecycleData] = useState<any[]>([]);
   const [liveActivities, setLiveActivities] = useState<any[]>([]);
+  const [reports, setReports] = useState<any | null>(null);
   const [governance, setGovernance] = useState<any | null>(null);
   const currentUser = getStoredUser();
   const superAdmin = isSuperAdmin(currentUser);
@@ -96,9 +104,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         ? { Authorization: `Bearer ${token}` }
         : {};
 
-      const [dashRes, staffRes, govRes] = await Promise.all([
+      const [dashRes, reportsRes, govRes] = await Promise.all([
         fetch('/v1/admin/dashboard/stats', { headers }).then((r) => (r.ok ? r.json() : null)),
-        fetch('/v1/admin/staff', { headers }).then((r) => (r.ok ? r.json() : [])),
+        fetch('/v1/admin/dashboard/reports', { headers }).then((r) => (r.ok ? r.json() : null)),
         superAdmin
           ? fetch('/v1/auth/admin/governance-tracking', { headers }).then((r) =>
               r.ok ? r.json() : null
@@ -106,13 +114,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
           : Promise.resolve(null),
       ]);
       if (govRes) setGovernance(govRes);
+      if (reportsRes) setReports(reportsRes);
 
       if (dashRes) {
+        const leadsByStage = dashRes.leads_by_stage || {};
+        const callPerformance = Array.isArray(dashRes.call_performance) ? dashRes.call_performance : [];
+        const callbacksRow = callPerformance.find((r: any) => r.category === 'Callbacks');
+        const problemRow = callPerformance.find((r: any) => r.category === 'Problem');
         setStats({
           staffCount: dashRes.staff_count ?? 0,
           untouchedCount: dashRes.untouched_count ?? 0,
           verificationCount: dashRes.verification_pending_count ?? 0,
           recycleCount: dashRes.recycle_count ?? 0,
+          totalLeads: dashRes.total_leads ?? 0,
+          newLeads: leadsByStage.new ?? 0,
+          openLeads: leadsByStage.in_progress ?? 0,
+          qualifiedLeads: leadsByStage.qualified ?? 0,
+          convertedLeads: leadsByStage.converted ?? 0,
+          totalCalls: callbacksRow?.inbound ?? 0,
+          totalProblems: problemRow?.inbound ?? 0,
         });
         if (Array.isArray(dashRes.opportunity_breakdown)) {
           setOpportunityData(dashRes.opportunity_breakdown);
@@ -156,71 +176,57 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
   return (
     <div className="space-y-8 animate-fade-in">
-      {/* 1. TOP HERO BANNER */}
-      <div className="relative overflow-hidden rounded-3xl border border-[#5F5F5F]/30 dark:border-slate-800 bg-gradient-to-br from-[#1A1A1A] via-[#2A2A2A] to-[#3D3D3D] text-white p-6 sm:p-8 lg:p-10 shadow-2xl shadow-black/20 group">
-        <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#CE0000]/20 blur-3xl pointer-events-none animate-float"></div>
-        <div className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#CE0000]/25 blur-3xl pointer-events-none animate-float-delayed"></div>
-
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#CE0000]/20 border border-[#CE0000]/50 text-rose-200 text-xs font-bold shadow-xs backdrop-blur-md">
-                <span className="w-2 h-2 rounded-full bg-[#FF3B3B] animate-ping"></span>
-                <Sparkles className="w-3.5 h-3.5 text-[#FF4D4D]" />
-                <span>Propira Command Center</span>
-              </div>
-
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-200 text-xs font-medium backdrop-blur-md">
-                <Calendar className="w-3 h-3 text-slate-300" />
-                <span>{currentDateString}</span>
-              </div>
+      {/* 1. OPERATIONAL TODAY FOCUS HEADER (Replaces Marketing Hero) */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              {greeting} · {currentDateString}
             </div>
-
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-display font-black tracking-tight leading-tight">
-              {greeting},{' '}
-              <span className="bg-gradient-to-r from-white via-rose-100 to-[#FF5252] bg-clip-text text-transparent">
-                Propira CRM
-              </span>
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
+              Today&apos;s Operations &amp; Pipeline
             </h1>
-
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-xl">
-              Enterprise real estate operations, 4-tier Channel Partner governance, AI agent automation, and verified property pipeline.
-            </p>
           </div>
-
-          <div className="relative z-10 flex flex-wrap items-center gap-3 lg:flex-col lg:items-end flex-shrink-0">
-            {hasPermission(getStoredUser(), 'staff', 'create_staff') && (
+          <div className="flex flex-wrap items-center gap-2">
+            {hasPermission(getStoredUser(), 'leads') && (
               <button
-                onClick={() => navigate('/staff')}
-                className="shimmer-effect group flex items-center gap-2.5 px-5 py-3 bg-[#CE0000] hover:bg-[#A60000] text-white rounded-2xl text-xs font-bold transition-all duration-300 shadow-xl shadow-[#CE0000]/30 hover:-translate-y-1 active:translate-y-0"
+                onClick={() => navigate('/leads')}
+                className="px-4 py-2 bg-[#CE0000] hover:bg-[#A60000] text-white rounded-xl text-xs font-bold transition-colors"
               >
-                <PlusCircle className="w-4 h-4 transition-transform group-hover:rotate-90 duration-300" />
-                <span>+ Add Staff Member</span>
+                Open Leads
               </button>
             )}
-
-            <div className="flex items-center gap-2">
-              {hasPermission(getStoredUser(), 'leads') && (
-                <button
-                  onClick={() => navigate('/leads')}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-white/10 hover:bg-white/20 text-slate-100 hover:text-white rounded-2xl text-xs font-bold border border-white/15 transition-all hover:-translate-y-0.5 active:translate-y-0 shadow-md backdrop-blur-md"
-                >
-                  <span>Sales Leads Queue</span>
-                  <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
-                </button>
-              )}
-
-              <button
-                onClick={() => fetchDashboardData(true)}
-                disabled={refreshing}
-                title="Refresh Live Data"
-                className="p-2.5 bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white rounded-2xl border border-white/15 transition-all shadow-md active:scale-95"
-              >
-                <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-emerald-400' : ''}`} />
-              </button>
-            </div>
+            <button
+              onClick={() => fetchDashboardData(true)}
+              disabled={refreshing}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-emerald-500' : ''}`} />
+              Refresh
+            </button>
           </div>
         </div>
+
+        {reports?.today_focus && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800">
+              <div className="text-[11px] font-semibold text-slate-500">New Today</div>
+              <div className="text-xl font-black text-slate-900 dark:text-white">{reports.today_focus.new_today}</div>
+            </div>
+            <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900">
+              <div className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">Overdue Follow-ups</div>
+              <div className="text-xl font-black text-rose-700 dark:text-rose-300">{reports.today_focus.overdue_followups}</div>
+            </div>
+            <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900">
+              <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">Untouched &gt; 3h</div>
+              <div className="text-xl font-black text-amber-800 dark:text-amber-300">{reports.today_focus.untouched_over_3h}</div>
+            </div>
+            <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900">
+              <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">Site Visits</div>
+              <div className="text-xl font-black text-emerald-800 dark:text-emerald-300">{reports.today_focus.site_visits}</div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 2. 6 VIBRANT GRADIENT KPI CARDS MATCHING SCREENSHOT 1 */}
@@ -246,7 +252,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 <FileText className="w-6 h-6 text-white" />
               </div>
               <div className="text-right">
-                <div className="text-3xl font-black tracking-tight">236</div>
+                <div className="text-3xl font-black tracking-tight">{stats.newLeads}</div>
                 <div className="text-xs font-semibold text-purple-100">New Leads</div>
               </div>
             </div>
@@ -256,7 +262,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 <span>More Info</span>
                 <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
               </div>
-              <span className="font-mono text-[11px] font-bold text-purple-200">PR 111 FR 123</span>
+              <span className="font-mono text-[11px] font-bold text-purple-200">{stats.newLeads} in pipeline</span>
             </div>
           </div>
 
@@ -271,7 +277,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 <Search className="w-6 h-6 text-white" />
               </div>
               <div className="text-right">
-                <div className="text-3xl font-black tracking-tight">267</div>
+                <div className="text-3xl font-black tracking-tight">{stats.openLeads}</div>
                 <div className="text-xs font-semibold text-orange-100">Open Leads</div>
               </div>
             </div>
@@ -281,7 +287,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 <span>More Info</span>
                 <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
               </div>
-              <span className="font-mono text-[11px] font-bold text-orange-200">PR 120 FR 131</span>
+              <span className="font-mono text-[11px] font-bold text-orange-200">{stats.openLeads} in progress</span>
             </div>
           </div>
 
@@ -296,7 +302,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 <Users className="w-6 h-6 text-white" />
               </div>
               <div className="text-right">
-                <div className="text-3xl font-black tracking-tight">267</div>
+                <div className="text-3xl font-black tracking-tight">{stats.untouchedCount}</div>
                 <div className="text-xs font-semibold text-rose-200">Missing Leads</div>
               </div>
             </div>
@@ -306,7 +312,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 <span>More Info</span>
                 <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
               </div>
-              <span className="font-mono text-[11px] font-bold text-rose-300">PR 120 FR 131</span>
+              <span className="font-mono text-[11px] font-bold text-rose-300">{stats.untouchedCount} need attention</span>
             </div>
           </div>
 
@@ -321,7 +327,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 <Handshake className="w-6 h-6 text-white" />
               </div>
               <div className="text-right">
-                <div className="text-3xl font-black tracking-tight text-white">52</div>
+                <div className="text-3xl font-black tracking-tight text-white">{stats.convertedLeads}</div>
                 <div className="text-xs font-semibold text-blue-200">Converted Opportunity</div>
               </div>
             </div>
@@ -331,7 +337,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 <span>More Info</span>
                 <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
               </div>
-              <span className="font-mono text-[11px] font-bold text-blue-300">PR 17 FR 33</span>
+              <span className="font-mono text-[11px] font-bold text-blue-300">{stats.convertedLeads} won</span>
             </div>
           </div>
 
@@ -346,7 +352,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 <CheckCircle2 className="w-6 h-6 text-white" />
               </div>
               <div className="text-right">
-                <div className="text-3xl font-black tracking-tight">5</div>
+                <div className="text-3xl font-black tracking-tight">{stats.qualifiedLeads}</div>
                 <div className="text-xs font-semibold text-teal-100">Qualified Leads</div>
               </div>
             </div>
@@ -356,7 +362,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 <span>More Info</span>
                 <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
               </div>
-              <span className="font-mono text-[11px] font-bold text-teal-200">PR 1 FR 0</span>
+              <span className="font-mono text-[11px] font-bold text-teal-200">{stats.qualifiedLeads} qualified</span>
             </div>
           </div>
 
@@ -371,7 +377,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 <Layers className="w-6 h-6 text-white" />
               </div>
               <div className="text-right">
-                <div className="text-3xl font-black tracking-tight">332</div>
+                <div className="text-3xl font-black tracking-tight">{stats.totalLeads}</div>
                 <div className="text-xs font-semibold text-indigo-100">All Intake Leads</div>
               </div>
             </div>
@@ -381,11 +387,90 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 <span>More Info</span>
                 <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
               </div>
-              <span className="font-mono text-[11px] font-bold text-indigo-200">PR 141 FR 169 (100% Inbound)</span>
+              <span className="font-mono text-[11px] font-bold text-indigo-200">{stats.staffCount} staff · {stats.verificationCount} to verify</span>
             </div>
           </div>
         </div>
       </div>
+
+
+      {/* 5. LIVE REPORTS: TEAM PERFORMANCE, SOURCE ROI, LOST REASONS & COMMISSION SLABS */}
+      {reports && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {Array.isArray(reports.team_performance) && reports.team_performance.length > 0 && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Team &amp; Agent Performance</h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                      <th className="py-2">Agent</th>
+                      <th className="py-2 text-center">New</th>
+                      <th className="py-2 text-center">Called</th>
+                      <th className="py-2 text-center">Visits</th>
+                      <th className="py-2 text-center">Won</th>
+                      <th className="py-2 text-center">Untouched</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {reports.team_performance.map((row: any) => (
+                      <tr key={row.employee_id}>
+                        <td className="py-2 font-semibold">{row.name}</td>
+                        <td className="py-2 text-center font-mono">{row.new}</td>
+                        <td className="py-2 text-center font-mono">{row.called}</td>
+                        <td className="py-2 text-center font-mono">{row.visits}</td>
+                        <td className="py-2 text-center font-mono text-emerald-600 font-bold">{row.won}</td>
+                        <td className="py-2 text-center font-mono text-amber-600">{row.untouched}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-3">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Source ROI &amp; Lost Reasons</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div>
+                <div className="font-semibold text-slate-500 mb-2">Source Split</div>
+                {(reports.source_roi || []).slice(0, 6).map((s: any) => (
+                  <div key={s.source} className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="truncate pr-2">{s.source}</span>
+                    <span className="font-mono font-bold">{s.total} ({s.won} won)</span>
+                  </div>
+                ))}
+                {(reports.source_roi || []).length === 0 && <p className="text-slate-400">No leads yet.</p>}
+              </div>
+              <div>
+                <div className="font-semibold text-slate-500 mb-2">Lost Reasons</div>
+                {(reports.lost_reasons || []).slice(0, 6).map((lr: any) => (
+                  <div key={lr.reason} className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="truncate pr-2">{lr.reason}</span>
+                    <span className="font-mono font-bold text-rose-600">{lr.count}</span>
+                  </div>
+                ))}
+                {(reports.lost_reasons || []).length === 0 && <p className="text-slate-400">No lost leads recorded.</p>}
+              </div>
+            </div>
+          </div>
+
+          {Array.isArray(reports.commission_slabs) && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-3 lg:col-span-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">CP Commission Slabs</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                {reports.commission_slabs.map((slab: any) => (
+                  <div key={slab.tier} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+                    <div className="font-bold text-slate-900 dark:text-white">{slab.tier} · {slab.label}</div>
+                    <div className="text-slate-500 mt-1">Min Deals: {slab.min_deals}</div>
+                    <div className="text-emerald-600 font-bold mt-0.5">{slab.commission_pct}% · Co-Broke {slab.co_broking_pct}%</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 3. RECHARTS ANALYTICS: OPPORTUNITY DONUT + CALL HORIZONTAL BARS (Sales / Leads roles only) */}
       {hasSalesView && (
@@ -464,10 +549,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               </h3>
               <div className="flex items-center gap-2 text-[11px]">
                 <span className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-bold border border-blue-200 dark:border-blue-800">
-                  Calls (99)
+                  Calls ({stats.totalCalls})
                 </span>
                 <span className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-bold border border-rose-200 dark:border-rose-800">
-                  Problem (14)
+                  Problem ({stats.totalProblems})
                 </span>
               </div>
             </div>
@@ -507,6 +592,84 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
           </div>
         </div>
       </div>
+      )}
+
+      {/* 5. LIVE REPORTS: TEAM PERFORMANCE, SOURCE ROI, LOST REASONS & COMMISSION SLABS */}
+      {reports && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {Array.isArray(reports.team_performance) && reports.team_performance.length > 0 && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Team &amp; Agent Performance</h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                      <th className="py-2">Agent</th>
+                      <th className="py-2 text-center">New</th>
+                      <th className="py-2 text-center">Called</th>
+                      <th className="py-2 text-center">Visits</th>
+                      <th className="py-2 text-center">Won</th>
+                      <th className="py-2 text-center">Untouched</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {reports.team_performance.map((row: any) => (
+                      <tr key={row.employee_id}>
+                        <td className="py-2 font-semibold">{row.name}</td>
+                        <td className="py-2 text-center font-mono">{row.new}</td>
+                        <td className="py-2 text-center font-mono">{row.called}</td>
+                        <td className="py-2 text-center font-mono">{row.visits}</td>
+                        <td className="py-2 text-center font-mono text-emerald-600 font-bold">{row.won}</td>
+                        <td className="py-2 text-center font-mono text-amber-600">{row.untouched}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-3">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Source ROI &amp; Lost Reasons</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div>
+                <div className="font-semibold text-slate-500 mb-2">Source Split</div>
+                {(reports.source_roi || []).slice(0, 6).map((s: any) => (
+                  <div key={s.source} className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="truncate pr-2">{s.source}</span>
+                    <span className="font-mono font-bold">{s.total} ({s.won} won)</span>
+                  </div>
+                ))}
+                {(reports.source_roi || []).length === 0 && <p className="text-slate-400">No leads yet.</p>}
+              </div>
+              <div>
+                <div className="font-semibold text-slate-500 mb-2">Lost Reasons</div>
+                {(reports.lost_reasons || []).slice(0, 6).map((lr: any) => (
+                  <div key={lr.reason} className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="truncate pr-2">{lr.reason}</span>
+                    <span className="font-mono font-bold text-rose-600">{lr.count}</span>
+                  </div>
+                ))}
+                {(reports.lost_reasons || []).length === 0 && <p className="text-slate-400">No lost leads recorded.</p>}
+              </div>
+            </div>
+          </div>
+
+          {Array.isArray(reports.commission_slabs) && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-3 lg:col-span-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">CP Commission Slabs</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                {reports.commission_slabs.map((slab: any) => (
+                  <div key={slab.tier} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+                    <div className="font-bold text-slate-900 dark:text-white">{slab.tier} · {slab.label}</div>
+                    <div className="text-slate-500 mt-1">Min Deals: {slab.min_deals}</div>
+                    <div className="text-emerald-600 font-bold mt-0.5">{slab.commission_pct}% · Co-Broke {slab.co_broking_pct}%</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {/* CHART 3: PROPERTY INVENTORY LIFECYCLE (Screenshot 2) */}
@@ -560,6 +723,84 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         </div>
       </div>
 
+      {/* 5. LIVE REPORTS: TEAM PERFORMANCE, SOURCE ROI, LOST REASONS & COMMISSION SLABS */}
+      {reports && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {Array.isArray(reports.team_performance) && reports.team_performance.length > 0 && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Team &amp; Agent Performance</h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                      <th className="py-2">Agent</th>
+                      <th className="py-2 text-center">New</th>
+                      <th className="py-2 text-center">Called</th>
+                      <th className="py-2 text-center">Visits</th>
+                      <th className="py-2 text-center">Won</th>
+                      <th className="py-2 text-center">Untouched</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {reports.team_performance.map((row: any) => (
+                      <tr key={row.employee_id}>
+                        <td className="py-2 font-semibold">{row.name}</td>
+                        <td className="py-2 text-center font-mono">{row.new}</td>
+                        <td className="py-2 text-center font-mono">{row.called}</td>
+                        <td className="py-2 text-center font-mono">{row.visits}</td>
+                        <td className="py-2 text-center font-mono text-emerald-600 font-bold">{row.won}</td>
+                        <td className="py-2 text-center font-mono text-amber-600">{row.untouched}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-3">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Source ROI &amp; Lost Reasons</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div>
+                <div className="font-semibold text-slate-500 mb-2">Source Split</div>
+                {(reports.source_roi || []).slice(0, 6).map((s: any) => (
+                  <div key={s.source} className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="truncate pr-2">{s.source}</span>
+                    <span className="font-mono font-bold">{s.total} ({s.won} won)</span>
+                  </div>
+                ))}
+                {(reports.source_roi || []).length === 0 && <p className="text-slate-400">No leads yet.</p>}
+              </div>
+              <div>
+                <div className="font-semibold text-slate-500 mb-2">Lost Reasons</div>
+                {(reports.lost_reasons || []).slice(0, 6).map((lr: any) => (
+                  <div key={lr.reason} className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="truncate pr-2">{lr.reason}</span>
+                    <span className="font-mono font-bold text-rose-600">{lr.count}</span>
+                  </div>
+                ))}
+                {(reports.lost_reasons || []).length === 0 && <p className="text-slate-400">No lost leads recorded.</p>}
+              </div>
+            </div>
+          </div>
+
+          {Array.isArray(reports.commission_slabs) && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-3 lg:col-span-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">CP Commission Slabs</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                {reports.commission_slabs.map((slab: any) => (
+                  <div key={slab.tier} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+                    <div className="font-bold text-slate-900 dark:text-white">{slab.tier} · {slab.label}</div>
+                    <div className="text-slate-500 mt-1">Min Deals: {slab.min_deals}</div>
+                    <div className="text-emerald-600 font-bold mt-0.5">{slab.commission_pct}% · Co-Broke {slab.co_broking_pct}%</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* 4. LIVE SLA & ACTIVITY STREAM */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
@@ -596,6 +837,85 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
           )}
         </div>
       </div>
+
+
+      {/* 5. LIVE REPORTS: TEAM PERFORMANCE, SOURCE ROI, LOST REASONS & COMMISSION SLABS */}
+      {reports && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {Array.isArray(reports.team_performance) && reports.team_performance.length > 0 && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Team &amp; Agent Performance</h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                      <th className="py-2">Agent</th>
+                      <th className="py-2 text-center">New</th>
+                      <th className="py-2 text-center">Called</th>
+                      <th className="py-2 text-center">Visits</th>
+                      <th className="py-2 text-center">Won</th>
+                      <th className="py-2 text-center">Untouched</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {reports.team_performance.map((row: any) => (
+                      <tr key={row.employee_id}>
+                        <td className="py-2 font-semibold">{row.name}</td>
+                        <td className="py-2 text-center font-mono">{row.new}</td>
+                        <td className="py-2 text-center font-mono">{row.called}</td>
+                        <td className="py-2 text-center font-mono">{row.visits}</td>
+                        <td className="py-2 text-center font-mono text-emerald-600 font-bold">{row.won}</td>
+                        <td className="py-2 text-center font-mono text-amber-600">{row.untouched}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-3">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Source ROI &amp; Lost Reasons</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div>
+                <div className="font-semibold text-slate-500 mb-2">Source Split</div>
+                {(reports.source_roi || []).slice(0, 6).map((s: any) => (
+                  <div key={s.source} className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="truncate pr-2">{s.source}</span>
+                    <span className="font-mono font-bold">{s.total} ({s.won} won)</span>
+                  </div>
+                ))}
+                {(reports.source_roi || []).length === 0 && <p className="text-slate-400">No leads yet.</p>}
+              </div>
+              <div>
+                <div className="font-semibold text-slate-500 mb-2">Lost Reasons</div>
+                {(reports.lost_reasons || []).slice(0, 6).map((lr: any) => (
+                  <div key={lr.reason} className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="truncate pr-2">{lr.reason}</span>
+                    <span className="font-mono font-bold text-rose-600">{lr.count}</span>
+                  </div>
+                ))}
+                {(reports.lost_reasons || []).length === 0 && <p className="text-slate-400">No lost leads recorded.</p>}
+              </div>
+            </div>
+          </div>
+
+          {Array.isArray(reports.commission_slabs) && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-3 lg:col-span-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">CP Commission Slabs</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                {reports.commission_slabs.map((slab: any) => (
+                  <div key={slab.tier} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+                    <div className="font-bold text-slate-900 dark:text-white">{slab.tier} · {slab.label}</div>
+                    <div className="text-slate-500 mt-1">Min Deals: {slab.min_deals}</div>
+                    <div className="text-emerald-600 font-bold mt-0.5">{slab.commission_pct}% · Co-Broke {slab.co_broking_pct}%</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 6. SUPER ADMIN GOVERNANCE & COMPLIANCE TRACKING (ONLY SUPER_ADMIN) */}
       {superAdmin && governance && (
