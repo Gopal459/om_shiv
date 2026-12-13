@@ -311,7 +311,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         const allowedSubs = item.subItems.filter((sub) =>
           canAccessSubItem(user, item.id, sub.path)
         );
-        return { ...item, subItems: allowedSubs };
+        const nextPath =
+          allowedSubs.length > 0 && !allowedSubs.some((s) => s.path === item.path)
+            ? allowedSubs[0].path
+            : item.path;
+        return { ...item, path: nextPath, subItems: allowedSubs };
       })
       .filter((item) => !item.subItems || item.subItems.length > 0);
   }, [user]);

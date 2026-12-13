@@ -559,11 +559,13 @@ async def update_staff(
 @router.delete(
     "/admin/staff/{employee_id}",
     status_code=status.HTTP_200_OK,
-    summary="Soft delete a staff member via StaffRepository",
+    summary="Soft delete a staff member via StaffRepository (blocks if open leads exist unless reassign_to is given)",
 )
 async def delete_staff(
     employee_id: str,
+    reassign_to: Optional[str] = Query(None, description="Optional target employee_id to transfer open leads"),
     db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(require_permission("staff", "create_staff")),
 ) -> Dict[str, Any]:
     norm_id = employee_id.strip()
     if norm_id in ("EMP-0001", "admin"):
@@ -585,6 +587,32 @@ async def delete_staff(
             detail="The Super Administrator account cannot be deleted.",
         )
 
+    open_leads = (
+        await db.execute(
+            select(Lead).where(
+                Lead.assigned_to == emp.employee_id,
+                Lead.deleted_at.is_(None),
+                Lead.stage.not_in(["WON", "CONVERTED", "LOST", "DISQUALIFIED"]),
+            )
+        )
+    ).scalars().all()
+
+    if open_leads:
+        if not reassign_to:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot delete staff '{emp.name}' ({emp.employee_id}) with {len(open_leads)} open lead(s). Pass reassign_to to transfer them first.",
+            )
+        target = await staff_repo.get_by_emp_id(db, reassign_to.strip())
+        if not target or not target.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Target assignee '{reassign_to}' is invalid or inactive.",
+            )
+        for l in open_leads:
+            l.assigned_to = target.employee_id
+
+    emp.token_version = (getattr(emp, "token_version", 1) or 1) + 1
     await staff_repo.soft_delete(db, emp)
 
     return {
@@ -621,6 +649,19 @@ async def reset_staff_password(
     emp.password_hash = hash_password(payload.new_password)
     emp.token_version = (getattr(emp, "token_version", 1) or 1) + 1
     emp.updated_at = datetime.now(timezone.utc)
+    from app.models.settings import AuditLog
+    db.add(
+        AuditLog(
+            entity_name="employees",
+            entity_id=emp.employee_id,
+            action="PASSWORD_RESET",
+            old_state={"password": "***"},
+            new_state={"password": "***", "reason": "Admin password reset"},
+            performed_by=actor.employee_id,
+            actor_role=actor.role.code if actor.role else "ADMIN",
+            timestamp=datetime.now(timezone.utc),
+        )
+    )
     await db.commit()
     return {
         "status": "success",

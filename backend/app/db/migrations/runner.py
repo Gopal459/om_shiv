@@ -42,6 +42,7 @@ MIGRATION_STEPS = [
     "app.db.migrations.0031_sync_default_role_permissions",
     "app.db.migrations.0032_assignment_rule_budget_and_fallback",
     "app.db.migrations.0033_add_missing_roles",
+    "app.db.migrations.0035_sync_sale_role_permissions",
 ]
 
 

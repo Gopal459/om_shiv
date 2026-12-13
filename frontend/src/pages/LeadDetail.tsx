@@ -392,14 +392,14 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
         },
         body: JSON.stringify({
           assigned_to: selectedAssignee,
-          remark: assignRemark || `Reassigned lead to ${selectedAssignee || 'Om Shiv Central Desk'}`,
+          remark: assignRemark || `Reassigned lead to ${selectedAssignee || 'Propira Central Desk'}`,
         }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         throw new Error(data?.detail || `Failed to reassign lead (HTTP ${res.status})`);
       }
-      setSuccess(`Lead reassigned to ${selectedAssignee || 'Om Shiv Central Desk'} successfully!`);
+      setSuccess(`Lead reassigned to ${selectedAssignee || 'Propira Central Desk'} successfully!`);
       setActiveModal(null);
       setAssignRemark('');
       fetchLead(true);
@@ -465,7 +465,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
       ? 'Investor'
       : 'Direct User';
   const sourceName = lead.lead_source_name || lead.source || 'Website Inbound';
-  const assignedDesk = lead.assigned_to ? `Staff (${lead.assigned_to})` : 'Om Shiv Central Desk';
+  const assignedDesk = lead.assigned_to_name || (lead.assigned_to ? `Staff (${lead.assigned_to})` : 'Propira Central Desk');
   const supervisorRemark = lead.lead_remark || (lead.activities && lead.activities[0]?.note) || '';
   const currentStage = lead.stage || 'NEW';
   const leadTemp = lead.temperature || 'WARM';
@@ -1540,7 +1540,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                   Send property recommendation and inquiry confirmation directly to customer mobile on WhatsApp:
                 </p>
                 <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 font-mono text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                  {`Hello ${customerName}, this is Om Shiv Properties regarding your inquiry for ${
+                  {`Hello ${customerName}, this is Propira regarding your inquiry for ${
                     propertyAddress || `${leadType} Property`
                   }. We have selected verified properties matching your budget (${formattedDealPrice}).`}
                 </div>
@@ -1548,7 +1548,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                   <div className="space-y-2">
                     <a
                       href={`https://wa.me/91${phone}?text=${encodeURIComponent(
-                        `Hello ${customerName}, this is Om Shiv Properties regarding your inquiry for ${
+                        `Hello ${customerName}, this is Propira regarding your inquiry for ${
                           propertyAddress || `${leadType} Property`
                         }. We have selected verified properties matching your budget (${formattedDealPrice}).`
                       )}`}
@@ -1562,7 +1562,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                     <button
                       type="button"
                       onClick={() => {
-                        const msg = `Hello ${customerName}, this is Om Shiv Properties regarding your inquiry for ${
+                        const msg = `Hello ${customerName}, this is Propira regarding your inquiry for ${
                           propertyAddress || `${leadType} Property`
                         }. We have selected verified properties matching your budget (${formattedDealPrice}).`;
                         navigator.clipboard.writeText(msg);
@@ -1645,7 +1645,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                     onChange={(e) => setSelectedAssignee(e.target.value)}
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
                   >
-                    <option value="">Om Shiv Central Desk (Unassigned)</option>
+                    <option value="">Propira Central Desk (Unassigned)</option>
                     {assignees.map((emp) => (
                       <option key={emp.employee_id} value={emp.employee_id}>
                         {emp.name} ({emp.role_name || emp.role_code || emp.employee_id})

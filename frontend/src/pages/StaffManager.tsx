@@ -197,9 +197,17 @@ export const StaffManager: React.FC = () => {
   const handleTogglePermission = (module: string, permKey: string) => {
     setRolePermissions((prev) => {
       const currentList = prev[module] || [];
-      const updated = currentList.includes(permKey)
+      let updated = currentList.includes(permKey)
         ? currentList.filter((k) => k !== permKey)
         : [...currentList, permKey];
+      // Mutual exclusion: a role can hold either view_all or view_assigned, never both (R4-10)
+      if (!currentList.includes(permKey)) {
+        if (permKey === 'view_all') {
+          updated = updated.filter((k) => k !== 'view_assigned');
+        } else if (permKey === 'view_assigned') {
+          updated = updated.filter((k) => k !== 'view_all');
+        }
+      }
       return { ...prev, [module]: updated };
     });
   };

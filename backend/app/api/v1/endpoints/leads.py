@@ -105,6 +105,7 @@ class LeadDetailResponse(BaseModel):
     lead_type: str
     source: str
     assigned_to: Optional[str] = None
+    assigned_to_name: Optional[str] = None
     stage: str
     temperature: Optional[str] = None
     follow_up_date: Optional[datetime] = None
@@ -659,6 +660,26 @@ async def create_manual_lead(
         is_duplicate=is_dup,
     )
     db.add(lead_entity)
+
+    # Auto-close any open callback on the same mobile when converted/created as a lead (R4-35)
+    open_cbs = (
+        await db.execute(
+            select(TblCallback).where(
+                TblCallback.deleted_at.is_(None),
+                TblCallback.lead_open == 1,
+                or_(
+                    TblCallback.mobile_number == norm_mobile,
+                    TblCallback.mobile_number == norm_mobile[-10:],
+                ),
+            )
+        )
+    ).scalars().all()
+    for cb in open_cbs:
+        cb.lead_status = 5
+        cb.lead_open = 0
+        cb.lead_converted = 1
+        cb.converted_lead_id = lead_uid
+
     await db.commit()
     await db.refresh(tbl_lead)
 
@@ -1935,7 +1956,14 @@ async def get_lead_detail(
     if lead:
         lead.activities.sort(key=lambda a: (a.created_at, a.id or 0), reverse=True)
 
-    return _redact_lead_dict(build_lead_detail_dict(lead, tbl_lead), restricted)
+    detail = build_lead_detail_dict(lead, tbl_lead)
+    emp_code = detail.get("assigned_to")
+    if emp_code and not str(emp_code).startswith("Staff #"):
+        emp_name = (
+            await db.execute(select(Employee.name).where(Employee.employee_id == emp_code))
+        ).scalar_one_or_none()
+        detail["assigned_to_name"] = emp_name or emp_code
+    return _redact_lead_dict(detail, restricted)
 
 
 @router.post(

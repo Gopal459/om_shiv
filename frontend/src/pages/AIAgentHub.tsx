@@ -210,7 +210,7 @@ export const AIAgentHub: React.FC = () => {
             <span>AI Agents Control Center</span>
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            View all 13 AI agents, switch any agent Active / Inactive instantly, or choose between Safe Shadow Trial and Live execution.
+            View all {agents.length} AI agents, switch any agent Active / Inactive instantly, or choose between Safe Shadow Trial and Live execution.
           </p>
         </div>
 
