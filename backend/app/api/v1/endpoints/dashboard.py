@@ -385,6 +385,14 @@ async def update_commission_slabs(
     if setting:
         setting.value = val
     else:
-        db.add(SystemSetting(key="cp_commission_slabs", value=val, description="CP Tier Commission Slabs"))
+        db.add(
+            SystemSetting(
+                key="cp_commission_slabs",
+                value=val,
+                data_type="JSON",
+                category="FRANCHISE",
+                description="CP Tier Commission Slabs",
+            )
+        )
     await db.commit()
     return {"status": "success", "commission_slabs": payload.slabs}
