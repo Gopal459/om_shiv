@@ -604,6 +604,22 @@ async def create_partner(payload: PartnerCreateRequest, db: AsyncSession = Depen
         if not outlet_exists:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assigned franchise outlet not found.")
 
+    # Enforce 1 mobile number = 1 Channel Partner
+    norm_cp_digits = "".join(c for c in payload.mobile if c.isdigit())[-10:]
+    if norm_cp_digits:
+        all_cps = (
+            await db.execute(
+                select(ChannelPartner).where(ChannelPartner.deleted_at.is_(None))
+            )
+        ).scalars().all()
+        for existing_cp in all_cps:
+            existing_digits = "".join(c for c in (existing_cp.mobile or "") if c.isdigit())[-10:]
+            if existing_digits and existing_digits == norm_cp_digits:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Mobile number already mapped to Channel Partner {existing_cp.partner_code} ({existing_cp.full_name}). One mobile number can only map to one CP.",
+                )
+
     code = await next_franchise_code(db, ChannelPartner, ChannelPartner.partner_code, "CP")
     tracking_code = payload.tracking_code.strip().upper() if payload.tracking_code else None
     if norm_type == "CREATOR_PARTNER" and not tracking_code:

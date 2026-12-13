@@ -181,12 +181,14 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
         // Silently re-sync to get official state from server
         fetchKanbanData(true);
       } else {
-        // Rollback
+        const errData = await res.json().catch(() => null);
         setBoardData(previousBoard);
+        window.alert(errData?.detail || `Failed to update stage (HTTP ${res.status})`);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to advance stage', err);
       setBoardData(previousBoard);
+      window.alert(err?.message || 'Network error while updating stage');
     }
   };
 

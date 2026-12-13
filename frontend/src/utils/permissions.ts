@@ -245,6 +245,8 @@ export function canAccessNavItem(user: AuthUserLike | null | undefined, navId: s
       return hasPermission(user, 'users');
     case 'FRANCHISE':
       return hasPermission(user, 'franchise');
+    case 'CP_PORTAL':
+      return (user?.role || '').toUpperCase() === 'FRANCHISEE_AGENT';
     case 'AI_AGENTS':
       return hasPermission(user, 'ai_agents');
     case 'INFORMATION':
@@ -455,6 +457,7 @@ export function canAccessRoute(user: AuthUserLike | null | undefined, pathname: 
   if (pathname.startsWith('/blogs')) return hasPermission(user, 'blogs');
   if (pathname.startsWith('/users')) return hasPermission(user, 'users');
   if (pathname.startsWith('/franchise')) return hasPermission(user, 'franchise');
+  if (pathname.startsWith('/cp-portal')) return (user?.role || '').toUpperCase() === 'FRANCHISEE_AGENT';
   if (pathname.startsWith('/ai-approvals')) return hasPermission(user, 'ai_agents', 'approvals');
   if (pathname.startsWith('/ai-agents')) return hasPermission(user, 'ai_agents');
   if (pathname.startsWith('/feedback') || pathname.startsWith('/testimonials') || pathname.startsWith('/facilities')) {

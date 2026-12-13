@@ -30,6 +30,7 @@ import FacilitiesManager from './pages/FacilitiesManager';
 import WebsitePagesManager from './pages/WebsitePagesManager';
 import DocumentsManager from './pages/DocumentsManager';
 import RegisteredUsersHub from './pages/RegisteredUsersHub';
+import CPSelfService from './pages/CPSelfService';
 import { ThemeProvider } from './context/ThemeContext';
 
 const LeadDetailPage: React.FC = () => {
@@ -113,10 +114,17 @@ const AppContent: React.FC = () => {
     };
   }, [token]);
 
+  const getHomePath = (u: any) => {
+    const role = (u?.role || '').toUpperCase();
+    if (role === 'FRANCHISEE_AGENT') return '/cp-portal';
+    if (role === 'VERIFICATION_OFFICER') return '/verifications';
+    return '/dashboard';
+  };
+
   const handleLoginSuccess = (userData: any, userToken: string) => {
     setUser(userData);
     setToken(userToken);
-    const origin = (location.state as any)?.from?.pathname || '/dashboard';
+    const origin = (location.state as any)?.from?.pathname || getHomePath(userData);
     navigate(origin, { replace: true });
   };
 
@@ -190,7 +198,7 @@ const AppContent: React.FC = () => {
         </div>
       ) : (
       <Routes>
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/" element={<Navigate to={getHomePath(user)} replace />} />
         <Route
           path="/dashboard"
           element={<AdminDashboard onNavigate={handleDashboardNavigate} />}
@@ -267,6 +275,7 @@ const AppContent: React.FC = () => {
           }
         />
         <Route path="/franchise" element={<FranchiseHub />} />
+        <Route path="/cp-portal" element={<CPSelfService />} />
 
         <Route path="/login" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

@@ -517,6 +517,38 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
         </div>
       </div>
 
+      {/* MOBILE QUICK ACTIONS (360px+ above-the-fold touch targets) */}
+      <div className="md:hidden sticky top-0 z-20 grid grid-cols-4 gap-2 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-2 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <button
+          type="button"
+          onClick={() => openActionModal('CALL')}
+          className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-emerald-600 text-white text-[11px] font-bold px-2 py-1.5"
+        >
+          Call / Log
+        </button>
+        <button
+          type="button"
+          onClick={() => openActionModal('STATUS')}
+          className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-indigo-600 text-white text-[11px] font-bold px-2 py-1.5"
+        >
+          Stage
+        </button>
+        <button
+          type="button"
+          onClick={() => openActionModal('ASSIGN')}
+          className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-amber-600 text-white text-[11px] font-bold px-2 py-1.5"
+        >
+          Reassign
+        </button>
+        <button
+          type="button"
+          onClick={() => openActionModal('FOLLOWUP')}
+          className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-slate-800 dark:bg-slate-700 text-white text-[11px] font-bold px-2 py-1.5"
+        >
+          Follow-up
+        </button>
+      </div>
+
       {/* FEEDBACK ALERTS */}
       {success && (
         <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-between shadow-xs">

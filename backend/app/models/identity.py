@@ -101,6 +101,11 @@ class Employee(Base):
         ForeignKey("roles.id", ondelete="SET NULL"),
         nullable=True,
     )
+    team_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("teams.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     reporting_to: Mapped[Optional[str]] = mapped_column(
         String(32),
         ForeignKey("employees.employee_id", ondelete="SET NULL"),
@@ -133,7 +138,48 @@ class Employee(Base):
 
     department: Mapped[Optional["Department"]] = relationship("Department", back_populates="employees", lazy="selectin")
     role: Mapped[Optional["Role"]] = relationship("Role", back_populates="employees", lazy="selectin")
+    team: Mapped[Optional["Team"]] = relationship("Team", back_populates="members", foreign_keys=[team_id], lazy="selectin")
     auth_sessions: Mapped[List["AuthSession"]] = relationship("AuthSession", back_populates="employee", cascade="all, delete-orphan", lazy="selectin")
+
+
+class Team(Base):
+    """Sales / Operations team grouping employees under a team leader."""
+    __tablename__ = "teams"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    code: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)
+    department_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("departments.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    leader_employee_id: Mapped[Optional[str]] = mapped_column(
+        String(32),
+        ForeignKey("employees.employee_id", ondelete="SET NULL", use_alter=True, name="fk_teams_leader_employee_id"),
+        nullable=True,
+    )
+    city: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    members: Mapped[List["Employee"]] = relationship(
+        "Employee",
+        back_populates="team",
+        foreign_keys=[Employee.team_id],
+        lazy="selectin",
+    )
 
 
 class AuthSession(Base):

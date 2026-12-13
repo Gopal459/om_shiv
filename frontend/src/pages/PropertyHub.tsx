@@ -559,8 +559,9 @@ export const PropertyHub: React.FC = () => {
                             </button>
                           )}
 
-                          {/* Quick Verify & Live toggle */}
+                          {/* Quick Live / Offline toggle (only after verification) */}
                           {canApproveProperty && (prop.is_active === 0 ? (
+                            prop.verified_status === 1 && (
                             <button
                               type="button"
                               onClick={() =>
@@ -568,9 +569,9 @@ export const PropertyHub: React.FC = () => {
                                   property: prop,
                                   actionType: 'LIVE',
                                   title: 'Make Property Live on Portal?',
-                                  description: `Are you sure you want to verify and publish ${prop.propertyid_no} (${prop.title}) live on the Propira portal?`,
+                                  description: `Are you sure you want to publish ${prop.propertyid_no} (${prop.title}) live on the Propira portal?`,
                                   confirmLabel: 'Yes, Make Live',
-                                  payload: { is_active: 1, verified_status: 1 },
+                                  payload: { is_active: 1 },
                                   successMsg: `Property ${prop.propertyid_no} is now LIVE on portal!`,
                                 })
                               }
@@ -579,6 +580,7 @@ export const PropertyHub: React.FC = () => {
                             >
                               <Check className="w-3.5 h-3.5" />
                             </button>
+                            )
                           ) : (
                             <button
                               type="button"
@@ -601,6 +603,7 @@ export const PropertyHub: React.FC = () => {
                           ))}
 
                           {/* Toggle Hide Images on Website */}
+                          {canApproveProperty && (
                           <button
                             type="button"
                             onClick={() =>
@@ -625,6 +628,7 @@ export const PropertyHub: React.FC = () => {
                           >
                             <EyeOff className="w-3.5 h-3.5" />
                           </button>
+                          )}
 
                           {/* Edit Details */}
                           {canPostProperty && (

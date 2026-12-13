@@ -1,7 +1,7 @@
 from __future__ import annotations
 import re
 from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any, Tuple
+from typing import Optional, List, Dict, Any, Tuple, Union
 from fastapi import APIRouter, Depends, Query, Request, status, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, field_validator
@@ -10,14 +10,24 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy import select, and_, or_, desc, asc
 
 from app.core.database import get_db
+from app.core.rbac import (
+    can_view_all_leads,
+    get_current_employee,
+    has_permission,
+    is_restricted_lead_viewer,
+    is_super_admin,
+    mask_phone,
+    require_permission,
+)
 from app.core.security import decode_access_token
 from app.models.leads import Lead, LeadActivity, LeadActionLog, TblLead, LeadSequence
-from app.models.identity import Employee
+from app.models.identity import Employee, Team
+from app.models.franchise import ChannelPartner
 from app.models.properties import Property
 from app.models.callbacks import TblCallback
 from app.models.inquiries import WebsiteInquiry
 from app.schemas.tbl_property_schemas import TblPropertyCreateRequest
-from app.api.v1.endpoints.callbacks import get_current_employee
+from app.services.assignment_service import resolve_assignee_for_lead
 from app.services.callback_service import _iso_utc
 from app.services.property_service import create_tbl_property
 from app.repositories import lead_repo
@@ -190,6 +200,7 @@ class LeadCreateManual(BaseModel):
     reference_type: Optional[str] = Field(default=None, description="Client, Relative, or Employee")
     refer_by_name: Optional[str] = None
     refer_by_mobile: Optional[str] = None
+    allow_duplicate: bool = Field(default=False, description="Allow creating lead even if mobile already exists")
 
     @field_validator("customer_type", mode="before")
     @classmethod
@@ -228,15 +239,15 @@ class LeadImportBulk(BaseModel):
 
 
 class LeadStagePatch(BaseModel):
-    lead_status: int
-    stage: Optional[int] = None
+    lead_status: Optional[int] = None
+    stage: Optional[Union[int, str]] = None
     remark: Optional[str] = None
 
 
 class LeadAssignPatch(BaseModel):
     assigned_to: Optional[str] = None
-    assign_franch_id: Optional[int] = 0
-    assign_franchstaff_id: Optional[int] = 0
+    assign_franch_id: Optional[int] = None
+    assign_franchstaff_id: Optional[int] = None
     remark: Optional[str] = None
 
 
@@ -334,6 +345,160 @@ async def _resolve_lead_pair(db: AsyncSession, identifier: str) -> Tuple[Optiona
     return lead, tbl_lead
 
 
+async def _get_actor_scope(
+    db: AsyncSession,
+    actor: Employee,
+) -> Tuple[bool, set[str], set[int], Optional[int], bool]:
+    """
+    Returns (view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id, restricted_viewer).
+    """
+    view_all = can_view_all_leads(actor)
+    restricted = is_restricted_lead_viewer(actor)
+    allowed_emp_ids = {actor.employee_id}
+    allowed_emp_int_ids = {actor.id}
+
+    if not view_all:
+        team_res = await db.execute(
+            select(Team.id).where(
+                Team.leader_employee_id == actor.employee_id,
+                Team.deleted_at.is_(None),
+                Team.is_active.is_(True),
+            )
+        )
+        led_team_ids = [r[0] for r in team_res.all()]
+        if led_team_ids:
+            m_res = await db.execute(
+                select(Employee.employee_id, Employee.id).where(
+                    Employee.team_id.in_(led_team_ids),
+                    Employee.deleted_at.is_(None),
+                )
+            )
+            for eid, int_id in m_res.all():
+                allowed_emp_ids.add(eid)
+                allowed_emp_int_ids.add(int_id)
+
+    cp_id = (
+        await db.execute(
+            select(ChannelPartner.id).where(
+                ChannelPartner.employee_id == actor.employee_id,
+                ChannelPartner.deleted_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+
+    return view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id, restricted
+
+
+def _is_lead_visible(
+    lead: Optional[Lead],
+    tbl_lead: Optional[TblLead],
+    actor: Employee,
+    view_all: bool,
+    allowed_emp_ids: set[str],
+    allowed_emp_int_ids: set[int],
+    cp_id: Optional[int],
+) -> bool:
+    if view_all:
+        return True
+    if lead:
+        if lead.assigned_to and lead.assigned_to in allowed_emp_ids:
+            return True
+        if cp_id is not None and lead.partner_id == cp_id:
+            return True
+    if tbl_lead:
+        if tbl_lead.assign_franchstaff_id and tbl_lead.assign_franchstaff_id in allowed_emp_int_ids:
+            return True
+        if tbl_lead.create_by and tbl_lead.create_by in allowed_emp_ids:
+            return True
+    return False
+
+
+def _redact_lead_dict(d: Dict[str, Any], restricted: bool) -> Dict[str, Any]:
+    """Mask buyer phones and strip internal notes for CP / restricted viewers."""
+    if not restricted:
+        return d
+    if d.get("mobile"):
+        d["mobile"] = mask_phone(d["mobile"])
+    if d.get("alternate_contact_mobile"):
+        d["alternate_contact_mobile"] = mask_phone(d["alternate_contact_mobile"])
+    if d.get("refer_by_mobile"):
+        d["refer_by_mobile"] = mask_phone(d["refer_by_mobile"])
+    d["mobile_masked"] = True
+    if "lead_remark" in d:
+        d["lead_remark"] = None
+    if "internal_notes" in d:
+        d["internal_notes"] = None
+    if "lost_reason" in d:
+        d["lost_reason"] = None
+    if isinstance(d.get("activities"), list):
+        d["activities"] = [
+            {
+                **a,
+                "note": None,
+            }
+            for a in d["activities"]
+        ]
+    return d
+
+
+@router.get(
+    "/check-duplicate",
+    status_code=status.HTTP_200_OK,
+    summary="Check whether a mobile number already exists in active leads",
+)
+async def check_duplicate_lead(
+    mobile: str = Query(..., min_length=6),
+    db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(require_permission("leads")),
+) -> Dict[str, Any]:
+    norm_mobile = normalize_phone(mobile)
+    modern_rows = (
+        await db.execute(
+            select(Lead.lead_id, Lead.full_name, Lead.stage, Lead.assigned_to, Lead.created_at)
+            .where(Lead.mobile == norm_mobile, Lead.deleted_at.is_(None))
+            .order_by(desc(Lead.created_at))
+            .limit(5)
+        )
+    ).all()
+    tbl_rows = (
+        await db.execute(
+            select(TblLead.leads_id, TblLead.lead_unique_id, TblLead.contact_name, TblLead.lead_table_name)
+            .where(TblLead.mobile == norm_mobile, TblLead.deleted_at.is_(None))
+            .order_by(desc(TblLead.leads_id))
+            .limit(5)
+        )
+    ).all()
+
+    matches: List[Dict[str, Any]] = []
+    seen_ids = set()
+    for lid, fname, stg, assigned_to, cat in modern_rows:
+        seen_ids.add(lid)
+        matches.append({
+            "lead_id": lid,
+            "name": fname,
+            "stage": stg,
+            "assigned_to": assigned_to,
+            "created_at": cat.isoformat() if cat else None,
+        })
+    for tid, uid, cname, ltype in tbl_rows:
+        key = uid or f"LEAD-{tid}"
+        if key not in seen_ids:
+            matches.append({
+                "lead_id": key,
+                "name": cname,
+                "stage": ltype or "BUY",
+                "assigned_to": None,
+                "created_at": None,
+            })
+
+    return {
+        "is_duplicate": len(matches) > 0,
+        "mobile": norm_mobile,
+        "count": len(matches),
+        "matches": matches,
+    }
+
+
 # --- Lead Inflows, Kanban & Stage Endpoints ---
 
 @router.post(
@@ -344,8 +509,9 @@ async def _resolve_lead_pair(db: AsyncSession, identifier: str) -> Tuple[Optiona
 async def create_manual_lead(
     payload: LeadCreateManual,
     db: AsyncSession = Depends(get_db),
-    actor_id: str = Depends(get_actor_from_token),
+    actor: Employee = Depends(require_permission("leads", "create")),
 ) -> Dict[str, Any]:
+    actor_id = actor.employee_id
     assigned_emp: Optional[Employee] = None
     if payload.assigned_to:
         emp_res = await db.execute(
@@ -364,63 +530,63 @@ async def create_manual_lead(
 
     norm_mobile = normalize_phone(payload.mobile)
     lead_type = (payload.lead_type or "BUY").upper()
-    property_key = (payload.indv_property_address or "").strip().lower() or None
 
-    existing_res = await db.execute(
-        select(Lead)
-        .where(Lead.mobile == norm_mobile, Lead.deleted_at.is_(None))
-        .order_by(desc(Lead.created_at))
-    )
-    existing_lead = None
-    for candidate in existing_res.scalars().all():
-        candidate_key = (candidate.preferred_locality or "").strip().lower() or None
-        if candidate_key == property_key:
-            existing_lead = candidate
-            break
-
-    if existing_lead:
-        existing_lead.full_name = payload.contact_name.strip()[:255] or existing_lead.full_name
-        existing_lead.email = (payload.email or "").strip()[:255] or existing_lead.email
-        if payload.indv_property_address:
-            existing_lead.preferred_locality = payload.indv_property_address.strip()[:100]
-        if payload.assigned_to:
-            existing_lead.assigned_to = payload.assigned_to
-        if payload.rating:
-            existing_lead.temperature = (
-                "HOT" if payload.rating == 1 else "WARM" if payload.rating == 2 else "COLD"
-            )
-        existing_lead.updated_at = datetime.now(timezone.utc)
-        db.add(
-            LeadActivity(
-                lead_id=existing_lead.lead_id,
-                action_type="REPEAT_INQUIRY",
-                outcome="Existing Request Updated",
-                note=f"Manual repeat inquiry for {payload.indv_property_address or 'general requirement'}; existing request updated",
-                logged_by=actor_id,
-                performed_by=actor_id,
-            )
+    existing_modern = (
+        await db.execute(
+            select(Lead)
+            .where(Lead.mobile == norm_mobile, Lead.deleted_at.is_(None))
+            .order_by(desc(Lead.created_at))
+            .limit(1)
         )
-        await db.commit()
-        await db.refresh(existing_lead)
-        tbl_existing = (
-            await db.execute(select(TblLead).where(TblLead.lead_unique_id == existing_lead.lead_id))
-        ).scalars().first()
-        return {
-            "status": "success",
-            "leads_id": tbl_existing.leads_id if tbl_existing else existing_lead.id,
-            "lead_unique_id": existing_lead.lead_id,
-            "contact_name": existing_lead.full_name,
-            "mobile": existing_lead.mobile,
-            "lead_type": existing_lead.lead_type,
-            "customer_type": existing_lead.customer_type,
-            "assigned_to": existing_lead.assigned_to,
-            "reference_relation_by": tbl_existing.reference_relation_by if tbl_existing else None,
-            "refer_by_name": tbl_existing.refer_by_name if tbl_existing else None,
-            "refer_by_mobile": tbl_existing.refer_by_mobile if tbl_existing else None,
-            "lead_status": tbl_existing.lead_status if tbl_existing else 0,
-            "stage": tbl_existing.stage if tbl_existing else 1,
-            "rating": tbl_existing.rating if tbl_existing else (payload.rating or 3),
-        }
+    ).scalar_one_or_none()
+    existing_tbl = (
+        await db.execute(
+            select(TblLead)
+            .where(TblLead.mobile == norm_mobile, TblLead.deleted_at.is_(None))
+            .order_by(desc(TblLead.leads_id))
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    is_dup = bool(existing_modern or existing_tbl)
+    if is_dup and not payload.allow_duplicate:
+        dup_id = (
+            existing_modern.lead_id
+            if existing_modern
+            else (existing_tbl.lead_unique_id or f"LEAD-{existing_tbl.leads_id}")
+        )
+        first_owner = existing_modern.assigned_to if existing_modern else None
+        if existing_modern:
+            db.add(
+                LeadActivity(
+                    lead_id=existing_modern.lead_id,
+                    action_type="REPEAT_INQUIRY",
+                    outcome="Attached to First Owner",
+                    note=(
+                        f"Duplicate submission by {actor.employee_id} for {payload.contact_name} "
+                        f"({payload.indv_property_address or 'general requirement'}). Attached to first owner {first_owner or 'Unassigned'}."
+                    ),
+                    logged_by=actor_id,
+                    performed_by=actor_id,
+                )
+            )
+            await db.commit()
+        owner_msg = f" (assigned to {first_owner})" if first_owner else ""
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Duplicate lead: mobile {norm_mobile} already exists as {dup_id}{owner_msg}. Repeat inquiry attached to the first owner.",
+        )
+
+    if not assigned_emp:
+        assigned_emp = await resolve_assignee_for_lead(
+            db,
+            lead_type=lead_type,
+            city=payload.address,
+            locality=payload.indv_property_address,
+            source=f"SOURCE_{payload.lead_source_id or 1}",
+            customer_type=payload.customer_type,
+            budget=payload.deal_final_price,
+        )
 
     lead_uid = await generate_lead_id(db)
     now = datetime.now(timezone.utc)
@@ -464,6 +630,7 @@ async def create_manual_lead(
         stage="NEW",
         temperature="HOT" if payload.rating == 1 else "WARM" if payload.rating == 2 else "COLD",
         preferred_locality=payload.indv_property_address,
+        is_duplicate=is_dup,
     )
     db.add(lead_entity)
     await db.commit()
@@ -484,26 +651,51 @@ async def create_manual_lead(
         "lead_status": tbl_lead.lead_status,
         "stage": tbl_lead.stage,
         "rating": tbl_lead.rating,
+        "is_duplicate": is_dup,
     }
 
 
 @router.post(
     "/import-bulk",
     status_code=status.HTTP_201_CREATED,
-    summary="Bulk CSV / Excel lead import",
+    summary="Bulk CSV / Excel lead import with duplicate protection",
 )
 async def import_bulk_leads(
     payload: LeadImportBulk,
     db: AsyncSession = Depends(get_db),
-    actor_id: str = Depends(get_actor_from_token),
+    actor: Employee = Depends(require_permission("leads", "create")),
 ) -> Dict[str, Any]:
+    actor_id = actor.employee_id
+    existing_modern_mobiles = set(
+        (await db.execute(select(Lead.mobile).where(Lead.deleted_at.is_(None)))).scalars().all()
+    )
+    existing_tbl_mobiles = {
+        normalize_phone(m)
+        for m in (await db.execute(select(TblLead.mobile).where(TblLead.deleted_at.is_(None)))).scalars().all()
+        if m
+    }
+    known_mobiles = existing_modern_mobiles | existing_tbl_mobiles
+
     imported = []
+    duplicate_mobiles = []
     for item in payload.leads:
         name = item.get("contact_name") or item.get("name") or "Imported Lead"
         raw_phone = item.get("mobile") or item.get("phone") or "9999999999"
         norm_phone = normalize_phone(raw_phone)
+        if norm_phone in known_mobiles:
+            duplicate_mobiles.append(norm_phone)
+            continue
+        known_mobiles.add(norm_phone)
+
         lead_type = (item.get("lead_type") or item.get("type") or "BUY").upper()
         lead_uid = await generate_lead_id(db)
+        assigned_emp = await resolve_assignee_for_lead(
+            db,
+            lead_type=lead_type,
+            city=item.get("address"),
+            locality=item.get("indv_property_address") or item.get("location"),
+            source="BULK_IMPORT",
+        )
 
         tbl = TblLead(
             lead_unique_id=lead_uid,
@@ -516,6 +708,7 @@ async def import_bulk_leads(
             rating=int(item.get("rating") or 3),
             indv_property_address=item.get("indv_property_address") or item.get("location"),
             lead_remark=item.get("lead_remark") or item.get("remarks"),
+            assign_franchstaff_id=assigned_emp.id if assigned_emp else 0,
             lead_status=0,
             stage=1,
             lead_open=1,
@@ -529,6 +722,7 @@ async def import_bulk_leads(
             mobile=norm_phone,
             email=item.get("email"),
             lead_type=lead_type,
+            assigned_to=assigned_emp.employee_id if assigned_emp else None,
             source="BULK_IMPORT",
             stage="NEW",
             temperature="HOT" if tbl.rating == 1 else "WARM" if tbl.rating == 2 else "COLD",
@@ -540,6 +734,8 @@ async def import_bulk_leads(
     return {
         "status": "success",
         "imported_count": len(imported),
+        "skipped_duplicates": len(duplicate_mobiles),
+        "duplicate_mobiles": duplicate_mobiles,
         "lead_ids": imported,
     }
 
@@ -552,8 +748,10 @@ async def import_bulk_leads(
 async def get_kanban_board(
     type: Optional[str] = Query(None, description="Optional property type filter: buy, rent, pg, all"),
     db: AsyncSession = Depends(get_db),
-    actor_id: str = Depends(get_actor_from_token),
+    actor: Employee = Depends(require_permission("leads")),
 ) -> Dict[str, List[Dict[str, Any]]]:
+    view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id, restricted = await _get_actor_scope(db, actor)
+
     stmt = select(TblLead).where(TblLead.deleted_at.is_(None))
     if type and type.lower() != "all":
         stmt = stmt.where(TblLead.lead_table_name.ilike(f"%{type}%"))
@@ -628,6 +826,8 @@ async def get_kanban_board(
     for l in all_leads:
         uid = l.lead_unique_id or f"PR{l.leads_id}"
         ml = modern_map.get(uid)
+        if not _is_lead_visible(ml, l, actor, view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id):
+            continue
         lead_type_upper = (l.lead_table_name or (ml.lead_type if ml else "BUY") or "BUY").upper()
         prop_title = (
             prop_by_id.get(l.property_id)
@@ -684,6 +884,7 @@ async def get_kanban_board(
             "current_update": current_update,
             "status_label": _status_label(l.lead_status, l.stage),
         }
+        _redact_lead_dict(card, restricted)
 
         # Deterministic column grouping:
         # 1. Disqualified (lead_status == 2)
@@ -749,6 +950,8 @@ async def get_kanban_board(
         }
 
         for ml in modern_only_leads:
+            if not _is_lead_visible(ml, None, actor, view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id):
+                continue
             ml.activities.sort(key=lambda a: (a.created_at, a.id or 0), reverse=True)
             col_key, status_lbl, lstatus_num, stage_num = stage_to_col.get(
                 (ml.stage or "NEW").upper(), ("new", "New", 0, 1)
@@ -757,7 +960,7 @@ async def get_kanban_board(
             prop_title = prop_by_code.get(ml.related_listing_id) if ml.related_listing_id else None
             latest_outcome = ml.activities[0].outcome if (ml.activities and ml.activities[0].outcome) else None
             assigned_to_name = emp_map.get(ml.assigned_to, ml.assigned_to) if ml.assigned_to else "Om Shiv Properties"
-            board[col_key].append({
+            card = {
                 "leads_id": ml.id,
                 "lead_unique_id": ml.lead_id,
                 "contact_name": ml.full_name,
@@ -779,7 +982,9 @@ async def get_kanban_board(
                 "followup_datetime": _iso_utc(ml.follow_up_date or ml.created_at),
                 "current_update": latest_outcome or "General Follow-Up",
                 "status_label": status_lbl,
-            })
+            }
+            _redact_lead_dict(card, restricted)
+            board[col_key].append(card)
 
     return board
 
@@ -815,34 +1020,70 @@ async def update_lead_stage(
     id: str,
     payload: LeadStagePatch,
     db: AsyncSession = Depends(get_db),
-    actor_id: str = Depends(get_actor_from_token),
+    actor: Employee = Depends(require_permission("leads", "edit_stage")),
 ) -> Dict[str, Any]:
-    tbl_lead = await find_tbl_lead_by_id_or_unique_id(db, id)
-    modern_lead = await find_lead_by_id_or_lead_id(
-        db, (tbl_lead.lead_unique_id if tbl_lead and tbl_lead.lead_unique_id else id)
-    )
+    modern_lead, tbl_lead = await _resolve_lead_pair(db, id)
     if not tbl_lead and not modern_lead:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Lead '{id}' not found",
         )
 
+    view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id, _ = await _get_actor_scope(db, actor)
+    if not _is_lead_visible(modern_lead, tbl_lead, actor, view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: you can only update leads assigned to you",
+        )
+
     now = datetime.now(timezone.utc)
     now_naive = _to_naive_utc(now)
+
+    # Support both numeric (lead_status + stage) and string stage payloads cleanly
+    str_to_nums = {
+        "NEW": (0, 1),
+        "CONTACTED": (1, 1),
+        "IN_PROGRESS": (1, 1),
+        "CONNECTED": (1, 1),
+        "SITE_VISIT": (1, 2),
+        "MEETING": (1, 3),
+        "QUALIFIED": (4, 2),
+        "CONVERTED": (5, 4),
+        "WON": (5, 4),
+        "DISQUALIFIED": (2, 1),
+        "LOST": (2, 1),
+    }
+    stage_int: Optional[int] = None
+    lead_status_val: int = payload.lead_status if payload.lead_status is not None else 0
+    if isinstance(payload.stage, str):
+        norm_stg = payload.stage.strip().upper()
+        if norm_stg.isdigit():
+            stage_int = int(norm_stg)
+        elif norm_stg in str_to_nums:
+            mapped_status, mapped_stage = str_to_nums[norm_stg]
+            if payload.lead_status is None:
+                lead_status_val = mapped_status
+            stage_int = mapped_stage
+    elif isinstance(payload.stage, int):
+        stage_int = payload.stage
+
     if tbl_lead:
-        tbl_lead.lead_status = payload.lead_status
-        if payload.stage is not None:
-            tbl_lead.stage = payload.stage
+        tbl_lead.lead_status = lead_status_val
+        if stage_int is not None:
+            tbl_lead.stage = stage_int
         if payload.remark:
             tbl_lead.lead_remark = payload.remark
         tbl_lead.last_callstatus_updatetime = now_naive
 
     if modern_lead:
         stage_map = {0: "NEW", 1: "IN_PROGRESS", 2: "DISQUALIFIED", 3: "SOLVED", 4: "QUALIFIED", 5: "CONVERTED"}
-        if payload.stage in [2, 3]:
+        if isinstance(payload.stage, str) and not payload.stage.strip().isdigit():
+            modern_lead.stage = payload.stage.strip().upper()
+        elif stage_int in [2, 3] and lead_status_val == 1:
             modern_lead.stage = "SITE_VISIT"
         else:
-            modern_lead.stage = stage_map.get(payload.lead_status, modern_lead.stage)
+            modern_lead.stage = stage_map.get(lead_status_val, modern_lead.stage)
+        modern_lead.is_untouched = False
         modern_lead.updated_at = now
 
     await db.commit()
@@ -859,8 +1100,8 @@ async def update_lead_stage(
             if tbl_lead
             else (modern_lead.lead_id if modern_lead else id)
         ),
-        "lead_status": tbl_lead.lead_status if tbl_lead else payload.lead_status,
-        "stage": tbl_lead.stage if tbl_lead else (payload.stage if payload.stage is not None else 1),
+        "lead_status": tbl_lead.lead_status if tbl_lead else lead_status_val,
+        "stage": tbl_lead.stage if tbl_lead else (stage_int if stage_int is not None else 1),
         "lead_remark": tbl_lead.lead_remark if tbl_lead else payload.remark,
     }
 
@@ -874,10 +1115,9 @@ async def reassign_lead(
     id: str,
     payload: LeadAssignPatch,
     db: AsyncSession = Depends(get_db),
-    actor_id: str = Depends(get_actor_from_token),
+    actor: Employee = Depends(require_permission("leads", "reassign")),
 ) -> Dict[str, Any]:
-    tbl_lead = await find_tbl_lead_by_id_or_unique_id(db, id)
-    modern_lead = await find_lead_by_id_or_lead_id(db, id)
+    modern_lead, tbl_lead = await _resolve_lead_pair(db, id)
 
     if not tbl_lead and not modern_lead:
         raise HTTPException(
@@ -885,22 +1125,53 @@ async def reassign_lead(
             detail=f"Lead '{id}' not found",
         )
 
+    view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id, _ = await _get_actor_scope(db, actor)
+    if not _is_lead_visible(modern_lead, tbl_lead, actor, view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: you can only reassign leads visible to you",
+        )
+
     now = datetime.now(timezone.utc)
     now_naive = _to_naive_utc(now)
-    assigned_to_val = payload.assigned_to.strip() if payload.assigned_to else None
-    if assigned_to_val == "":
-        assigned_to_val = None
-    if assigned_to_val is not None:
-        assigned_to_val = await _valid_emp_id(db, assigned_to_val)
-    actor_emp_id = await _valid_emp_id(db, actor_id)
+    raw_assigned = payload.assigned_to.strip() if payload.assigned_to else None
+    target_emp: Optional[Employee] = None
+    if raw_assigned:
+        emp_cond = (
+            Employee.id == int(raw_assigned)
+            if raw_assigned.isdigit()
+            else Employee.employee_id == raw_assigned
+        )
+        target_emp = (
+            await db.execute(
+                select(Employee).where(
+                    emp_cond,
+                    Employee.is_active.is_(True),
+                    Employee.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if not target_emp:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Assignee '{raw_assigned}' is invalid or inactive",
+            )
+
+    assigned_to_val = target_emp.employee_id if target_emp else None
+    actor_emp_id = actor.employee_id
 
     if tbl_lead:
         if payload.assign_franch_id is not None:
             tbl_lead.assign_franch_id = payload.assign_franch_id
             tbl_lead.assignfranchisee_date = now_naive
-        if payload.assign_franchstaff_id is not None:
+        if target_emp:
+            tbl_lead.assign_franchstaff_id = target_emp.id
+            tbl_lead.assignfranchiseestaff_date = now_naive
+        elif payload.assign_franchstaff_id is not None:
             tbl_lead.assign_franchstaff_id = payload.assign_franchstaff_id
             tbl_lead.assignfranchiseestaff_date = now_naive
+        elif payload.assigned_to == "":
+            tbl_lead.assign_franchstaff_id = 0
         if payload.remark:
             tbl_lead.lead_remark = payload.remark
 
@@ -922,8 +1193,8 @@ async def reassign_lead(
     return {
         "status": "success",
         "assigned_to": assigned_to_val,
-        "assign_franch_id": payload.assign_franch_id,
-        "assign_franchstaff_id": payload.assign_franchstaff_id,
+        "assign_franch_id": tbl_lead.assign_franch_id if tbl_lead else (payload.assign_franch_id or 0),
+        "assign_franchstaff_id": tbl_lead.assign_franchstaff_id if tbl_lead else (payload.assign_franchstaff_id or 0),
     }
 
 
@@ -938,7 +1209,7 @@ async def reassign_lead(
 async def get_my_work_queue(
     rep_id: Optional[str] = Query(None, description="Optional override for managerial views"),
     db: AsyncSession = Depends(get_db),
-    actor_id: str = Depends(get_actor_from_token),
+    actor: Employee = Depends(require_permission("leads")),
 ):
     """
     Returns prioritized sales work queue:
@@ -948,7 +1219,13 @@ async def get_my_work_queue(
     4. Upcoming future follow-ups
     5. Other active leads
     """
-    target_rep = rep_id or actor_id
+    if rep_id and rep_id != actor.employee_id and not can_view_all_leads(actor):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: cannot view another rep's work queue",
+        )
+    target_rep = rep_id or actor.employee_id
+    restricted = is_restricted_lead_viewer(actor)
     now = datetime.now(timezone.utc)
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     today_end = now.replace(hour=23, minute=59, second=59, microsecond=999999)
@@ -985,6 +1262,8 @@ async def get_my_work_queue(
     other.sort(key=lambda x: x.created_at, reverse=True)
 
     prioritized = overdue + untouched + today + upcoming + other
+    if restricted:
+        return [_redact_lead_dict(build_lead_detail_dict(l, None), True) for l in prioritized]
     return prioritized
 
 
@@ -1003,12 +1282,18 @@ async def get_my_leads(
     offset: int = Query(0, ge=0),
     rep_id: Optional[str] = Query(None, description="Optional override for managerial views"),
     db: AsyncSession = Depends(get_db),
-    actor_id: str = Depends(get_actor_from_token),
+    actor: Employee = Depends(require_permission("leads")),
 ):
     """Query leads assigned to the sales rep with filtering by stage, temperature, and date range."""
-    target_rep = rep_id or actor_id
+    if rep_id and rep_id != actor.employee_id and not can_view_all_leads(actor):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: cannot view another rep's leads",
+        )
+    target_rep = rep_id or actor.employee_id
+    restricted = is_restricted_lead_viewer(actor)
 
-    conditions = [Lead.assigned_to == target_rep]
+    conditions = [Lead.assigned_to == target_rep, Lead.deleted_at.is_(None)]
     if stage:
         conditions.append(Lead.stage == stage.strip().upper())
     if temperature:
@@ -1030,6 +1315,8 @@ async def get_my_leads(
     leads = res.scalars().all()
     for l in leads:
         l.activities.sort(key=lambda a: (a.created_at, a.id or 0), reverse=True)
+    if restricted:
+        return [_redact_lead_dict(build_lead_detail_dict(l, None), True) for l in leads]
     return leads
 
 
@@ -1165,11 +1452,20 @@ async def _build_customer_groups(
     type_filter: Optional[str] = None,
     search: Optional[str] = None,
     source_filter: Optional[str] = None,
+    actor: Optional[Employee] = None,
 ) -> List[Dict[str, Any]]:
     """Aggregate leads, callbacks and website inquiries into mobile-number customer groups."""
     type_norm = (type_filter or "all").strip().lower()
     source_norm = (source_filter or "all").strip().lower()
     search_norm = (search or "").strip().lower()
+
+    view_all = True
+    allowed_emp_ids: set[str] = set()
+    allowed_emp_int_ids: set[int] = set()
+    cp_id: Optional[int] = None
+    restricted = False
+    if actor is not None:
+        view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id, restricted = await _get_actor_scope(db, actor)
 
     tbl_res = await db.execute(
         select(TblLead).where(TblLead.deleted_at.is_(None)).order_by(TblLead.leads_id.desc())
@@ -1234,6 +1530,8 @@ async def _build_customer_groups(
 
     for tbl in tbl_leads:
         modern = modern_map.get(tbl.lead_unique_id or "")
+        if actor is not None and not _is_lead_visible(modern, tbl, actor, view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id):
+            continue
         lead_type = (tbl.lead_table_name or (modern.lead_type if modern else "BUY") or "BUY").upper()
         if type_norm not in ("all", "") and lead_type.lower() != type_norm:
             continue
@@ -1283,6 +1581,8 @@ async def _build_customer_groups(
     for modern in modern_leads:
         if modern.lead_id in lead_ids_seen:
             continue
+        if actor is not None and not _is_lead_visible(modern, None, actor, view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id):
+            continue
         lead_type = (modern.lead_type or "BUY").upper()
         if type_norm not in ("all", "") and lead_type.lower() != type_norm:
             continue
@@ -1319,6 +1619,8 @@ async def _build_customer_groups(
         lead_ids_seen.add(modern.lead_id)
 
     for cb in callbacks:
+        if not view_all and cb.assigned_user_id not in allowed_emp_ids:
+            continue
         if cb.converted_lead_id and cb.converted_lead_id in lead_ids_seen:
             continue
         if source_norm not in ("all", "callback"):
@@ -1355,6 +1657,8 @@ async def _build_customer_groups(
     for inq in inquiries:
         if inq.id in linked_inquiry_ids:
             continue
+        if not view_all and getattr(inq, "assigned_to", None) not in allowed_emp_ids:
+            continue
         if inq.is_converted and inq.converted_lead_id in lead_ids_seen:
             continue
         if source_norm not in ("all", "inquiry"):
@@ -1390,16 +1694,15 @@ async def _build_customer_groups(
 
     if search_norm:
         def _matches(req: Dict[str, Any]) -> bool:
-            haystack = " ".join(
-                str(v or "")
-                for v in (
-                    req.get("full_name"),
-                    req.get("mobile"),
-                    req.get("property_code"),
-                    req.get("property_title"),
-                    req.get("property_locality"),
-                )
-            ).lower()
+            fields = [
+                req.get("full_name"),
+                req.get("property_code"),
+                req.get("property_title"),
+                req.get("property_locality"),
+            ]
+            if not restricted:
+                fields.append(req.get("mobile"))
+            haystack = " ".join(str(v or "") for v in fields).lower()
             return search_norm in haystack
 
         requests = [r for r in requests if _matches(r)]
@@ -1471,6 +1774,13 @@ async def _build_customer_groups(
         )
 
     groups.sort(key=lambda g: g.get("last_activity_at") or g.get("created_at") or "", reverse=True)
+    if restricted:
+        for g in groups:
+            g["mobile"] = mask_phone(g.get("mobile"))
+            g["mobile_masked"] = True
+            for r in g.get("requests", []):
+                r["mobile"] = mask_phone(r.get("mobile"))
+                r["mobile_masked"] = True
     return groups
 
 
@@ -1486,9 +1796,15 @@ async def list_grouped_leads(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
-    actor_id: str = Depends(get_actor_from_token),
+    actor: Employee = Depends(require_permission("leads")),
 ) -> Dict[str, Any]:
-    groups = await _build_customer_groups(db, type_filter=type, search=search, source_filter=source)
+    groups = await _build_customer_groups(
+        db,
+        type_filter=type,
+        search=search,
+        source_filter=source,
+        actor=actor,
+    )
     total = len(groups)
     return {
         "items": groups[offset : offset + limit],
@@ -1506,10 +1822,10 @@ async def list_grouped_leads(
 async def get_customer_group(
     mobile: str,
     db: AsyncSession = Depends(get_db),
-    actor_id: str = Depends(get_actor_from_token),
+    actor: Employee = Depends(require_permission("leads")),
 ) -> Dict[str, Any]:
     target = normalize_phone(mobile)
-    groups = await _build_customer_groups(db)
+    groups = await _build_customer_groups(db, actor=actor)
     for group in groups:
         if group["customer_key"] == target:
             return group
@@ -1559,7 +1875,7 @@ async def list_lead_assignees(
 async def get_lead_detail(
     id: str,
     db: AsyncSession = Depends(get_db),
-    actor_id: str = Depends(get_actor_from_token),
+    actor: Employee = Depends(require_permission("leads")),
 ):
     """Retrieve complete lead details by ID or lead_id, along with full interaction history and tbl_leads data."""
     lead, tbl_lead = await _resolve_lead_pair(db, id)
@@ -1570,10 +1886,17 @@ async def get_lead_detail(
             detail=f"Lead '{id}' not found",
         )
 
+    view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id, restricted = await _get_actor_scope(db, actor)
+    if not _is_lead_visible(lead, tbl_lead, actor, view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: you can only view leads assigned to you",
+        )
+
     if lead:
         lead.activities.sort(key=lambda a: (a.created_at, a.id or 0), reverse=True)
 
-    return build_lead_detail_dict(lead, tbl_lead)
+    return _redact_lead_dict(build_lead_detail_dict(lead, tbl_lead), restricted)
 
 
 @router.post(
@@ -1586,7 +1909,7 @@ async def log_sales_action(
     id: str,
     payload: LeadActionCreate,
     db: AsyncSession = Depends(get_db),
-    actor_id: str = Depends(get_actor_from_token),
+    actor: Employee = Depends(get_current_employee),
 ):
     """
     Log a call, WhatsApp, meeting, or visit action.
@@ -1595,14 +1918,50 @@ async def log_sales_action(
     - Transitions to LOST require lost_reason.
     Resets untouched status and records a LeadActivity log.
     """
-    lead = await find_lead_by_id_or_lead_id(db, id)
-    if not lead:
+    if not (
+        has_permission(actor, "leads", "edit_stage")
+        or has_permission(actor, "leads", "call_log")
+        or has_permission(actor, "leads", "follow_up")
+        or has_permission(actor, "leads", "write")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: requires leads.edit_stage, leads.call_log, or leads.follow_up",
+        )
+    lead, tbl_lead_pair = await _resolve_lead_pair(db, id)
+    if not lead and not tbl_lead_pair:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Lead '{id}' not found",
         )
 
-    actor_emp_id = await _valid_emp_id(db, actor_id)
+    view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id, _ = await _get_actor_scope(db, actor)
+    if not _is_lead_visible(lead, tbl_lead_pair, actor, view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: you can only log actions on leads assigned to you",
+        )
+
+    if not lead and tbl_lead_pair:
+        # Auto-provision paired modern Lead for legacy TblLead so pipeline & activity logging succeed
+        lead_uid = tbl_lead_pair.lead_unique_id or await generate_lead_id(db)
+        if not tbl_lead_pair.lead_unique_id:
+            tbl_lead_pair.lead_unique_id = lead_uid
+        lead = Lead(
+            lead_id=lead_uid,
+            full_name=tbl_lead_pair.contact_name or "Valued Client",
+            mobile=normalize_phone(tbl_lead_pair.mobile or "9999999999"),
+            email=tbl_lead_pair.email,
+            lead_type=(tbl_lead_pair.lead_table_name or "BUY").upper(),
+            customer_type=tbl_lead_pair.customer_type or "USER",
+            source=f"SOURCE_{tbl_lead_pair.lead_source_id or 1}",
+            stage="NEW",
+            preferred_locality=tbl_lead_pair.indv_property_address,
+        )
+        db.add(lead)
+        await db.flush()
+
+    actor_emp_id = actor.employee_id
     updated_lead, activity = await pipeline_service.log_sales_action(
         db=db,
         lead=lead,
@@ -1646,15 +2005,23 @@ async def convert_lead_to_property(
     id: str,
     payload: TblPropertyCreateRequest,
     db: AsyncSession = Depends(get_db),
-    actor_id: str = Depends(get_actor_from_token),
+    actor: Employee = Depends(require_permission("leads", "convert_inquiries")),
 ) -> Dict[str, Any]:
     """Create a tbl_property listing pre-populated from a lead, link both records, and mark converted."""
+    actor_id = actor.employee_id
     lead, tbl_lead = await _resolve_lead_pair(db, id)
 
     if not lead and not tbl_lead:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Lead '{id}' not found",
+        )
+
+    view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id, _ = await _get_actor_scope(db, actor)
+    if not _is_lead_visible(lead, tbl_lead, actor, view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: you can only convert leads assigned to you",
         )
 
     existing_prop_code = (tbl_lead.property_idno if tbl_lead else None) or (lead.related_listing_id if lead else None)
@@ -1732,13 +2099,19 @@ async def convert_lead_to_property(
 async def delete_lead(
     id: str,
     db: AsyncSession = Depends(get_db),
-    actor_id: str = Depends(get_actor_from_token),
+    actor: Employee = Depends(require_permission("leads", "delete")),
 ) -> Dict[str, Any]:
     lead = await find_lead_by_id_or_lead_id(db, id)
     if not lead:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Lead '{id}' not found",
+        )
+    view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id, _ = await _get_actor_scope(db, actor)
+    if not _is_lead_visible(lead, None, actor, view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: you can only delete leads assigned to you",
         )
     lead.deleted_at = datetime.now(timezone.utc)
     await db.commit()

@@ -40,11 +40,12 @@ DEFAULT_ROLES: List[Dict[str, Any]] = [
         "name": "Sales Manager",
         "dept": "SALES",
         "permissions": {
-            "leads": ["view_all", "create", "edit_stage", "reassign", "convert_inquiries"],
+            "website_forms": ["menu_callbacks", "menu_problems", "menu_inquiries", "view", "call_log", "reschedule", "transfer", "convert", "convert_inquiry"],
+            "leads": ["view_all", "create", "call_log", "whatsapp", "follow_up", "edit_stage", "reassign", "link_property", "convert_inquiries"],
+            "opportunities": ["menu_new", "menu_today", "menu_open", "menu_missing", "menu_in_progress", "menu_closed", "menu_all", "view_all", "create", "call_user", "reschedule", "edit", "transfer"],
             "properties": ["view_all"],
             "masters": ["view"],
             "staff": ["view_staff"],
-            "settings": ["view_settings"],
         },
     },
     {
@@ -52,9 +53,10 @@ DEFAULT_ROLES: List[Dict[str, Any]] = [
         "name": "Telecaller",
         "dept": "SALES",
         "permissions": {
-            "leads": ["view_assigned", "create", "edit_stage", "convert_inquiries"],
+            "website_forms": ["menu_callbacks", "menu_inquiries", "view", "call_log", "reschedule", "convert", "convert_inquiry"],
+            "leads": ["view_assigned", "create", "call_log", "follow_up", "edit_stage", "convert_inquiries"],
+            "opportunities": ["menu_new", "menu_today", "menu_open", "view_assigned", "create", "call_user", "reschedule"],
             "properties": ["view_all"],
-            "masters": ["view"],
         },
     },
     {
@@ -81,7 +83,7 @@ DEFAULT_ROLES: List[Dict[str, Any]] = [
         "dept": "SALES",
         "permissions": {
             "leads": ["view_assigned", "create"],
-            "properties": ["view_all", "post_listing"],
+            "properties": ["post_listing"],
         },
     },
 ]

@@ -47,13 +47,25 @@ interface AdminDashboardProps {
 export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   const navigate = useNavigate();
   const [stats, setStats] = useState({
-    staffCount: 1,
+    staffCount: 0,
     untouchedCount: 0,
-    verificationCount: 2,
+    verificationCount: 0,
     recycleCount: 0,
   });
+  const [opportunityData, setOpportunityData] = useState<Array<{ name: string; value: number; color: string }>>([
+    { name: 'New', value: 0, color: '#10b981' },
+    { name: 'Open', value: 0, color: '#6366f1' },
+    { name: 'All', value: 0, color: '#38bdf8' },
+    { name: 'Missing', value: 0, color: '#f97316' },
+    { name: 'Qualified', value: 0, color: '#d946ef' },
+  ]);
+  const [callPerformanceData, setCallPerformanceData] = useState<any[]>([]);
+  const [propertyLifecycleData, setPropertyLifecycleData] = useState<any[]>([]);
+  const [liveActivities, setLiveActivities] = useState<any[]>([]);
   const [governance, setGovernance] = useState<any | null>(null);
-  const superAdmin = isSuperAdmin(getStoredUser());
+  const currentUser = getStoredUser();
+  const superAdmin = isSuperAdmin(currentUser);
+  const hasSalesView = superAdmin || hasPermission(currentUser, 'leads') || hasPermission(currentUser, 'opportunities');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -84,10 +96,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         ? { Authorization: `Bearer ${token}` }
         : {};
 
-      const [staffRes, myWorkRes, recycleRes, govRes] = await Promise.all([
+      const [dashRes, staffRes, govRes] = await Promise.all([
+        fetch('/v1/admin/dashboard/stats', { headers }).then((r) => (r.ok ? r.json() : null)),
         fetch('/v1/admin/staff', { headers }).then((r) => (r.ok ? r.json() : [])),
-        fetch('/v1/leads/my-work', { headers }).then((r) => (r.ok ? r.json() : [])),
-        fetch('/v1/admin/recycle-bin', { headers }).then((r) => (r.ok ? r.json() : [])),
         superAdmin
           ? fetch('/v1/auth/admin/governance-tracking', { headers }).then((r) =>
               r.ok ? r.json() : null
@@ -96,16 +107,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       ]);
       if (govRes) setGovernance(govRes);
 
-      const untouched = Array.isArray(myWorkRes)
-        ? myWorkRes.filter((l: any) => l.is_untouched).length
-        : 0;
-
-      setStats({
-        staffCount: Array.isArray(staffRes) ? staffRes.length : 1,
-        untouchedCount: untouched,
-        verificationCount: 2,
-        recycleCount: Array.isArray(recycleRes) ? recycleRes.length : 0,
-      });
+      if (dashRes) {
+        setStats({
+          staffCount: dashRes.staff_count ?? 0,
+          untouchedCount: dashRes.untouched_count ?? 0,
+          verificationCount: dashRes.verification_pending_count ?? 0,
+          recycleCount: dashRes.recycle_count ?? 0,
+        });
+        if (Array.isArray(dashRes.opportunity_breakdown)) {
+          setOpportunityData(dashRes.opportunity_breakdown);
+        }
+        if (Array.isArray(dashRes.call_performance)) {
+          setCallPerformanceData(dashRes.call_performance);
+        }
+        const ps = dashRes.property_summary || {};
+        setPropertyLifecycleData([
+          { stage: 'New & Assign Property', primary: ps.pending_verification || 0, verified: 0, expired: 0 },
+          { stage: 'Verified & Live Property', primary: ps.live || 0, verified: ps.live || 0, expired: 0 },
+          { stage: 'Deleted Properties', primary: dashRes.recycle_count || 0, verified: 0, expired: 0 },
+          { stage: 'Sold Properties', primary: ps.sold || 0, verified: ps.sold || 0, expired: 0 },
+        ]);
+        if (Array.isArray(dashRes.recent_activities)) {
+          setLiveActivities(
+            dashRes.recent_activities.map((a: any) => ({
+              id: a.id,
+              text: `${a.action_type || 'Activity'} on ${a.lead_id}${a.outcome ? ` — ${a.outcome}` : ''}`,
+              source: a.performed_by || 'CRM',
+              time: a.created_at ? new Date(a.created_at).toLocaleString('en-IN') : '',
+              badge: a.action_type || 'Update',
+              alert: false,
+            }))
+          );
+        }
+      }
     } catch (err) {
       console.error('Failed to load dashboard stats', err);
     } finally {
@@ -118,87 +152,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     fetchDashboardData();
   }, []);
 
-  // 1. Opportunity Donut Data matching Screenshot 1
-  const opportunityData = [
-    { name: 'New', value: 44, color: '#10b981' }, // Green
-    { name: 'Open', value: 47, color: '#6366f1' }, // Indigo
-    { name: 'All', value: 64, color: '#38bdf8' }, // Sky Blue
-    { name: 'Missing', value: 47, color: '#f97316' }, // Orange
-    { name: 'Qualified', value: 15, color: '#d946ef' }, // Magenta
-  ];
-  const totalOpportunities = opportunityData.reduce((acc, curr) => acc + curr.value, 0);
-
-  // 2. Call Performance Horizontal Bar Data matching Screenshot 2
-  const callPerformanceData = [
-    {
-      category: 'Calls',
-      inbound: 39,
-      connected: 44,
-      siteVisit: 44,
-      followUp: 38,
-      missed: 1,
-      totalCalls: 99,
-    },
-    {
-      category: 'Problem',
-      inbound: 6,
-      connected: 6,
-      siteVisit: 6,
-      followUp: 3,
-      missed: 0,
-      totalCalls: 14,
-    },
-  ];
-
-  // 3. Property Inventory Lifecycle Column Data matching Screenshot 2
-  const propertyLifecycleData = [
-    {
-      stage: 'New & Assign Property',
-      primary: 460,
-      verified: 184,
-      expired: 38,
-    },
-    {
-      stage: 'Verified & Live Property',
-      primary: 138,
-      verified: 23,
-      expired: 8,
-    },
-    {
-      stage: 'Expired Properties',
-      primary: 4,
-      verified: 2,
-      expired: 1,
-    },
-    {
-      stage: 'Deleted Properties',
-      primary: 28,
-      verified: 9,
-      expired: 4,
-    },
-    {
-      stage: 'Sold Properties',
-      primary: 42,
-      verified: 8,
-      expired: 2,
-    },
-  ];
-
-  // 4. Executive Leaderboard Data
-  const leaderboardData = [
-    { rank: 1, name: 'Ramesh Sharma', role: 'Sales Manager', calls: 142, visits: 28, deals: 8, rate: '86%' },
-    { rank: 2, name: 'Sunita Verma', role: 'Senior Telecaller', calls: 188, visits: 19, deals: 6, rate: '79%' },
-    { rank: 3, name: 'Vikas Choudhary', role: 'Field Executive', calls: 94, visits: 34, deals: 5, rate: '74%' },
-    { rank: 4, name: 'Pooja Jangid', role: 'Verification Officer', calls: 110, visits: 22, deals: 4, rate: '68%' },
-  ];
-
-  // 5. Live Inbound & SLA Activity Stream Data
-  const liveActivities = [
-    { id: 1, text: 'New Inbound Inquiry for 3 BHK Villa in Jagatpura', source: 'Website Form', time: '2 mins ago', badge: 'Fresh Lead', alert: false },
-    { id: 2, text: 'Lead OM-2026-0042 untouched for 2h 45m (Approaching 3h SLA)', source: 'SLA Escalation', time: '12 mins ago', badge: 'SLA Warning', alert: true },
-    { id: 3, text: 'Physical site verification completed for Royal Heritage Mansarovar', source: '7-Step Hub', time: '24 mins ago', badge: 'Verified', alert: false },
-    { id: 4, text: 'Channel Partner "Shree Ram Realty" added 2 buyer inquiries', source: 'Franchise', time: '41 mins ago', badge: 'Partner Sync', alert: false },
-  ];
+  const totalOpportunities = opportunityData.reduce((acc, curr) => acc + (curr.value || 0), 0);
 
   return (
     <div className="space-y-8 animate-fade-in">
@@ -433,7 +387,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         </div>
       </div>
 
-      {/* 3. RECHARTS ANALYTICS: OPPORTUNITY DONUT + CALL HORIZONTAL BARS + PROPERTY LIFECYCLE */}
+      {/* 3. RECHARTS ANALYTICS: OPPORTUNITY DONUT + CALL HORIZONTAL BARS (Sales / Leads roles only) */}
+      {hasSalesView && (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* CHART 1: OPPORTUNITY DONUT CHART (Screenshot 1) */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm flex flex-col justify-between">
@@ -548,10 +503,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
           <div className="flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
             <span>Telephonic qualification tracking & customer satisfaction score</span>
-            <span className="font-semibold text-emerald-600 dark:text-emerald-400">98.4% Resolution Rate</span>
+            <span className="font-semibold text-emerald-600 dark:text-emerald-400">Live CRM Tracking</span>
           </div>
         </div>
       </div>
+      )}
 
       {/* CHART 3: PROPERTY INVENTORY LIFECYCLE (Screenshot 2) */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-sm">
@@ -604,150 +560,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         </div>
       </div>
 
-      {/* 4. EXECUTIVE ADDITIONS: LEADERBOARD & LIVE SLA ACTIVITY STREAM */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* LEADERBOARD (2 Columns) */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm lg:col-span-2 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Award className="w-4 h-4 text-amber-500" />
-              <span>Top Real Estate Executives & Telecallers</span>
-            </h3>
-            <span className="text-[11px] font-bold text-slate-400">This Month</span>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="p-3">Rank</th>
-                  <th className="p-3">Executive</th>
-                  <th className="p-3 text-center">Calls</th>
-                  <th className="p-3 text-center">Site Visits</th>
-                  <th className="p-3 text-center">Won Deals</th>
-                  <th className="p-3 text-right">Win Rate</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {leaderboardData.map((item) => (
-                  <tr key={item.rank} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                    <td className="p-3">
-                      <span
-                        className={`inline-flex items-center justify-center w-6 h-6 rounded-full font-bold text-xs ${
-                          item.rank === 1
-                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                            : item.rank === 2
-                            ? 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200'
-                            : 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300'
-                        }`}
-                      >
-                        #{item.rank}
-                      </span>
-                    </td>
-                    <td className="p-3 font-semibold text-slate-900 dark:text-white">
-                      <div>{item.name}</div>
-                      <div className="text-[10px] text-slate-400 font-normal">{item.role}</div>
-                    </td>
-                    <td className="p-3 text-center font-mono font-bold text-slate-700 dark:text-slate-300">
-                      {item.calls}
-                    </td>
-                    <td className="p-3 text-center font-mono font-bold text-blue-600 dark:text-blue-400">
-                      {item.visits}
-                    </td>
-                    <td className="p-3 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                      {item.deals}
-                    </td>
-                    <td className="p-3 text-right">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
-                        {item.rate}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* LIVE INBOUND ACTIVITY STREAM (1 Column) */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-4 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Activity className="w-4 h-4 text-emerald-500" />
-                <span>Live Activity Stream</span>
-              </h3>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            </div>
-
-            <div className="space-y-3.5 mt-3">
-              {liveActivities.map((act) => (
-                <div key={act.id} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800/80 space-y-1">
-                  <div className="flex items-center justify-between text-[10px]">
-                    <span
-                      className={`font-bold px-2 py-0.2 rounded-full ${
-                        act.alert
-                          ? 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300'
-                          : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
-                      }`}
-                    >
-                      {act.badge}
-                    </span>
-                    <span className="text-slate-400">{act.time}</span>
-                  </div>
-                  <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 leading-snug">
-                    {act.text}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <button
-            onClick={() => navigate('/leads')}
-            className="w-full mt-2 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-all text-center"
-          >
-            Open Full Activity Ledger &rarr;
-          </button>
-        </div>
-      </div>
-
-      {/* 5. JAIPUR LOCALITY DEMAND HOTSPOTS */}
+      {/* 4. LIVE SLA & ACTIVITY STREAM */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <MapPin className="w-4 h-4 text-rose-500" />
-            <span>Jaipur Locality Demand Heatmap & Hotspots</span>
+            <Activity className="w-4 h-4 text-emerald-500" />
+            <span>Live Activity Stream</span>
           </h3>
-          <span className="text-xs text-slate-400">Buyer Inquiry Volume</span>
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-1">
-            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase">Vaishali Nagar</div>
-            <div className="text-lg font-black text-rose-600 dark:text-rose-400">94% Demand</div>
-            <div className="text-[10px] text-slate-400">114 Inquiries</div>
-          </div>
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-1">
-            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase">Mansarovar</div>
-            <div className="text-lg font-black text-emerald-600 dark:text-emerald-400">88% Demand</div>
-            <div className="text-[10px] text-slate-400">96 Inquiries</div>
-          </div>
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-1">
-            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase">Jagatpura</div>
-            <div className="text-lg font-black text-blue-600 dark:text-blue-400">82% Demand</div>
-            <div className="text-[10px] text-slate-400">84 Inquiries</div>
-          </div>
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-1">
-            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase">Ajmer Road</div>
-            <div className="text-lg font-black text-amber-600 dark:text-amber-400">76% Demand</div>
-            <div className="text-[10px] text-slate-400">62 Inquiries</div>
-          </div>
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-1">
-            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase">Tonk Road</div>
-            <div className="text-lg font-black text-purple-600 dark:text-purple-400">71% Demand</div>
-            <div className="text-[10px] text-slate-400">54 Inquiries</div>
-          </div>
+        <div className="space-y-3">
+          {liveActivities.length === 0 ? (
+            <p className="text-xs text-slate-400 py-4 text-center">No recent CRM activities recorded yet.</p>
+          ) : (
+            liveActivities.map((act) => (
+              <div key={act.id} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800/80 space-y-1">
+                <div className="flex items-center justify-between text-[10px]">
+                  <span
+                    className={`font-bold px-2 py-0.5 rounded-full ${
+                      act.alert
+                        ? 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300'
+                        : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                    }`}
+                  >
+                    {act.badge}
+                  </span>
+                  <span className="text-slate-400">{act.time}</span>
+                </div>
+                <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 leading-snug">
+                  {act.text}
+                </p>
+              </div>
+            ))
+          )}
         </div>
       </div>
 

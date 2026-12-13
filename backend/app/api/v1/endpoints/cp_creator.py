@@ -82,6 +82,25 @@ async def _resolve_partner_for_actor(db: AsyncSession, actor: Employee) -> Chann
             )
         )
     ).scalar_one_or_none()
+    if not cp and (actor.mobile or actor.email):
+        conds = []
+        if actor.mobile:
+            conds.append(ChannelPartner.mobile == actor.mobile)
+        if actor.email:
+            conds.append(ChannelPartner.email == actor.email)
+        if conds:
+            from sqlalchemy import or_
+            cp = (
+                await db.execute(
+                    select(ChannelPartner).where(
+                        or_(*conds),
+                        ChannelPartner.deleted_at.is_(None),
+                    )
+                )
+            ).scalar_one_or_none()
+            if cp and not cp.employee_id:
+                cp.employee_id = actor.employee_id
+                await db.commit()
     if not cp:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

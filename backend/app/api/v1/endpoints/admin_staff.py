@@ -8,6 +8,7 @@ from sqlalchemy import select, or_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.rbac import require_permission
 from app.models.identity import Employee, Role, WebsiteUser
 from app.models.leads import Lead
 from app.models.properties import TblProperty
@@ -333,13 +334,20 @@ async def delete_role(
     "/admin/roles/{code}/permissions",
     response_model=RoleResponse,
     status_code=status.HTTP_200_OK,
-    summary="Update granular module permissions for a role",
+    summary="Update granular module permissions for a role (SuperAdmin only)",
 )
 async def update_role_permissions(
     code: str,
     payload: UpdatePermissionsRequest,
     db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(get_current_employee),
 ) -> RoleResponse:
+    from app.core.rbac import is_super_admin
+    if not is_super_admin(actor):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: only SuperAdmin can modify role permissions.",
+        )
     role = await role_repo.get_by_code(db, code)
     if not role:
         raise HTTPException(
@@ -583,6 +591,40 @@ async def delete_staff(
         "status": "success",
         "message": f"Staff member '{emp.name}' ({emp.employee_id}) soft-deleted successfully.",
         "deleted_at": emp.deleted_at.isoformat() if emp.deleted_at else datetime.now(timezone.utc).isoformat(),
+    }
+
+
+class StaffPasswordResetRequest(BaseModel):
+    new_password: str = Field(..., min_length=6, max_length=128, description="New password for staff account")
+
+
+@router.post(
+    "/admin/staff/{employee_id}/reset-password",
+    status_code=status.HTTP_200_OK,
+    summary="Admin password reset for a staff member",
+)
+async def reset_staff_password(
+    employee_id: str,
+    payload: StaffPasswordResetRequest,
+    db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(require_permission("staff", "create_staff")),
+) -> Dict[str, Any]:
+    from app.core.passwords import hash_password
+
+    emp = await staff_repo.get_by_emp_id(db, employee_id.strip())
+    if not emp:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Staff member '{employee_id}' not found.",
+        )
+
+    emp.password_hash = hash_password(payload.new_password)
+    emp.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    return {
+        "status": "success",
+        "employee_id": emp.employee_id,
+        "message": f"Password reset successfully for {emp.name} ({emp.employee_id}).",
     }
 
 

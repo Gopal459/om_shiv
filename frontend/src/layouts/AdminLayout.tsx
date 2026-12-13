@@ -42,6 +42,7 @@ export type AdminTab =
   | 'PROPIRA_USERS'
   | 'PAGES'
   | 'FRANCHISE'
+  | 'CP_PORTAL'
   | 'SETTINGS'
   | 'DYNAMIC_MASTERS'
   | 'VERIFICATION'
@@ -259,6 +260,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         { label: 'Franchise Outlets', path: '/franchise?type=outlets' },
         { label: 'Website Requests', path: '/franchise?type=requests' },
       ],
+    },
+    {
+      id: 'CP_PORTAL',
+      path: '/cp-portal',
+      label: 'CP Self-Service',
+      icon: Handshake,
     },
     {
       id: 'AI_AGENTS',

@@ -37,6 +37,9 @@ MIGRATION_STEPS = [
     "app.db.migrations.0027_website_users_profile_wishlist_alerts",
     "app.db.migrations.0028_website_user_notification_prefs",
     "app.db.migrations.0029_tbl_website_faqs",
+    "app.db.migrations.0030_teams_and_assignment_rules",
+    "app.db.migrations.0031_sync_default_role_permissions",
+    "app.db.migrations.0032_assignment_rule_budget_and_fallback",
 ]
 
 

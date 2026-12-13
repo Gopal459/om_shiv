@@ -248,3 +248,43 @@ class TblLead(Base):
     modified_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
 
 
+class AssignmentRule(Base):
+    """Configurable lead auto-assignment rule (by lead_type, city, locality, source, customer_type)."""
+    __tablename__ = "assignment_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    priority: Mapped[int] = mapped_column(Integer, default=100, nullable=False, index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    # Matching criteria (NULL/empty = wildcard match)
+    lead_type: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)  # BUY, RENT, PG, SELL
+    city: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    locality: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+    source: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    customer_type: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    budget_min: Mapped[Optional[float]] = mapped_column(Numeric(14, 2), nullable=True)
+    budget_max: Mapped[Optional[float]] = mapped_column(Numeric(14, 2), nullable=True)
+
+    # Target assignment strategy
+    target_type: Mapped[str] = mapped_column(String(32), default="ROLE_ROUND_ROBIN", nullable=False)  # EMPLOYEE | TEAM | ROLE_ROUND_ROBIN | CP
+    target_employee_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    target_team_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    target_role_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    target_cp_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    fallback_employee_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    round_robin_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+
