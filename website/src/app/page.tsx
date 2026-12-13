@@ -6,39 +6,29 @@ import { HeroSearch } from '@/components/HeroSearch';
 import { CategoryGrid } from '@/components/CategoryGrid';
 import { TrendingProjectsCarousel } from '@/components/TrendingProjectsCarousel';
 import { PropertyCarouselSection } from '@/components/PropertyCarouselSection';
-import { RecentlyViewedSection } from '@/components/RecentlyViewedSection';
+import { TrustStrip } from '@/components/TrustStrip';
 import { FacilitiesSection } from '@/components/FacilitiesSection';
-import { WhyChooseSection } from '@/components/WhyChooseSection';
-import { TestimonialsSection } from '@/components/TestimonialsSection';
-import { BlogsSection } from '@/components/BlogsSection';
 import { CtaBanner } from '@/components/CtaBanner';
-import {
-  fetchPublicBlogs,
-  fetchPublicProjects,
-  fetchPublicProperties,
-  fetchPublicTestimonials,
-} from '@/lib/api';
+import { fetchPublicProjects, fetchPublicProperties } from '@/lib/api';
 import { DUMMY_FEATURED_PROPERTIES, DUMMY_LATEST_PROPERTIES } from '@/data/dummyData';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: "Propira.com — Find, Buy, Rent & Invest Properties in Alwar",
+  title: 'Propira.com — Find, Buy, Rent & Invest Properties in Alwar',
   description:
     "Alwar's Trusted Property Platform. Explore verified villas, 2/3 BHK flats, residential plots, commercial shops, and trending projects in Alwar, Tapukara, RIICO & Neemrana.",
 };
 
 export default async function HomePage() {
-  const [projects, featuredProps, latestProps, testimonials, blogs] = await Promise.all([
+  const [projects, featuredProps, latestProps] = await Promise.all([
     fetchPublicProjects(),
     fetchPublicProperties({ featured: true, sort: 'newest', limit: 15 }),
     fetchPublicProperties({ sort: 'newest', limit: 15 }),
-    fetchPublicTestimonials(),
-    fetchPublicBlogs(5),
   ]);
 
   const featuredList = featuredProps.length > 0 ? featuredProps : DUMMY_FEATURED_PROPERTIES;
-  const latestList = latestProps.length > 0 ? latestProps : DUMMY_LATEST_PROPERTIES;
+  const newInAlwarList = latestProps.length > 0 ? latestProps : DUMMY_LATEST_PROPERTIES;
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -63,30 +53,41 @@ export default async function HomePage() {
       />
       <Navbar />
       <main className="flex-1 bg-white">
+        {/* 1. Hero with search */}
         <HeroSearch />
+
+        {/* 2. 8 category tiles */}
         <CategoryGrid />
-        <TrendingProjectsCarousel projects={projects} />
-        
+
+        {/* 3. New in Alwar */}
         <PropertyCarouselSection
-          titlePrefix="Latest Properties"
-          titleHighlight=""
+          titlePrefix="New in"
+          titleHighlight="Alwar"
           viewAllLabel="View All"
           viewAllHref="/properties?sort=newest"
-          properties={latestList}
+          properties={newInAlwarList}
         />
+
+        {/* 4. Featured Properties */}
         <PropertyCarouselSection
-          titlePrefix="Featured Properties"
-          titleHighlight=""
+          titlePrefix="Featured"
+          titleHighlight="Properties"
           viewAllLabel="View All"
           viewAllHref="/properties/featured"
           properties={featuredList}
         />
-        <RecentlyViewedSection limit={6} title="Recently Viewed Properties" />
-        <FacilitiesSection />
-        <WhyChooseSection />
-        <TestimonialsSection testimonials={testimonials} />
-        <BlogsSection blogs={blogs} />
+
+        {/* 4. Projects */}
+        <TrendingProjectsCarousel projects={projects} />
+
+        {/* 5. Trust strip */}
+        <TrustStrip />
+
+        {/* 6. Post property banner */}
         <CtaBanner />
+
+        {/* 7. Facilities for Property */}
+        <FacilitiesSection />
       </main>
       <Footer />
     </>

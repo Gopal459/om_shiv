@@ -13,17 +13,26 @@ import {
   Layers,
   MapPin,
   Maximize2,
+  MessageCircle,
+  Phone,
   ShieldCheck,
   Sparkles,
   Tag,
+  UserRound,
 } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { InquiryForm } from '@/components/InquiryForm';
+import { PropertyCard } from '@/components/PropertyCard';
 import { PropertyImageSlider } from '@/components/PropertyImageSlider';
 import { VerificationBadge } from '@/components/VerificationBadge';
 import { RecordRecentlyViewed } from '@/components/RecordRecentlyViewed';
-import { fetchPublicLocalityRates, fetchPublicPropertyBySlug, formatInrPrice } from '@/lib/api';
+import {
+  fetchPublicLocalityRates,
+  fetchPublicPropertiesPaged,
+  fetchPublicPropertyBySlug,
+  formatInrPrice,
+} from '@/lib/api';
 
 export const dynamic = 'force-dynamic';
 
@@ -156,11 +165,28 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
   }
 
   const colonyName = prop.sublocality_address || (prop.location || '').split(',')[0] || '';
-  const localityRates =
+  const [localityRates, similarRes] = await Promise.all([
     prop.property_type === 2 && colonyName
-      ? await fetchPublicLocalityRates(colonyName)
-      : [];
+      ? fetchPublicLocalityRates(colonyName)
+      : Promise.resolve([]),
+    fetchPublicPropertiesPaged({
+      property_type: prop.property_type,
+      looking_type: prop.looking_type,
+      limit: 4,
+      offset: 0,
+    }).catch(() => ({ items: [], total: 0 })),
+  ]);
   const colonyRate = localityRates[0] || null;
+  const similarProperties = (similarRes.items || [])
+    .filter((p) => p.property_id !== prop.property_id)
+    .slice(0, 3);
+  const ownerRoleLabel =
+    (prop.source_type && SOURCE_LABELS[prop.source_type]) || 'Property Owner';
+  const mapQuery =
+    prop.location_lat && prop.location_long
+      ? `${prop.location_lat},${prop.location_long}`
+      : `${prop.location || 'Alwar'}, Rajasthan, India`;
+  const mapEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&z=14&output=embed`;
 
   const parseAmenities = (raw?: string | null): string[] => {
     if (!raw) return [];
@@ -487,37 +513,84 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                     </div>
                   </div>
 
-                  {/* Overview */}
+                  {/* 3. Owner Card with Contact */}
+                  <div className="mt-5 p-4 rounded-2xl border border-slate-200 bg-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-11 h-11 rounded-full bg-[#CE0000]/10 text-[#CE0000] flex items-center justify-center shrink-0">
+                        <UserRound className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-extrabold text-slate-900">
+                            {ownerRoleLabel}
+                          </span>
+                          {prop.verified_status === 1 && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200">
+                              <ShieldCheck className="w-3 h-3" />
+                              Verified
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 mt-0.5 truncate">
+                          {prop.hide_owner_phone
+                            ? 'Phone number protected — connect directly via Propira'
+                            : 'Available for site visit & direct price discussion'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href="#inquiry-form"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold shadow-sm transition-colors"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        Contact {ownerRoleLabel.split(' ')[0]}
+                      </a>
+                      <a
+                        href={`https://wa.me/919929000000?text=${encodeURIComponent(
+                          `Hi, I am interested in ${prop.project_name || prop.title} (${prop.propertyid_no}) on Propira.`
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#1fb857] text-white text-xs font-extrabold shadow-sm transition-colors"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        WhatsApp
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* 4. About */}
                   <div className="mt-6">
-                    <h2 className="text-base font-extrabold text-slate-900">Property Overview</h2>
+                    <h2 className="text-base font-extrabold text-slate-900">About This Property</h2>
                     <p className="mt-2 text-sm text-slate-600 leading-relaxed whitespace-pre-line">
                       {prop.description ||
                         `Well-located ${prop.title} in ${prop.location || 'Alwar'} with verified title documents and immediate site visit availability through Propira.com.`}
                     </p>
                   </div>
 
-                  {/* Complete Property Details / Specifications */}
+                  {/* 5. Specifications as a 2-column grid */}
                   {specRows.length > 0 && (
                     <div className="mt-6 pt-6 border-t border-slate-100">
                       <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
                         <Building2 className="w-4 h-4 text-[#CE0000]" />
-                        Property Specifications &amp; Details
+                        Property Specifications
                       </h2>
-                      <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5">
                         {specRows.map((row) => (
                           <div
                             key={row.label}
-                            className="p-3 rounded-xl bg-[#F7F7F8] border border-slate-200/60"
+                            className="flex items-center justify-between gap-3 py-2 border-b border-slate-100 text-xs"
                           >
-                            <div className="text-[11px] font-medium text-slate-500">{row.label}</div>
-                            <div className="text-xs font-bold text-slate-900 mt-0.5">{row.value}</div>
+                            <dt className="font-medium text-slate-500">{row.label}</dt>
+                            <dd className="font-bold text-slate-900 text-right">{row.value}</dd>
                           </div>
                         ))}
-                      </div>
+                      </dl>
                     </div>
                   )}
 
-                  {/* Amenities */}
+                  {/* 6. Amenities */}
                   {amenitiesList.length > 0 && (
                     <div className="mt-6 pt-6 border-t border-slate-100">
                       <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
@@ -559,6 +632,32 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                     </div>
                   )}
 
+                  {/* 7. Map */}
+                  <div className="mt-6 pt-6 border-t border-slate-100 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                        <MapPin className="w-4 h-4 text-[#CE0000]" />
+                        Location Map
+                      </h2>
+                      <a
+                        href={`https://maps.google.com/?q=${encodeURIComponent(mapQuery)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-bold text-[#CE0000] hover:underline"
+                      >
+                        Open in Google Maps →
+                      </a>
+                    </div>
+                    <div className="rounded-2xl overflow-hidden border border-slate-200 h-64 bg-slate-100">
+                      <iframe
+                        title={`Map of ${prop.project_name || prop.title}`}
+                        src={mapEmbedUrl}
+                        loading="lazy"
+                        className="w-full h-full border-0"
+                      />
+                    </div>
+                  </div>
+
                   {/* Listed Date */}
                   {prop.created_date && (
                     <div className="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
@@ -588,8 +687,55 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
               />
             </div>
           </div>
+
+          {/* 8. Similar Properties */}
+          {similarProperties.length > 0 && (
+            <section className="pt-4 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xl font-extrabold text-slate-900">
+                  Similar Properties in Alwar
+                </h2>
+                <Link
+                  href="/properties"
+                  className="text-xs font-bold text-[#CE0000] hover:underline"
+                >
+                  View All →
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {similarProperties.map((sp) => (
+                  <PropertyCard key={sp.property_id} property={sp} />
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </main>
+
+      {/* Sticky Contact Bar (Mobile & Tablet) */}
+      <div className="fixed bottom-12 md:bottom-0 left-0 right-0 z-30 lg:hidden bg-white/95 backdrop-blur border-t border-slate-200 px-4 py-2.5 flex items-center justify-between gap-3 shadow-[0_-4px_16px_rgba(15,23,42,0.08)]">
+        <div className="min-w-0">
+          <div className="text-sm font-extrabold text-[#CE0000] truncate">
+            {formatInrPrice(prop.expected_price)}
+            {prop.priceSuffix ? (
+              <span className="text-[11px] font-medium text-slate-500 ml-1">{prop.priceSuffix}</span>
+            ) : null}
+          </div>
+          <div className="text-[11px] text-slate-500 truncate">
+            {ownerRoleLabel} • {prop.location || 'Alwar'}
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <a
+            href="#inquiry-form"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold shadow-sm"
+          >
+            <Phone className="w-3.5 h-3.5" />
+            Contact
+          </a>
+        </div>
+      </div>
+
       <Footer />
     </>
   );

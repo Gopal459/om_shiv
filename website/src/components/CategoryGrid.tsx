@@ -8,6 +8,7 @@ import {
   Landmark,
   MapPinned,
   Store,
+  Trees,
 } from 'lucide-react';
 
 const CATEGORIES = [
@@ -53,12 +54,18 @@ const CATEGORIES = [
     icon: Factory,
     color: 'text-[#CE0000]',
   },
+  {
+    label: 'Agricultural Land',
+    href: '/properties/agricultural-land',
+    icon: Trees,
+    color: 'text-[#E11D2E]',
+  },
 ];
 
 export const CategoryGrid: React.FC = () => {
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 -mt-4 relative z-10">
-      <div className="flex overflow-x-auto scrollbar-hide gap-2.5 pb-1 sm:pb-0 sm:grid sm:grid-cols-4 lg:grid-cols-7 sm:gap-3">
+      <div className="flex overflow-x-auto scrollbar-hide gap-2.5 pb-1 sm:pb-0 sm:grid sm:grid-cols-4 lg:grid-cols-8 sm:gap-3">
         {CATEGORIES.map((cat) => {
           const Icon = cat.icon;
           return (
