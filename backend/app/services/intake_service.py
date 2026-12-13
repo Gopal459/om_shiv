@@ -192,6 +192,8 @@ class IntakeService:
             if candidate_property == incoming_property:
                 existing_lead = candidate
                 break
+        if existing_lead is None and recent_leads:
+            existing_lead = recent_leads[0]
 
         if existing_lead:
             # Refresh the existing request with the latest submitted details.

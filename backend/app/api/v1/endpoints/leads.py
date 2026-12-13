@@ -576,13 +576,21 @@ async def create_manual_lead(
     ).scalar_one_or_none()
 
     is_dup = bool(existing_modern or existing_tbl)
-    if is_dup and not payload.allow_duplicate:
+    if is_dup:
         dup_id = (
             existing_modern.lead_id
             if existing_modern
             else (existing_tbl.lead_unique_id or f"LEAD-{existing_tbl.leads_id}")
         )
         first_owner = existing_modern.assigned_to if existing_modern else None
+        first_owner_name = None
+        if first_owner:
+            owner_row = (
+                await db.execute(
+                    select(Employee.name).where(Employee.employee_id == first_owner)
+                )
+            ).scalar_one_or_none()
+            first_owner_name = owner_row or first_owner
         if existing_modern:
             db.add(
                 LeadActivity(
@@ -591,17 +599,21 @@ async def create_manual_lead(
                     outcome="Attached to First Owner",
                     note=(
                         f"Duplicate submission by {actor.employee_id} for {payload.contact_name} "
-                        f"({payload.indv_property_address or 'general requirement'}). Attached to first owner {first_owner or 'Unassigned'}."
+                        f"({payload.indv_property_address or 'general requirement'}). "
+                        f"Attached to first owner {first_owner_name or 'Unassigned'}."
                     ),
                     logged_by=actor_id,
                     performed_by=actor_id,
                 )
             )
             await db.commit()
-        owner_msg = f" (assigned to {first_owner})" if first_owner else ""
+        owner_msg = f" ({first_owner_name})" if first_owner_name else ""
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Duplicate lead: mobile {norm_mobile} already exists as {dup_id}{owner_msg}. Repeat inquiry attached to the first owner.",
+            detail=(
+                f"This customer already exists with another owner{owner_msg}. "
+                f"Mobile {norm_mobile} is already registered as {dup_id}; repeat inquiry attached to the first owner."
+            ),
         )
 
     if not assigned_emp:

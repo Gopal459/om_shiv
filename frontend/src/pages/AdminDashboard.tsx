@@ -172,7 +172,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     fetchDashboardData();
   }, []);
 
-  const totalOpportunities = opportunityData.reduce((acc, curr) => acc + (curr.value || 0), 0);
+  const totalOpportunities = opportunityData
+    .filter((curr) => curr.name !== 'All')
+    .reduce((acc, curr) => acc + (curr.value || 0), 0);
 
   return (
     <div className="space-y-8 animate-fade-in">

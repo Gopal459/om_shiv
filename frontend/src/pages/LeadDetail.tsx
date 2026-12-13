@@ -59,6 +59,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [accessDenied, setAccessDenied] = useState(false);
   const [success, setSuccess] = useState('');
   const [copiedId, setCopiedId] = useState(false);
   const [copiedMessage, setCopiedMessage] = useState(false);
@@ -151,6 +152,8 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
   const fetchLead = async (isSilent = false) => {
     if (!isSilent) setLoading(true);
     else setRefreshing(true);
+    setAccessDenied(false);
+    setError('');
     try {
       const token = localStorage.getItem('access_token');
       const res = await fetch(`/v1/leads/${leadId}`, {
@@ -194,6 +197,9 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
         } catch {
           // Non-blocking AI panel enrichment
         }
+      } else if (res.status === 403) {
+        setAccessDenied(true);
+        setError("You don't have access to this lead");
       } else {
         setError('Lead profile not found in database');
       }
@@ -426,8 +432,14 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
       <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4 max-w-md mx-auto my-12 shadow-sm font-sans">
         <AlertCircle className="w-12 h-12 text-rose-500 mx-auto" />
         <div className="space-y-1">
-          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Lead Record Not Found</h3>
-          <p className="text-xs text-slate-500">The lead dossier #{leadId} does not exist or has been archived.</p>
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+            {accessDenied ? "You don't have access to this lead" : 'Lead Record Not Found'}
+          </h3>
+          <p className="text-xs text-slate-500">
+            {accessDenied
+              ? 'This lead is outside your assigned scope.'
+              : `The lead dossier #${leadId} does not exist or has been archived.`}
+          </p>
         </div>
         <button
           onClick={onBack}
@@ -517,36 +529,49 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
       </div>
 
       {/* MOBILE QUICK ACTIONS (360px+ above-the-fold touch targets) */}
-      <div className="md:hidden sticky top-0 z-20 grid grid-cols-4 gap-2 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-2 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-        <button
-          type="button"
-          onClick={() => openActionModal('CALL')}
-          className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-emerald-600 text-white text-[11px] font-bold px-2 py-1.5"
-        >
-          Call / Log
-        </button>
-        <button
-          type="button"
-          onClick={() => openActionModal('STATUS')}
-          className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-indigo-600 text-white text-[11px] font-bold px-2 py-1.5"
-        >
-          Stage
-        </button>
-        <button
-          type="button"
-          onClick={() => openActionModal('ASSIGN')}
-          className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-amber-600 text-white text-[11px] font-bold px-2 py-1.5"
-        >
-          Reassign
-        </button>
-        <button
-          type="button"
-          onClick={() => openActionModal('FOLLOWUP')}
-          className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-slate-800 dark:bg-slate-700 text-white text-[11px] font-bold px-2 py-1.5"
-        >
-          Follow-up
-        </button>
-      </div>
+      {(hasPermission(getStoredUser(), 'leads', 'call_log') ||
+        hasPermission(getStoredUser(), 'leads', 'edit_stage') ||
+        hasPermission(getStoredUser(), 'leads', 'reassign') ||
+        hasPermission(getStoredUser(), 'leads', 'follow_up')) && (
+        <div className="md:hidden sticky top-0 z-20 grid grid-cols-4 gap-2 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-2 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          {hasPermission(getStoredUser(), 'leads', 'call_log') && (
+            <button
+              type="button"
+              onClick={() => openActionModal('CALL')}
+              className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-emerald-600 text-white text-[11px] font-bold px-2 py-1.5"
+            >
+              Call / Log
+            </button>
+          )}
+          {hasPermission(getStoredUser(), 'leads', 'edit_stage') && (
+            <button
+              type="button"
+              onClick={() => openActionModal('STATUS')}
+              className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-indigo-600 text-white text-[11px] font-bold px-2 py-1.5"
+            >
+              Stage
+            </button>
+          )}
+          {hasPermission(getStoredUser(), 'leads', 'reassign') && (
+            <button
+              type="button"
+              onClick={() => openActionModal('ASSIGN')}
+              className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-amber-600 text-white text-[11px] font-bold px-2 py-1.5"
+            >
+              Reassign
+            </button>
+          )}
+          {hasPermission(getStoredUser(), 'leads', 'follow_up') && (
+            <button
+              type="button"
+              onClick={() => openActionModal('FOLLOWUP')}
+              className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-slate-800 dark:bg-slate-700 text-white text-[11px] font-bold px-2 py-1.5"
+            >
+              Follow-up
+            </button>
+          )}
+        </div>
+      )}
 
       {/* 1-TAP WHATSAPP TEMPLATES (hidden if phone is masked) */}
       {!lead?.mobile_masked && lead?.mobile && (

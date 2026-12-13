@@ -1,9 +1,11 @@
 import csv
 import io
 import logging
-from typing import Dict, Any, Optional
+import time
+from collections import defaultdict
+from typing import Dict, Any, List, Optional
 from datetime import timedelta
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +26,38 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 bearer_scheme = HTTPBearer(auto_error=False)
+
+# In-memory sliding-window login rate limiter: max 5 failed attempts per 5 minutes per (ip, username)
+_LOGIN_WINDOW_SECONDS = 300
+_LOGIN_MAX_ATTEMPTS = 5
+_FAILED_LOGIN_ATTEMPTS: Dict[str, List[float]] = defaultdict(list)
+
+
+def _login_rate_key(request: Request, username: str) -> str:
+    ip = request.client.host if request.client else "unknown"
+    return f"{ip}:{(username or '').strip().lower()}"
+
+
+def _check_login_rate_limit(key: str) -> None:
+    now = time.monotonic()
+    recent = [ts for ts in _FAILED_LOGIN_ATTEMPTS.get(key, []) if now - ts < _LOGIN_WINDOW_SECONDS]
+    _FAILED_LOGIN_ATTEMPTS[key] = recent
+    if len(recent) >= _LOGIN_MAX_ATTEMPTS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts. Please wait 5 minutes before trying again.",
+        )
+
+
+def _record_failed_login(key: str) -> None:
+    now = time.monotonic()
+    recent = [ts for ts in _FAILED_LOGIN_ATTEMPTS.get(key, []) if now - ts < _LOGIN_WINDOW_SECONDS]
+    recent.append(now)
+    _FAILED_LOGIN_ATTEMPTS[key] = recent
+
+
+def _clear_failed_login(key: str) -> None:
+    _FAILED_LOGIN_ATTEMPTS.pop(key, None)
 
 
 class AdminLoginRequest(BaseModel):
@@ -56,12 +90,17 @@ class AdminLoginResponse(BaseModel):
 )
 async def admin_login(
     payload: AdminLoginRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> AdminLoginResponse:
+    rate_key = _login_rate_key(request, payload.username)
+    _check_login_rate_limit(rate_key)
+
     # Query Employee by username (case-insensitive), email, or employee_id via Repository
     employee = await staff_repo.get_by_username_or_email(db, payload.username)
 
     if not employee:
+        _record_failed_login(rate_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password",
@@ -74,10 +113,13 @@ async def admin_login(
         )
 
     if not employee.password_hash or not verify_password(payload.password, employee.password_hash):
+        _record_failed_login(rate_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password",
         )
+
+    _clear_failed_login(rate_key)
 
     role_code = employee.role.code if employee.role else "STAFF"
     permissions = employee.role.permissions if employee.role else {}
