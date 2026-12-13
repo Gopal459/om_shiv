@@ -145,12 +145,12 @@ function getAmenitiesForPropType(propId: string): string[] {
 }
 
 const inputCls =
-  'w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25 focus:border-[#CE0000]';
+  'w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25 focus:border-[#D7191F]';
 
 const Label: React.FC<{ text: string; required?: boolean }> = ({ text, required }) => (
   <label className="block text-xs font-bold text-slate-700 mb-1.5">
     {text}
-    {required && <span className="text-[#E11D2E] ml-0.5">*</span>}
+    {required && <span className="text-[#D7191F] ml-0.5">*</span>}
   </label>
 );
 
@@ -1085,7 +1085,7 @@ export const PostPropertyWizard: React.FC<{
                     }}
                     className={`inline-flex items-center gap-1.5 whitespace-nowrap ${
                       active
-                        ? 'text-[#CE0000]'
+                        ? 'text-[#D7191F]'
                         : done
                           ? 'text-emerald-700 cursor-pointer'
                           : 'text-slate-400'
@@ -1094,7 +1094,7 @@ export const PostPropertyWizard: React.FC<{
                     <span
                       className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-extrabold ${
                         active
-                          ? 'bg-[#CE0000] text-white'
+                          ? 'bg-[#D7191F] text-white'
                           : done
                             ? 'bg-emerald-600 text-white'
                             : 'bg-slate-200 text-slate-600'
@@ -1111,7 +1111,7 @@ export const PostPropertyWizard: React.FC<{
               <button
                 type="button"
                 onClick={clearDraft}
-                className="shrink-0 text-[10px] font-bold text-slate-400 hover:text-[#CE0000] cursor-pointer whitespace-nowrap"
+                className="shrink-0 text-[10px] font-bold text-slate-400 hover:text-[#D7191F] cursor-pointer whitespace-nowrap"
               >
                 {draftCode ? `Draft saved (${draftCode})` : 'Draft saved'} • Clear
               </button>
@@ -1119,7 +1119,7 @@ export const PostPropertyWizard: React.FC<{
           </div>
           <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-[#CE0000] to-[#E11D2E] rounded-full transition-all duration-300"
+              className="h-full bg-gradient-to-r from-[#D7191F] to-[#D7191F] rounded-full transition-all duration-300"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -1133,7 +1133,7 @@ export const PostPropertyWizard: React.FC<{
                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                     : completeness.score >= 55
                       ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                      : 'bg-red-50 text-[#CE0000] border border-red-200'
+                      : 'bg-red-50 text-[#D7191F] border border-red-200'
                 }`}
               >
                 {completeness.score}%
@@ -1159,7 +1159,7 @@ export const PostPropertyWizard: React.FC<{
           <div className="lg:col-span-8 space-y-5">
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
-                Post Your Property <span className="text-[#CE0000]">Here</span>
+                Post Your Property <span className="text-[#D7191F]">Here</span>
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Step 1 of 3 — Basic purpose and property category (or use AI Fill)
@@ -1167,8 +1167,8 @@ export const PostPropertyWizard: React.FC<{
             </div>
 
             {/* AI Auto-Fill Bar */}
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#CE0000]/5 via-amber-50/60 to-white border border-[#CE0000]/20 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#CE0000]">
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#D7191F]/5 via-amber-50/60 to-white border border-[#D7191F]/20 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#D7191F]">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>AI Auto-Fill (1 line likhein, form khud bhar jayega)</span>
               </div>
@@ -1184,7 +1184,7 @@ export const PostPropertyWizard: React.FC<{
                     }
                   }}
                   placeholder='e.g. "150 gaj residential plot Tijara Road Alwar 45 lakh 30 ft road boundary wall"'
-                  className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#CE0000]"
+                  className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#D7191F]"
                 />
                 <button
                   type="button"
@@ -1211,8 +1211,8 @@ export const PostPropertyWizard: React.FC<{
                     onClick={() => setPurpose(opt.id)}
                     className={`px-5 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
                       purpose === opt.id
-                        ? 'bg-[#E11D2E] text-white shadow-md scale-[1.02]'
-                        : 'bg-slate-100 text-slate-700 hover:bg-[#CE0000]/10 hover:text-[#CE0000]'
+                        ? 'bg-[#D7191F] text-white shadow-md scale-[1.02]'
+                        : 'bg-slate-100 text-slate-700 hover:bg-[#D7191F]/10 hover:text-[#D7191F]'
                     }`}
                   >
                     {opt.label}
@@ -1233,8 +1233,8 @@ export const PostPropertyWizard: React.FC<{
                         onClick={() => handleCategoryChange(cat.id)}
                         className={`px-5 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
                           category === cat.id
-                            ? 'bg-[#E11D2E] text-white shadow-md scale-[1.02]'
-                            : 'bg-slate-100 text-slate-700 hover:bg-[#CE0000]/10 hover:text-[#CE0000]'
+                            ? 'bg-[#D7191F] text-white shadow-md scale-[1.02]'
+                            : 'bg-slate-100 text-slate-700 hover:bg-[#D7191F]/10 hover:text-[#D7191F]'
                         }`}
                       >
                         {cat.label}
@@ -1253,8 +1253,8 @@ export const PostPropertyWizard: React.FC<{
                         onClick={() => handlePropTypeChange(pt.id)}
                         className={`px-5 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
                           currentPropId === pt.id
-                            ? 'bg-[#E11D2E] text-white shadow-md scale-[1.02]'
-                            : 'bg-slate-100 text-slate-700 hover:bg-[#CE0000]/10 hover:text-[#CE0000]'
+                            ? 'bg-[#D7191F] text-white shadow-md scale-[1.02]'
+                            : 'bg-slate-100 text-slate-700 hover:bg-[#D7191F]/10 hover:text-[#D7191F]'
                         }`}
                       >
                         {pt.label}
@@ -1274,8 +1274,8 @@ export const PostPropertyWizard: React.FC<{
                           onClick={() => setSubCategory(sc)}
                           className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
                             subCategory === sc
-                              ? 'bg-[#E11D2E] text-white shadow-md scale-[1.02]'
-                              : 'bg-slate-100 text-slate-700 hover:bg-[#CE0000]/10 hover:text-[#CE0000]'
+                              ? 'bg-[#D7191F] text-white shadow-md scale-[1.02]'
+                              : 'bg-slate-100 text-slate-700 hover:bg-[#D7191F]/10 hover:text-[#D7191F]'
                           }`}
                         >
                           {sc}
@@ -1293,7 +1293,7 @@ export const PostPropertyWizard: React.FC<{
                   type="checkbox"
                   checked={isExclusive}
                   onChange={(e) => setIsExclusive(e.target.checked)}
-                  className="w-4 h-4 accent-[#E11D2E] rounded"
+                  className="w-4 h-4 accent-[#D7191F] rounded"
                 />
                 <span>
                   I am posting this property <strong>&apos;exclusively&apos;</strong> on Propira.com
@@ -1305,11 +1305,11 @@ export const PostPropertyWizard: React.FC<{
                   type="checkbox"
                   checked={agreeTerms}
                   onChange={(e) => setAgreeTerms(e.target.checked)}
-                  className="w-4 h-4 accent-[#E11D2E] rounded"
+                  className="w-4 h-4 accent-[#D7191F] rounded"
                 />
                 <span>
                   I agree to <strong>Propira.com</strong> T&amp;C, Privacy Policy &amp; Cookie Policy{' '}
-                  <span className="text-[#E11D2E]">*</span>
+                  <span className="text-[#D7191F]">*</span>
                 </span>
               </label>
 
@@ -1318,11 +1318,11 @@ export const PostPropertyWizard: React.FC<{
                   type="checkbox"
                   checked={whatsappConsent}
                   onChange={(e) => setWhatsappConsent(e.target.checked)}
-                  className="w-4 h-4 accent-[#E11D2E] rounded"
+                  className="w-4 h-4 accent-[#D7191F] rounded"
                 />
                 <span className="inline-flex items-center gap-1">
                   I want to receive responses on{' '}
-                  <MessageCircle className="w-3.5 h-3.5 text-[#CE0000]" />
+                  <MessageCircle className="w-3.5 h-3.5 text-[#D7191F]" />
                   <strong>WhatsApp</strong>
                 </span>
               </label>
@@ -1332,7 +1332,7 @@ export const PostPropertyWizard: React.FC<{
                   type="checkbox"
                   checked={hideOwnerPhone}
                   onChange={(e) => setHideOwnerPhone(e.target.checked)}
-                  className="w-4 h-4 accent-[#E11D2E] rounded"
+                  className="w-4 h-4 accent-[#D7191F] rounded"
                 />
                 <span>
                   Hide my phone number on public listing (receive enquiries via Propira only)
@@ -1353,7 +1353,7 @@ export const PostPropertyWizard: React.FC<{
                       onClick={() => setSourceType(s.id)}
                       className={`px-3.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
                         sourceType === s.id
-                          ? 'bg-[#CE0000] border-[#CE0000] text-white'
+                          ? 'bg-[#D7191F] border-[#D7191F] text-white'
                           : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
                       }`}
                     >
@@ -1413,22 +1413,22 @@ export const PostPropertyWizard: React.FC<{
             </div>
 
             {error && (
-              <p className="text-xs font-semibold text-[#E11D2E] bg-red-50 p-3 rounded-xl">
+              <p className="text-xs font-semibold text-[#D7191F] bg-red-50 p-3 rounded-xl">
                 {error}
               </p>
             )}
 
-            <div className="grid grid-cols-2 gap-2.5 w-full">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full">
               <button
                 type="button"
                 disabled={submitting}
                 onClick={handleStep1QuickSubmit}
-                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs sm:text-sm font-bold shadow-sm hover:shadow transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                className="btn-primary w-full shadow-sm whitespace-nowrap"
               >
                 {submitting ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                 ) : (
-                  <Send className="w-3.5 h-3.5 shrink-0" />
+                  <Send className="w-4 h-4 shrink-0" />
                 )}
                 <span>{submitting ? 'Submitting...' : 'Quick post'}</span>
               </button>
@@ -1436,7 +1436,7 @@ export const PostPropertyWizard: React.FC<{
                 type="button"
                 disabled={submitting}
                 onClick={handleStep1Continue}
-                className="w-full inline-flex items-center justify-center py-2.5 px-3 rounded-xl border border-[#CE0000] text-[#CE0000] hover:bg-[#CE0000] hover:text-white text-xs sm:text-sm font-bold transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                className="btn-secondary w-full whitespace-nowrap"
               >
                 Add More Details →
               </button>
@@ -1448,18 +1448,18 @@ export const PostPropertyWizard: React.FC<{
               <ellipse cx="110" cy="245" rx="65" ry="10" fill="#CBD5E1" opacity="0.5" />
               <rect x="85" y="155" width="22" height="82" rx="8" fill="#1E1E1E" />
               <rect x="113" y="155" width="22" height="82" rx="8" fill="#1E1E1E" />
-              <rect x="75" y="88" width="70" height="75" rx="16" fill="#E11D2E" />
-              <polygon points="110,92 100,118 110,128 120,118" fill="#CE0000" />
+              <rect x="75" y="88" width="70" height="75" rx="16" fill="#D7191F" />
+              <polygon points="110,92 100,118 110,128 120,118" fill="#D7191F" />
               <circle cx="110" cy="54" r="24" fill="#FDE68A" />
               <path d="M88 48 Q110 20 132 48" fill="#334155" />
-              <rect x="142" y="102" width="46" height="60" rx="6" fill="#ffffff" stroke="#CE0000" strokeWidth="3" />
-              <rect x="149" y="112" width="32" height="14" rx="3" fill="#E11D2E" opacity="0.85" />
+              <rect x="142" y="102" width="46" height="60" rx="6" fill="#ffffff" stroke="#D7191F" strokeWidth="3" />
+              <rect x="149" y="112" width="32" height="14" rx="3" fill="#D7191F" opacity="0.85" />
               <rect x="149" y="132" width="32" height="6" rx="2" fill="#CBD5E1" />
               <rect x="149" y="143" width="22" height="6" rx="2" fill="#CBD5E1" />
             </svg>
-            <div className="text-xs font-extrabold text-[#CE0000]">Propira Verified Listing</div>
+            <div className="text-xs font-extrabold text-[#D7191F]">Propira Listing Review</div>
             <p className="text-[11px] text-slate-500">
-              Exclusive listings get 3x faster buyer &amp; tenant responses across Alwar.
+              Listings are reviewed within 24 hours for faster buyer &amp; tenant responses across Alwar.
             </p>
           </div>
         </div>
@@ -1471,14 +1471,14 @@ export const PostPropertyWizard: React.FC<{
           <button
             type="button"
             onClick={() => setStep('step1')}
-            className="inline-flex items-center gap-1 text-xs font-bold text-[#CE0000] hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-bold text-[#D7191F] hover:underline cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to Property Purpose
           </button>
           <div>
             <h2 className="text-xl font-extrabold text-slate-900">
-              Verify Your Mobile on <span className="text-[#E11D2E]">WhatsApp</span>
+              Verify Your Mobile on <span className="text-[#D7191F]">WhatsApp</span>
             </h2>
             <p className="text-xs text-slate-500 mt-1">
               Quick 1-time verification to save your property and create your owner account.
@@ -1514,11 +1514,11 @@ export const PostPropertyWizard: React.FC<{
                   />
                 </div>
               </div>
-              {error && <p className="text-xs text-[#E11D2E] font-semibold">{error}</p>}
+              {error && <p className="text-xs text-[#D7191F] font-semibold">{error}</p>}
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-extrabold cursor-pointer"
+                className="w-full py-3 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-sm font-extrabold cursor-pointer"
               >
                 {submitting ? 'Sending OTP...' : 'Send OTP on WhatsApp'}
               </button>
@@ -1526,7 +1526,7 @@ export const PostPropertyWizard: React.FC<{
           ) : (
             <form onSubmit={handleVerifyGuestOtp} className="space-y-3.5">
               {devOtpHint && (
-                <div className="p-3 rounded-xl bg-[#F7F7F8] border border-[#CE0000]/20 text-xs text-[#CE0000] font-semibold">
+                <div className="p-3 rounded-xl bg-[#F7F7F8] border border-[#D7191F]/20 text-xs text-[#D7191F] font-semibold">
                   Test OTP: <span className="font-extrabold tracking-widest">{devOtpHint}</span>
                 </div>
               )}
@@ -1542,11 +1542,11 @@ export const PostPropertyWizard: React.FC<{
                   className="w-full px-4 py-3 text-center text-base font-extrabold tracking-[0.35em] border border-slate-200 rounded-xl"
                 />
               </div>
-              {error && <p className="text-xs text-[#E11D2E] font-semibold">{error}</p>}
+              {error && <p className="text-xs text-[#D7191F] font-semibold">{error}</p>}
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-sm font-extrabold cursor-pointer"
+                className="w-full py-3 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-sm font-extrabold cursor-pointer"
               >
                 {submitting
                   ? 'Verifying...'
@@ -1564,14 +1564,14 @@ export const PostPropertyWizard: React.FC<{
         <div className="space-y-6 animate-fade-up">
           <div className="border-b border-slate-100 pb-3.5 sm:pb-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-[#CE0000] uppercase tracking-wide">
-                <Sparkles className="w-3.5 h-3.5 text-[#E11D2E] shrink-0" />
+              <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-[#D7191F] uppercase tracking-wide">
+                <Sparkles className="w-3.5 h-3.5 text-[#D7191F] shrink-0" />
                 <span>Step 2 of 3 — Location &amp; Details</span>
               </span>
               <button
                 type="button"
                 onClick={() => setStep('step1')}
-                className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#CE0000]/10 hover:bg-[#CE0000]/15 text-[11px] sm:text-xs font-bold text-[#CE0000] cursor-pointer transition-colors"
+                className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#D7191F]/10 hover:bg-[#D7191F]/15 text-[11px] sm:text-xs font-bold text-[#D7191F] cursor-pointer transition-colors"
               >
                 Change Type
               </button>
@@ -2004,7 +2004,7 @@ export const PostPropertyWizard: React.FC<{
             <div>
               <Label text="Locality / Sector" required />
               <div className="relative">
-                <MapPin className="w-4 h-4 text-[#E11D2E] absolute left-3.5 top-3" />
+                <MapPin className="w-4 h-4 text-[#D7191F] absolute left-3.5 top-3" />
                 <input
                   type="text"
                   required
@@ -2163,7 +2163,7 @@ export const PostPropertyWizard: React.FC<{
           </div>
 
           {error && (
-            <p className="text-xs font-semibold text-[#E11D2E] bg-red-50 p-3 rounded-xl">{error}</p>
+            <p className="text-xs font-semibold text-[#D7191F] bg-red-50 p-3 rounded-xl">{error}</p>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -2181,7 +2181,7 @@ export const PostPropertyWizard: React.FC<{
             <button
               type="button"
               onClick={handleStep2Next}
-              className="inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs sm:text-sm font-extrabold shadow-md cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs sm:text-sm font-extrabold shadow-md cursor-pointer"
             >
               Next: Photos &amp; Price →
             </button>
@@ -2194,8 +2194,8 @@ export const PostPropertyWizard: React.FC<{
         <form onSubmit={handleFinalSubmit} className="space-y-6 animate-fade-up">
           <div className="border-b border-slate-100 pb-3.5 sm:pb-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-[#CE0000] uppercase tracking-wide">
-                <Sparkles className="w-3.5 h-3.5 text-[#E11D2E] shrink-0" />
+              <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold text-[#D7191F] uppercase tracking-wide">
+                <Sparkles className="w-3.5 h-3.5 text-[#D7191F] shrink-0" />
                 <span>Step 3 of 3 — Photos &amp; Price</span>
               </span>
               <button
@@ -2227,7 +2227,7 @@ export const PostPropertyWizard: React.FC<{
                 className={inputCls}
               />
               {Number(expectedPrice) > 0 && (
-                <div className="mt-1 text-[11px] font-bold text-[#CE0000]">
+                <div className="mt-1 text-[11px] font-bold text-[#D7191F]">
                   {formatInrPrice(Number(expectedPrice))}
                 </div>
               )}
@@ -2235,7 +2235,7 @@ export const PostPropertyWizard: React.FC<{
 
             <div>
               <Label text="Property Photos (Max 5)" />
-              <label className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-[#CE0000]/40 bg-[#F7F7F8] text-xs font-bold text-[#CE0000] cursor-pointer hover:bg-[#CE0000]/5">
+              <label className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-[#D7191F]/40 bg-[#F7F7F8] text-xs font-bold text-[#D7191F] cursor-pointer hover:bg-[#D7191F]/5">
                 {uploadingPhotos ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
@@ -2272,7 +2272,7 @@ export const PostPropertyWizard: React.FC<{
                     type="button"
                     onClick={() => removePhoto(i)}
                     aria-label="Remove photo"
-                    className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[#E11D2E] hover:bg-[#B80000] text-white flex items-center justify-center shadow-md cursor-pointer transition-transform hover:scale-110"
+                    className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[#D7191F] hover:bg-[#B51419] text-white flex items-center justify-center shadow-md cursor-pointer transition-transform hover:scale-110"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -2298,8 +2298,8 @@ export const PostPropertyWizard: React.FC<{
                       onClick={() => toggleAmenity(am)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
                         checked
-                          ? 'bg-[#CE0000] text-white border-[#CE0000]'
-                          : 'bg-[#F7F7F8] text-slate-700 border-slate-200 hover:border-[#CE0000]/40'
+                          ? 'bg-[#D7191F] text-white border-[#D7191F]'
+                          : 'bg-[#F7F7F8] text-slate-700 border-slate-200 hover:border-[#D7191F]/40'
                       }`}
                     >
                       {checked ? '✓ ' : '+ '}
@@ -2323,14 +2323,14 @@ export const PostPropertyWizard: React.FC<{
           </div>
 
           {error && (
-            <p className="text-xs font-semibold text-[#E11D2E] bg-red-50 p-3 rounded-xl">{error}</p>
+            <p className="text-xs font-semibold text-[#D7191F] bg-red-50 p-3 rounded-xl">{error}</p>
           )}
 
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center justify-center gap-2 px-8 py-3 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-extrabold shadow-md cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-8 py-3 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-sm font-extrabold shadow-md cursor-pointer"
             >
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               {submitting
@@ -2357,14 +2357,14 @@ export const PostPropertyWizard: React.FC<{
       {/* Done */}
       {step === 'done' && (
         <div className="py-10 text-center space-y-4 animate-fade-up">
-          <div className="w-16 h-16 rounded-full bg-[#CE0000]/10 text-[#CE0000] flex items-center justify-center mx-auto">
-            <CheckCircle2 className="w-9 h-9 text-[#E11D2E]" />
+          <div className="w-16 h-16 rounded-full bg-[#D7191F]/10 text-[#D7191F] flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-9 h-9 text-[#D7191F]" />
           </div>
           <h2 className="text-2xl font-extrabold text-slate-900">
             Property Submitted Successfully!
           </h2>
           {submittedCode && (
-            <span className="inline-block px-4 py-1 rounded-full bg-[#F7F7F8] border border-[#CE0000]/20 text-xs font-extrabold text-[#CE0000]">
+            <span className="inline-block px-4 py-1 rounded-full bg-[#F7F7F8] border border-[#D7191F]/20 text-xs font-extrabold text-[#D7191F]">
               Reference ID: {submittedCode}
             </span>
           )}
@@ -2380,7 +2380,7 @@ export const PostPropertyWizard: React.FC<{
                     ? 'text-emerald-700'
                     : completeness.score >= 55
                       ? 'text-amber-700'
-                      : 'text-[#CE0000]'
+                      : 'text-[#D7191F]'
                 }
               >
                 {completeness.score}%
@@ -2393,7 +2393,7 @@ export const PostPropertyWizard: React.FC<{
                     ? 'bg-emerald-500'
                     : completeness.score >= 55
                       ? 'bg-amber-500'
-                      : 'bg-[#CE0000]'
+                      : 'bg-[#D7191F]'
                 }`}
                 style={{ width: `${completeness.score}%` }}
               />
@@ -2409,7 +2409,7 @@ export const PostPropertyWizard: React.FC<{
               <button
                 type="button"
                 onClick={onViewMyProperties}
-                className="px-5 py-2.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-bold shadow-sm cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-bold shadow-sm cursor-pointer"
               >
                 View My Properties →
               </button>
@@ -2434,7 +2434,7 @@ export const PostPropertyWizard: React.FC<{
                 setError(null);
                 setStep('step1');
               }}
-              className="px-5 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-bold cursor-pointer"
             >
               Post Another Property
             </button>

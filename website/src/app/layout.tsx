@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Inter, Plus_Jakarta_Sans } from 'next/font/google';
+import { Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { WishlistProvider } from '@/context/WishlistContext';
 import { PropertyActivityProvider } from '@/context/PropertyActivityContext';
@@ -14,12 +14,7 @@ import { CookieConsentBanner } from '@/components/CookieConsentBanner';
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
   variable: '--font-plus-jakarta',
-  weight: ['400', '500', '600', '700', '800'],
-});
-
-const inter = Inter({
-  subsets: ['latin'],
-  variable: '--font-inter',
+  weight: ['400', '600', '700'],
 });
 
 export const metadata: Metadata = {
@@ -66,7 +61,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${plusJakarta.variable} ${inter.variable}`}>
+    <html lang="en" className={plusJakarta.variable}>
       <body className="antialiased min-h-screen flex flex-col bg-white text-slate-900 pb-12 md:pb-0">
         <AuthProvider>
           <WishlistProvider>

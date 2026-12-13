@@ -44,10 +44,10 @@ export default function DisclaimerPage() {
       fallbackContent={
         <>
       {/* Important Callout */}
-      <div className="rounded-2xl border border-[#CE0000]/25 bg-[#FFF5F5] p-5 flex items-start gap-3.5">
-        <AlertTriangle className="w-5 h-5 text-[#CE0000] shrink-0 mt-0.5" />
+      <div className="rounded-2xl border border-[#D7191F]/25 bg-[#FFF5F5] p-5 flex items-start gap-3.5">
+        <AlertTriangle className="w-5 h-5 text-[#D7191F] shrink-0 mt-0.5" />
         <div className="text-sm text-slate-800">
-          <strong className="text-[#CE0000]">Important:</strong> Always verify a property&apos;s
+          <strong className="text-[#D7191F]">Important:</strong> Always verify a property&apos;s
           title, documents and approvals independently before paying any money. Pay only to the bank
           account of <strong>Propira Global Private Limited</strong> against a proper invoice.
           Propira does not accept cash, and Propira staff will never ask for your OTP or password.
@@ -215,7 +215,7 @@ export default function DisclaimerPage() {
           Brokers, channel partners, referral partners and franchise partners are independent
           businesses. Propira is responsible only for what it agrees to in writing. Please confirm a
           person&apos;s association with Propira by writing to{' '}
-          <a href="mailto:support@propira.com" className="font-bold text-[#CE0000] hover:underline">
+          <a href="mailto:support@propira.com" className="font-bold text-[#D7191F] hover:underline">
             support@propira.com
           </a>{' '}
           before dealing with them.
@@ -235,7 +235,7 @@ export default function DisclaimerPage() {
         <p>
           Propira will never ask you to pay money to a personal bank account, UPI ID or wallet, or in
           cash. If anyone asks you to do so in Propira&apos;s name, do not pay, and report it to{' '}
-          <a href="mailto:grievance@propira.com" className="font-bold text-[#CE0000] hover:underline">
+          <a href="mailto:grievance@propira.com" className="font-bold text-[#D7191F] hover:underline">
             grievance@propira.com
           </a>
           .
@@ -247,11 +247,11 @@ export default function DisclaimerPage() {
         <p>
           Propira&apos;s liability, and the resolution of any dispute, including the exclusive
           jurisdiction of the courts at <strong>Alwar, Rajasthan</strong>, are governed by our{' '}
-          <Link href="/terms-of-use" className="font-bold text-[#CE0000] hover:underline">
+          <Link href="/terms-of-use" className="font-bold text-[#D7191F] hover:underline">
             Terms of Use
           </Link>
           . This Disclaimer forms part of, and should be read with, our Terms of Use and{' '}
-          <Link href="/privacy-policy" className="font-bold text-[#CE0000] hover:underline">
+          <Link href="/privacy-policy" className="font-bold text-[#D7191F] hover:underline">
             Privacy Policy
           </Link>
           .
@@ -262,17 +262,17 @@ export default function DisclaimerPage() {
         <h2 className="text-lg font-extrabold text-slate-900">14. Contact</h2>
         <p>
           Questions or complaints: <strong>Grievance Officer</strong>,{' '}
-          <a href="mailto:grievance@propira.com" className="font-bold text-[#CE0000] hover:underline">
+          <a href="mailto:grievance@propira.com" className="font-bold text-[#D7191F] hover:underline">
             grievance@propira.com
           </a>{' '}
           (details at{' '}
-          <Link href="/grievance" className="font-bold text-[#CE0000] hover:underline">
+          <Link href="/grievance" className="font-bold text-[#D7191F] hover:underline">
             www.propira.com/grievance
           </Link>
           )
           <br />
           General enquiries:{' '}
-          <a href="mailto:support@propira.com" className="font-bold text-[#CE0000] hover:underline">
+          <a href="mailto:support@propira.com" className="font-bold text-[#D7191F] hover:underline">
             support@propira.com
           </a>
         </p>

@@ -64,11 +64,11 @@ export default function TermsOfUsePage() {
         <p>
           <strong>1.3</strong> By accessing or using the Platform, creating an account, or listing a
           property, you agree to these Terms, our{' '}
-          <Link href="/privacy-policy" className="font-bold text-[#CE0000] hover:underline">
+          <Link href="/privacy-policy" className="font-bold text-[#D7191F] hover:underline">
             Privacy Policy
           </Link>{' '}
           and our{' '}
-          <Link href="/disclaimer" className="font-bold text-[#CE0000] hover:underline">
+          <Link href="/disclaimer" className="font-bold text-[#D7191F] hover:underline">
             Disclaimer
           </Link>
           . If you do not agree, please do not use the Platform.
@@ -107,7 +107,7 @@ export default function TermsOfUsePage() {
         </p>
         <p>
           <strong>3.3</strong> Tell us immediately at{' '}
-          <a href="mailto:grievance@propira.com" className="font-bold text-[#CE0000] hover:underline">
+          <a href="mailto:grievance@propira.com" className="font-bold text-[#D7191F] hover:underline">
             grievance@propira.com
           </a>{' '}
           if you suspect unauthorised use of your account.
@@ -275,7 +275,7 @@ export default function TermsOfUsePage() {
           </strong>{' '}
           We send promotional calls and messages only if you have given separate marketing consent,
           as described in our{' '}
-          <Link href="/privacy-policy" className="font-bold text-[#CE0000] hover:underline">
+          <Link href="/privacy-policy" className="font-bold text-[#D7191F] hover:underline">
             Privacy Policy
           </Link>
           . You can withdraw it at any time by replying &quot;STOP&quot; or writing to us.
@@ -374,7 +374,7 @@ export default function TermsOfUsePage() {
         </p>
         <p>
           <strong>13.3</strong> Please also read our{' '}
-          <Link href="/disclaimer" className="font-bold text-[#CE0000] hover:underline">
+          <Link href="/disclaimer" className="font-bold text-[#D7191F] hover:underline">
             Disclaimer
           </Link>
           .
@@ -426,11 +426,11 @@ export default function TermsOfUsePage() {
         <p>
           <strong>17.1</strong> For any complaint about the Platform, a listing, content or our
           services, contact our <strong>Grievance Officer</strong> at{' '}
-          <a href="mailto:grievance@propira.com" className="font-bold text-[#CE0000] hover:underline">
+          <a href="mailto:grievance@propira.com" className="font-bold text-[#D7191F] hover:underline">
             grievance@propira.com
           </a>
           . The name and contact details of our current Grievance Officer are published at{' '}
-          <Link href="/grievance" className="font-bold text-[#CE0000] hover:underline">
+          <Link href="/grievance" className="font-bold text-[#D7191F] hover:underline">
             www.propira.com/grievance
           </Link>
           .
@@ -504,7 +504,7 @@ export default function TermsOfUsePage() {
         <p>
           <strong>20.5 Notices.</strong> We may send notices to the email, mobile number or
           WhatsApp number linked to your account. Legal notices to Propira must be sent by email to{' '}
-          <a href="mailto:legal@propira.com" className="font-bold text-[#CE0000] hover:underline">
+          <a href="mailto:legal@propira.com" className="font-bold text-[#D7191F] hover:underline">
             legal@propira.com
           </a>{' '}
           and by post to the registered office of Propira Global Private Limited, as recorded with the
@@ -521,7 +521,7 @@ export default function TermsOfUsePage() {
           <strong>Propira Global Private Limited</strong>
           <br />
           Email:{' '}
-          <a href="mailto:support@propira.com" className="font-bold text-[#CE0000] hover:underline">
+          <a href="mailto:support@propira.com" className="font-bold text-[#D7191F] hover:underline">
             support@propira.com
           </a>
         </p>

@@ -58,7 +58,7 @@ export default function ServicesPage() {
                   id={srv.id}
                   className={`animate-fade-up ${delays[idx % 3]} group bg-white rounded-2xl border border-slate-200 p-6 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300`}
                 >
-                  <div className="w-12 h-12 rounded-xl bg-[#CE0000]/10 text-[#CE0000] group-hover:bg-[#CE0000] group-hover:text-white group-hover:scale-110 transition-all duration-300 flex items-center justify-center mb-4">
+                  <div className="w-12 h-12 rounded-xl bg-[#D7191F]/10 text-[#D7191F] group-hover:bg-[#D7191F] group-hover:text-white group-hover:scale-110 transition-all duration-300 flex items-center justify-center mb-4">
                     <Icon className="w-6 h-6" />
                   </div>
                   <h2 className="text-lg font-extrabold text-slate-900">{srv.title}</h2>

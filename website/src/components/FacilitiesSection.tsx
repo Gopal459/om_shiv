@@ -32,9 +32,9 @@ interface FacilityItem {
 }
 
 const ICON_MAP: Record<string, { icon: React.ComponentType<{ className?: string }>; color: string; bg: string }> = {
-  'file-signature': { icon: FileSignature, color: 'text-[#CE0000]', bg: 'bg-indigo-50' },
+  'file-signature': { icon: FileSignature, color: 'text-[#D7191F]', bg: 'bg-red-50' },
   compass: { icon: Compass, color: 'text-amber-600', bg: 'bg-amber-50' },
-  ruler: { icon: Ruler, color: 'text-[#E11D2E]', bg: 'bg-rose-50' },
+  ruler: { icon: Ruler, color: 'text-[#D7191F]', bg: 'bg-rose-50' },
   palette: { icon: Palette, color: 'text-purple-600', bg: 'bg-purple-50' },
   'hard-hat': { icon: HardHat, color: 'text-amber-700', bg: 'bg-yellow-50' },
   zap: { icon: Zap, color: 'text-orange-600', bg: 'bg-orange-50' },
@@ -49,8 +49,8 @@ const FACILITIES: FacilityItem[] = [
     id: 'rent-agreement',
     label: 'Rent Agreement',
     icon: FileSignature,
-    iconColor: 'text-[#CE0000]',
-    bgTint: 'bg-indigo-50',
+    iconColor: 'text-[#D7191F]',
+    bgTint: 'bg-red-50',
   },
   {
     id: 'vastu-expert',
@@ -63,7 +63,7 @@ const FACILITIES: FacilityItem[] = [
     id: 'architects',
     label: 'Architects',
     icon: Ruler,
-    iconColor: 'text-[#E11D2E]',
+    iconColor: 'text-[#D7191F]',
     bgTint: 'bg-rose-50',
   },
   {
@@ -159,6 +159,7 @@ export const FacilitiesSection: React.FC = () => {
     }
   }, [user, name, mobile]);
   const [submitting, setSubmitting] = useState(false);
+  const [failedImgIds, setFailedImgIds] = useState<Record<string, boolean>>({});
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -210,7 +211,7 @@ export const FacilitiesSection: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
         <div className="mb-5">
           <h2 className="text-2xl font-extrabold text-slate-900">
-            Facilities for <span className="text-[#CE0000]">Property</span>
+            Facilities for <span className="text-[#D7191F]">Property</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Trusted home, legal, and construction professionals in Alwar
@@ -223,7 +224,7 @@ export const FacilitiesSection: React.FC = () => {
             type="button"
             onClick={() => scrollByAmount(-1)}
             aria-label="Previous facility"
-            className="hidden sm:flex absolute -left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#CE0000] hover:scale-105 active:scale-95 transition-all cursor-pointer"
+            className="hidden sm:flex absolute -left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#D7191F] hover:scale-105 active:scale-95 transition-all cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -243,18 +244,27 @@ export const FacilitiesSection: React.FC = () => {
                     setSelected(item);
                     setStatusMsg(null);
                   }}
-                  className="snap-start shrink-0 w-[132px] sm:w-[144px] group bg-white rounded-2xl border border-slate-200/80 hover:border-[#CE0000]/40 p-4 flex flex-col items-center text-center shadow-sm hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer"
+                  className="snap-start shrink-0 w-[132px] sm:w-[144px] group bg-white rounded-2xl border border-slate-200/80 hover:border-[#D7191F]/40 p-4 flex flex-col items-center text-center shadow-sm hover:shadow-lg hover:-translate-y-1.5 transition-all duration-300 cursor-pointer"
                 >
                   <div
                     className={`w-14 h-14 rounded-2xl ${item.bgTint} flex items-center justify-center mb-3 group-hover:scale-110 transition-transform duration-300 overflow-hidden`}
                   >
-                    {item.imageUrl ? (
-                      <img src={item.imageUrl} alt={item.label} loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                    {item.imageUrl && !failedImgIds[item.id] ? (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.label}
+                        loading="lazy"
+                        decoding="async"
+                        onError={() =>
+                          setFailedImgIds((prev) => ({ ...prev, [item.id]: true }))
+                        }
+                        className="w-full h-full object-cover"
+                      />
                     ) : (
                       <Icon className={`w-7 h-7 ${item.iconColor}`} />
                     )}
                   </div>
-                  <span className="text-xs font-bold text-slate-800 group-hover:text-[#CE0000] leading-snug">
+                  <span className="text-xs font-bold text-slate-800 group-hover:text-[#D7191F] leading-snug">
                     {item.label}
                   </span>
                 </button>
@@ -267,7 +277,7 @@ export const FacilitiesSection: React.FC = () => {
             type="button"
             onClick={() => scrollByAmount(1)}
             aria-label="Next facility"
-            className="hidden sm:flex absolute -right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#CE0000] hover:scale-105 active:scale-95 transition-all cursor-pointer"
+            className="hidden sm:flex absolute -right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#D7191F] hover:scale-105 active:scale-95 transition-all cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -283,7 +293,7 @@ export const FacilitiesSection: React.FC = () => {
           }}
         >
           <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden animate-fade-up">
-            <div className="flex items-center justify-between px-6 py-4 bg-[#CE0000] text-white">
+            <div className="flex items-center justify-between px-6 py-4 bg-[#D7191F] text-white">
               <h3 className="text-base font-bold">Book {selected.label}</h3>
               <button
                 type="button"
@@ -306,7 +316,7 @@ export const FacilitiesSection: React.FC = () => {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Amit Sharma"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
                 />
               </div>
               <div>
@@ -317,7 +327,7 @@ export const FacilitiesSection: React.FC = () => {
                   value={mobile}
                   onChange={(e) => setMobile(e.target.value)}
                   placeholder="10-digit mobile"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
                 />
               </div>
               <div>
@@ -327,7 +337,7 @@ export const FacilitiesSection: React.FC = () => {
                   value={locality}
                   onChange={(e) => setLocality(e.target.value)}
                   placeholder="e.g. Scheme No. 8, Kala Kuan, Alwar"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
                 />
               </div>
               {errorMsg && (
@@ -350,7 +360,7 @@ export const FacilitiesSection: React.FC = () => {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-bold transition-colors disabled:opacity-60 cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-sm font-bold transition-colors disabled:opacity-60 cursor-pointer"
               >
                 {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 {submitting ? 'Submitting...' : `Request ${selected.label}`}

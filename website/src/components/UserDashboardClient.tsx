@@ -450,13 +450,13 @@ export const UserDashboardClient: React.FC = () => {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="self-start inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white text-[#1E1E1E] text-[10px] font-bold shadow hover:bg-indigo-50 transition-colors cursor-pointer mb-3"
+              className="self-start inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white text-[#1E1E1E] text-[10px] font-bold shadow hover:bg-red-50 transition-colors cursor-pointer mb-3"
             >
               <Camera className="w-3 h-3" />
               Upload Photo
             </button>
 
-            <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#E11D2E] to-[#CE0000] p-1 shadow-lg">
+            <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#D7191F] to-[#D7191F] p-1 shadow-lg">
               {user.avatarUrl ? (
                 <img
                   src={user.avatarUrl}
@@ -464,22 +464,22 @@ export const UserDashboardClient: React.FC = () => {
                   className="w-full h-full rounded-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full rounded-full bg-[#CE0000] flex items-center justify-center text-3xl font-extrabold text-white">
+                <div className="w-full h-full rounded-full bg-[#D7191F] flex items-center justify-center text-3xl font-extrabold text-white">
                   {user.name.charAt(0).toUpperCase()}
                 </div>
               )}
             </div>
 
             <h2 className="mt-3 text-base font-extrabold">{user.name}</h2>
-            <span className="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-indigo-100">
+            <span className="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-slate-200">
               {user.whatsapp_verified ? (
                 <>
-                  <MessageCircle className="w-3 h-3 text-[#25D366]" />
+                  <MessageCircle className="w-3 h-3 text-[#128C4A]" />
                   WhatsApp Verified
                 </>
               ) : (
                 <>
-                  <ShieldCheck className="w-3 h-3 text-[#E11D2E]" />
+                  <ShieldCheck className="w-3 h-3 text-[#D7191F]" />
                   {user.provider.toUpperCase()} Member
                 </>
               )}
@@ -530,8 +530,8 @@ export const UserDashboardClient: React.FC = () => {
                     isLastOdd ? 'col-span-2 sm:col-span-1' : ''
                   } ${
                     isActive
-                      ? 'bg-gradient-to-r from-[#CE0000] to-[#E11D2E] text-white shadow-md'
-                      : 'text-indigo-100/90 bg-white/5 lg:bg-transparent hover:bg-white/10 hover:text-white'
+                      ? 'bg-gradient-to-r from-[#D7191F] to-[#D7191F] text-white shadow-md'
+                      : 'text-slate-200/90 bg-white/5 lg:bg-transparent hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-1.5 lg:gap-3 min-w-0">
@@ -549,7 +549,7 @@ export const UserDashboardClient: React.FC = () => {
                     </span>
                   )}
                   {item.key === 'notifications' && unreadCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-[#E11D2E] text-white text-[10px] shrink-0">
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#D7191F] text-white text-[10px] shrink-0">
                       {unreadCount}
                     </span>
                   )}
@@ -562,7 +562,7 @@ export const UserDashboardClient: React.FC = () => {
                 logout();
                 router.push('/');
               }}
-              className="shrink-0 lg:w-full flex items-center gap-2 lg:gap-3 px-3.5 py-2 lg:px-4 lg:py-2.5 rounded-xl text-xs font-bold text-rose-200 hover:bg-[#E11D2E]/20 hover:text-white transition-all cursor-pointer lg:mt-2 whitespace-nowrap"
+              className="shrink-0 lg:w-full flex items-center gap-2 lg:gap-3 px-3.5 py-2 lg:px-4 lg:py-2.5 rounded-xl text-xs font-bold text-rose-200 hover:bg-[#D7191F]/20 hover:text-white transition-all cursor-pointer lg:mt-2 whitespace-nowrap"
             >
               <LogOut className="w-4 h-4 shrink-0" />
               Logout
@@ -576,7 +576,7 @@ export const UserDashboardClient: React.FC = () => {
             <>
               {/* Profile Header Card */}
               <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
-                <div className="bg-gradient-to-r from-[#1E1E1E] via-[#3A3A3A] to-[#CE0000] px-6 py-4 flex items-center justify-between text-white">
+                <div className="bg-gradient-to-r from-[#1E1E1E] via-[#3A3A3A] to-[#D7191F] px-6 py-4 flex items-center justify-between text-white">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4" />
                     <h1 className="text-base font-extrabold">Profile</h1>
@@ -676,7 +676,7 @@ export const UserDashboardClient: React.FC = () => {
                       <button
                         type="submit"
                         disabled={profileSaving}
-                        className="px-5 py-2 rounded-xl bg-[#CE0000] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                        className="px-5 py-2 rounded-xl bg-[#D7191F] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                       >
                         {profileSaving ? 'Saving...' : 'Save Profile'}
                       </button>
@@ -687,7 +687,7 @@ export const UserDashboardClient: React.FC = () => {
                     <div className="space-y-3">
                       <div className="flex items-center gap-2 flex-wrap">
                         <div className="text-lg font-extrabold text-slate-900">{user.name}</div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-red-50 text-[#CE0000] border border-red-200 text-[11px] font-bold">
+                        <span className="px-2.5 py-0.5 rounded-full bg-red-50 text-[#D7191F] border border-red-200 text-[11px] font-bold">
                           {roleUpper === 'OWNER'
                             ? 'Property Owner'
                             : roleUpper === 'AGENT'
@@ -700,28 +700,28 @@ export const UserDashboardClient: React.FC = () => {
                         </span>
                       </div>
                       <div className="flex items-center gap-2 text-slate-600">
-                        <Mail className="w-4 h-4 text-[#CE0000]" />
+                        <Mail className="w-4 h-4 text-[#D7191F]" />
                         <span>{user.email}</span>
                       </div>
                       <div className="flex items-center gap-2 text-slate-600">
-                        <Phone className="w-4 h-4 text-[#25D366]" />
+                        <Phone className="w-4 h-4 text-[#128C4A]" />
                         <span>{user.mobile ? `+91 ${user.mobile}` : 'Add Mobile Number'}</span>
                       </div>
                     </div>
                     <div className="space-y-3 sm:pt-8">
                       <div className="flex items-center gap-2 text-slate-600">
-                        <User className="w-4 h-4 text-[#CE0000]" />
+                        <User className="w-4 h-4 text-[#D7191F]" />
                         <span>{user.gender}</span>
                       </div>
                       <div className="flex items-center gap-2 text-slate-600">
-                        <MapPin className="w-4 h-4 text-[#E11D2E]" />
+                        <MapPin className="w-4 h-4 text-[#D7191F]" />
                         <span>{user.city}</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-4">
                         <button
                           type="button"
                           onClick={() => setActiveTab('password')}
-                          className="inline-flex items-center gap-1.5 text-[#E11D2E] font-bold hover:underline cursor-pointer"
+                          className="inline-flex items-center gap-1.5 text-[#D7191F] font-bold hover:underline cursor-pointer"
                         >
                           <KeyRound className="w-3.5 h-3.5" />
                           Change Password
@@ -785,86 +785,227 @@ export const UserDashboardClient: React.FC = () => {
                 )}
               </div>
 
-              {/* Dashboard Stats + Notifications Row */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                {/* 3 KPI Cards */}
-                <div className="lg:col-span-6 bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm animate-fade-up delay-75">
-                  <h2 className="text-base font-extrabold text-slate-900 mb-4">Dashboard</h2>
-                  <div className="grid grid-cols-3 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('my-properties')}
-                      className="p-4 rounded-2xl bg-[#F7F7F8] hover:bg-[#CE0000]/10 hover:-translate-y-1 transition-all text-center cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-5 h-5 text-emerald-600 mx-auto" />
-                      <div className="mt-2 text-xl font-extrabold text-slate-900">
-                        {Math.max(serverListings.length, myListings.length)}
-                      </div>
-                      <div className="text-[11px] font-semibold text-slate-500">
-                        Property Listed
-                      </div>
-                    </button>
+              {/* Hi Name + Profile Completeness + Live/Pending/Enquiries Status Cards + Post Property */}
+              {(() => {
+                const firstName = (user.name || 'User').split(' ')[0];
+                const profileFields = [
+                  Boolean(user.name && !user.name.startsWith('Propira User')),
+                  Boolean(user.mobile && user.mobile.length >= 10),
+                  Boolean(user.email),
+                  Boolean(user.city),
+                  Boolean(user.gender && user.gender !== 'Not Specified'),
+                  Boolean(user.user_role),
+                ];
+                const profilePct = Math.round(
+                  (profileFields.filter(Boolean).length / profileFields.length) * 100
+                );
+                const liveCount = serverListings.filter(
+                  (p) => p.verification_status === 'Live / Active'
+                ).length;
+                const pendingCount = serverListings.filter(
+                  (p) => p.verification_status !== 'Live / Active'
+                ).length;
 
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('requirement')}
-                      className="p-4 rounded-2xl bg-[#F7F7F8] hover:bg-[#CE0000]/10 hover:-translate-y-1 transition-all text-center cursor-pointer"
-                    >
-                      <Bell className="w-5 h-5 text-[#CE0000] mx-auto" />
-                      <div className="mt-2 text-xl font-extrabold text-slate-900">
-                        {myAlerts.length}
-                      </div>
-                      <div className="text-[11px] font-semibold text-slate-500">Set Alerts</div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('shortlisted')}
-                      className="p-4 rounded-2xl bg-[#F7F7F8] hover:bg-[#E11D2E]/10 hover:-translate-y-1 transition-all text-center cursor-pointer"
-                    >
-                      <Heart className="w-5 h-5 text-[#E11D2E] mx-auto" />
-                      <div className="mt-2 text-xl font-extrabold text-slate-900">
-                        {wishlistIds.length}
-                      </div>
-                      <div className="text-[11px] font-semibold text-slate-500">Shortlisted</div>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Notifications Preview */}
-                <div className="lg:col-span-6 bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm animate-fade-up delay-150">
-                  <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-base font-extrabold text-slate-900">Notifications</h2>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('notifications')}
-                      className="text-xs font-bold text-[#E11D2E] hover:underline cursor-pointer"
-                    >
-                      View All
-                    </button>
-                  </div>
-                  {notifications.length === 0 ? (
-                    <div className="p-6 rounded-2xl bg-[#F7F7F8] text-center text-xs text-slate-500">
-                      No Notifications Yet
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {notifications.slice(0, 3).map((n) => (
-                        <div
-                          key={n.id}
-                          className="p-3 rounded-xl bg-[#F7F7F8] border border-slate-100 flex items-start justify-between gap-2"
-                        >
-                          <div>
-                            <div className="text-xs font-bold text-slate-900">{n.title}</div>
-                            <div className="text-[11px] text-slate-600 mt-0.5">{n.desc}</div>
+                return (
+                  <>
+                    <div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-sm space-y-5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                          <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                            Hi {firstName}
+                          </h2>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Profile completeness: <strong className="text-slate-800">{profilePct}%</strong>
+                            {profilePct < 100 && (
+                              <>
+                                {' '}•{' '}
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingProfile(true)}
+                                  className="text-[#D7191F] font-semibold hover:underline cursor-pointer"
+                                >
+                                  Complete profile
+                                </button>
+                              </>
+                            )}
+                          </p>
+                          <div className="mt-2 w-48 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full bg-[#D7191F] rounded-full transition-all"
+                              style={{ width: `${profilePct}%` }}
+                            />
                           </div>
-                          <span className="text-[10px] text-slate-400 shrink-0">{n.time}</span>
                         </div>
-                      ))}
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTab('post-property')}
+                          className="btn-primary shrink-0"
+                        >
+                          <PenSquare className="w-4 h-4" />
+                          Post property
+                        </button>
+                      </div>
+
+                      {/* Status Cards: Live · Pending · Enquiries */}
+                      <div className="grid grid-cols-3 gap-3">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTab('my-properties')}
+                          className="p-3.5 sm:p-4 rounded-2xl bg-[#F7F7F8] hover:bg-red-50 transition-colors text-left cursor-pointer"
+                        >
+                          <div className="text-xs font-semibold text-slate-600">Live</div>
+                          <div className="mt-1 text-xl sm:text-2xl font-bold text-[#128C4A]">
+                            {liveCount}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTab('my-properties')}
+                          className="p-3.5 sm:p-4 rounded-2xl bg-[#F7F7F8] hover:bg-red-50 transition-colors text-left cursor-pointer"
+                        >
+                          <div className="text-xs font-semibold text-slate-600">Pending</div>
+                          <div className="mt-1 text-xl sm:text-2xl font-bold text-amber-600">
+                            {pendingCount}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTab('enquiries')}
+                          className="p-3.5 sm:p-4 rounded-2xl bg-[#F7F7F8] hover:bg-red-50 transition-colors text-left cursor-pointer"
+                        >
+                          <div className="text-xs font-semibold text-slate-600">Enquiries</div>
+                          <div className="mt-1 text-xl sm:text-2xl font-bold text-[#D7191F]">
+                            {sellerEnquiries.length}
+                          </div>
+                        </button>
+                      </div>
                     </div>
-                  )}
-                </div>
-              </div>
+
+                    {/* My Listings (with status chips & Edit) */}
+                    <div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-sm space-y-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-base font-bold text-slate-900">
+                          My Listings ({serverListings.length})
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTab('my-properties')}
+                          className="text-xs font-semibold text-[#D7191F] hover:underline cursor-pointer"
+                        >
+                          See all →
+                        </button>
+                      </div>
+                      {serverListings.length === 0 ? (
+                        <div className="p-5 rounded-2xl bg-[#F7F7F8] text-center text-xs text-slate-600">
+                          No properties posted yet. Click &ldquo;Post property&rdquo; above to get started.
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {serverListings.slice(0, 3).map((item) => {
+                            const isLive = item.verification_status === 'Live / Active';
+                            return (
+                              <div
+                                key={item.property_id}
+                                className="p-3.5 rounded-2xl bg-[#F7F7F8] border border-slate-200/60 flex items-center justify-between gap-3"
+                              >
+                                <div className="min-w-0 space-y-1">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                        isLive
+                                          ? 'bg-emerald-100 text-emerald-800'
+                                          : 'bg-amber-100 text-amber-800'
+                                      }`}
+                                    >
+                                      {item.verification_status || 'Pending'}
+                                    </span>
+                                    <span className="text-sm font-bold text-slate-900 truncate">
+                                      {item.project_name || item.title}
+                                    </span>
+                                  </div>
+                                  <div className="text-xs text-slate-600 truncate">
+                                    {formatInrPrice(item.expected_price)} • {item.location || 'Alwar'}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingListing(item);
+                                    handleSelectTab('my-properties');
+                                  }}
+                                  className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 shrink-0 cursor-pointer"
+                                >
+                                  Edit
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Saved & Alerts Summary */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTab('shortlisted')}
+                        className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between gap-3 hover:border-[#D7191F]/40 transition-colors text-left cursor-pointer"
+                      >
+                        <div>
+                          <div className="text-xs font-semibold text-slate-500">Saved Properties</div>
+                          <div className="text-xl font-bold text-slate-900 mt-0.5">
+                            {wishlistIds.length} Saved
+                          </div>
+                        </div>
+                        <Heart className="w-6 h-6 text-[#D7191F] shrink-0" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTab('requirement')}
+                        className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between gap-3 hover:border-[#D7191F]/40 transition-colors text-left cursor-pointer"
+                      >
+                        <div>
+                          <div className="text-xs font-semibold text-slate-500">Property Alerts</div>
+                          <div className="text-xl font-bold text-slate-900 mt-0.5">
+                            {myAlerts.length} Active
+                          </div>
+                        </div>
+                        <Bell className="w-6 h-6 text-[#D7191F] shrink-0" />
+                      </button>
+                    </div>
+
+                    {/* Settings List */}
+                    <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm divide-y divide-slate-100 overflow-hidden">
+                      <div className="px-5 py-3.5 text-sm font-bold text-slate-900">Settings</div>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTab('notifications')}
+                        className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <span>Notification Settings (WhatsApp, Email &amp; In-App)</span>
+                        <span className="text-[#D7191F]">Manage →</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => router.push('/compare')}
+                        className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <span>Compare Properties ({compareIds.length}/4)</span>
+                        <span className="text-[#D7191F]">Open →</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('password')}
+                        className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <span>Change Password</span>
+                        <span className="text-[#D7191F]">Update →</span>
+                      </button>
+                    </div>
+                  </>
+                );
+              })()}
             </>
           )}
 
@@ -879,7 +1020,7 @@ export const UserDashboardClient: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('my-properties')}
-                    className="px-3 py-1.5 rounded-lg bg-[#CE0000] text-white text-[11px] font-bold cursor-pointer shrink-0"
+                    className="px-3 py-1.5 rounded-lg bg-[#D7191F] text-white text-[11px] font-bold cursor-pointer shrink-0"
                   >
                     View My Properties →
                   </button>
@@ -934,7 +1075,7 @@ export const UserDashboardClient: React.FC = () => {
                     setPostSuccessBanner(null);
                     setActiveTab('post-property');
                   }}
-                  className="px-4 py-2 rounded-xl bg-[#CE0000] text-white text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#D7191F] text-white text-xs font-bold cursor-pointer"
                 >
                   + Post New
                 </button>
@@ -994,7 +1135,7 @@ export const UserDashboardClient: React.FC = () => {
                             {/* Info */}
                             <div className="flex-1 min-w-0 space-y-1.5">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="px-2.5 py-0.5 rounded-md bg-[#CE0000] text-white text-[10px] font-bold">
+                                <span className="px-2.5 py-0.5 rounded-md bg-[#D7191F] text-white text-[10px] font-bold">
                                   {purposeLabel}
                                 </span>
                                 <span className="text-[11px] font-bold text-slate-500">
@@ -1016,7 +1157,7 @@ export const UserDashboardClient: React.FC = () => {
                                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                         : item.completeness_score >= 55
                                           ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                          : 'bg-red-50 text-[#CE0000] border border-red-200'
+                                          : 'bg-red-50 text-[#D7191F] border border-red-200'
                                     }`}
                                   >
                                     {item.completeness_score}% Complete
@@ -1037,7 +1178,7 @@ export const UserDashboardClient: React.FC = () => {
                                           ? 'bg-emerald-500'
                                           : item.completeness_score >= 55
                                             ? 'bg-amber-500'
-                                            : 'bg-[#CE0000]'
+                                            : 'bg-[#D7191F]'
                                       }`}
                                       style={{ width: `${item.completeness_score}%` }}
                                     />
@@ -1051,14 +1192,14 @@ export const UserDashboardClient: React.FC = () => {
                               )}
 
                               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
-                                <span className="font-extrabold text-[#E11D2E]">
+                                <span className="font-extrabold text-[#D7191F]">
                                   {formatInrPrice(item.expected_price)}
                                   {item.property_type === 1 || item.property_type === 3
                                     ? ' / month'
                                     : ''}
                                 </span>
                                 <span className="inline-flex items-center gap-1">
-                                  <MapPin className="w-3.5 h-3.5 text-[#E11D2E]" />
+                                  <MapPin className="w-3.5 h-3.5 text-[#D7191F]" />
                                   {item.location || 'Alwar'}
                                 </span>
                                 {item.noof_bhk && item.noof_bhk > 0 ? (
@@ -1082,7 +1223,7 @@ export const UserDashboardClient: React.FC = () => {
                               {isLive && item.slug && (
                                 <a
                                   href={`/properties/${item.slug}`}
-                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-[11px] font-bold shadow-sm transition-colors"
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-[11px] font-bold shadow-sm transition-colors"
                                 >
                                   <Home className="w-3 h-3" />
                                   View Live
@@ -1217,7 +1358,7 @@ export const UserDashboardClient: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleSelectTab('my-properties')}
-                          className="px-4 py-2 rounded-xl bg-[#CE0000] text-white text-xs font-bold cursor-pointer"
+                          className="px-4 py-2 rounded-xl bg-[#D7191F] text-white text-xs font-bold cursor-pointer"
                         >
                           View My Properties
                         </button>
@@ -1252,7 +1393,7 @@ export const UserDashboardClient: React.FC = () => {
                                 <span className="text-sm font-extrabold text-slate-900">
                                   {enq.enquirer_name || 'Interested Buyer'}
                                 </span>
-                                <span className="px-2 py-0.5 rounded-full bg-red-50 text-[#CE0000] border border-red-200 text-[10px] font-bold">
+                                <span className="px-2 py-0.5 rounded-full bg-red-50 text-[#D7191F] border border-red-200 text-[10px] font-bold">
                                   {enq.source_kind}
                                 </span>
                                 <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
@@ -1267,7 +1408,7 @@ export const UserDashboardClient: React.FC = () => {
                                 {propHref ? (
                                   <a
                                     href={propHref}
-                                    className="text-[#CE0000] hover:underline font-bold"
+                                    className="text-[#D7191F] hover:underline font-bold"
                                   >
                                     {enq.property_title || enq.property_code}
                                   </a>
@@ -1287,13 +1428,13 @@ export const UserDashboardClient: React.FC = () => {
                               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 pt-0.5">
                                 {phone10 && (
                                   <span className="inline-flex items-center gap-1 font-bold text-slate-800">
-                                    <Phone className="w-3.5 h-3.5 text-[#25D366]" />
+                                    <Phone className="w-3.5 h-3.5 text-[#128C4A]" />
                                     +91 {phone10}
                                   </span>
                                 )}
                                 {enq.enquirer_email && (
                                   <span className="inline-flex items-center gap-1 text-slate-600">
-                                    <Mail className="w-3.5 h-3.5 text-[#CE0000]" />
+                                    <Mail className="w-3.5 h-3.5 text-[#D7191F]" />
                                     {enq.enquirer_email}
                                   </span>
                                 )}
@@ -1314,7 +1455,7 @@ export const UserDashboardClient: React.FC = () => {
                                   )}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25D366] text-white text-xs font-bold hover:bg-[#1fb857]"
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#128C4A] text-white text-xs font-bold hover:bg-[#0E703B]"
                                 >
                                   <MessageCircle className="w-3.5 h-3.5" />
                                   WhatsApp
@@ -1376,7 +1517,7 @@ export const UserDashboardClient: React.FC = () => {
                 <button
                   type="submit"
                   disabled={reqSaving}
-                  className="px-6 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+                  className="px-6 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
                 >
                   {reqSaving ? 'Saving Alert...' : 'Save Property Alert'}
                 </button>
@@ -1500,7 +1641,7 @@ export const UserDashboardClient: React.FC = () => {
                               setNotifPrefsSaving(false);
                             }
                           }}
-                          className="mt-0.5 h-4 w-4 accent-[#CE0000] cursor-pointer shrink-0"
+                          className="mt-0.5 h-4 w-4 accent-[#D7191F] cursor-pointer shrink-0"
                         />
                       </label>
                     );
@@ -1515,7 +1656,7 @@ export const UserDashboardClient: React.FC = () => {
                   <button
                     type="button"
                     onClick={markNotificationsRead}
-                    className="text-xs font-bold text-[#CE0000] hover:underline cursor-pointer"
+                    className="text-xs font-bold text-[#D7191F] hover:underline cursor-pointer"
                   >
                     Mark all as read
                   </button>
@@ -1526,7 +1667,7 @@ export const UserDashboardClient: React.FC = () => {
                       key={n.id}
                       className={`p-4 rounded-2xl border ${
                         n.unread
-                          ? 'bg-[#CE0000]/5 border-[#CE0000]/20'
+                          ? 'bg-[#D7191F]/5 border-[#D7191F]/20'
                           : 'bg-[#F7F7F8] border-slate-100'
                       }`}
                     >
@@ -1580,7 +1721,7 @@ export const UserDashboardClient: React.FC = () => {
                 )}
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-xl bg-[#E11D2E] text-white text-xs font-extrabold cursor-pointer"
+                  className="px-6 py-2.5 rounded-xl bg-[#D7191F] text-white text-xs font-extrabold cursor-pointer"
                 >
                   Update Password
                 </button>

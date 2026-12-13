@@ -29,10 +29,10 @@ export const metadata: Metadata = {
 };
 
 const STATS = [
-  { value: 'Alwar First', label: 'Local Market Expertise', icon: Award, color: 'text-[#CE0000]' },
-  { value: 'Verified', label: 'Screened Property Listings', icon: Building2, color: 'text-[#E11D2E]' },
-  { value: 'Direct Connect', label: 'Buyers, Owners & Partners', icon: Smile, color: 'text-[#CE0000]' },
-  { value: 'Alwar District', label: 'Focused Service Region', icon: MapPin, color: 'text-[#E11D2E]' },
+  { value: 'Alwar First', label: 'Local Market Expertise', icon: Award, color: 'text-[#D7191F]' },
+  { value: 'Verified', label: 'Screened Property Listings', icon: Building2, color: 'text-[#D7191F]' },
+  { value: 'Direct Connect', label: 'Buyers, Owners & Partners', icon: Smile, color: 'text-[#D7191F]' },
+  { value: 'Alwar District', label: 'Focused Service Region', icon: MapPin, color: 'text-[#D7191F]' },
 ];
 
 const STAKEHOLDERS = [
@@ -115,17 +115,17 @@ export default async function AboutPage() {
           />
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-14 sm:py-20 animate-fade-up">
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 mb-3">
-              <Link href="/" className="hover:text-[#E11D2E] transition-colors">Home</Link>
+              <Link href="/" className="hover:text-[#D7191F] transition-colors">Home</Link>
               <span>/</span>
               <span className="text-white">About Us</span>
             </nav>
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[11px] sm:text-xs font-bold text-slate-200 max-w-full">
-              <Compass className="w-3.5 h-3.5 text-[#E11D2E] shrink-0" />
+              <Compass className="w-3.5 h-3.5 text-[#D7191F] shrink-0" />
               <span className="truncate">{liveAbout?.badge || 'Propira Global Private Limited • www.propira.com'}</span>
             </span>
             <h1 className="mt-4 text-2xl sm:text-5xl font-extrabold leading-tight max-w-3xl">
               {liveAbout?.title || 'About Propira'} —{' '}
-              <span className="text-[#E11D2E]">
+              <span className="text-[#D7191F]">
                 {liveAbout?.highlight || 'Your Local Property Expert'}
               </span>
             </h1>
@@ -136,7 +136,7 @@ export default async function AboutPage() {
             <div className="mt-6 sm:mt-7 flex items-center gap-2 sm:gap-3">
               <Link
                 href="/properties"
-                className="flex-1 sm:flex-none text-center whitespace-nowrap px-3.5 sm:px-5 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs sm:text-sm font-bold shadow-md transition-colors"
+                className="flex-1 sm:flex-none text-center whitespace-nowrap px-3.5 sm:px-5 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs sm:text-sm font-bold shadow-md transition-colors"
               >
                 Explore Properties
               </Link>
@@ -186,7 +186,7 @@ export default async function AboutPage() {
         {/* Who We Work With */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 py-14">
           <div className="text-center max-w-2xl mx-auto mb-10">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-[#CE0000]">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-[#D7191F]">
               Our Ecosystem
             </span>
             <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900">
@@ -207,7 +207,7 @@ export default async function AboutPage() {
                   className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 group"
                 >
                   <div className="flex items-center gap-3 mb-2.5">
-                    <div className="w-10 h-10 rounded-xl bg-[#CE0000]/10 text-[#CE0000] group-hover:bg-[#CE0000] group-hover:text-white transition-colors flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#D7191F]/10 text-[#D7191F] group-hover:bg-[#D7191F] group-hover:text-white transition-colors flex items-center justify-center shrink-0">
                       <Icon className="w-5 h-5" />
                     </div>
                     <h3 className="text-base font-extrabold text-slate-900">{item.title}</h3>
@@ -224,7 +224,7 @@ export default async function AboutPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* How We Check Listings */}
             <div className="lg:col-span-6 bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-sm space-y-4">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#CE0000]/10 text-[#CE0000] text-xs font-extrabold">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#D7191F]/10 text-[#D7191F] text-xs font-extrabold">
                 <ShieldCheck className="w-4 h-4" />
                 Listing &amp; Deal Verification
               </div>
@@ -250,14 +250,14 @@ export default async function AboutPage() {
               <div className="pt-2 flex flex-wrap gap-3">
                 <Link
                   href="/deal-verification"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#CE0000] hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#D7191F] hover:underline"
                 >
                   <FileCheck2 className="w-4 h-4" />
                   View Deal Verification Acknowledgment
                 </Link>
                 <Link
                   href="/disclaimer"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-[#CE0000] hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-[#D7191F] hover:underline"
                 >
                   Read Full Disclaimer
                 </Link>
@@ -276,7 +276,7 @@ export default async function AboutPage() {
               <ul className="space-y-3">
                 {COMMITMENTS.map((text) => (
                   <li key={text} className="flex items-start gap-2.5 text-sm text-slate-600 leading-relaxed">
-                    <CheckCircle2 className="w-4 h-4 text-[#CE0000] shrink-0 mt-1" />
+                    <CheckCircle2 className="w-4 h-4 text-[#D7191F] shrink-0 mt-1" />
                     <span>{text}</span>
                   </li>
                 ))}
@@ -290,7 +290,7 @@ export default async function AboutPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-5 space-y-6">
               <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm space-y-3">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-[#CE0000]">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-[#D7191F]">
                   Leadership
                 </span>
                 <h2 className="text-xl font-extrabold text-slate-900">Founder</h2>
@@ -301,7 +301,7 @@ export default async function AboutPage() {
               </div>
 
               <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm space-y-3">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-[#CE0000]">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-[#D7191F]">
                   Disclosure
                 </span>
                 <h2 className="text-xl font-extrabold text-slate-900">
@@ -328,7 +328,7 @@ export default async function AboutPage() {
                         </th>
                         <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-slate-800 break-words">
                           {row.href ? (
-                            <Link href={row.href} className="font-semibold text-[#CE0000] hover:underline break-all">
+                            <Link href={row.href} className="font-semibold text-[#D7191F] hover:underline break-all">
                               {row.value}
                             </Link>
                           ) : (
@@ -342,15 +342,15 @@ export default async function AboutPage() {
               </div>
               <p className="mt-4 text-xs text-slate-500">
                 Use of this website is governed by our{' '}
-                <Link href="/terms-of-use" className="text-[#CE0000] font-semibold hover:underline">
+                <Link href="/terms-of-use" className="text-[#D7191F] font-semibold hover:underline">
                   Terms of Use
                 </Link>
                 ,{' '}
-                <Link href="/privacy-policy" className="text-[#CE0000] font-semibold hover:underline">
+                <Link href="/privacy-policy" className="text-[#D7191F] font-semibold hover:underline">
                   Privacy Policy
                 </Link>{' '}
                 and{' '}
-                <Link href="/disclaimer" className="text-[#CE0000] font-semibold hover:underline">
+                <Link href="/disclaimer" className="text-[#D7191F] font-semibold hover:underline">
                   Disclaimer
                 </Link>
                 .
@@ -367,7 +367,7 @@ export default async function AboutPage() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
               <div>
                 <h2 className="text-xl font-extrabold text-slate-900">
-                  Prime Localities We Cover in <span className="text-[#CE0000]">Alwar</span>
+                  Prime Localities We Cover in <span className="text-[#D7191F]">Alwar</span>
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Click any locality to explore active properties
@@ -379,9 +379,9 @@ export default async function AboutPage() {
                 <Link
                   key={loc}
                   href={`/properties/location/${loc.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F7F7F8] hover:bg-[#CE0000] text-xs font-bold text-slate-700 hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F7F7F8] hover:bg-[#D7191F] text-xs font-bold text-slate-700 hover:text-white transition-colors"
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#E11D2E]" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#D7191F]" />
                   {loc}
                 </Link>
               ))}

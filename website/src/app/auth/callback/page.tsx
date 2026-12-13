@@ -90,7 +90,7 @@ function OAuthCallbackInner() {
     <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-xl p-8 text-center space-y-4">
       {status === 'loading' && (
         <>
-          <Loader2 className="w-10 h-10 animate-spin text-[#CE0000] mx-auto" />
+          <Loader2 className="w-10 h-10 animate-spin text-[#D7191F] mx-auto" />
           <h1 className="text-lg font-extrabold text-slate-900">Signing You In</h1>
           <p className="text-xs text-slate-500">{message}</p>
         </>
@@ -106,13 +106,13 @@ function OAuthCallbackInner() {
 
       {status === 'error' && (
         <>
-          <AlertCircle className="w-10 h-10 text-[#CE0000] mx-auto" />
+          <AlertCircle className="w-10 h-10 text-[#D7191F] mx-auto" />
           <h1 className="text-lg font-extrabold text-slate-900">Sign-In Failed</h1>
           <p className="text-xs text-slate-600">{message}</p>
           <div className="pt-2">
             <Link
               href="/login"
-              className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold transition-colors"
+              className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-bold transition-colors"
             >
               Back to Login
             </Link>
@@ -131,7 +131,7 @@ export default function OAuthCallbackPage() {
         <Suspense
           fallback={
             <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-xl p-8 text-center space-y-3">
-              <Loader2 className="w-10 h-10 animate-spin text-[#CE0000] mx-auto" />
+              <Loader2 className="w-10 h-10 animate-spin text-[#D7191F] mx-auto" />
               <p className="text-xs text-slate-500">Preparing sign-in...</p>
             </div>
           }

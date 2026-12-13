@@ -21,14 +21,14 @@ export const CtaBanner: React.FC = () => {
           <h2 className="text-xl sm:text-2xl font-extrabold">
             List Your Property on Propira.com
           </h2>
-          <p className="mt-1 text-xs sm:text-sm text-indigo-100">
+          <p className="mt-1 text-xs sm:text-sm text-slate-200">
             Reach serious buyers and tenants in Alwar.
           </p>
         </div>
 
         <Link
           href="/list-property"
-          className="relative z-10 inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-bold shadow-md transition-colors shrink-0"
+          className="btn-primary relative z-10 shrink-0 shadow-md"
         >
           List Your Property
           <ArrowRight className="w-4 h-4" />

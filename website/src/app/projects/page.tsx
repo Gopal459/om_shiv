@@ -6,6 +6,7 @@ import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { CtaBanner } from '@/components/CtaBanner';
 import { PageHeroBanner } from '@/components/PageHeroBanner';
+import { SafeImg } from '@/components/SafeImg';
 import { fetchPublicProjects } from '@/lib/api';
 
 export const metadata: Metadata = {
@@ -44,21 +45,22 @@ export default async function ProjectsPage({
                 className={`animate-fade-up ${delays[idx % 3]} group bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col`}
               >
                 <div className="relative h-48 bg-slate-100 overflow-hidden">
-                  <img
+                  <SafeImg
                     src={proj.imageUrl}
+                    fallbackSrc="/images/prop-apartment.svg"
                     alt={proj.name}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
-                <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-md bg-[#CE0000] text-white text-xs font-bold">
+                <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-md bg-[#D7191F] text-white text-xs font-bold">
                   {proj.badge}
                 </span>
               </div>
               <div className="p-5 flex-1 flex flex-col justify-between">
                 <div>
-                  <div className="text-xs font-bold text-[#E11D2E]">{proj.startingPrice}</div>
+                  <div className="text-xs font-bold text-[#D7191F]">{proj.startingPrice}</div>
                   <h2 className="mt-1 text-lg font-extrabold text-slate-900">{proj.name}</h2>
                   <p className="mt-1 text-xs text-slate-500 flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-[#E11D2E]" />
+                    <MapPin className="w-3.5 h-3.5 text-[#D7191F]" />
                     {proj.locality}
                   </p>
                   <p className="mt-3 text-xs text-slate-600 leading-relaxed">{proj.description}</p>
@@ -79,7 +81,7 @@ export default async function ProjectsPage({
                 </div>
                 <Link
                   href={`/projects/${proj.slug}`}
-                  className="mt-4 block w-full text-center py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold transition-colors"
+                  className="mt-4 block w-full text-center py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-bold transition-colors"
                 >
                   View Floor Plans &amp; Brochure
                 </Link>

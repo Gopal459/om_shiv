@@ -56,7 +56,7 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ testim
             className="snap-start shrink-0 w-[85vw] sm:w-[360px] md:w-[calc(33.333%-11px)] bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between"
           >
             <div>
-              <Quote className="w-6 h-6 text-[#CE0000]/25 mb-2" />
+              <Quote className="w-6 h-6 text-[#D7191F]/25 mb-2" />
               <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
                 &ldquo;{t.quote}&rdquo;
               </p>
@@ -72,7 +72,7 @@ export const TestimonialsSection: React.FC<TestimonialsSectionProps> = ({ testim
                     className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
                   />
                 ) : (
-                  <div className="w-9 h-9 rounded-full bg-[#CE0000]/10 text-[#CE0000] text-xs font-extrabold flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-[#D7191F]/10 text-[#D7191F] text-xs font-extrabold flex items-center justify-center shrink-0">
                     {t.name.charAt(0).toUpperCase()}
                   </div>
                 )}

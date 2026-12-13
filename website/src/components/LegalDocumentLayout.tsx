@@ -58,7 +58,7 @@ export const LegalDocumentLayout: React.FC<LegalDocumentLayoutProps> = ({
               aria-label="Breadcrumb"
               className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 mb-3"
             >
-              <Link href="/" className="hover:text-[#E11D2E] transition-colors">
+              <Link href="/" className="hover:text-[#D7191F] transition-colors">
                 Home
               </Link>
               <span>/</span>
@@ -66,13 +66,13 @@ export const LegalDocumentLayout: React.FC<LegalDocumentLayoutProps> = ({
             </nav>
 
             <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-slate-200">
-              <Scale className="w-3.5 h-3.5 text-[#E11D2E]" />
+              <Scale className="w-3.5 h-3.5 text-[#D7191F]" />
               {badge}
             </span>
 
             <h1 className="mt-4 text-3xl sm:text-4xl font-extrabold leading-tight">
               {title}{' '}
-              {highlight && <span className="text-[#E11D2E]">{highlight}</span>}
+              {highlight && <span className="text-[#D7191F]">{highlight}</span>}
             </h1>
 
             <p className="mt-3 text-sm sm:text-base text-slate-200 max-w-3xl leading-relaxed">
@@ -100,7 +100,7 @@ export const LegalDocumentLayout: React.FC<LegalDocumentLayoutProps> = ({
                       <a
                         key={sec.id}
                         href={`#${sec.id}`}
-                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-[#F7F7F8] hover:text-[#CE0000] transition-colors"
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-[#F7F7F8] hover:text-[#D7191F] transition-colors"
                       >
                         <span className="truncate">{sec.label}</span>
                         <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-60" />
@@ -124,8 +124,8 @@ export const LegalDocumentLayout: React.FC<LegalDocumentLayoutProps> = ({
                         href={item.href}
                         className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
                           active
-                            ? 'bg-[#CE0000] text-white shadow-sm'
-                            : 'text-slate-700 hover:bg-[#F7F7F8] hover:text-[#CE0000]'
+                            ? 'bg-[#D7191F] text-white shadow-sm'
+                            : 'text-slate-700 hover:bg-[#F7F7F8] hover:text-[#D7191F]'
                         }`}
                       >
                         <Icon className="w-4 h-4 shrink-0" />
@@ -145,7 +145,7 @@ export const LegalDocumentLayout: React.FC<LegalDocumentLayoutProps> = ({
                     <div className="text-slate-400">General Enquiries</div>
                     <a
                       href="mailto:support@propira.com"
-                      className="font-bold text-white hover:text-[#E11D2E] transition-colors"
+                      className="font-bold text-white hover:text-[#D7191F] transition-colors"
                     >
                       support@propira.com
                     </a>
@@ -154,7 +154,7 @@ export const LegalDocumentLayout: React.FC<LegalDocumentLayoutProps> = ({
                     <div className="text-slate-400">Grievance Officer</div>
                     <a
                       href="mailto:grievance@propira.com"
-                      className="font-bold text-white hover:text-[#E11D2E] transition-colors"
+                      className="font-bold text-white hover:text-[#D7191F] transition-colors"
                     >
                       grievance@propira.com
                     </a>

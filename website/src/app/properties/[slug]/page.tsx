@@ -25,6 +25,8 @@ import { Footer } from '@/components/Footer';
 import { InquiryForm } from '@/components/InquiryForm';
 import { PropertyCard } from '@/components/PropertyCard';
 import { PropertyImageSlider } from '@/components/PropertyImageSlider';
+import { PropertyPhotoActions } from '@/components/PropertyPhotoActions';
+import { BackToResultsButton } from '@/components/BackToResultsButton';
 import { VerificationBadge } from '@/components/VerificationBadge';
 import { RecordRecentlyViewed } from '@/components/RecordRecentlyViewed';
 import {
@@ -146,7 +148,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
             <div className="flex flex-wrap justify-center gap-3 pt-2">
               <Link
                 href="/buy"
-                className="px-5 py-2.5 rounded-xl bg-[#CE0000] text-white text-xs font-bold"
+                className="px-5 py-2.5 rounded-xl bg-[#D7191F] text-white text-xs font-bold"
               >
                 Browse Properties for Sale
               </Link>
@@ -369,13 +371,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <Link
-              href="/properties"
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#CE0000] hover:underline"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Back to All Properties
-            </Link>
+            <BackToResultsButton />
             <RecordRecentlyViewed propertyId={prop.property_id} />
           </div>
 
@@ -383,7 +379,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
             {/* Left Details */}
             <div className="lg:col-span-8 space-y-6">
               <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-                <div className="relative h-72 sm:h-96 bg-slate-100">
+                <div className="relative aspect-[4/3] w-full bg-slate-100">
                   <PropertyImageSlider
                     images={
                       prop.imageUrls && prop.imageUrls.length > 0
@@ -398,36 +394,37 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                     variant="detail"
                     fallbackSrc="/images/prop-villa-scheme3.svg"
                   />
-                  <span className="absolute top-4 left-4 z-10 px-3 py-1 rounded-lg bg-[#CE0000] text-white text-xs font-bold shadow-sm">
+                  <span className="absolute top-3.5 left-3.5 z-10 px-3 py-1 rounded-lg bg-[#D7191F] text-white text-xs font-semibold shadow-sm">
                     {prop.badge || 'For Sale'}
                   </span>
+                  <PropertyPhotoActions
+                    propertyId={prop.property_id}
+                    title={prop.project_name || prop.title}
+                  />
                 </div>
 
-                <div className="p-6">
+                <div className="p-5 sm:p-6">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#CE0000]">
-                        {prop.propertyid_no}
-                      </span>
-                      <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900">
+                      <h1 className="text-[20px] leading-snug font-bold text-slate-900">
                         {prop.project_name || prop.title}
                       </h1>
-                      <p className="mt-1.5 text-sm text-slate-600 flex items-center gap-1.5">
-                        <MapPin className="w-4 h-4 text-[#E11D2E]" />
+                      <p className="mt-1 text-sm text-slate-600 flex items-center gap-1.5">
+                        <MapPin className="w-4 h-4 text-[#D7191F]" />
                         {prop.location || 'Alwar, Rajasthan'}
                       </p>
                     </div>
                     <div className="text-left sm:text-right">
-                      <div className="text-2xl font-extrabold text-[#CE0000]">
+                      <div className="text-[24px] leading-tight font-bold text-[#D7191F]">
                         {formatInrPrice(prop.expected_price)}
                         {prop.priceSuffix ? (
-                          <span className="text-sm font-medium text-slate-500 ml-1">
+                          <span className="text-sm font-normal text-slate-500 ml-1">
                             {prop.priceSuffix}
                           </span>
                         ) : null}
                       </div>
                       {prop.property_type === 2 && prop.price_per_sqft && prop.price_per_sqft > 0 && (
-                        <div className="text-[11px] font-bold text-slate-600 mt-0.5">
+                        <div className="text-xs font-semibold text-slate-600 mt-0.5">
                           ₹{prop.price_per_sqft.toLocaleString('en-IN')} / Sq.Ft. • ₹
                           {(prop.price_per_gaj || prop.price_per_sqft * 9).toLocaleString('en-IN')} / Gaj
                         </div>
@@ -435,21 +432,23 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                       {colonyRate && (
                         <Link
                           href="/locality-rates"
-                          className="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 hover:bg-[#CE0000]/10 text-[10px] font-bold text-slate-700 hover:text-[#CE0000] transition-colors"
+                          className="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 hover:bg-[#D7191F]/10 text-xs font-semibold text-slate-700 hover:text-[#D7191F] transition-colors"
                         >
                           Colony Avg ({colonyRate.locality}): ₹
                           {colonyRate.avg_per_gaj.toLocaleString('en-IN')}/Gaj
                         </Link>
                       )}
-                      <div>
-                        <VerificationBadge
-                          verifiedStatus={prop.verified_status}
-                          documentSubmit={prop.document_submit}
-                          documentApproveDate={prop.document_approve_date}
-                          modifiedDate={prop.modified_date}
-                          verificationDescription={prop.verification_description}
-                        />
-                      </div>
+                      {prop.verified_status === 1 && (
+                        <div>
+                          <VerificationBadge
+                            verifiedStatus={prop.verified_status}
+                            documentSubmit={prop.document_submit}
+                            documentApproveDate={prop.document_approve_date}
+                            modifiedDate={prop.modified_date}
+                            verificationDescription={prop.verification_description}
+                          />
+                        </div>
+                      )}
                       {prop.is_associate_listing && (
                         <div className="mt-1.5">
                           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
@@ -468,7 +467,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                   {/* Key Highlights */}
                   <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3.5 sm:gap-3 p-3.5 sm:p-4 rounded-xl bg-[#F7F7F8]">
                     <div className="flex items-center gap-2 min-w-0">
-                      <BedDouble className="w-4 h-4 sm:w-5 sm:h-5 text-[#CE0000] shrink-0" />
+                      <BedDouble className="w-4 h-4 sm:w-5 sm:h-5 text-[#D7191F] shrink-0" />
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-900 truncate">
                           {prop.noof_bhk > 0 ? `${prop.noof_bhk} BHK` : prop.subcat_label || 'Open'}
@@ -477,7 +476,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                       </div>
                     </div>
                     <div className="flex items-center gap-2 min-w-0">
-                      <Bath className="w-4 h-4 sm:w-5 sm:h-5 text-[#CE0000] shrink-0" />
+                      <Bath className="w-4 h-4 sm:w-5 sm:h-5 text-[#D7191F] shrink-0" />
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-900 truncate">
                           {prop.baathroom > 0 ? `${prop.baathroom} Baths` : 'Standard'}
@@ -486,7 +485,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                       </div>
                     </div>
                     <div className="flex items-center gap-2 min-w-0">
-                      <Maximize2 className="w-4 h-4 sm:w-5 sm:h-5 text-[#CE0000] shrink-0" />
+                      <Maximize2 className="w-4 h-4 sm:w-5 sm:h-5 text-[#D7191F] shrink-0" />
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-900 truncate">
                           {prop.area && prop.area !== '0'
@@ -499,15 +498,21 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                       </div>
                     </div>
                     <div className="flex items-center gap-2 min-w-0">
-                      <Compass className="w-4 h-4 sm:w-5 sm:h-5 text-[#CE0000] shrink-0" />
+                      <Compass className="w-4 h-4 sm:w-5 sm:h-5 text-[#D7191F] shrink-0" />
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-900 truncate">
-                          {(prop.facing && FACING_LABELS[prop.facing]) ||
-                            (prop.possession_status && POSSESSION_LABELS[prop.possession_status]) ||
-                            'Verified'}
+                          {prop.price_per_sqft && prop.price_per_sqft > 0
+                            ? `₹${prop.price_per_sqft.toLocaleString('en-IN')}/sq.ft.`
+                            : (prop.facing && FACING_LABELS[prop.facing]) ||
+                              (prop.possession_status && POSSESSION_LABELS[prop.possession_status]) ||
+                              'Available'}
                         </div>
-                        <div className="text-[11px] text-slate-500 truncate">
-                          {prop.facing && FACING_LABELS[prop.facing] ? 'Facing' : 'Status'}
+                        <div className="text-xs text-slate-600 truncate">
+                          {prop.price_per_sqft && prop.price_per_sqft > 0
+                            ? 'Rate / Sq.Ft.'
+                            : prop.facing && FACING_LABELS[prop.facing]
+                              ? 'Facing'
+                              : 'Status'}
                         </div>
                       </div>
                     </div>
@@ -516,7 +521,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                   {/* 3. Owner Card with Contact */}
                   <div className="mt-5 p-4 rounded-2xl border border-slate-200 bg-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-full bg-[#CE0000]/10 text-[#CE0000] flex items-center justify-center shrink-0">
+                      <div className="w-11 h-11 rounded-full bg-[#D7191F]/10 text-[#D7191F] flex items-center justify-center shrink-0">
                         <UserRound className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
@@ -541,7 +546,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                     <div className="flex items-center gap-2 shrink-0">
                       <a
                         href="#inquiry-form"
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold shadow-sm transition-colors"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold shadow-sm transition-colors"
                       >
                         <Phone className="w-3.5 h-3.5" />
                         Contact {ownerRoleLabel.split(' ')[0]}
@@ -552,7 +557,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                         )}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#1fb857] text-white text-xs font-extrabold shadow-sm transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#128C4A] hover:bg-[#0E703B] text-white text-xs font-extrabold shadow-sm transition-colors"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
                         WhatsApp
@@ -565,7 +570,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                     <h2 className="text-base font-extrabold text-slate-900">About This Property</h2>
                     <p className="mt-2 text-sm text-slate-600 leading-relaxed whitespace-pre-line">
                       {prop.description ||
-                        `Well-located ${prop.title} in ${prop.location || 'Alwar'} with verified title documents and immediate site visit availability through Propira.com.`}
+                        `Well-located ${prop.title} in ${prop.location || 'Alwar'} with direct owner/advisor connect and site visit availability through Propira.com.`}
                     </p>
                   </div>
 
@@ -573,7 +578,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                   {specRows.length > 0 && (
                     <div className="mt-6 pt-6 border-t border-slate-100">
                       <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                        <Building2 className="w-4 h-4 text-[#CE0000]" />
+                        <Building2 className="w-4 h-4 text-[#D7191F]" />
                         Property Specifications
                       </h2>
                       <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5">
@@ -594,18 +599,18 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                   {amenitiesList.length > 0 && (
                     <div className="mt-6 pt-6 border-t border-slate-100">
                       <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-[#CE0000]" />
+                        <Sparkles className="w-4 h-4 text-[#D7191F]" />
                         Amenities &amp; Highlights
                       </h2>
-                      <div className="mt-3 flex flex-wrap gap-2">
+                      <div className="mt-3 grid grid-cols-2 gap-2.5">
                         {amenitiesList.map((am) => (
-                          <span
+                          <div
                             key={am}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F7F7F8] border border-slate-200/60 text-xs font-semibold text-slate-700"
+                            className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#F7F7F8] border border-slate-200/60 text-xs font-semibold text-slate-700"
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                            {am}
-                          </span>
+                            <CheckCircle2 className="w-4 h-4 text-[#128C4A] shrink-0" />
+                            <span className="truncate">{am}</span>
+                          </div>
                         ))}
                       </div>
                     </div>
@@ -615,7 +620,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                   {nearbyList.length > 0 && (
                     <div className="mt-6 pt-6 border-t border-slate-100">
                       <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                        <Tag className="w-4 h-4 text-[#CE0000]" />
+                        <Tag className="w-4 h-4 text-[#D7191F]" />
                         Nearby Facilities
                       </h2>
                       <div className="mt-3 flex flex-wrap gap-2">
@@ -636,14 +641,14 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                   <div className="mt-6 pt-6 border-t border-slate-100 space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                        <MapPin className="w-4 h-4 text-[#CE0000]" />
+                        <MapPin className="w-4 h-4 text-[#D7191F]" />
                         Location Map
                       </h2>
                       <a
                         href={`https://maps.google.com/?q=${encodeURIComponent(mapQuery)}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-xs font-bold text-[#CE0000] hover:underline"
+                        className="text-xs font-bold text-[#D7191F] hover:underline"
                       >
                         Open in Google Maps →
                       </a>
@@ -660,12 +665,12 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
 
                   {/* Listed Date */}
                   {prop.created_date && (
-                    <div className="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-                      <span className="inline-flex items-center gap-1">
+                    <div className="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                      <span className="inline-flex items-center gap-1.5">
                         <Calendar className="w-3.5 h-3.5" />
                         Listed on {new Date(prop.created_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                       </span>
-                      <span className="inline-flex items-center gap-1">
+                      <span className="inline-flex items-center gap-1.5">
                         <Layers className="w-3.5 h-3.5" />
                         Property Code: {prop.propertyid_no}
                       </span>
@@ -697,7 +702,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                 </h2>
                 <Link
                   href="/properties"
-                  className="text-xs font-bold text-[#CE0000] hover:underline"
+                  className="text-xs font-bold text-[#D7191F] hover:underline"
                 >
                   View All →
                 </Link>
@@ -715,7 +720,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
       {/* Sticky Contact Bar (Mobile & Tablet) */}
       <div className="fixed bottom-12 md:bottom-0 left-0 right-0 z-30 lg:hidden bg-white/95 backdrop-blur border-t border-slate-200 px-4 py-2.5 flex items-center justify-between gap-3 shadow-[0_-4px_16px_rgba(15,23,42,0.08)]">
         <div className="min-w-0">
-          <div className="text-sm font-extrabold text-[#CE0000] truncate">
+          <div className="text-sm font-extrabold text-[#D7191F] truncate">
             {formatInrPrice(prop.expected_price)}
             {prop.priceSuffix ? (
               <span className="text-[11px] font-medium text-slate-500 ml-1">{prop.priceSuffix}</span>
@@ -728,7 +733,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
         <div className="flex items-center gap-2 shrink-0">
           <a
             href="#inquiry-form"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold shadow-sm"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold shadow-sm"
           >
             <Phone className="w-3.5 h-3.5" />
             Contact

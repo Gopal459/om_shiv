@@ -66,14 +66,14 @@ export function MobileStickyBar() {
             href={`https://wa.me/${WHATSAPP_NUMBER}?text=${shareText}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="h-8 inline-flex items-center justify-center gap-1 px-2 rounded-lg bg-[#25D366] text-white text-[10px] font-bold whitespace-nowrap"
+            className="h-8 inline-flex items-center justify-center gap-1 px-2 rounded-lg bg-[#128C4A] text-white text-[10px] font-bold whitespace-nowrap"
           >
             <MessageSquare className="w-3 h-3 shrink-0" />
             <span>WhatsApp</span>
           </a>
           <a
             href="#inquiry-form"
-            className="h-8 inline-flex items-center justify-center gap-1 px-2 rounded-lg bg-[#CE0000] text-white text-[10px] font-bold whitespace-nowrap"
+            className="h-8 inline-flex items-center justify-center gap-1 px-2 rounded-lg bg-[#D7191F] text-white text-[10px] font-bold whitespace-nowrap"
           >
             <span>Enquire</span>
           </a>
@@ -93,7 +93,7 @@ export function MobileStickyBar() {
       <div className="grid grid-cols-4 gap-1.5">
         <Link
           href="/docs-ai"
-          className="h-8 inline-flex items-center justify-center gap-1 px-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-[10px] font-bold border border-indigo-200 whitespace-nowrap"
+          className="h-8 inline-flex items-center justify-center gap-1 px-1.5 rounded-lg bg-red-50 text-[#D7191F] text-[10px] font-bold border border-red-200 whitespace-nowrap"
         >
           <BookOpen className="w-3 h-3 shrink-0" />
           <span>Guide</span>
@@ -102,7 +102,7 @@ export function MobileStickyBar() {
           href={`https://wa.me/${WHATSAPP_NUMBER}?text=${defaultWhatsappText}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="h-8 inline-flex items-center justify-center gap-1 px-1.5 rounded-lg bg-[#25D366] text-white text-[10px] font-bold whitespace-nowrap"
+          className="h-8 inline-flex items-center justify-center gap-1 px-1.5 rounded-lg bg-[#128C4A] text-white text-[10px] font-bold whitespace-nowrap"
         >
           <MessageSquare className="w-3 h-3 shrink-0" />
           <span>WhatsApp</span>
@@ -116,7 +116,7 @@ export function MobileStickyBar() {
         </a>
         <Link
           href={enquireHref}
-          className="h-8 inline-flex items-center justify-center gap-1 px-1.5 rounded-lg bg-[#CE0000] text-white text-[10px] font-bold whitespace-nowrap"
+          className="h-8 inline-flex items-center justify-center gap-1 px-1.5 rounded-lg bg-[#D7191F] text-white text-[10px] font-bold whitespace-nowrap"
         >
           <Send className="w-3 h-3 shrink-0" />
           <span>Enquire</span>

@@ -32,7 +32,7 @@ export const TrustStrip: React.FC = () => {
           const Icon = item.icon;
           return (
             <div key={item.title} className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-white border border-slate-200/80 text-[#CE0000] flex items-center justify-center shrink-0 shadow-xs">
+              <div className="w-9 h-9 rounded-xl bg-white border border-slate-200/80 text-[#D7191F] flex items-center justify-center shrink-0 shadow-xs">
                 <Icon className="w-4 h-4" />
               </div>
               <div className="min-w-0">

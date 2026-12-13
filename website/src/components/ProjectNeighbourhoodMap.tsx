@@ -44,7 +44,7 @@ export const ProjectNeighbourhoodMap: React.FC<{
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="min-w-0">
           <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-start sm:items-center gap-2 leading-snug">
-            <Compass className="w-5 h-5 text-[#E11D2E] shrink-0 mt-0.5 sm:mt-0" />
+            <Compass className="w-5 h-5 text-[#D7191F] shrink-0 mt-0.5 sm:mt-0" />
             <span>Explore Neighbourhood - Map View</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -57,9 +57,9 @@ export const ProjectNeighbourhoodMap: React.FC<{
           <button
             type="button"
             onClick={() => setActiveCategory(null)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#CE0000]/10 text-xs font-bold text-[#CE0000] hover:bg-[#CE0000]/15 cursor-pointer max-w-full"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#D7191F]/10 text-xs font-bold text-[#D7191F] hover:bg-[#D7191F]/15 cursor-pointer max-w-full"
           >
-            <MapPin className="w-3.5 h-3.5 text-[#E11D2E] shrink-0" />
+            <MapPin className="w-3.5 h-3.5 text-[#D7191F] shrink-0" />
             <span className="truncate">Show Project Pin ({projectName})</span>
           </button>
         )}
@@ -113,20 +113,20 @@ export const ProjectNeighbourhoodMap: React.FC<{
               <div
                 className={`relative w-12 h-12 rounded-full flex items-center justify-center transition-all ${
                   isActive
-                    ? 'bg-rose-50 text-[#E11D2E] ring-2 ring-[#E11D2E] shadow-sm'
+                    ? 'bg-rose-50 text-[#D7191F] ring-2 ring-[#D7191F] shadow-sm'
                     : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200 group-hover:text-slate-800'
                 }`}
               >
                 <Icon className="w-5 h-5" />
                 {isActive && (
-                  <span className="absolute -bottom-1 w-4 h-4 rounded-full bg-[#E11D2E] text-white flex items-center justify-center shadow">
+                  <span className="absolute -bottom-1 w-4 h-4 rounded-full bg-[#D7191F] text-white flex items-center justify-center shadow">
                     <Check className="w-2.5 h-2.5" />
                   </span>
                 )}
               </div>
               <span
                 className={`text-[11px] leading-tight text-center ${
-                  isActive ? 'font-extrabold text-[#E11D2E]' : 'font-semibold text-slate-600'
+                  isActive ? 'font-extrabold text-[#D7191F]' : 'font-semibold text-slate-600'
                 }`}
               >
                 {cat.label}

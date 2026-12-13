@@ -34,14 +34,14 @@ export const PropertyCarouselSection: React.FC<PropertyCarouselSectionProps> = (
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
       <div className="flex items-center justify-between gap-2 mb-4 sm:mb-5">
-        <h2 className="text-base sm:text-2xl font-extrabold text-slate-900 leading-tight truncate">
-          {titlePrefix} <span className="text-[#CE0000]">{titleHighlight}</span>
+        <h2 className="text-xl sm:text-2xl font-bold text-slate-900 leading-tight whitespace-nowrap truncate">
+          {titlePrefix} <span className="text-[#D7191F]">{titleHighlight}</span>
         </h2>
         <Link
           href={viewAllHref}
-          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-[#CE0000] hover:text-[#A60000] transition-colors"
+          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-[#D7191F] hover:text-[#B51419] transition-colors"
         >
-          <span>{viewAllLabel}</span>
+          <span>See all</span>
           <ArrowRight className="w-3.5 h-3.5 shrink-0" />
         </Link>
       </div>
@@ -52,7 +52,7 @@ export const PropertyCarouselSection: React.FC<PropertyCarouselSectionProps> = (
             type="button"
             onClick={() => scrollByCard(-1)}
             aria-label="Previous properties"
-            className="hidden lg:flex absolute -left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#CE0000] hover:scale-105 active:scale-95 transition-all cursor-pointer"
+            className="hidden lg:flex absolute -left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#D7191F] hover:scale-105 active:scale-95 transition-all cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -77,7 +77,7 @@ export const PropertyCarouselSection: React.FC<PropertyCarouselSectionProps> = (
             type="button"
             onClick={() => scrollByCard(1)}
             aria-label="Next properties"
-            className="hidden lg:flex absolute -right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#CE0000] hover:scale-105 active:scale-95 transition-all cursor-pointer"
+            className="hidden lg:flex absolute -right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white border border-slate-200 shadow-lg items-center justify-center text-slate-700 hover:text-[#D7191F] hover:scale-105 active:scale-95 transition-all cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>

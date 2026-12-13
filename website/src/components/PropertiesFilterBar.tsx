@@ -69,8 +69,8 @@ export const PropertiesFilterBar: React.FC<PropertiesFilterBarProps> = ({
                 href={pill.href}
                 className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                   isActive
-                    ? 'bg-[#CE0000] text-white shadow-sm'
-                    : 'bg-[#F7F7F8] hover:bg-[#CE0000]/10 text-slate-700 hover:text-[#CE0000]'
+                    ? 'bg-[#D7191F] text-white shadow-sm'
+                    : 'bg-[#F7F7F8] hover:bg-[#D7191F]/10 text-slate-700 hover:text-[#D7191F]'
                 }`}
               >
                 {pill.label}
@@ -88,7 +88,7 @@ export const PropertiesFilterBar: React.FC<PropertiesFilterBarProps> = ({
               onClick={() => {
                 submitSearch(loc);
               }}
-              className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-[#CE0000]/10 text-[11px] font-semibold text-[#CE0000] transition-colors cursor-pointer"
+              className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-[#D7191F]/10 text-[11px] font-semibold text-[#D7191F] transition-colors cursor-pointer"
             >
               {loc}
             </button>

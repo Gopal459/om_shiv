@@ -61,7 +61,7 @@ export default function GrievancePage() {
       {/* Officer Details Table */}
       <section id="officer-details" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#CE0000]/10 text-[#CE0000] flex items-center justify-center">
+          <div className="w-9 h-9 rounded-xl bg-[#D7191F]/10 text-[#D7191F] flex items-center justify-center">
             <UserCheck className="w-5 h-5" />
           </div>
           <h2 className="text-xl font-extrabold text-slate-900">Grievance Officer Details</h2>
@@ -77,7 +77,7 @@ export default function GrievancePage() {
                   </th>
                   <td className="px-4 py-3.5 text-slate-900 font-medium">
                     {row.href ? (
-                      <a href={row.href} className="font-bold text-[#CE0000] hover:underline">
+                      <a href={row.href} className="font-bold text-[#D7191F] hover:underline">
                         {row.value}
                       </a>
                     ) : (
@@ -94,7 +94,7 @@ export default function GrievancePage() {
       {/* How We Handle Complaints */}
       <section id="complaint-handling" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#CE0000]/10 text-[#CE0000] flex items-center justify-center">
+          <div className="w-9 h-9 rounded-xl bg-[#D7191F]/10 text-[#D7191F] flex items-center justify-center">
             <Clock className="w-5 h-5" />
           </div>
           <h2 className="text-xl font-extrabold text-slate-900">How We Handle Complaints</h2>
@@ -106,7 +106,7 @@ export default function GrievancePage() {
               key={item.time}
               className="rounded-2xl border border-slate-200 bg-[#F7F7F8] p-4 space-y-1"
             >
-              <div className="text-xs font-extrabold uppercase tracking-wider text-[#CE0000]">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-[#D7191F]">
                 {item.time}
               </div>
               <p className="text-sm text-slate-700">{item.desc}</p>
@@ -122,7 +122,7 @@ export default function GrievancePage() {
       {/* What to Include */}
       <section id="what-to-include" className="scroll-mt-24 space-y-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#CE0000]/10 text-[#CE0000] flex items-center justify-center">
+          <div className="w-9 h-9 rounded-xl bg-[#D7191F]/10 text-[#D7191F] flex items-center justify-center">
             <FileText className="w-5 h-5" />
           </div>
           <h2 className="text-xl font-extrabold text-slate-900">What to Include in Your Complaint</h2>
@@ -135,7 +135,7 @@ export default function GrievancePage() {
         <div className="pt-2">
           <a
             href="mailto:grievance@propira.com?subject=Grievance%20Complaint%20-%20Propira"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold shadow-sm transition-colors"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-bold shadow-sm transition-colors"
           >
             <Mail className="w-4 h-4" />
             Email Grievance Officer (grievance@propira.com)
@@ -146,7 +146,7 @@ export default function GrievancePage() {
       {/* Personal Data Requests */}
       <section id="personal-data" className="scroll-mt-24 space-y-3 border-t border-slate-200 pt-6">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#CE0000]/10 text-[#CE0000] flex items-center justify-center">
+          <div className="w-9 h-9 rounded-xl bg-[#D7191F]/10 text-[#D7191F] flex items-center justify-center">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <h2 className="text-xl font-extrabold text-slate-900">Personal Data Requests</h2>
@@ -154,11 +154,11 @@ export default function GrievancePage() {
         <p>
           Requests to access, correct or erase your personal data, or to withdraw consent, may also
           be sent to{' '}
-          <a href="mailto:grievance@propira.com" className="font-bold text-[#CE0000] hover:underline">
+          <a href="mailto:grievance@propira.com" className="font-bold text-[#D7191F] hover:underline">
             grievance@propira.com
           </a>
           , as described in our{' '}
-          <Link href="/privacy-policy" className="font-bold text-[#CE0000] hover:underline">
+          <Link href="/privacy-policy" className="font-bold text-[#D7191F] hover:underline">
             Privacy Policy
           </Link>
           .

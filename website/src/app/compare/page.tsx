@@ -64,7 +64,7 @@ export default function ComparePropertiesPage() {
     {
       label: 'Price',
       render: (p) => (
-        <span className="text-sm font-extrabold text-[#CE0000]">
+        <span className="text-sm font-extrabold text-[#D7191F]">
           {formatInrPrice(p.expected_price)} {p.priceSuffix || ''}
         </span>
       ),
@@ -82,7 +82,7 @@ export default function ComparePropertiesPage() {
       label: 'Location',
       render: (p) => (
         <span className="inline-flex items-center gap-1 text-slate-700">
-          <MapPin className="w-3.5 h-3.5 text-[#E11D2E] shrink-0" />
+          <MapPin className="w-3.5 h-3.5 text-[#D7191F] shrink-0" />
           {p.location || 'Alwar, Rajasthan'}
         </span>
       ),
@@ -144,7 +144,7 @@ export default function ComparePropertiesPage() {
           <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
               <div>
-                <div className="inline-flex items-center gap-2 text-xs font-extrabold text-[#CE0000] uppercase tracking-wider">
+                <div className="inline-flex items-center gap-2 text-xs font-extrabold text-[#D7191F] uppercase tracking-wider">
                   <GitCompareArrows className="w-4 h-4" />
                   Side-by-Side Comparison
                 </div>
@@ -188,7 +188,7 @@ export default function ComparePropertiesPage() {
                 </p>
                 <Link
                   href="/properties"
-                  className="inline-flex px-5 py-2.5 rounded-xl bg-[#CE0000] text-white text-xs font-bold"
+                  className="inline-flex px-5 py-2.5 rounded-xl bg-[#D7191F] text-white text-xs font-bold"
                 >
                   Explore Properties →
                 </Link>
@@ -223,7 +223,7 @@ export default function ComparePropertiesPage() {
                                   alt={p.title}
                                   className="w-full h-28 object-cover rounded-xl bg-slate-200"
                                 />
-                                <div className="mt-2 text-xs font-extrabold text-slate-900 hover:text-[#CE0000] line-clamp-2">
+                                <div className="mt-2 text-xs font-extrabold text-slate-900 hover:text-[#D7191F] line-clamp-2">
                                   {p.project_name || p.title}
                                 </div>
                               </Link>
@@ -250,7 +250,7 @@ export default function ComparePropertiesPage() {
                         <td key={p.property_id} className="p-3">
                           <Link
                             href={`/properties/${p.slug}`}
-                            className="inline-flex px-3.5 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold"
+                            className="inline-flex px-3.5 py-2 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-bold"
                           >
                             View Details →
                           </Link>

@@ -79,7 +79,7 @@ export const ProjectImageSlider: React.FC<{
                     onClick={() => setCurrentIdx(idx)}
                     aria-label={`Go to slide ${idx + 1}`}
                     className={`h-2 rounded-full transition-all cursor-pointer ${
-                      idx === currentIdx ? 'w-5 bg-[#E11D2E]' : 'w-2 bg-white/60 hover:bg-white'
+                      idx === currentIdx ? 'w-5 bg-[#D7191F]' : 'w-2 bg-white/60 hover:bg-white'
                     }`}
                   />
                 ))}
@@ -157,7 +157,7 @@ export const ProjectImageSlider: React.FC<{
                     type="button"
                     onClick={() => setCurrentIdx(idx)}
                     className={`w-16 h-12 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition-all ${
-                      idx === currentIdx ? 'border-[#E11D2E] scale-105' : 'border-white/20 opacity-60 hover:opacity-100'
+                      idx === currentIdx ? 'border-[#D7191F] scale-105' : 'border-white/20 opacity-60 hover:opacity-100'
                     }`}
                   >
                     <img src={img} alt={`Thumb ${idx + 1}`} className="w-full h-full object-cover" />

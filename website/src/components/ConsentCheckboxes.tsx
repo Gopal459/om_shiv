@@ -33,7 +33,7 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
           required
           checked={termsAccepted}
           onChange={(e) => onTermsChange(e.target.checked)}
-          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#CE0000] focus:ring-[#CE0000] shrink-0"
+          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#D7191F] focus:ring-[#D7191F] shrink-0"
         />
         <span>
           I agree to the{' '}
@@ -42,7 +42,7 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
-            className="font-semibold text-slate-800 hover:text-[#CE0000] underline underline-offset-2"
+            className="font-semibold text-slate-800 hover:text-[#D7191F] underline underline-offset-2"
           >
             Terms of Use
           </Link>{' '}
@@ -52,11 +52,11 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
-            className="font-semibold text-slate-800 hover:text-[#CE0000] underline underline-offset-2"
+            className="font-semibold text-slate-800 hover:text-[#D7191F] underline underline-offset-2"
           >
             Privacy Policy
           </Link>{' '}
-          <span className="text-[#E11D2E]">*</span>
+          <span className="text-[#D7191F]">*</span>
         </span>
       </label>
 
@@ -65,7 +65,7 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
           type="checkbox"
           checked={marketingConsent}
           onChange={(e) => onMarketingChange(e.target.checked)}
-          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#CE0000] focus:ring-[#CE0000] shrink-0"
+          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#D7191F] focus:ring-[#D7191F] shrink-0"
         />
         <span>
           Send me property updates and offers{' '}

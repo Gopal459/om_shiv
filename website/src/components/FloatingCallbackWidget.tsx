@@ -117,7 +117,7 @@ export const FloatingCallbackWidget: React.FC = () => {
           {/* Dark Header with Overlapping Circular Logo */}
           <div className="relative bg-gradient-to-r from-[#1E1E1E] via-[#2D2D2D] to-[#4A4A4A] px-4 py-3.5 rounded-t-2xl flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-14 h-14 -mt-7 rounded-full bg-white border-2 border-[#CE0000]/30 shadow-lg flex items-center justify-center p-1.5 shrink-0 overflow-hidden">
+              <div className="w-14 h-14 -mt-7 rounded-full bg-white border-2 border-[#D7191F]/30 shadow-lg flex items-center justify-center p-1.5 shrink-0 overflow-hidden">
                 <img
                   src="/images/logo1.webp"
                   alt="Propira"
@@ -149,7 +149,7 @@ export const FloatingCallbackWidget: React.FC = () => {
               </div>
             )}
             {errorMsg && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-[#E11D2E] text-xs font-semibold">
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-[#D7191F] text-xs font-semibold">
                 {errorMsg}
               </div>
             )}
@@ -161,10 +161,10 @@ export const FloatingCallbackWidget: React.FC = () => {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Full Name"
-                className="w-full px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20 focus:border-[#CE0000]"
+                className="w-full px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/20 focus:border-[#D7191F]"
               />
 
-              <div className="flex items-stretch border border-slate-200 rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-[#CE0000]/20 focus-within:border-[#CE0000]">
+              <div className="flex items-stretch border border-slate-200 rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-[#D7191F]/20 focus-within:border-[#D7191F]">
                 <span className="px-3 bg-slate-50 border-r border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 shrink-0">
                   <span aria-hidden="true">🇮🇳</span>
                   <span>+91</span>
@@ -185,7 +185,7 @@ export const FloatingCallbackWidget: React.FC = () => {
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="Type your message (Optional)"
-                  className="w-full pl-3.5 pr-9 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20 focus:border-[#CE0000]"
+                  className="w-full pl-3.5 pr-9 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/20 focus:border-[#D7191F]"
                 />
                 <Pencil className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-3.5 pointer-events-none" />
               </div>
@@ -203,7 +203,7 @@ export const FloatingCallbackWidget: React.FC = () => {
                         key={item.label}
                         className="px-1.5 flex flex-col items-center justify-start text-center gap-1"
                       >
-                        <Icon className="w-4 h-4 text-[#CE0000]" />
+                        <Icon className="w-4 h-4 text-[#D7191F]" />
                         <span className="text-[10px] leading-tight font-semibold text-slate-600 whitespace-pre-line">
                           {item.label}
                         </span>
@@ -224,7 +224,7 @@ export const FloatingCallbackWidget: React.FC = () => {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-2.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+                className="w-full py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
               >
                 {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 {submitting ? 'Submitting...' : 'Submit'}
@@ -244,7 +244,7 @@ export const FloatingCallbackWidget: React.FC = () => {
         }}
         aria-label="Request a Call Back"
         title="Request a Call Back"
-        className="w-13 h-13 p-2.5 rounded-xl bg-white border-2 border-[#E11D2E] text-[#E11D2E] shadow-lg hover:shadow-xl hover:scale-105 transition-all flex items-center justify-center cursor-pointer relative"
+        className="w-13 h-13 p-2.5 rounded-xl bg-white border-2 border-[#D7191F] text-[#D7191F] shadow-lg hover:shadow-xl hover:scale-105 transition-all flex items-center justify-center cursor-pointer relative"
       >
         {open ? (
           <X className="w-6 h-6" />
