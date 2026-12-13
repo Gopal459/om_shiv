@@ -137,7 +137,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
       {/* Header matching Propira AI Advisor Live style */}
       <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#CE0000]/10 text-[#CE0000]">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#D7191F]/10 text-[#D7191F]">
             <BookOpen className="h-4 w-4" />
           </div>
           <div>
@@ -163,7 +163,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
             title={voiceReplyEnabled ? 'Mute AI voice replies' : 'Enable AI voice replies'}
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
               voiceReplyEnabled
-                ? 'bg-[#CE0000]/10 text-[#CE0000]'
+                ? 'bg-[#D7191F]/10 text-[#D7191F]'
                 : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
             }`}
           >
@@ -203,7 +203,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
           if (msg.role === 'user') {
             return (
               <div key={msg.id} className="flex justify-end">
-                <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-[#CE0000] px-4 py-2.5 text-sm font-medium text-white shadow-sm">
+                <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-[#D7191F] px-4 py-2.5 text-sm font-medium text-white shadow-sm">
                   {msg.content}
                 </div>
               </div>
@@ -225,8 +225,8 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
                   aria-label={speakingMsgId === msg.id ? 'Stop speaking' : 'Listen to response'}
                   className={`mt-0.5 shrink-0 rounded-full p-1.5 transition cursor-pointer ${
                     speakingMsgId === msg.id
-                      ? 'bg-[#CE0000] text-white animate-pulse'
-                      : 'text-slate-400 hover:bg-slate-100 hover:text-[#CE0000]'
+                      ? 'bg-[#D7191F] text-white animate-pulse'
+                      : 'text-slate-400 hover:bg-slate-100 hover:text-[#D7191F]'
                   }`}
                 >
                   {speakingMsgId === msg.id ? (
@@ -243,7 +243,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
                   {msg.sources.map((src) => (
                     <span
                       key={src.document_id}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#CE0000]/25 bg-[#FFF5F5] px-2.5 py-0.5 text-[11px] font-medium text-[#CE0000]"
+                      className="inline-flex items-center gap-1 rounded-full border border-[#D7191F]/25 bg-[#FFF5F5] px-2.5 py-0.5 text-[11px] font-medium text-[#D7191F]"
                     >
                       <FileText className="h-3 w-3" />
                       {src.document_title}
@@ -260,7 +260,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
                       type="button"
                       disabled={isSending}
                       onClick={() => void sendMessage(chip)}
-                      className="rounded-full bg-[#FFF5F5] px-3.5 py-1.5 text-xs font-semibold text-[#CE0000] transition hover:bg-[#FEE2E2] disabled:opacity-50 cursor-pointer"
+                      className="rounded-full bg-[#FFF5F5] px-3.5 py-1.5 text-xs font-semibold text-[#D7191F] transition hover:bg-[#FEE2E2] disabled:opacity-50 cursor-pointer"
                     >
                       {chip}
                     </button>
@@ -273,9 +273,9 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
 
         {isSending && (
           <div className="flex items-center gap-2 text-xs text-slate-400">
-            <span className="h-2 w-2 rounded-full bg-[#CE0000]/60 animate-bounce" />
-            <span className="h-2 w-2 rounded-full bg-[#CE0000]/60 animate-bounce [animation-delay:120ms]" />
-            <span className="h-2 w-2 rounded-full bg-[#CE0000]/60 animate-bounce [animation-delay:240ms]" />
+            <span className="h-2 w-2 rounded-full bg-[#D7191F]/60 animate-bounce" />
+            <span className="h-2 w-2 rounded-full bg-[#D7191F]/60 animate-bounce [animation-delay:120ms]" />
+            <span className="h-2 w-2 rounded-full bg-[#D7191F]/60 animate-bounce [animation-delay:240ms]" />
             <span>Searching Vector DB documents...</span>
           </div>
         )}
@@ -286,12 +286,12 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
         <div
           className={`flex items-center justify-between px-4 py-2 text-xs font-medium border-t ${
             isListening
-              ? 'bg-red-50 border-red-100 text-[#CE0000]'
+              ? 'bg-red-50 border-red-100 text-[#D7191F]'
               : 'bg-amber-50 border-amber-100 text-amber-800'
           }`}
         >
           <span className="flex items-center gap-2">
-            {isListening && <span className="h-2 w-2 rounded-full bg-[#CE0000] animate-ping" />}
+            {isListening && <span className="h-2 w-2 rounded-full bg-[#D7191F] animate-ping" />}
             {isListening
               ? `Listening (${voiceLang === 'hi-IN' ? 'Hindi' : 'English / Hinglish'})... Ask your RERA or property question`
               : voiceError}
@@ -327,7 +327,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
               ? 'Listening... speak now'
               : 'Ask about RERA rules, registration, carpet area, or policies...'
           }
-          className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#CE0000] focus:outline-none focus:ring-2 focus:ring-[#CE0000]/15"
+          className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#D7191F] focus:outline-none focus:ring-2 focus:ring-[#D7191F]/15"
         />
         <button
           type="button"
@@ -337,8 +337,8 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
           aria-label={isListening ? 'Stop voice input' : 'Ask by voice'}
           className={`inline-flex items-center justify-center rounded-xl px-3.5 py-2.5 text-sm font-semibold transition cursor-pointer disabled:opacity-50 ${
             isListening
-              ? 'bg-[#CE0000] text-white ring-4 ring-[#CE0000]/20 animate-pulse'
-              : 'border border-slate-200 bg-white text-slate-700 hover:border-[#CE0000]/40 hover:text-[#CE0000]'
+              ? 'bg-[#D7191F] text-white ring-4 ring-[#D7191F]/20 animate-pulse'
+              : 'border border-slate-200 bg-white text-slate-700 hover:border-[#D7191F]/40 hover:text-[#D7191F]'
           }`}
         >
           {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
@@ -346,7 +346,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
         <button
           type="submit"
           disabled={isSending || !input.trim()}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#CE0000] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A60000] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#D7191F] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#B51419] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
         >
           <Send className="h-4 w-4" />
           <span className="hidden sm:inline">Ask</span>

@@ -143,7 +143,7 @@ export const VerificationBadge: React.FC<VerificationBadgeProps> = ({
             <span className="text-slate-400">Title check done on confirmed deals</span>
             <Link
               href="/deal-verification"
-              className="font-bold text-[#CE0000] hover:underline whitespace-nowrap"
+              className="font-bold text-[#D7191F] hover:underline whitespace-nowrap"
             >
               Learn more →
             </Link>

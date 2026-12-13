@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
+import { SafeImg } from '@/components/SafeImg';
 import { ProjectEnquiryForm } from '@/components/ProjectEnquiryForm';
 import { ProjectFloorPlansTabs } from '@/components/ProjectFloorPlansTabs';
 import { ProjectNeighbourhoodMap } from '@/components/ProjectNeighbourhoodMap';
@@ -103,9 +104,9 @@ export default async function ProjectDetailPage({
             {/* Breadcrumb & Last Updated */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <nav className="font-semibold text-slate-500 flex items-center gap-1.5 min-w-0 max-w-full whitespace-nowrap">
-                <Link href="/" className="text-[#E11D2E] hover:underline shrink-0">Home</Link>
+                <Link href="/" className="text-[#D7191F] hover:underline shrink-0">Home</Link>
                 <span className="shrink-0">›</span>
-                <Link href="/projects" className="text-[#E11D2E] hover:underline shrink-0">Projects</Link>
+                <Link href="/projects" className="text-[#D7191F] hover:underline shrink-0">Projects</Link>
                 <span className="shrink-0">›</span>
                 <span className="text-slate-700 truncate">{project.name}</span>
               </nav>
@@ -119,17 +120,17 @@ export default async function ProjectDetailPage({
                   <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
                     {project.name}
                   </h1>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#CE0000]/10 text-[#CE0000] text-[11px] font-bold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#D7191F]/10 text-[#D7191F] text-[11px] font-bold">
                     {project.badge}
                   </span>
                 </div>
                 {project.builder_name && (
                   <p className="text-xs font-semibold text-slate-600 mt-1">
-                    By <span className="text-[#E11D2E] font-bold">{project.builder_name}</span>
+                    By <span className="text-[#D7191F] font-bold">{project.builder_name}</span>
                   </p>
                 )}
                 <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-[#E11D2E]" />
+                  <MapPin className="w-3.5 h-3.5 text-[#D7191F]" />
                   {project.locality}, Rajasthan, India
                 </p>
               </div>
@@ -143,7 +144,7 @@ export default async function ProjectDetailPage({
                 </p>
                 <a
                   href="#contact-seller"
-                  className="px-5 py-2 rounded-lg bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-extrabold shadow-sm transition-colors"
+                  className="px-5 py-2 rounded-lg bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold shadow-sm transition-colors"
                 >
                   Builder se baat karein
                 </a>
@@ -190,7 +191,7 @@ export default async function ProjectDetailPage({
               <a
                 key={t.href}
                 href={t.href}
-                className="py-3.5 whitespace-nowrap border-b-2 border-transparent hover:border-[#E11D2E] hover:text-[#E11D2E] transition-colors"
+                className="py-3.5 whitespace-nowrap border-b-2 border-transparent hover:border-[#D7191F] hover:text-[#D7191F] transition-colors"
               >
                 {t.label}
               </a>
@@ -297,7 +298,12 @@ export default async function ProjectDetailPage({
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {images.map((img, i) => (
                     <div key={i} className="rounded-2xl overflow-hidden border border-slate-200 aspect-video bg-slate-100">
-                      <img src={img} alt={`${project.name} gallery ${i + 1}`} className="w-full h-full object-cover" />
+                      <SafeImg
+                        src={img}
+                        fallbackSrc="/images/prop-apartment.svg"
+                        alt={`${project.name} gallery ${i + 1}`}
+                        className="w-full h-full object-cover"
+                      />
                     </div>
                   ))}
                 </div>
@@ -362,8 +368,9 @@ export default async function ProjectDetailPage({
               <div id="brochure" className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-sm scroll-mt-24">
                 <h2 className="text-lg font-extrabold text-slate-900">{project.name} Brochure</h2>
                 <div className="rounded-2xl border border-slate-200 bg-[#F7F7F8] p-6 flex flex-col items-center text-center gap-3">
-                  <img
+                  <SafeImg
                     src={images[0]}
+                    fallbackSrc="/images/prop-apartment.svg"
                     alt={`${project.name} Brochure Preview`}
                     className="w-full max-w-md h-52 object-cover rounded-2xl shadow-sm"
                   />
@@ -372,7 +379,7 @@ export default async function ProjectDetailPage({
                       href={project.brochre_image}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-extrabold shadow-sm"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold shadow-sm"
                     >
                       <FileDown className="w-4 h-4" />
                       Download Brochure
@@ -392,7 +399,7 @@ export default async function ProjectDetailPage({
                     {project.builder_name} Developer Information
                   </h2>
                   <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                    <div className="w-14 h-14 rounded-2xl bg-[#CE0000]/10 text-[#CE0000] flex items-center justify-center shrink-0">
+                    <div className="w-14 h-14 rounded-2xl bg-[#D7191F]/10 text-[#D7191F] flex items-center justify-center shrink-0">
                       <UserRound className="w-7 h-7" />
                     </div>
                     <div className="space-y-1">

@@ -96,11 +96,11 @@ export const Navbar: React.FC = () => {
               <div key={item.label} className="relative group">
                 <Link
                   href={item.href}
-                  className="inline-flex items-center gap-1 py-2 text-sm font-semibold text-slate-700 hover:text-[#CE0000] transition-colors"
+                  className="inline-flex items-center gap-1 py-2 text-sm font-semibold text-slate-700 hover:text-[#D7191F] transition-colors"
                 >
                   {item.label}
                   {item.children && (
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#CE0000]" />
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#D7191F]" />
                   )}
                 </Link>
                 {item.children && (
@@ -110,7 +110,7 @@ export const Navbar: React.FC = () => {
                         <Link
                           key={sub.label}
                           href={sub.href}
-                          className="block px-4 py-2 text-xs font-medium text-slate-700 hover:bg-[#F7F7F8] hover:text-[#CE0000]"
+                          className="block px-4 py-2 text-xs font-medium text-slate-700 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
                         >
                           {sub.label}
                         </Link>
@@ -127,12 +127,12 @@ export const Navbar: React.FC = () => {
             <Link
               href={user ? '/dashboard/shortlisted' : '/properties'}
               aria-label="Saved properties"
-              className="relative p-2 rounded-full text-slate-600 hover:text-[#E11D2E] hover:bg-slate-50 transition-colors"
+              className="relative p-2 rounded-full text-slate-600 hover:text-[#D7191F] hover:bg-slate-50 transition-colors"
               title="Saved Properties"
             >
               <Heart className="w-5 h-5" />
               {wishlistIds.length > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E11D2E] text-white text-[10px] font-bold flex items-center justify-center">
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D7191F] text-white text-[10px] font-bold flex items-center justify-center">
                   {wishlistIds.length}
                 </span>
               )}
@@ -140,7 +140,7 @@ export const Navbar: React.FC = () => {
 
             <Link
               href="/list-property"
-              className="px-4 py-2 rounded-lg bg-[#CE0000]/10 border border-[#CE0000]/30 text-[#CE0000] hover:bg-[#CE0000] hover:text-white text-xs font-bold transition-colors"
+              className="px-4 py-2 rounded-lg bg-[#D7191F]/10 border border-[#D7191F]/30 text-[#D7191F] hover:bg-[#D7191F] hover:text-white text-xs font-bold transition-colors"
             >
               Post Property Free
             </Link>
@@ -149,7 +149,7 @@ export const Navbar: React.FC = () => {
               <div className="relative group">
                 <Link
                   href="/dashboard"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-xs font-bold shadow-sm transition-colors"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-bold shadow-sm transition-colors"
                 >
                   <User className="w-3.5 h-3.5" />
                   <span className="max-w-[150px] truncate">Welcome {user.name}, My Account</span>
@@ -159,14 +159,14 @@ export const Navbar: React.FC = () => {
                   <div className="w-52 bg-white rounded-xl border border-slate-100 shadow-xl py-2">
                     <Link
                       href="/dashboard"
-                      className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-[#F7F7F8] hover:text-[#CE0000]"
+                      className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
                     >
                       <LayoutDashboard className="w-3.5 h-3.5" />
                       My Dashboard
                     </Link>
                     <Link
                       href="/dashboard/post-property"
-                      className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-[#F7F7F8] hover:text-[#CE0000]"
+                      className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
                     >
                       <PenSquare className="w-3.5 h-3.5" />
                       Post Your Property
@@ -177,7 +177,7 @@ export const Navbar: React.FC = () => {
                         logout();
                         router.push('/');
                       }}
-                      className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#E11D2E] hover:bg-red-50 cursor-pointer"
+                      className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#D7191F] hover:bg-red-50 cursor-pointer"
                     >
                       <LogOut className="w-3.5 h-3.5" />
                       Logout
@@ -186,20 +186,12 @@ export const Navbar: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div className="flex items-center gap-2">
-                <Link
-                  href="/login"
-                  className="px-3.5 py-2 rounded-lg text-xs font-bold text-[#CE0000] hover:bg-[#CE0000]/5 transition-colors"
-                >
-                  Login
-                </Link>
-                <Link
-                  href="/register"
-                  className="px-4 py-2 rounded-lg bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-bold shadow-sm transition-colors"
-                >
-                  Sign Up
-                </Link>
-              </div>
+              <Link
+                href="/login"
+                className="px-4 py-2 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-semibold shadow-sm transition-colors"
+              >
+                Log in / Sign up
+              </Link>
             )}
           </div>
 
@@ -207,7 +199,7 @@ export const Navbar: React.FC = () => {
           <div className="lg:hidden flex items-center gap-1 shrink-0">
             <Link
               href="/list-property"
-              className="px-2.5 py-1.5 rounded-lg bg-[#CE0000] text-white text-[10px] font-bold shadow-xs whitespace-nowrap"
+              className="px-2.5 py-1.5 rounded-lg bg-[#D7191F] text-white text-[10px] font-bold shadow-xs whitespace-nowrap"
             >
               Post Property Free
             </Link>
@@ -217,7 +209,7 @@ export const Navbar: React.FC = () => {
               title={user ? `Welcome ${user.name}` : 'Login / Account'}
               className={`p-1.5 rounded-lg transition-colors ${
                 user
-                  ? 'bg-[#CE0000]/10 text-[#CE0000]'
+                  ? 'bg-[#D7191F]/10 text-[#D7191F]'
                   : 'text-slate-700 hover:bg-slate-100'
               }`}
             >
@@ -247,7 +239,7 @@ export const Navbar: React.FC = () => {
                       <Link
                         href={item.href}
                         onClick={() => setMobileOpen(false)}
-                        className="flex-1 px-3 py-2 rounded-lg text-sm font-semibold text-slate-800 hover:bg-[#F7F7F8] hover:text-[#CE0000]"
+                        className="flex-1 px-3 py-2 rounded-lg text-sm font-semibold text-slate-800 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
                       >
                         {item.label}
                       </Link>
@@ -258,24 +250,24 @@ export const Navbar: React.FC = () => {
                             setOpenMobileSub((cur) => (cur === item.label ? null : item.label))
                           }
                           aria-label={`Toggle ${item.label} submenu`}
-                          className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#CE0000] cursor-pointer"
+                          className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#D7191F] cursor-pointer"
                         >
                           <ChevronDown
                             className={`w-4 h-4 transition-transform duration-200 ${
-                              isExpanded ? 'rotate-180 text-[#CE0000]' : ''
+                              isExpanded ? 'rotate-180 text-[#D7191F]' : ''
                             }`}
                           />
                         </button>
                       )}
                     </div>
                     {hasChildren && isExpanded && (
-                      <div className="ml-3 pl-3 border-l-2 border-[#CE0000]/20 space-y-0.5 pb-1.5">
+                      <div className="ml-3 pl-3 border-l-2 border-[#D7191F]/20 space-y-0.5 pb-1.5">
                         {item.children!.map((sub) => (
                           <Link
                             key={sub.href}
                             href={sub.href}
                             onClick={() => setMobileOpen(false)}
-                            className="block px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-[#F7F7F8] hover:text-[#CE0000]"
+                            className="block px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
                           >
                             {sub.label}
                           </Link>
@@ -290,7 +282,7 @@ export const Navbar: React.FC = () => {
               <Link
                 href="/list-property"
                 onClick={() => setMobileOpen(false)}
-                className="block w-full text-center px-3 py-2.5 rounded-xl border border-[#CE0000] text-[#CE0000] text-xs font-bold whitespace-nowrap"
+                className="block w-full text-center px-3 py-2.5 rounded-xl border border-[#D7191F] text-[#D7191F] text-xs font-bold whitespace-nowrap"
               >
                 List Your Property Free
               </Link>
@@ -298,27 +290,18 @@ export const Navbar: React.FC = () => {
                 <Link
                   href="/dashboard"
                   onClick={() => setMobileOpen(false)}
-                  className="block w-full text-center px-3 py-2.5 rounded-xl bg-[#CE0000] text-white text-xs font-bold whitespace-nowrap"
+                  className="block w-full text-center px-3 py-2.5 rounded-xl bg-[#D7191F] text-white text-xs font-bold whitespace-nowrap"
                 >
                   My Dashboard
                 </Link>
               ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  <Link
-                    href="/login"
-                    onClick={() => setMobileOpen(false)}
-                    className="text-center px-3 py-2.5 rounded-xl bg-[#CE0000] text-white text-xs font-bold whitespace-nowrap"
-                  >
-                    Login
-                  </Link>
-                  <Link
-                    href="/register"
-                    onClick={() => setMobileOpen(false)}
-                    className="text-center px-3 py-2.5 rounded-xl bg-[#E11D2E] text-white text-xs font-bold whitespace-nowrap"
-                  >
-                    Sign Up
-                  </Link>
-                </div>
+                <Link
+                  href="/login"
+                  onClick={() => setMobileOpen(false)}
+                  className="block w-full text-center px-3 py-2.5 rounded-xl bg-[#D7191F] text-white text-xs font-semibold whitespace-nowrap"
+                >
+                  Log in / Sign up
+                </Link>
               )}
             </div>
           </div>

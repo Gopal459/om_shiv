@@ -42,7 +42,7 @@ export const ProjectFloorPlansTabs: React.FC<{
             onClick={() => setActiveIdx(idx)}
             className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
               activeIdx === idx
-                ? 'bg-[#CE0000] text-white shadow-sm'
+                ? 'bg-[#D7191F] text-white shadow-sm'
                 : 'bg-[#F7F7F8] text-slate-700 hover:bg-slate-200/70'
             }`}
           >
@@ -55,12 +55,12 @@ export const ProjectFloorPlansTabs: React.FC<{
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F7F7F8] px-4 py-3 rounded-2xl">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
-            <Maximize2 className="w-4 h-4 text-[#CE0000]" />
+            <Maximize2 className="w-4 h-4 text-[#D7191F]" />
             <span>
               {current.size ? `${current.size} ${current.unit || 'Sq.Ft'}` : 'Size on Request'}
             </span>
           </div>
-          <div className="text-base font-extrabold text-[#E11D2E]">{formattedPrice}</div>
+          <div className="text-base font-extrabold text-[#D7191F]">{formattedPrice}</div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 flex flex-col items-center p-4">

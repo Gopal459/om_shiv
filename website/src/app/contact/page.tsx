@@ -27,7 +27,7 @@ const CONTACT_CARDS = [
     sub: 'Mon – Sun, 9:30 AM – 7:30 PM',
     href: 'tel:+919829012345',
     icon: Phone,
-    accent: 'bg-[#CE0000]/10 text-[#CE0000]',
+    accent: 'bg-[#D7191F]/10 text-[#D7191F]',
   },
   {
     title: 'Email Support',
@@ -35,7 +35,7 @@ const CONTACT_CARDS = [
     sub: 'Replies within 2 business hours',
     href: 'mailto:support@Propira.com',
     icon: Mail,
-    accent: 'bg-[#E11D2E]/10 text-[#E11D2E]',
+    accent: 'bg-[#D7191F]/10 text-[#D7191F]',
   },
   {
     title: 'Alwar Head Office',
@@ -43,7 +43,7 @@ const CONTACT_CARDS = [
     sub: 'Rajasthan 301001, India',
     href: '#office-location',
     icon: MapPin,
-    accent: 'bg-[#CE0000]/10 text-[#CE0000]',
+    accent: 'bg-[#D7191F]/10 text-[#D7191F]',
   },
   {
     title: 'Site Visit Desk',
@@ -51,7 +51,7 @@ const CONTACT_CARDS = [
     sub: 'Guided tours across Alwar & RIICO',
     href: '#contact-form',
     icon: Clock,
-    accent: 'bg-[#E11D2E]/10 text-[#E11D2E]',
+    accent: 'bg-[#D7191F]/10 text-[#D7191F]',
   },
 ];
 
@@ -78,19 +78,19 @@ export default function ContactPage() {
         {/* Hero Header */}
         <section className="bg-gradient-to-r from-[#1E1E1E] via-[#2D2D2D] to-[#4A4A4A] text-white py-14 pb-20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 text-center max-w-3xl animate-fade-up">
-            <nav aria-label="Breadcrumb" className="flex items-center justify-center gap-1.5 text-xs font-semibold text-indigo-200 mb-3">
-              <Link href="/" className="hover:text-[#E11D2E] transition-colors">Home</Link>
+            <nav aria-label="Breadcrumb" className="flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-200 mb-3">
+              <Link href="/" className="hover:text-[#D7191F] transition-colors">Home</Link>
               <span>/</span>
               <span className="text-white">Contact Us</span>
             </nav>
-            <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-indigo-100">
-              <Headphones className="w-3.5 h-3.5 text-[#E11D2E]" />
+            <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-slate-200">
+              <Headphones className="w-3.5 h-3.5 text-[#D7191F]" />
               Dedicated Alwar Support Desk
             </span>
             <h1 className="mt-4 text-3xl sm:text-4xl font-extrabold">
-              Contact <span className="text-[#E11D2E]">Propira.com</span>
+              Contact <span className="text-[#D7191F]">Propira.com</span>
             </h1>
-            <p className="mt-3 text-sm text-indigo-100/90 leading-relaxed">
+            <p className="mt-3 text-sm text-slate-200/90 leading-relaxed">
               Have a question about a flat, plot, commercial showroom, or new project in Alwar?
               Our local property advisors are ready to help.
             </p>
@@ -144,7 +144,7 @@ export default function ContactPage() {
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-900/70 to-transparent" />
                   <div className="absolute bottom-3 left-4 text-white">
-                    <div className="text-xs font-bold text-[#E11D2E]">Alwar Head Office</div>
+                    <div className="text-xs font-bold text-[#D7191F]">Alwar Head Office</div>
                     <div className="text-sm font-extrabold">Scheme No. 3, Alwar, Rajasthan</div>
                   </div>
                 </div>
@@ -158,7 +158,7 @@ export default function ContactPage() {
 
               <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
                 <div className="flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4 text-[#CE0000]" />
+                  <MessageSquare className="w-4 h-4 text-[#D7191F]" />
                   <h2 className="text-base font-extrabold text-slate-900">Quick FAQs</h2>
                 </div>
                 <div className="space-y-3">

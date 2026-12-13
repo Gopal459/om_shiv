@@ -66,7 +66,7 @@ export const HeroSearch: React.FC = () => {
   };
 
   return (
-    <section className="relative overflow-hidden min-h-[410px] sm:min-h-[540px] lg:min-h-[620px] flex items-center bg-[#F7F7F8] border-b border-slate-100">
+    <section className="relative overflow-hidden min-h-[280px] sm:min-h-[320px] lg:min-h-[340px] flex items-center bg-[#F7F7F8] border-b border-slate-100">
       {/* Full-bleed Heritage Backdrop Image */}
       <div className="absolute inset-0 pointer-events-none">
         <img
@@ -79,51 +79,30 @@ export const HeroSearch: React.FC = () => {
           }}
           className="w-full h-full object-cover object-right md:object-center"
         />
-        {/* Crisp left-only readability gradient — keeps palace & lake vibrant while making subtitle legible */}
         <div className="hidden md:block absolute inset-0 bg-gradient-to-r from-white/95 via-white/80 to-white/20" />
-        <div className="md:hidden absolute inset-0 bg-gradient-to-b from-white/95 via-white/85 to-white/60" />
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(90deg, rgba(248,249,254,0.96) 0%, rgba(248,249,254,0.88) 34%, rgba(248,249,254,0.42) 56%, rgba(248,249,254,0.05) 78%, rgba(248,249,254,0) 100%)',
-          }}
-        />
-        {/* Soft bottom edge blend into CategoryGrid */}
-        <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-white/80 to-transparent" />
+        <div className="md:hidden absolute inset-0 bg-gradient-to-b from-white/95 via-white/88 to-white/70" />
       </div>
 
-      <div className="relative w-full max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-10 sm:pt-14 sm:pb-20 lg:pt-20 lg:pb-24">
+      <div className="relative w-full max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-7">
         <div className="max-w-2xl">
-          {/* Trust Pill */}
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#CE0000]/15 shadow-sm text-[11px] sm:text-xs font-semibold text-slate-700 mb-3 sm:mb-4">
-            <Compass className="w-3.5 h-3.5 text-[#CE0000]" />
-            Alwar&apos;s Trusted Property Platform
-          </div>
-
-          {/* Headline */}
-          <h1 className="text-2xl sm:text-4xl lg:text-[44px] font-extrabold text-slate-900 leading-[1.15] tracking-tight">
-            Find, Buy, Rent &amp; Invest
-            <br />
-            Properties in <span className="text-[#E11D2E]">Alwar</span>
+          {/* Single-line H1 26px/700 */}
+          <h1 className="text-[26px] leading-tight font-bold text-slate-900 tracking-tight">
+            Find property in <span className="text-[#D7191F]">Alwar</span>
           </h1>
-          <p className="mt-2 sm:mt-3 text-xs sm:text-base text-slate-700 max-w-xl">
-            Homes, plots, commercial spaces and verified projects — all in one place.
-          </p>
 
           {/* Search Widget */}
           <div
-            className={`relative mt-6 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-[0_14px_40px_rgba(41,27,176,0.08)] p-4 transition-all duration-200 ${
+            className={`relative mt-3.5 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-[0_10px_30px_rgba(15,23,42,0.07)] p-3 sm:p-3.5 transition-all duration-200 ${
               isSearching ? 'opacity-90 scale-[0.99]' : ''
             }`}
           >
             {isSearching && (
-              <div className="absolute top-0 left-0 right-0 h-1 bg-[#CE0000]/15 overflow-hidden rounded-t-2xl">
-                <div className="h-full w-1/2 bg-gradient-to-r from-[#CE0000] to-[#E11D2E] animate-pulse" />
+              <div className="absolute top-0 left-0 right-0 h-1 bg-[#D7191F]/15 overflow-hidden rounded-t-2xl">
+                <div className="h-full w-1/2 bg-[#D7191F] animate-pulse" />
               </div>
             )}
-            {/* 4 Tabs */}
-            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-hide whitespace-nowrap mb-3">
+            {/* One Tab Row */}
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide whitespace-nowrap mb-2.5">
               {SEARCH_TABS.map((t) => {
                 const isActive = activeTab === t.key;
                 return (
@@ -131,9 +110,9 @@ export const HeroSearch: React.FC = () => {
                     key={t.key}
                     type="button"
                     onClick={() => setActiveTab(t.key)}
-                    className={`shrink-0 px-3 sm:px-4 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
+                    className={`shrink-0 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                       isActive
-                        ? 'bg-[#CE0000] text-white shadow-sm'
+                        ? 'bg-[#D7191F] text-white shadow-sm'
                         : 'bg-[#F7F7F8] text-slate-700 hover:bg-slate-200/70'
                     }`}
                   >
@@ -143,11 +122,11 @@ export const HeroSearch: React.FC = () => {
               })}
             </div>
 
-            {/* Search Input */}
-            <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2.5">
+            {/* 48px Search Input + Primary Button */}
+            <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2">
               <div className="relative flex-1">
-                <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white focus-within:border-[#CE0000] focus-within:ring-2 focus-within:ring-[#CE0000]/15">
-                  <MapPin className="w-4 h-4 text-[#E11D2E] shrink-0" />
+                <div className="h-12 flex items-center gap-2 px-3.5 rounded-xl border border-slate-200 bg-white focus-within:border-[#D7191F] focus-within:ring-2 focus-within:ring-[#D7191F]/15">
+                  <MapPin className="w-4 h-4 text-[#D7191F] shrink-0" />
                   <input
                     type="text"
                     value={query}
@@ -159,10 +138,10 @@ export const HeroSearch: React.FC = () => {
                     }}
                     placeholder={
                       isListening
-                        ? 'Listening... speak your property requirement'
-                        : 'Search Alwar colony, Scheme 1-10, Aravali Vihar, Kala Kuan...'
+                        ? 'Listening... speak now'
+                        : 'Search Scheme 1-10, Kala Kuan, Tijara Rd...'
                     }
-                    className="w-full text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                    className="w-full text-base text-slate-800 placeholder:text-slate-400 focus:outline-none"
                   />
                   <button
                     type="button"
@@ -172,8 +151,8 @@ export const HeroSearch: React.FC = () => {
                     aria-label={isListening ? 'Stop voice search' : 'Search by voice'}
                     className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${
                       isListening
-                        ? 'bg-[#CE0000] text-white animate-pulse ring-2 ring-[#CE0000]/25'
-                        : 'text-slate-500 hover:bg-slate-100 hover:text-[#CE0000]'
+                        ? 'bg-[#D7191F] text-white animate-pulse ring-2 ring-[#D7191F]/25'
+                        : 'text-slate-500 hover:bg-slate-100 hover:text-[#D7191F]'
                     }`}
                   >
                     {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -204,7 +183,7 @@ export const HeroSearch: React.FC = () => {
                           className="w-full px-3.5 py-2 text-xs hover:bg-[#F7F7F8] flex items-center justify-between gap-2 text-slate-800 cursor-pointer"
                         >
                           <span className="flex items-center gap-2 font-semibold truncate">
-                            <MapPin className="w-3.5 h-3.5 text-[#CE0000] shrink-0" />
+                            <MapPin className="w-3.5 h-3.5 text-[#D7191F] shrink-0" />
                             {item.label}
                           </span>
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 shrink-0">
@@ -219,7 +198,7 @@ export const HeroSearch: React.FC = () => {
               <button
                 type="submit"
                 disabled={isSearching}
-                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-bold shadow-sm hover:shadow-md transition-all cursor-pointer disabled:opacity-75"
+                className="btn-primary shrink-0 shadow-sm"
               >
                 {isSearching ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -231,7 +210,7 @@ export const HeroSearch: React.FC = () => {
             </form>
 
             {(isListening || voiceError) && (
-              <div className="mt-2 flex items-center justify-between px-3 py-1.5 rounded-lg bg-red-50 text-[11px] font-semibold text-[#CE0000]">
+              <div className="mt-2 flex items-center justify-between px-3 py-1.5 rounded-lg bg-red-50 text-[11px] font-semibold text-[#D7191F]">
                 <span>{isListening ? 'Listening... Speak now' : voiceError}</span>
                 <button
                   type="button"
@@ -263,7 +242,7 @@ export const HeroSearch: React.FC = () => {
                     setQuery(loc);
                     triggerNavigation(`/properties/location/${slug}`);
                   }}
-                  className="shrink-0 px-2.5 py-1 rounded-md bg-[#F7F7F8] hover:bg-[#CE0000]/10 text-[11px] font-semibold text-[#CE0000] transition-colors cursor-pointer"
+                  className="shrink-0 px-2.5 py-1 rounded-md bg-[#F7F7F8] hover:bg-[#D7191F]/10 text-[11px] font-semibold text-[#D7191F] transition-colors cursor-pointer"
                 >
                   {loc}
                 </button>
@@ -274,7 +253,7 @@ export const HeroSearch: React.FC = () => {
 
         {/* Bottom-right Location Badge */}
         <div className="hidden lg:flex items-center gap-2 absolute right-8 bottom-6 px-3.5 py-2 rounded-full bg-white/95 shadow-lg border border-slate-100 text-xs font-bold text-slate-800">
-          <MapPin className="w-3.5 h-3.5 text-[#E11D2E]" />
+          <MapPin className="w-3.5 h-3.5 text-[#D7191F]" />
           Alwar, Rajasthan
         </div>
       </div>

@@ -35,7 +35,7 @@ export default async function FaqsPage() {
     <>
       <Navbar />
       <main className="flex-1 bg-[#F7F7F8]">
-        <section className="bg-gradient-to-r from-[#1E1E1E] via-[#3A3A3A] to-[#CE0000] text-white py-12">
+        <section className="bg-gradient-to-r from-[#1E1E1E] via-[#3A3A3A] to-[#D7191F] text-white py-12">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center space-y-2">
             <span className="inline-block px-3 py-1 rounded-full bg-white/15 text-[11px] font-extrabold uppercase tracking-wider">
               Help Center

@@ -133,7 +133,7 @@ export default function PrivacyPolicyPage() {
           We process personal data in accordance with the Digital Personal Data Protection Act,
           2023, the rules made under it, the Information Technology Act, 2000 and other applicable
           laws. This Policy should be read with our{' '}
-          <Link href="/terms-of-use" className="font-bold text-[#CE0000] hover:underline">
+          <Link href="/terms-of-use" className="font-bold text-[#D7191F] hover:underline">
             Terms of Use
           </Link>
           .
@@ -221,7 +221,7 @@ export default function PrivacyPolicyPage() {
           are confirmed by an authorised Propira representative. If a listing is rejected or is not
           marked &quot;AI Verified&quot; by our verification process,{' '}
           <strong>you may ask for a human review</strong> by writing to{' '}
-          <a href="mailto:grievance@propira.com" className="font-bold text-[#CE0000] hover:underline">
+          <a href="mailto:grievance@propira.com" className="font-bold text-[#D7191F] hover:underline">
             grievance@propira.com
           </a>
           .
@@ -331,7 +331,7 @@ export default function PrivacyPolicyPage() {
         </ul>
         <p>
           To exercise any right, write to{' '}
-          <a href="mailto:grievance@propira.com" className="font-bold text-[#CE0000] hover:underline">
+          <a href="mailto:grievance@propira.com" className="font-bold text-[#D7191F] hover:underline">
             grievance@propira.com
           </a>{' '}
           from your registered email or mobile. We may verify your identity before acting.
@@ -358,7 +358,7 @@ export default function PrivacyPolicyPage() {
         <p>
           You can withdraw it at any time by replying &quot;STOP&quot; on WhatsApp or SMS, or by
           writing to{' '}
-          <a href="mailto:grievance@propira.com" className="font-bold text-[#CE0000] hover:underline">
+          <a href="mailto:grievance@propira.com" className="font-bold text-[#D7191F] hover:underline">
             grievance@propira.com
           </a>
           . We will still send messages about your active enquiry, listing or transaction.
@@ -414,11 +414,11 @@ export default function PrivacyPolicyPage() {
         <p>
           For any question, request or complaint about your personal data, contact our{' '}
           <strong>Grievance Officer</strong> at{' '}
-          <a href="mailto:grievance@propira.com" className="font-bold text-[#CE0000] hover:underline">
+          <a href="mailto:grievance@propira.com" className="font-bold text-[#D7191F] hover:underline">
             grievance@propira.com
           </a>
           . The name and contact details of our current Grievance Officer are published at{' '}
-          <Link href="/grievance" className="font-bold text-[#CE0000] hover:underline">
+          <Link href="/grievance" className="font-bold text-[#D7191F] hover:underline">
             www.propira.com/grievance
           </Link>
           .
@@ -435,7 +435,7 @@ export default function PrivacyPolicyPage() {
           This Policy is governed by the laws of India. Disputes are subject to the dispute
           resolution clause and the exclusive jurisdiction of the courts at{' '}
           <strong>Alwar, Rajasthan</strong>, as set out in our{' '}
-          <Link href="/terms-of-use" className="font-bold text-[#CE0000] hover:underline">
+          <Link href="/terms-of-use" className="font-bold text-[#D7191F] hover:underline">
             Terms of Use
           </Link>
           . This does not affect any right you have under the Digital Personal Data Protection Act,

@@ -395,7 +395,7 @@ export function PropertyMapViewModal({
             title={isDark ? 'Switch to Light mode' : 'Switch to Dark mode'}
             className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-slate-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
           >
-            {isDark ? <Sun className="h-3.5 w-3.5 text-amber-300" /> : <Moon className="h-3.5 w-3.5 text-indigo-600" />}
+            {isDark ? <Sun className="h-3.5 w-3.5 text-amber-300" /> : <Moon className="h-3.5 w-3.5 text-[#D7191F]" />}
             {isDark ? 'Light' : 'Dark'}
           </button>
           <button

@@ -40,19 +40,19 @@ export default async function BlogsPage({ searchParams }: BlogsPageProps) {
             className="absolute inset-0 w-full h-full object-cover opacity-25"
           />
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-18 animate-fade-up">
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-semibold text-indigo-200 mb-3">
-              <Link href="/" className="hover:text-[#E11D2E] transition-colors">Home</Link>
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-semibold text-slate-200 mb-3">
+              <Link href="/" className="hover:text-[#D7191F] transition-colors">Home</Link>
               <span>/</span>
               <span className="text-white">Blogs &amp; Insights</span>
             </nav>
-            <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-indigo-100">
-              <BookOpen className="w-3.5 h-3.5 text-[#E11D2E]" />
+            <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-slate-200">
+              <BookOpen className="w-3.5 h-3.5 text-[#D7191F]" />
               Propira Editorial &amp; Market Guides
             </span>
             <h1 className="mt-4 text-3xl sm:text-5xl font-extrabold leading-tight max-w-3xl">
-              Blogs &amp; <span className="text-[#E11D2E]">Insights</span>
+              Blogs &amp; <span className="text-[#D7191F]">Insights</span>
             </h1>
-            <p className="mt-3 text-sm sm:text-base text-indigo-100/90 max-w-2xl leading-relaxed">
+            <p className="mt-3 text-sm sm:text-base text-slate-200/90 max-w-2xl leading-relaxed">
               Latest updates, locality price trends, legal checklists, and investment guides for
               buying or renting property in Alwar.
               {sp.search ? ` — Showing results for “${sp.search}”` : ''}
@@ -65,7 +65,7 @@ export default async function BlogsPage({ searchParams }: BlogsPageProps) {
               className="mt-6 max-w-xl flex flex-col sm:flex-row gap-2.5"
             >
               <div className="flex-1 flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white text-slate-800 shadow-md">
-                <Search className="w-4 h-4 text-[#E11D2E] shrink-0" />
+                <Search className="w-4 h-4 text-[#D7191F] shrink-0" />
                 <input
                   type="text"
                   name="search"
@@ -76,7 +76,7 @@ export default async function BlogsPage({ searchParams }: BlogsPageProps) {
               </div>
               <button
                 type="submit"
-                className="px-6 py-2.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-bold shadow-md transition-colors cursor-pointer"
+                className="px-6 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-sm font-bold shadow-md transition-colors cursor-pointer"
               >
                 Search
               </button>
@@ -112,12 +112,12 @@ export default async function BlogsPage({ searchParams }: BlogsPageProps) {
                   <div>
                     <span
                       className={`inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold text-white ${
-                        idx % 2 === 0 ? 'bg-[#CE0000]' : 'bg-[#E11D2E]'
+                        idx % 2 === 0 ? 'bg-[#D7191F]' : 'bg-[#D7191F]'
                       }`}
                     >
                       {blog.category_name}
                     </span>
-                    <h2 className="mt-2.5 text-base font-extrabold text-slate-900 group-hover:text-[#CE0000] leading-snug">
+                    <h2 className="mt-2.5 text-base font-extrabold text-slate-900 group-hover:text-[#D7191F] leading-snug">
                       {blog.title}
                     </h2>
                     <p className="mt-2 text-xs text-slate-600 line-clamp-3 leading-relaxed">

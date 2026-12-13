@@ -62,7 +62,7 @@ export const PropertyImageSlider: React.FC<PropertyImageSliderProps> = ({
           href={reqHref}
           className="relative z-10 inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-white/95 hover:bg-white text-slate-800 text-xs sm:text-sm font-semibold shadow-md hover:shadow-lg transition-all cursor-pointer"
         >
-          <Camera className="w-3.5 h-3.5 text-[#CE0000]" />
+          <Camera className="w-3.5 h-3.5 text-[#D7191F]" />
           Request Photos
         </Link>
       </div>
@@ -129,13 +129,17 @@ export const PropertyImageSlider: React.FC<PropertyImageSliderProps> = ({
       )}
 
       {/* Photo count pill */}
-      {validImages.length > 1 && (
+      {validImages.length > 0 && (
         <span
-          className={`absolute z-10 px-2 py-0.5 rounded-md bg-black/65 text-white font-semibold backdrop-blur-xs ${
-            variant === 'detail' ? 'top-4 right-4 text-xs px-3 py-1' : 'bottom-3 right-3 text-[10px]'
+          className={`absolute z-10 px-2.5 py-1 rounded-lg bg-black/70 text-white font-semibold backdrop-blur-xs ${
+            variant === 'detail' ? 'bottom-3.5 right-3.5 text-xs' : 'bottom-3 right-3 text-[11px]'
           }`}
         >
-          {validImages.length}+ Photos
+          {variant === 'detail'
+            ? `${currentIdx + 1}/${validImages.length}`
+            : validImages.length > 1
+              ? `${currentIdx + 1}/${validImages.length}`
+              : '1/1'}
         </span>
       )}
 
@@ -169,13 +173,9 @@ export const PropertyImageSlider: React.FC<PropertyImageSliderProps> = ({
         </>
       )}
 
-      {/* Dot indicators */}
-      {hasMultiple && (
-        <div
-          className={`absolute left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/30 backdrop-blur-xs ${
-            variant === 'detail' ? 'bottom-4' : 'bottom-2.5'
-          }`}
-        >
+      {/* Dot indicators (cards only; detail uses 1/N counter) */}
+      {hasMultiple && variant !== 'detail' && (
+        <div className="absolute left-1/2 -translate-x-1/2 bottom-2.5 z-10 flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/30 backdrop-blur-xs">
           {validImages.slice(0, 8).map((_, idx) => (
             <button
               key={idx}
@@ -184,7 +184,7 @@ export const PropertyImageSlider: React.FC<PropertyImageSliderProps> = ({
               aria-label={`View photo ${idx + 1}`}
               className={`rounded-full transition-all cursor-pointer ${
                 idx === currentIdx
-                  ? 'w-2.5 h-2.5 bg-[#CE0000] ring-1 ring-white'
+                  ? 'w-2.5 h-2.5 bg-[#D7191F] ring-1 ring-white'
                   : 'w-1.5 h-1.5 bg-white/80 hover:bg-white'
               }`}
             />

@@ -29,10 +29,10 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
 
   const badgeClass =
     badge === 'For Rent'
-      ? 'bg-[#E11D2E] text-white'
+      ? 'bg-[#D7191F] text-white'
       : badge === 'Project'
-        ? 'bg-[#4F46E5] text-white'
-        : 'bg-[#CE0000] text-white';
+        ? 'bg-[#D7191F] text-white'
+        : 'bg-[#D7191F] text-white';
 
   return (
     <article className="h-full w-full group bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col">
@@ -69,7 +69,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
           title={compared ? 'Remove from Compare' : 'Add to Compare'}
           className={`absolute top-3 right-12 z-10 w-8 h-8 rounded-full shadow-sm flex items-center justify-center transition-all cursor-pointer hover:scale-110 active:scale-95 ${
             compared
-              ? 'bg-[#CE0000] text-white'
+              ? 'bg-[#D7191F] text-white'
               : 'bg-white/95 hover:bg-white text-slate-600'
           }`}
         >
@@ -82,7 +82,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
           className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-white/95 hover:bg-white hover:scale-110 active:scale-95 shadow-sm flex items-center justify-center transition-all cursor-pointer"
         >
           <Heart
-            className={`w-4 h-4 ${liked ? 'fill-[#E11D2E] text-[#E11D2E]' : 'text-slate-600'}`}
+            className={`w-4 h-4 ${liked ? 'fill-[#D7191F] text-[#D7191F]' : 'text-slate-600'}`}
           />
         </button>
       </div>
@@ -90,24 +90,24 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
       {/* Body */}
       <Link href={`/properties/${property.slug}`} className="p-4 flex-1 flex flex-col">
         <div className="flex items-baseline gap-1.5">
-          <span className="text-base font-extrabold text-slate-900">
+          <span className="text-[20px] leading-tight font-bold text-slate-900">
             {formatInrPrice(property.expected_price)}
           </span>
           {property.priceSuffix && (
-            <span className="text-xs font-medium text-slate-500">{property.priceSuffix}</span>
+            <span className="text-xs font-normal text-slate-500">{property.priceSuffix}</span>
           )}
         </div>
 
-        <h3 className="mt-1 text-sm font-bold text-slate-900 group-hover:text-[#CE0000] truncate">
+        <h3 className="mt-1 text-base font-bold text-slate-900 group-hover:text-[#D7191F] truncate">
           {property.project_name || property.title}
         </h3>
 
-        <p className="mt-1 text-xs text-slate-500 flex items-center gap-1 truncate">
-          <MapPin className="w-3.5 h-3.5 text-[#E11D2E] shrink-0" />
+        <p className="mt-1 text-sm text-slate-500 flex items-center gap-1 truncate">
+          <MapPin className="w-3.5 h-3.5 text-[#D7191F] shrink-0" />
           <span className="truncate">{property.location || 'Alwar, Rajasthan'}</span>
         </p>
 
-        <div className="mt-auto pt-3 border-t border-slate-100 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-slate-600">
+        <div className="mt-auto pt-3 border-t border-slate-100 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-600">
           {property.noof_bhk > 0 && (
             <span className="inline-flex items-center gap-1">
               <BedDouble className="w-3.5 h-3.5 text-slate-400" />
@@ -141,7 +141,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
                 </span>
               )}
               {property.rentalallow_forid && property.rentalallow_forid !== '0' && (
-                <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">
+                <span className="px-1.5 py-0.5 rounded bg-red-50 text-[#D7191F]">
                   {property.rentalallow_forid.includes('Family') && property.rentalallow_forid.includes('Bachelor')
                     ? 'Family / Bachelor'
                     : property.rentalallow_forid}

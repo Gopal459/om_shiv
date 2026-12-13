@@ -115,7 +115,7 @@ export const ProjectEnquiryForm: React.FC<{
           </div>
         )}
         {errorMsg && (
-          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#E11D2E] text-xs font-semibold">
+          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#D7191F] text-xs font-semibold">
             {errorMsg}
           </div>
         )}
@@ -127,14 +127,14 @@ export const ProjectEnquiryForm: React.FC<{
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Enter Your Name *"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20 focus:border-[#CE0000]"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/20 focus:border-[#D7191F]"
           />
           <input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Enter Your Email (Optional)"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/20 focus:border-[#CE0000]"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/20 focus:border-[#D7191F]"
           />
           <div className="flex items-stretch border border-slate-200 rounded-xl overflow-hidden">
             <span className="px-3 bg-slate-50 border-r border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1">
@@ -162,7 +162,7 @@ export const ProjectEnquiryForm: React.FC<{
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+            className="btn-primary w-full shadow-md"
           >
             {submitting ? (
               <Loader2 className="w-4 h-4 animate-spin" />

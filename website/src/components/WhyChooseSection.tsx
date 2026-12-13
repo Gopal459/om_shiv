@@ -15,33 +15,33 @@ const VALUE_PILLARS = [
     title: 'Verified Listings',
     desc: 'Only genuine & updated properties',
     icon: ShieldCheck,
-    color: 'text-[#CE0000] bg-[#CE0000]/10',
+    color: 'text-[#D7191F] bg-[#D7191F]/10',
   },
   {
     title: 'Local Expertise',
     desc: "Deep insights into Alwar's real estate",
     icon: Zap,
-    color: 'text-[#E11D2E] bg-[#E11D2E]/10',
+    color: 'text-[#D7191F] bg-[#D7191F]/10',
   },
   {
     title: 'Wide Options',
     desc: 'Homes, plots, projects & commercial spaces',
     icon: LayoutGrid,
-    color: 'text-[#CE0000] bg-[#CE0000]/10',
+    color: 'text-[#D7191F] bg-[#D7191F]/10',
   },
   {
     title: 'Dedicated Support',
     desc: 'Get help at every step of your property journey',
     icon: Headphones,
-    color: 'text-[#E11D2E] bg-[#E11D2E]/10',
+    color: 'text-[#D7191F] bg-[#D7191F]/10',
   },
 ];
 
 const STATS = [
-  { value: '100% Verified', label: 'Owner & Document Checks', icon: Building2, color: 'text-[#CE0000]' },
-  { value: 'Direct Owner', label: 'No Middleman Confusion', icon: Smile, color: 'text-[#E11D2E]' },
-  { value: 'Alwar Local', label: 'Scheme 1–10, Tijara, Bhiwadi', icon: MapPin, color: 'text-[#CE0000]' },
-  { value: 'Free Posting', label: 'Zero Listing Charges', icon: Users, color: 'text-[#E11D2E]' },
+  { value: '100% Verified', label: 'Owner & Document Checks', icon: Building2, color: 'text-[#D7191F]' },
+  { value: 'Direct Owner', label: 'No Middleman Confusion', icon: Smile, color: 'text-[#D7191F]' },
+  { value: 'Alwar Local', label: 'Scheme 1–10, Tijara, Bhiwadi', icon: MapPin, color: 'text-[#D7191F]' },
+  { value: 'Free Posting', label: 'Zero Listing Charges', icon: Users, color: 'text-[#D7191F]' },
 ];
 
 export const WhyChooseSection: React.FC = () => {
@@ -69,7 +69,7 @@ export const WhyChooseSection: React.FC = () => {
                   className="h-6 w-auto object-contain"
                 />
               </div>
-              <span className="px-2.5 py-1 rounded-lg bg-[#CE0000] text-white text-[10px] font-bold tracking-wide shadow-sm">
+              <span className="px-2.5 py-1 rounded-lg bg-[#D7191F] text-white text-[10px] font-bold tracking-wide shadow-sm">
                 Alwar&apos;s #1
               </span>
             </div>
@@ -79,7 +79,7 @@ export const WhyChooseSection: React.FC = () => {
         {/* Right Trust Pillars & Stats */}
         <div className="lg:col-span-8">
           <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-            Why Choose <span className="text-[#CE0000]">Propira.com?</span>
+            Why Choose <span className="text-[#D7191F]">Propira.com?</span>
           </h2>
           <p className="mt-1.5 text-sm text-slate-600">
             Verified listings in Alwar, direct from owners — simple, transparent, and backed by local expertise.

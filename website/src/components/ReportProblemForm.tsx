@@ -78,7 +78,7 @@ export const ReportProblemForm: React.FC = () => {
   return (
     <div className="animate-fade-up bg-white rounded-2xl border border-slate-200/90 shadow-xl p-6 sm:p-8 max-w-xl mx-auto">
       <div className="flex items-center gap-2.5 pb-4 border-b border-slate-100">
-        <div className="w-10 h-10 rounded-xl bg-[#E11D2E]/10 text-[#E11D2E] flex items-center justify-center shrink-0">
+        <div className="w-10 h-10 rounded-xl bg-[#D7191F]/10 text-[#D7191F] flex items-center justify-center shrink-0">
           <AlertTriangle className="w-5 h-5" />
         </div>
         <div>
@@ -96,7 +96,7 @@ export const ReportProblemForm: React.FC = () => {
         </div>
       )}
       {errorMsg && (
-        <div className="mt-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#E11D2E] text-xs font-medium">
+        <div className="mt-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#D7191F] text-xs font-medium">
           {errorMsg}
         </div>
       )}
@@ -110,7 +110,7 @@ export const ReportProblemForm: React.FC = () => {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Enter Name"
-            className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25 focus:border-[#CE0000]"
+            className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25 focus:border-[#D7191F]"
           />
         </div>
 
@@ -121,7 +121,7 @@ export const ReportProblemForm: React.FC = () => {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Enter Email Id"
-            className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25 focus:border-[#CE0000]"
+            className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25 focus:border-[#D7191F]"
           />
         </div>
 
@@ -133,7 +133,7 @@ export const ReportProblemForm: React.FC = () => {
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="Enter Phone Number"
-            className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25 focus:border-[#CE0000]"
+            className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25 focus:border-[#D7191F]"
           />
         </div>
 
@@ -143,7 +143,7 @@ export const ReportProblemForm: React.FC = () => {
             required
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
-            className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25 focus:border-[#CE0000]"
+            className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25 focus:border-[#D7191F]"
           >
             <option value="">Select subject</option>
             {SUBJECT_OPTIONS.map((opt) => (
@@ -162,14 +162,14 @@ export const ReportProblemForm: React.FC = () => {
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Enter Message"
-            className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25 focus:border-[#CE0000] resize-none"
+            className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25 focus:border-[#D7191F] resize-none"
           />
         </div>
 
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all disabled:opacity-60 cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-sm font-extrabold shadow-md hover:shadow-lg transition-all disabled:opacity-60 cursor-pointer"
         >
           {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           {submitting ? 'Submitting...' : 'Submit'}

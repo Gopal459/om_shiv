@@ -51,8 +51,8 @@ export default function DealVerificationPage() {
       sections={SECTIONS}
       fallbackContent={
         <>
-      <div className="rounded-2xl border border-[#CE0000]/25 bg-[#FFF5F5] p-5 flex items-start gap-3.5">
-        <ShieldAlert className="w-5 h-5 text-[#CE0000] shrink-0 mt-0.5" />
+      <div className="rounded-2xl border border-[#D7191F]/25 bg-[#FFF5F5] p-5 flex items-start gap-3.5">
+        <ShieldAlert className="w-5 h-5 text-[#D7191F] shrink-0 mt-0.5" />
         <div className="text-sm text-slate-800">
           <strong>Pre-Token Policy:</strong> We advise buyers and tenants not to pay any token
           amount or sign any agreement before physical verification and the independent
@@ -63,7 +63,7 @@ export default function DealVerificationPage() {
       {/* Deal Details Table */}
       <section id="details" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#CE0000]/10 text-[#CE0000] flex items-center justify-center">
+          <div className="w-9 h-9 rounded-xl bg-[#D7191F]/10 text-[#D7191F] flex items-center justify-center">
             <FileCheck2 className="w-5 h-5" />
           </div>
           <h2 className="text-xl font-extrabold text-slate-900">Details Recorded in the Form</h2>
@@ -90,7 +90,7 @@ export default function DealVerificationPage() {
       {/* Confirmations */}
       <section id="confirmations" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#CE0000]/10 text-[#CE0000] flex items-center justify-center">
+          <div className="w-9 h-9 rounded-xl bg-[#D7191F]/10 text-[#D7191F] flex items-center justify-center">
             <CheckSquare className="w-5 h-5" />
           </div>
           <h2 className="text-xl font-extrabold text-slate-900">I Confirm That:</h2>
@@ -102,7 +102,7 @@ export default function DealVerificationPage() {
               key={clause}
               className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-[#F7F7F8] p-4"
             >
-              <span className="w-6 h-6 rounded-full bg-[#CE0000] text-white text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+              <span className="w-6 h-6 rounded-full bg-[#D7191F] text-white text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
                 {index + 1}
               </span>
               <span className="text-sm text-slate-700 leading-relaxed">{clause}</span>
@@ -129,7 +129,7 @@ export default function DealVerificationPage() {
         <p className="text-xs text-slate-500 italic">
           One signed copy for the buyer / tenant and one for Propira&apos;s records. This
           acknowledgment is governed by Propira&apos;s{' '}
-          <Link href="/terms-of-use" className="font-bold text-[#CE0000] hover:underline">
+          <Link href="/terms-of-use" className="font-bold text-[#D7191F] hover:underline">
             Terms of Use
           </Link>
           , including the dispute resolution clause and the jurisdiction of the courts at Alwar,

@@ -46,7 +46,7 @@ export const FaqsAccordionClient: React.FC<{ faqs: PublicFaqItem[] }> = ({ faqs 
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search questions (e.g. verification, post property, alert, loan)..."
-            className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl outline-none focus:border-[#CE0000]"
+            className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-xl outline-none focus:border-[#D7191F]"
           />
         </div>
         {categories.length > 1 && (
@@ -58,7 +58,7 @@ export const FaqsAccordionClient: React.FC<{ faqs: PublicFaqItem[] }> = ({ faqs 
                 onClick={() => setActiveCategory(cat)}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
                   activeCategory === cat
-                    ? 'bg-[#CE0000] text-white'
+                    ? 'bg-[#D7191F] text-white'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
@@ -89,7 +89,7 @@ export const FaqsAccordionClient: React.FC<{ faqs: PublicFaqItem[] }> = ({ faqs 
                   className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer hover:bg-slate-50/70 transition-colors"
                 >
                   <div className="space-y-1">
-                    <span className="inline-block px-2 py-0.5 rounded-md bg-red-50 text-[#CE0000] text-[10px] font-extrabold uppercase tracking-wider">
+                    <span className="inline-block px-2 py-0.5 rounded-md bg-red-50 text-[#D7191F] text-[10px] font-extrabold uppercase tracking-wider">
                       {faq.category}
                     </span>
                     <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
@@ -98,7 +98,7 @@ export const FaqsAccordionClient: React.FC<{ faqs: PublicFaqItem[] }> = ({ faqs 
                   </div>
                   <ChevronDown
                     className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200 ${
-                      isOpen ? 'rotate-180 text-[#CE0000]' : ''
+                      isOpen ? 'rotate-180 text-[#D7191F]' : ''
                     }`}
                   />
                 </button>
@@ -116,7 +116,7 @@ export const FaqsAccordionClient: React.FC<{ faqs: PublicFaqItem[] }> = ({ faqs 
       {/* Still have questions */}
       <div className="bg-slate-900 text-white rounded-3xl p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
-          <HelpCircle className="w-6 h-6 text-[#E11D2E] shrink-0 mt-0.5" />
+          <HelpCircle className="w-6 h-6 text-[#D7191F] shrink-0 mt-0.5" />
           <div>
             <div className="text-base font-extrabold">Still have questions?</div>
             <p className="text-xs text-slate-300 mt-0.5">
@@ -126,7 +126,7 @@ export const FaqsAccordionClient: React.FC<{ faqs: PublicFaqItem[] }> = ({ faqs 
         </div>
         <Link
           href="/contact"
-          className="px-5 py-2.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-extrabold shrink-0"
+          className="px-5 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold shrink-0"
         >
           Contact Support →
         </Link>

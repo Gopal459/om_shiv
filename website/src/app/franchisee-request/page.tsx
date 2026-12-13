@@ -35,14 +35,14 @@ const ELIGIBILITY_CARDS = [
     title: 'Domain Experience',
     desc: 'Minimum 5 years of active real estate & property advisory experience.',
     icon: Award,
-    iconBg: 'bg-[#E11D2E]/10 text-[#E11D2E] border-[#E11D2E]/20',
+    iconBg: 'bg-[#D7191F]/10 text-[#D7191F] border-[#D7191F]/20',
   },
   {
     step: '03',
     title: 'Office Setup',
     desc: 'Established local office infrastructure for the last 5 years.',
     icon: Building2,
-    iconBg: 'bg-[#CE0000]/10 text-[#CE0000] border-[#CE0000]/20',
+    iconBg: 'bg-[#D7191F]/10 text-[#D7191F] border-[#D7191F]/20',
   },
 ];
 
@@ -115,11 +115,11 @@ export default function FranchiseeRequestPage() {
             <div className="lg:col-span-5 space-y-6">
               <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-7 shadow-sm space-y-5">
                 <div>
-                  <span className="inline-block px-3 py-1 rounded-full bg-[#CE0000]/10 text-[#CE0000] text-[11px] font-extrabold uppercase tracking-wider">
+                  <span className="inline-block px-3 py-1 rounded-full bg-[#D7191F]/10 text-[#D7191F] text-[11px] font-extrabold uppercase tracking-wider">
                     Why Partner With Us
                   </span>
                   <h2 className="mt-3 text-xl font-extrabold text-slate-900">
-                    Grow Faster With <span className="text-[#E11D2E]">Propira.com</span>
+                    Grow Faster With <span className="text-[#D7191F]">Propira.com</span>
                   </h2>
                   <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
                     Join Rajasthan&apos;s fastest-growing verified property network and unlock
@@ -135,7 +135,7 @@ export default function FranchiseeRequestPage() {
                         key={item.title}
                         className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-[#F7F7F8] border border-slate-100"
                       >
-                        <div className="w-10 h-10 rounded-xl bg-white text-[#CE0000] shadow-xs flex items-center justify-center shrink-0">
+                        <div className="w-10 h-10 rounded-xl bg-white text-[#D7191F] shadow-xs flex items-center justify-center shrink-0">
                           <Icon className="w-5 h-5" />
                         </div>
                         <div>
@@ -151,16 +151,16 @@ export default function FranchiseeRequestPage() {
 
                 <div className="pt-2 border-t border-slate-100">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-2.5">
-                    <MapPin className="w-3.5 h-3.5 text-[#E11D2E]" />
+                    <MapPin className="w-3.5 h-3.5 text-[#D7191F]" />
                     Active Franchisee Zones
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {COVERAGE_ZONES.map((zone) => (
                       <span
                         key={zone}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#CE0000]/8 text-[#CE0000] text-[11px] font-bold"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#D7191F]/8 text-[#D7191F] text-[11px] font-bold"
                       >
-                        <CheckCircle2 className="w-3 h-3 text-[#E11D2E]" />
+                        <CheckCircle2 className="w-3 h-3 text-[#D7191F]" />
                         {zone}
                       </span>
                     ))}
@@ -172,16 +172,16 @@ export default function FranchiseeRequestPage() {
               <div className="rounded-3xl bg-gradient-to-br from-[#1E1E1E] via-[#2D2D2D] to-[#4A4A4A] text-white p-6 shadow-md">
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
-                    <Headphones className="w-5 h-5 text-[#E11D2E]" />
+                    <Headphones className="w-5 h-5 text-[#D7191F]" />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-indigo-200 uppercase tracking-wider">
+                    <p className="text-xs font-bold text-slate-200 uppercase tracking-wider">
                       Partnership Support Desk
                     </p>
                     <h3 className="text-base font-extrabold">Need Franchise Details?</h3>
                   </div>
                 </div>
-                <p className="mt-3 text-xs text-indigo-100/90 leading-relaxed">
+                <p className="mt-3 text-xs text-slate-200/90 leading-relaxed">
                   Submit the form and our Propira expansion team will schedule a 1-on-1 discovery
                   call within 24 business hours.
                 </p>

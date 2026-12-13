@@ -54,7 +54,7 @@ export const CookieConsentBanner: React.FC = () => {
               type="checkbox"
               checked={analytics}
               onChange={(e) => setAnalytics(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-[#CE0000]"
+              className="h-4 w-4 rounded border-slate-300 text-[#D7191F]"
             />
           </label>
           <label className="flex items-center justify-between px-2 py-1 text-xs cursor-pointer">
@@ -63,7 +63,7 @@ export const CookieConsentBanner: React.FC = () => {
               type="checkbox"
               checked={ads}
               onChange={(e) => setAds(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-[#CE0000]"
+              className="h-4 w-4 rounded border-slate-300 text-[#D7191F]"
             />
           </label>
         </div>
@@ -71,7 +71,7 @@ export const CookieConsentBanner: React.FC = () => {
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs text-slate-700">
-          <Cookie className="w-4 h-4 text-[#CE0000] shrink-0" />
+          <Cookie className="w-4 h-4 text-[#D7191F] shrink-0" />
           <span className="font-medium">We use essential cookies to keep Propira running smoothly.</span>
         </div>
         <div className="flex items-center gap-1.5 ml-auto">
@@ -87,7 +87,7 @@ export const CookieConsentBanner: React.FC = () => {
             <button
               type="button"
               onClick={handleSaveCustom}
-              className="px-3 py-1 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-[11px] font-bold cursor-pointer"
+              className="px-3 py-1 rounded-lg bg-[#D7191F] hover:bg-[#B51419] text-white text-[11px] font-bold cursor-pointer"
             >
               Save
             </button>
@@ -95,7 +95,7 @@ export const CookieConsentBanner: React.FC = () => {
             <button
               type="button"
               onClick={handleAcceptAll}
-              className="px-3 py-1 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-[11px] font-bold cursor-pointer"
+              className="px-3 py-1 rounded-lg bg-[#D7191F] hover:bg-[#B51419] text-white text-[11px] font-bold cursor-pointer"
             >
               Accept
             </button>

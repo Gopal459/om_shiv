@@ -53,14 +53,14 @@ export const RecentlyViewedSection: React.FC<RecentlyViewedSectionProps> = ({
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div className="flex items-center gap-2">
-          <Clock className="w-5 h-5 text-[#CE0000]" />
+          <Clock className="w-5 h-5 text-[#D7191F]" />
           <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">{title}</h2>
         </div>
         <div className="flex items-center gap-3">
           {compareIds.length > 0 && (
             <Link
               href="/compare"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#CE0000] text-white text-xs font-bold hover:bg-[#A60000]"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D7191F] text-white text-xs font-bold hover:bg-[#B51419]"
             >
               <GitCompareArrows className="w-3.5 h-3.5" />
               Compare ({compareIds.length})
@@ -69,7 +69,7 @@ export const RecentlyViewedSection: React.FC<RecentlyViewedSectionProps> = ({
           <button
             type="button"
             onClick={clearRecent}
-            className="text-xs font-bold text-slate-500 hover:text-[#CE0000] cursor-pointer"
+            className="text-xs font-bold text-slate-500 hover:text-[#D7191F] cursor-pointer"
           >
             Clear History
           </button>

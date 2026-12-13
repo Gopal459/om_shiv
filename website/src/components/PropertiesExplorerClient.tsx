@@ -667,7 +667,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
               onClick={() => setMobileFiltersExpanded((v) => !v)}
               className={`flex-1 inline-flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition ${
                 mobileFiltersExpanded || hasAnyFilter
-                  ? 'border-[#CE0000] bg-[#CE0000]/5 text-[#CE0000]'
+                  ? 'border-[#D7191F] bg-[#D7191F]/5 text-[#D7191F]'
                   : 'border-slate-300 bg-white text-slate-800'
               }`}
             >
@@ -681,7 +681,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                       : 'Search & Filters'}
                 </span>
                 {activeChips.length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-[#CE0000] text-white text-[10px] font-extrabold leading-none">
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#D7191F] text-white text-[10px] font-extrabold leading-none">
                     {activeChips.length}
                   </span>
                 )}
@@ -697,7 +697,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
               type="button"
               onClick={() => setShowAdvisor((v) => !v)}
               className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold cursor-pointer shrink-0 ${
-                showAdvisor ? 'bg-[#CE0000] text-white' : 'bg-[#CE0000]/10 text-[#CE0000]'
+                showAdvisor ? 'bg-[#D7191F] text-white' : 'bg-[#D7191F]/10 text-[#D7191F]'
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -742,7 +742,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                   setShowLocSuggest(true);
                 }}
                 placeholder="Address, locality, colony, or project..."
-                className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#CE0000] focus:ring-2 focus:ring-[#CE0000]/15"
+                className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#D7191F] focus:ring-2 focus:ring-[#D7191F]/15"
               />
               {locationQuery && (
                 <button
@@ -798,7 +798,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                 onClick={() => setOpenDropdown((d) => (d === 'ptype' ? null : 'ptype'))}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition whitespace-nowrap ${
                   propertyType
-                    ? 'border-[#CE0000] bg-[#CE0000]/5 text-[#CE0000]'
+                    ? 'border-[#D7191F] bg-[#D7191F]/5 text-[#D7191F]'
                     : 'border-slate-300 bg-white text-slate-800 hover:border-slate-400'
                 }`}
               >
@@ -814,7 +814,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                       setOpenDropdown(null);
                     }}
                     className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer ${
-                      propertyType === undefined ? 'bg-[#CE0000]/10 text-[#CE0000]' : 'hover:bg-slate-50 text-slate-700'
+                      propertyType === undefined ? 'bg-[#D7191F]/10 text-[#D7191F]' : 'hover:bg-slate-50 text-slate-700'
                     }`}
                   >
                     <span>All (Buy, Rent, PG)</span>
@@ -829,7 +829,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                         setOpenDropdown(null);
                       }}
                       className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer ${
-                        propertyType === opt.id ? 'bg-[#CE0000]/10 text-[#CE0000]' : 'hover:bg-slate-50 text-slate-700'
+                        propertyType === opt.id ? 'bg-[#D7191F]/10 text-[#D7191F]' : 'hover:bg-slate-50 text-slate-700'
                       }`}
                     >
                       <span>{opt.label}</span>
@@ -847,7 +847,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                 onClick={() => setOpenDropdown((d) => (d === 'price' ? null : 'price'))}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition whitespace-nowrap ${
                   budgetKey !== 'all'
-                    ? 'border-[#CE0000] bg-[#CE0000]/5 text-[#CE0000]'
+                    ? 'border-[#D7191F] bg-[#D7191F]/5 text-[#D7191F]'
                     : 'border-slate-300 bg-white text-slate-800 hover:border-slate-400'
                 }`}
               >
@@ -865,7 +865,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                         setOpenDropdown(null);
                       }}
                       className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer ${
-                        budgetKey === b.key ? 'bg-[#CE0000]/10 text-[#CE0000]' : 'hover:bg-slate-50 text-slate-700'
+                        budgetKey === b.key ? 'bg-[#D7191F]/10 text-[#D7191F]' : 'hover:bg-slate-50 text-slate-700'
                       }`}
                     >
                       <span>{b.label}</span>
@@ -884,7 +884,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                   onClick={() => setOpenDropdown((d) => (d === 'bhk' ? null : 'bhk'))}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition whitespace-nowrap ${
                     bhk
-                      ? 'border-[#CE0000] bg-[#CE0000]/5 text-[#CE0000]'
+                      ? 'border-[#D7191F] bg-[#D7191F]/5 text-[#D7191F]'
                       : 'border-slate-300 bg-white text-slate-800 hover:border-slate-400'
                   }`}
                 >
@@ -905,7 +905,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                         }}
                         className={`px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
                           bhk === undefined
-                            ? 'border-[#CE0000] bg-[#CE0000] text-white'
+                            ? 'border-[#D7191F] bg-[#D7191F] text-white'
                             : 'border-slate-200 text-slate-700 hover:border-slate-400'
                         }`}
                       >
@@ -921,7 +921,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                           }}
                           className={`px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
                             bhk === opt.id
-                              ? 'border-[#CE0000] bg-[#CE0000] text-white'
+                              ? 'border-[#D7191F] bg-[#D7191F] text-white'
                               : 'border-slate-200 text-slate-700 hover:border-slate-400'
                           }`}
                         >
@@ -942,7 +942,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                   onClick={() => setOpenDropdown((d) => (d === 'category' ? null : 'category'))}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition whitespace-nowrap ${
                     lookingTypes.length > 0 || selectedSubcatKeys.length > 0
-                      ? 'border-[#CE0000] bg-[#CE0000]/5 text-[#CE0000]'
+                      ? 'border-[#D7191F] bg-[#D7191F]/5 text-[#D7191F]'
                       : 'border-slate-300 bg-white text-slate-800 hover:border-slate-400'
                   }`}
                 >
@@ -968,7 +968,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                               <span
                                 className={`w-4 h-4 rounded border flex items-center justify-center ${
                                   checked
-                                    ? 'bg-[#CE0000] border-[#CE0000] text-white'
+                                    ? 'bg-[#D7191F] border-[#D7191F] text-white'
                                     : 'border-slate-300 bg-white'
                                 }`}
                               >
@@ -990,7 +990,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                                       <span
                                         className={`w-3.5 h-3.5 rounded border flex items-center justify-center ${
                                           subChecked
-                                            ? 'bg-[#CE0000] border-[#CE0000] text-white'
+                                            ? 'bg-[#D7191F] border-[#D7191F] text-white'
                                             : 'border-slate-300 bg-white'
                                         }`}
                                       >
@@ -1020,7 +1020,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                 onClick={() => setOpenDropdown((d) => (d === 'more' ? null : 'more'))}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition whitespace-nowrap ${
                   extraFilterCount > 0
-                    ? 'border-[#CE0000] bg-[#CE0000]/5 text-[#CE0000]'
+                    ? 'border-[#D7191F] bg-[#D7191F]/5 text-[#D7191F]'
                     : 'border-slate-300 bg-white text-slate-800 hover:border-slate-400'
                 }`}
               >
@@ -1034,7 +1034,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                     <button
                       type="button"
                       onClick={handleResetFilters}
-                      className="text-[11px] font-bold text-[#CE0000] hover:underline cursor-pointer"
+                      className="text-[11px] font-bold text-[#D7191F] hover:underline cursor-pointer"
                     >
                       Reset All
                     </button>
@@ -1065,7 +1065,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                           onClick={() => setSourceType(sourceType === opt.id ? undefined : opt.id)}
                           className={`px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
                             sourceType === opt.id
-                              ? 'border-[#CE0000] bg-[#CE0000] text-white'
+                              ? 'border-[#D7191F] bg-[#D7191F] text-white'
                               : 'border-slate-200 text-slate-700 hover:border-slate-400'
                           }`}
                         >
@@ -1089,7 +1089,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                             }
                             className={`px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
                               transactionType === opt.id
-                                ? 'border-[#CE0000] bg-[#CE0000] text-white'
+                                ? 'border-[#D7191F] bg-[#D7191F] text-white'
                                 : 'border-slate-200 text-slate-700 hover:border-slate-400'
                             }`}
                           >
@@ -1112,7 +1112,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                             onClick={() => setFurnishedType(furnishedType === f ? undefined : f)}
                             className={`px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
                               furnishedType === f
-                                ? 'border-[#CE0000] bg-[#CE0000] text-white'
+                                ? 'border-[#D7191F] bg-[#D7191F] text-white'
                                 : 'border-slate-200 text-slate-700 hover:border-slate-400'
                             }`}
                           >
@@ -1136,7 +1136,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                               onClick={() => setPgGender(pgGender === opt.id ? undefined : opt.id)}
                               className={`px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${
                                 pgGender === opt.id
-                                  ? 'border-[#CE0000] bg-[#CE0000] text-white'
+                                  ? 'border-[#D7191F] bg-[#D7191F] text-white'
                                   : 'border-slate-200 text-slate-700'
                               }`}
                             >
@@ -1155,7 +1155,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                               onClick={() => setPgRoomType(pgRoomType === opt.id ? undefined : opt.id)}
                               className={`px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${
                                 pgRoomType === opt.id
-                                  ? 'border-[#CE0000] bg-[#CE0000] text-white'
+                                  ? 'border-[#D7191F] bg-[#D7191F] text-white'
                                   : 'border-slate-200 text-slate-700'
                               }`}
                             >
@@ -1176,7 +1176,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                               }
                               className={`px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${
                                 pgFoodOption === opt.id
-                                  ? 'border-[#CE0000] bg-[#CE0000] text-white'
+                                  ? 'border-[#D7191F] bg-[#D7191F] text-white'
                                   : 'border-slate-200 text-slate-700'
                               }`}
                             >
@@ -1195,14 +1195,14 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                       type="checkbox"
                       checked={featuredOnly}
                       onChange={(e) => setFeaturedOnly(e.target.checked)}
-                      className="w-4 h-4 accent-[#CE0000]"
+                      className="w-4 h-4 accent-[#D7191F]"
                     />
                   </label>
 
                   <button
                     type="button"
                     onClick={() => setOpenDropdown(null)}
-                    className="w-full py-2 rounded-xl bg-[#CE0000] text-white text-xs font-extrabold cursor-pointer"
+                    className="w-full py-2 rounded-xl bg-[#D7191F] text-white text-xs font-extrabold cursor-pointer"
                   >
                     Done ({total} results)
                   </button>
@@ -1216,8 +1216,8 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
               onClick={() => setShowAdvisor((v) => !v)}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition shrink-0 whitespace-nowrap ${
                 showAdvisor
-                  ? 'bg-[#CE0000] text-white'
-                  : 'bg-[#CE0000]/10 text-[#CE0000] hover:bg-[#CE0000]/15'
+                  ? 'bg-[#D7191F] text-white'
+                  : 'bg-[#D7191F]/10 text-[#D7191F] hover:bg-[#D7191F]/15'
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -1238,7 +1238,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:text-[#CE0000] hover:bg-slate-100 cursor-pointer shrink-0 whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:text-[#D7191F] hover:bg-slate-100 cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset</span>
@@ -1288,7 +1288,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                   Showing <strong className="text-slate-900">{items.length}</strong> of{' '}
                   <strong className="text-slate-900">{total}</strong> results
                 </span>
-                {loading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#CE0000] shrink-0" />}
+                {loading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D7191F] shrink-0" />}
               </p>
             </div>
 
@@ -1302,7 +1302,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                 onChange={(e) =>
                   setSortBy(e.target.value as 'featured' | 'newest' | 'price_asc' | 'price_desc')
                 }
-                className="px-2 sm:px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] sm:text-xs font-bold text-slate-800 focus:outline-none focus:border-[#CE0000] cursor-pointer"
+                className="px-2 sm:px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] sm:text-xs font-bold text-slate-800 focus:outline-none focus:border-[#D7191F] cursor-pointer"
               >
                 <option value="featured">Featured</option>
                 <option value="newest">Newest First</option>
@@ -1320,7 +1320,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                   key={chip.key}
                   type="button"
                   onClick={chip.onRemove}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#CE0000]/10 hover:bg-[#CE0000]/20 text-[#CE0000] text-[11px] font-bold transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#D7191F]/10 hover:bg-[#D7191F]/20 text-[#D7191F] text-[11px] font-bold transition-colors cursor-pointer"
                 >
                   <span>{chip.label}</span>
                   <X className="w-3 h-3 shrink-0" />
@@ -1351,10 +1351,10 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
 
           {/* AI Insight Banner */}
           {aiState && (
-            <div className="bg-indigo-50/80 border border-indigo-200/80 rounded-2xl p-3.5 space-y-2">
+            <div className="bg-red-50 border border-red-200 rounded-2xl p-3.5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#CE0000]">
-                  <Sparkles className="w-4 h-4 text-[#E11D2E]" />
+                <div className="flex items-center gap-2 text-xs font-bold text-[#D7191F]">
+                  <Sparkles className="w-4 h-4 text-[#D7191F]" />
                   <span>{aiState.response_text}</span>
                 </div>
                 <button
@@ -1385,7 +1385,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                             setAiQuery(chip);
                             runAiSearch(chip, true);
                           }}
-                          className="px-3 py-1 rounded-full bg-white border border-indigo-200 text-[11px] font-bold text-[#CE0000] hover:bg-[#CE0000] hover:text-white transition-colors cursor-pointer"
+                          className="px-3 py-1 rounded-full bg-white border border-red-200 text-[11px] font-bold text-[#D7191F] hover:bg-[#D7191F] hover:text-white transition-colors cursor-pointer"
                         >
                           {chip}
                         </button>
@@ -1453,7 +1453,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
 
               <div ref={sentinelRef} className="py-4 text-center">
                 {loadingMore ? (
-                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[#CE0000]">
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[#D7191F]">
                     <Loader2 className="w-4 h-4 animate-spin" />
                     Loading more properties...
                   </span>

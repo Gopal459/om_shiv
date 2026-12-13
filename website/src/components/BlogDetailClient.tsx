@@ -252,7 +252,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
               className="group block text-center space-y-2 hover:-translate-y-1 transition-all duration-300"
               style={{ animationDelay: `${idx * 60}ms` }}
             >
-              <div className="h-24 rounded-xl overflow-hidden bg-slate-100 border border-slate-100 group-hover:border-[#CE0000]/30 transition-colors">
+              <div className="h-24 rounded-xl overflow-hidden bg-slate-100 border border-slate-100 group-hover:border-[#D7191F]/30 transition-colors">
                 <img
                   src={item.featured_image}
                   alt={item.title}
@@ -262,7 +262,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
               </div>
-              <h3 className="text-[11px] font-bold text-slate-800 group-hover:text-[#CE0000] line-clamp-2 leading-snug px-1">
+              <h3 className="text-[11px] font-bold text-slate-800 group-hover:text-[#D7191F] line-clamp-2 leading-snug px-1">
                 {item.title}
               </h3>
             </Link>
@@ -277,11 +277,11 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
           <div className="animate-fade-up bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-8 shadow-sm">
             {/* Breadcrumb */}
             <nav className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-500 mb-3">
-              <Link href="/" className="text-[#CE0000] hover:text-[#E11D2E] font-semibold">
+              <Link href="/" className="text-[#D7191F] hover:text-[#D7191F] font-semibold">
                 Home
               </Link>
               <ChevronRight className="w-3.5 h-3.5" />
-              <Link href="/blogs" className="text-[#CE0000] hover:text-[#E11D2E] font-semibold">
+              <Link href="/blogs" className="text-[#D7191F] hover:text-[#D7191F] font-semibold">
                 Blog
               </Link>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -289,7 +289,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
             </nav>
 
             {/* Category Pill */}
-            <span className="inline-block px-3 py-1 rounded-md bg-[#CE0000] text-white text-xs font-bold shadow-sm">
+            <span className="inline-block px-3 py-1 rounded-md bg-[#D7191F] text-white text-xs font-bold shadow-sm">
               {blog.category_name}
             </span>
 
@@ -323,7 +323,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                 <div>
                   <div className="sm:hidden text-[11px] text-slate-400">Comments</div>
                   <div className="flex items-center gap-1 text-slate-700 font-bold">
-                    <MessageSquare className="w-3.5 h-3.5 text-[#CE0000]" />
+                    <MessageSquare className="w-3.5 h-3.5 text-[#D7191F]" />
                     {String(comments.length).padStart(2, '0')}
                   </div>
                 </div>
@@ -333,7 +333,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                 <button
                   type="button"
                   onClick={() => setHindiMode(!hindiMode)}
-                  className="shrink-0 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-[11px] sm:text-xs font-bold shadow-sm hover:scale-105 active:scale-95 transition-all cursor-pointer"
+                  className="shrink-0 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#D7191F] hover:bg-[#B51419] text-white text-[11px] sm:text-xs font-bold shadow-sm hover:scale-105 active:scale-95 transition-all cursor-pointer"
                 >
                   <Languages className="w-3.5 h-3.5" />
                   {hindiMode ? 'Read in English' : 'हिंदी में पढ़ें'}
@@ -357,7 +357,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                   onClick={() => handleShare('native')}
                   aria-label="Share article"
                   title="Share"
-                  className="shrink-0 px-2.5 py-1.5 rounded-lg bg-[#25D366] hover:opacity-90 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                  className="shrink-0 px-2.5 py-1.5 rounded-lg bg-[#128C4A] hover:opacity-90 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5" />
                 </button>
@@ -408,7 +408,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
               <button
                 type="button"
                 onClick={() => handleShare('whatsapp')}
-                className="px-3.5 py-1.5 rounded-lg bg-[#25D366] text-white text-xs font-bold cursor-pointer"
+                className="px-3.5 py-1.5 rounded-lg bg-[#128C4A] text-white text-xs font-bold cursor-pointer"
               >
                 WhatsApp
               </button>
@@ -422,7 +422,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                   <Link
                     key={tag}
                     href={`/blogs?search=${encodeURIComponent(tag)}`}
-                    className="px-3 py-1 rounded-full bg-slate-100 hover:bg-[#CE0000] hover:text-white text-xs font-semibold text-slate-600 transition-colors"
+                    className="px-3 py-1 rounded-full bg-slate-100 hover:bg-[#D7191F] hover:text-white text-xs font-semibold text-slate-600 transition-colors"
                   >
                     {tag}
                   </Link>
@@ -441,14 +441,14 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                     value={commentName}
                     onChange={(e) => setCommentName(e.target.value)}
                     placeholder="Name"
-                    className="px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25"
+                    className="px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
                   />
                   <input
                     type="email"
                     value={commentEmail}
                     onChange={(e) => setCommentEmail(e.target.value)}
                     placeholder="Email"
-                    className="px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25"
+                    className="px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
                   />
                 </div>
                 <textarea
@@ -457,7 +457,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                   value={commentText}
                   onChange={(e) => setCommentText(e.target.value)}
                   placeholder="Comment"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#CE0000]/25 resize-none"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25 resize-none"
                 />
                 {commentSuccess && (
                   <p className="text-xs font-semibold text-emerald-700">{commentSuccess}</p>
@@ -465,7 +465,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                 <button
                   type="submit"
                   disabled={commentSubmitting}
-                  className="px-5 py-2.5 rounded-lg bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                  className="px-5 py-2.5 rounded-lg bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
                 >
                   {commentSubmitting ? 'Posting...' : 'Post Comment'}
                 </button>
@@ -510,12 +510,12 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
           {/* Post Your Property FREE Card */}
           <div className="animate-fade-up delay-75 bg-gradient-to-br from-[#2D2D2D] to-[#1E1E1E] text-white rounded-2xl p-5 shadow-md hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-4">
             <h3 className="text-lg font-extrabold leading-snug">
-              Want to <span className="text-[#E11D2E]">Sell / Rent</span> out your property for
+              Want to <span className="text-[#D7191F]">Sell / Rent</span> out your property for
               free?
             </h3>
             <Link
               href="/list-property"
-              className="relative flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-sm font-bold shadow-md transition-colors"
+              className="relative flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-sm font-bold shadow-md transition-colors"
             >
               <PenSquare className="w-4 h-4" />
               Post Your Property
@@ -528,10 +528,10 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
           {/* REQUEST A CALL BACK Card */}
           <div className="animate-fade-up delay-150 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-lg transition-shadow duration-300">
             <div className="text-center pb-3 border-b border-slate-100">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#CE0000]">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#D7191F]">
                 Request a Call Back
               </h3>
-              <div className="w-16 h-0.5 bg-[#E11D2E] mx-auto mt-1.5" />
+              <div className="w-16 h-0.5 bg-[#D7191F] mx-auto mt-1.5" />
             </div>
 
             <form onSubmit={handleSidebarCallback} className="mt-4 space-y-3">
@@ -541,16 +541,16 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                 value={cbName}
                 onChange={(e) => setCbName(e.target.value)}
                 placeholder="Full Name"
-                className="w-full px-3 py-2 text-xs border-b border-slate-200 focus:border-[#CE0000] focus:outline-none"
+                className="w-full px-3 py-2 text-xs border-b border-slate-200 focus:border-[#D7191F] focus:outline-none"
               />
               <input
                 type="email"
                 value={cbEmail}
                 onChange={(e) => setCbEmail(e.target.value)}
                 placeholder="Email"
-                className="w-full px-3 py-2 text-xs border-b border-slate-200 focus:border-[#CE0000] focus:outline-none"
+                className="w-full px-3 py-2 text-xs border-b border-slate-200 focus:border-[#D7191F] focus:outline-none"
               />
-              <div className="flex items-center border-b border-slate-200 focus-within:border-[#CE0000]">
+              <div className="flex items-center border-b border-slate-200 focus-within:border-[#D7191F]">
                 <input
                   type="tel"
                   required
@@ -580,7 +580,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
               <button
                 type="submit"
                 disabled={cbSubmitting}
-                className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#E11D2E] hover:bg-[#B80000] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
               >
                 {cbSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                 Get Expert Advice Now
@@ -612,8 +612,8 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
           {/* CATEGORIES Card */}
           <div className="animate-fade-up delay-225 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-lg transition-shadow duration-300">
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-              <ListChecks className="w-4 h-4 text-[#CE0000]" />
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#CE0000]">
+              <ListChecks className="w-4 h-4 text-[#D7191F]" />
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#D7191F]">
                 Categories
               </h3>
             </div>
@@ -622,10 +622,10 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                 <Link
                   key={cat}
                   href={`/blogs?search=${encodeURIComponent(cat)}`}
-                  className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-slate-100 hover:border-[#CE0000]/30 hover:bg-[#F7F7F8] text-xs font-semibold text-slate-700 hover:text-[#CE0000] transition-all"
+                  className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-slate-100 hover:border-[#D7191F]/30 hover:bg-[#F7F7F8] text-xs font-semibold text-slate-700 hover:text-[#D7191F] transition-all"
                 >
                   <span>{cat}</span>
-                  <ChevronRight className="w-3.5 h-3.5 text-[#E11D2E]" />
+                  <ChevronRight className="w-3.5 h-3.5 text-[#D7191F]" />
                 </Link>
               ))}
             </div>
