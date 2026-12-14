@@ -1170,7 +1170,9 @@ async def get_kanban_board(
             col_key, status_lbl, lstatus_num, stage_num = stage_to_col.get(
                 (ml.stage or "NEW").upper(), ("new", "New", 0, 1)
             )
-            lead_type_upper = (ml.lead_type or "BUYER").upper()
+            raw_lt = (ml.lead_type or "BUY").upper()
+            lt_norm_map = {"BUYER": "BUY", "TENANT": "RENT", "SELLER": "SELL", "OWNER": "SELL"}
+            lead_type_upper = lt_norm_map.get(raw_lt, raw_lt)
             prop_title = prop_by_code.get(ml.related_listing_id) if ml.related_listing_id else None
             latest_outcome = ml.activities[0].outcome if (ml.activities and ml.activities[0].outcome) else None
             assigned_to_name = emp_map.get(ml.assigned_to, ml.assigned_to) if ml.assigned_to else "Om Shiv Properties"
@@ -2101,13 +2103,19 @@ async def list_lead_assignees(
         )
         .order_by(Employee.name.asc())
     )
-    employees = list((await db.execute(stmt)).scalars().all())
+    sales_roles = {"FIELD_EXECUTIVE", "TELECALLER", "SALES_MANAGER", "TEAM_LEAD", "FRANCHISEE_AGENT"}
+    employees = [
+        emp
+        for emp in (await db.execute(stmt)).scalars().all()
+        if emp.role and (emp.role.code or "").upper() in sales_roles
+    ]
     return [
         {
             "employee_id": emp.employee_id,
             "name": emp.name,
             "role_name": emp.role.name if emp.role else None,
             "role_code": emp.role.code if emp.role else None,
+            "label": f"{emp.name} ({emp.role.name if emp.role else 'Staff'} • {emp.employee_id})",
             "is_active": emp.is_active,
         }
         for emp in employees

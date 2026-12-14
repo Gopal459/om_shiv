@@ -280,7 +280,23 @@ const AppContent: React.FC = () => {
         <Route path="/cp-portal" element={<CPSelfService />} />
 
         <Route path="/login" element={<Navigate to="/dashboard" replace />} />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route
+          path="*"
+          element={
+            <div className="max-w-md mx-auto my-16 p-8 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 text-center space-y-4">
+              <div className="text-3xl font-black text-slate-900 dark:text-white">404</div>
+              <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">CRM Page Not Found</h2>
+              <p className="text-xs text-slate-500">The requested route ({location.pathname}) does not exist.</p>
+              <button
+                type="button"
+                onClick={() => navigate(getHomePath(user), { replace: true })}
+                className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+              >
+                Return to Home
+              </button>
+            </div>
+          }
+        />
       </Routes>
       )}
     </AdminLayout>

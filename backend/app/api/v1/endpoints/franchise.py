@@ -73,10 +73,15 @@ def get_actor_from_token(
 
 
 def _partner_source_filter():
-    """SQLAlchemy filter matching CRM leads sourced via franchise, partners, or referral codes."""
+    """SQLAlchemy filter matching CRM leads sourced via franchise, partners, referral codes, or assigned to a CP."""
+    cp_emp_subq = select(ChannelPartner.employee_id).where(
+        ChannelPartner.employee_id.isnot(None),
+        ChannelPartner.deleted_at.is_(None),
+    )
     return or_(
         Lead.partner_id.isnot(None),
         Lead.referral_code.isnot(None),
+        Lead.assigned_to.in_(cp_emp_subq),
         func.lower(Lead.source).contains("partner"),
         func.lower(Lead.source).contains("franchise"),
         func.lower(Lead.source).contains("broker"),

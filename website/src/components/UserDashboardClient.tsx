@@ -1350,10 +1350,10 @@ export const UserDashboardClient: React.FC = () => {
                       <div className="py-12 text-center bg-[#F7F7F8] rounded-2xl px-4">
                         <MessageCircle className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                         <div className="text-sm font-extrabold text-slate-700">
-                          Abhi tak koi enquiry nahi aayi hai
+                          No enquiries yet
                         </div>
                         <p className="text-xs text-slate-500 mt-1 mb-4">
-                          Jab bhi koi buyer ya tenant aapki property par callback ya enquiry submit karega, woh yahan dikhega.
+                          When a buyer or tenant submits a callback or enquiry on your property, it will appear here.
                         </p>
                         <button
                           type="button"
@@ -1698,8 +1698,7 @@ export const UserDashboardClient: React.FC = () => {
               >
                 <input
                   type="password"
-                  required
-                  placeholder="Current Password"
+                  placeholder="Current Password (leave blank if signed in with OTP)"
                   className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
                 />
                 <input
