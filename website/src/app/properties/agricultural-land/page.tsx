@@ -3,8 +3,9 @@ import type { Metadata } from 'next';
 import { PropertiesListingView } from '@/components/PropertiesListingView';
 
 export const metadata: Metadata = {
-  title: 'Agricultural Land & Farmhouses in Alwar | Propira.com',
+  title: 'Agricultural Land & Farmhouses in Alwar',
   description: 'Verified agricultural land, farm plots, and farmhouses around Alwar.',
+  alternates: { canonical: '/properties/agricultural-land' },
 };
 
 export default function AgriculturalLandPropertiesPage() {

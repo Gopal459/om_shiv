@@ -537,6 +537,12 @@ async def update_tbl_property_status(
         prop.assigned_user_date_time = datetime.now(timezone.utc)
     if "verified_status" in status_dict:
         prop.verified_status = status_dict["verified_status"]
+        if status_dict["verified_status"] == 1:
+            prop.document_approve_date = datetime.now(timezone.utc)
+    if "document_submit" in status_dict:
+        prop.document_submit = status_dict["document_submit"]
+    if "verification_description" in status_dict:
+        prop.verification_description = status_dict["verification_description"]
     if "is_active" in status_dict:
         prop.is_active = status_dict["is_active"]
     if "sold_status" in status_dict:

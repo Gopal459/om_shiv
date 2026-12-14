@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   title: 'Terms of Use | Propira',
   description:
     'Terms of Use governing www.propira.com, mobile applications, WhatsApp and related real estate services of Propira Global Private Limited.',
+  alternates: { canonical: '/terms-of-use' },
 };
 
 const SECTIONS = [

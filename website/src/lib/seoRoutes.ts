@@ -18,6 +18,7 @@ export interface SeoListingPreset {
   lookingType?: number;
   lookingSubcatType?: number;
   featured?: boolean;
+  pgAudience?: 'boys_girls' | 'working_professionals';
   search?: string;
   activeType?: string;
   activeCategory?: string;
@@ -40,7 +41,7 @@ export const BUY_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
     badge: 'Buy Residential',
     title: 'Flats & Apartments for Sale in',
     highlight: 'Alwar',
-    metaTitle: 'Flats & Apartments for Sale in Alwar | Propira.com',
+    metaTitle: 'Flats & Apartments for Sale in Alwar',
     metaDescription:
       'Browse verified 1, 2, 3 & 4 BHK flats and apartments for sale in Alwar, Scheme No. 3, Tijara Road, and Bhiwadi.',
     breadcrumbs: [
@@ -58,7 +59,7 @@ export const BUY_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
     badge: 'Buy Residential',
     title: 'Independent Houses & Villas in',
     highlight: 'Alwar',
-    metaTitle: 'Independent Villas & Houses for Sale in Alwar | Propira.com',
+    metaTitle: 'Independent Villas & Houses for Sale in Alwar',
     metaDescription:
       'Explore verified independent houses, duplexes, and villas for sale in prime localities of Alwar.',
     breadcrumbs: [
@@ -76,7 +77,7 @@ export const BUY_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
     badge: 'Plots & Land',
     title: 'Residential Plots for Sale in',
     highlight: 'Alwar',
-    metaTitle: 'Residential Plots for Sale in Alwar | Propira.com',
+    metaTitle: 'Residential Plots for Sale in Alwar',
     metaDescription:
       'Find UIT approved and gated colony residential plots for sale in Alwar, Tijara Road, and Tapukara.',
     breadcrumbs: [
@@ -94,7 +95,7 @@ export const BUY_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
     badge: 'Commercial Sale',
     title: 'Commercial Spaces for Sale in',
     highlight: 'Alwar',
-    metaTitle: 'Commercial Shops, Offices & Showrooms for Sale in Alwar | Propira.com',
+    metaTitle: 'Commercial Shops, Offices & Showrooms for Sale in Alwar',
     metaDescription:
       'Discover verified commercial shops, offices, and showrooms for sale in Alwar.',
     breadcrumbs: [
@@ -115,7 +116,7 @@ export const RENT_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
     badge: 'Rent Residential',
     title: 'Flats & Apartments for Rent in',
     highlight: 'Alwar',
-    metaTitle: '2 & 3 BHK Flats for Rent in Alwar | Propira.com',
+    metaTitle: '2 & 3 BHK Flats for Rent in Alwar',
     metaDescription:
       'Rent verified 1, 2 & 3 BHK flats and apartments for families and working professionals in Alwar.',
     breadcrumbs: [
@@ -133,7 +134,7 @@ export const RENT_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
     badge: 'Commercial Rent',
     title: 'Shops & Offices for Rent in',
     highlight: 'Alwar',
-    metaTitle: 'Commercial Shops & Offices for Rent in Alwar | Propira.com',
+    metaTitle: 'Commercial Shops & Offices for Rent in Alwar',
     metaDescription:
       'Find verified retail shops, showrooms, and office spaces for rent in Alwar.',
     breadcrumbs: [
@@ -151,7 +152,7 @@ export const RENT_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
     badge: 'Industrial Rent',
     title: 'Industrial Warehouses for Rent in',
     highlight: 'Alwar & RIICO',
-    metaTitle: 'Industrial Warehouses & Godowns for Rent in Alwar & RIICO | Propira.com',
+    metaTitle: 'Industrial Warehouses & Godowns for Rent in Alwar & RIICO',
     metaDescription:
       'Lease verified industrial sheds, factories, and warehouses in Alwar, RIICO, Neemrana, and Bhiwadi.',
     breadcrumbs: [
@@ -166,11 +167,12 @@ export const RENT_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
 export const PG_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
   'boys-girls': {
     propertyType: 3,
+    pgAudience: 'boys_girls',
     activeType: 'pg',
     badge: 'PG & Co-Living',
     title: 'Boys & Girls PG in',
     highlight: 'Alwar',
-    metaTitle: 'Boys & Girls PG Accommodations in Alwar | Propira.com',
+    metaTitle: 'Boys & Girls PG Accommodations in Alwar',
     metaDescription:
       'Verified boys and girls PG accommodations with meals and Wi-Fi in Alwar.',
     breadcrumbs: [
@@ -182,11 +184,12 @@ export const PG_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
   },
   'working-professionals': {
     propertyType: 3,
+    pgAudience: 'working_professionals',
     activeType: 'pg',
     badge: 'PG & Co-Living',
     title: 'Working Professionals PG in',
     highlight: 'Alwar',
-    metaTitle: 'PG for Working Professionals in Alwar | Propira.com',
+    metaTitle: 'PG for Working Professionals in Alwar',
     metaDescription:
       'Comfortable private and sharing PG rooms for working professionals in Alwar.',
     breadcrumbs: [

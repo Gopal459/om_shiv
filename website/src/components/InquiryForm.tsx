@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, Send } from 'lucide-react';
 import { submitCallback, submitLeadIntake, submitWebsiteInquiry } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -50,29 +50,42 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [mobileError, setMobileError] = useState<string | null>(null);
+  const [termsError, setTermsError] = useState<string | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
+  const mobileInputRef = useRef<HTMLInputElement | null>(null);
+  const termsContainerRef = useRef<HTMLDivElement | null>(null);
+  const successRef = useRef<HTMLDivElement | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
+    setMobileError(null);
+    setTermsError(null);
+
     const rawMob = mobile.trim();
     if (/[a-zA-Z]/.test(rawMob)) {
-      setErrorMsg('Please enter a valid 10-digit Indian mobile number starting with 6–9 (digits only).');
+      setMobileError('Please enter a valid 10-digit Indian mobile number starting with 6–9 (digits only).');
+      mobileInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      mobileInputRef.current?.focus();
       return;
     }
     let mobDigits = rawMob.replace(/\D/g, '');
     if (mobDigits.startsWith('0') && mobDigits.length === 11) mobDigits = mobDigits.slice(1);
     if (mobDigits.startsWith('91') && mobDigits.length === 12) mobDigits = mobDigits.slice(2);
     if (!/^[6-9]\d{9}$/.test(mobDigits)) {
-      setErrorMsg('Please enter a valid 10-digit Indian mobile number starting with 6–9.');
+      setMobileError('Please enter a valid 10-digit Indian mobile number starting with 6–9.');
+      mobileInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      mobileInputRef.current?.focus();
       return;
     }
     if (!termsAccepted) {
-      setErrorMsg('Please agree to the Terms of Use and Privacy Policy to continue.');
+      setTermsError('Please agree to the Terms of Use and Privacy Policy to continue.');
+      termsContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     setSubmitting(true);
-    setErrorMsg(null);
     setSuccessMsg(null);
 
     try {
@@ -148,6 +161,9 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
       setMessage('');
       setTermsAccepted(false);
       setMarketingConsent(false);
+      setTimeout(() => {
+        successRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 50);
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
     } finally {
@@ -159,18 +175,6 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
       <h2 className="text-lg font-extrabold text-slate-900">{title}</h2>
       {subtitle && <p className="mt-1 text-xs text-slate-500">{subtitle}</p>}
-
-      {successMsg && (
-        <div className="mt-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-start gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-          <span>{successMsg}</span>
-        </div>
-      )}
-      {errorMsg && (
-        <div className="mt-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#D7191F] text-xs font-medium">
-          {errorMsg}
-        </div>
-      )}
 
       <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
         <div>
@@ -189,13 +193,27 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Mobile Number *</label>
             <input
+              ref={mobileInputRef}
               type="tel"
               required
               value={mobile}
-              onChange={(e) => setMobile(e.target.value)}
+              onChange={(e) => {
+                setMobile(e.target.value);
+                if (mobileError) setMobileError(null);
+              }}
               placeholder="10-digit mobile"
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
+              aria-invalid={Boolean(mobileError)}
+              className={`w-full px-3.5 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 ${
+                mobileError
+                  ? 'border-[#D7191F] bg-red-50/40 focus:ring-[#D7191F]/30'
+                  : 'border-slate-200 focus:ring-[#D7191F]/25'
+              }`}
             />
+            {mobileError && (
+              <p role="alert" className="mt-1.5 text-xs font-semibold text-[#D7191F]">
+                {mobileError}
+              </p>
+            )}
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Email (Optional)</label>
@@ -275,12 +293,39 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
           />
         </div>
 
-        <ConsentCheckboxes
-          termsAccepted={termsAccepted}
-          onTermsChange={setTermsAccepted}
-          marketingConsent={marketingConsent}
-          onMarketingChange={setMarketingConsent}
-        />
+        <div ref={termsContainerRef}>
+          <ConsentCheckboxes
+            termsAccepted={termsAccepted}
+            onTermsChange={(checked) => {
+              setTermsAccepted(checked);
+              if (checked && termsError) setTermsError(null);
+            }}
+            marketingConsent={marketingConsent}
+            onMarketingChange={setMarketingConsent}
+          />
+          {termsError && (
+            <p role="alert" className="mt-1.5 text-xs font-semibold text-[#D7191F]">
+              {termsError}
+            </p>
+          )}
+        </div>
+
+        {errorMsg && (
+          <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-[#D7191F] text-xs font-medium">
+            {errorMsg}
+          </div>
+        )}
+
+        {successMsg && (
+          <div
+            ref={successRef}
+            role="status"
+            className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-start gap-2"
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+            <span>{successMsg}</span>
+          </div>
+        )}
 
         <button
           type="submit"

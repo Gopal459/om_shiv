@@ -462,3 +462,338 @@ async def test_qa_round4_scorecard_security_and_role_fixes(db_session: AsyncSess
             assert (await client.get("/v1/admin/dashboard/reports", headers=sa_h)).status_code == 401
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_lead_assignees_includes_sale_and_excludes_verifier_superadmin(db_session: AsyncSession):
+    await seed_departments_and_roles(db_session)
+
+    sales_dept = (await db_session.execute(select(Department).where(Department.code == "SALES"))).scalar_one()
+    sale_role = Role(
+        name="Sales Executive (Legacy)",
+        code="SALE",
+        department_id=sales_dept.id,
+        permissions={"leads": ["view_assigned", "edit_stage"], "properties": ["view_all"]},
+    )
+    db_session.add(sale_role)
+    await db_session.commit()
+
+    _, mgr_tok = await _create_staff_with_role(
+        db_session, employee_id="EMP-MGR-ASG", name="Manager One", mobile="9000001001", role_code="SALES_MANAGER"
+    )
+    sale_emp, _ = await _create_staff_with_role(
+        db_session, employee_id="EMP-SALE-ASG", name="Legacy Sales Rep", mobile="9000001002", role_code="SALE"
+    )
+    fe_emp, _ = await _create_staff_with_role(
+        db_session, employee_id="EMP-FE-ASG", name="Field Exec Rep", mobile="9000001003", role_code="FIELD_EXECUTIVE"
+    )
+    ver_emp, _ = await _create_staff_with_role(
+        db_session, employee_id="EMP-VER-ASG", name="Verifier Staff", mobile="9000001004", role_code="VERIFICATION_OFFICER"
+    )
+    sa_emp, _ = await _create_staff_with_role(
+        db_session, employee_id="EMP-SA-ASG", name="Super Admin Staff", mobile="9000001005", role_code="SUPER_ADMIN"
+    )
+
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            res = await client.get(
+                "/v1/leads/assignees",
+                headers={"Authorization": f"Bearer {mgr_tok}"},
+            )
+            assert res.status_code == 200
+            ids = {row["employee_id"] for row in res.json()}
+            assert sale_emp.employee_id in ids
+            assert fe_emp.employee_id in ids
+            assert ver_emp.employee_id not in ids
+            assert sa_emp.employee_id not in ids
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_public_property_price_minimum_per_purpose_including_quick_submit(db_session: AsyncSession):
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            base_payload = {
+                "looking_type": 1,
+                "looking_subcat_type": 5,
+                "owner_name": "Price Test Owner",
+                "owner_mobile": "9811112222",
+                "city": "Alwar",
+                "locality": "Tijara Road",
+                "quick_submit": True,
+            }
+            # Sale plot with ₹0 or ₹6,500 must be rejected (minimum ₹50,000)
+            r_zero = await client.post(
+                "/v1/public/properties/submit",
+                json={**base_payload, "property_type": 2, "expected_price": 0},
+            )
+            assert r_zero.status_code == 422
+
+            r_low_sale = await client.post(
+                "/v1/public/properties/submit",
+                json={**base_payload, "property_type": 2, "expected_price": 6500},
+            )
+            assert r_low_sale.status_code == 422
+
+            # Sale plot with ₹50,000+ is accepted
+            r_ok_sale = await client.post(
+                "/v1/public/properties/submit",
+                json={**base_payload, "property_type": 2, "expected_price": 500000},
+            )
+            assert r_ok_sale.status_code == 201
+
+            # Rent property with ₹500 is rejected (minimum ₹1,000), ₹15,000 is accepted
+            r_low_rent = await client.post(
+                "/v1/public/properties/submit",
+                json={**base_payload, "property_type": 1, "expected_price": 500},
+            )
+            assert r_low_rent.status_code == 422
+
+            r_ok_rent = await client.post(
+                "/v1/public/properties/submit",
+                json={**base_payload, "property_type": 1, "expected_price": 15000},
+            )
+            assert r_ok_rent.status_code == 201
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_agri_land_serialization_and_distinct_pg_filters(db_session: AsyncSession):
+    from app.models.properties import TblPayingGuest
+
+    agri = TblProperty(
+        propertyid_no="OP-2026-AGRI1",
+        slug="agri-land-test-op-2026-agri1",
+        project_name="Agricultural Land in Tijara",
+        property_type=2,
+        looking_type=3,
+        looking_subcat_type=8,
+        noof_bhk=2,
+        baathroom=5,
+        balcony=2,
+        noof_floors=4,
+        area="2",
+        area_unit=6,
+        expected_price=5000000,
+        is_active=1,
+        verified_status=1,
+        sold_status=0,
+        recyclebin_status=0,
+    )
+    pg_boys = TblProperty(
+        propertyid_no="OP-2026-PGB1",
+        slug="boys-pg-op-2026-pgb1",
+        project_name="Scholars Boys PG",
+        property_type=3,
+        looking_type=1,
+        looking_subcat_type=1,
+        area="200",
+        area_unit=1,
+        expected_price=6500,
+        is_active=1,
+        verified_status=1,
+        sold_status=0,
+        recyclebin_status=0,
+    )
+    pg_work = TblProperty(
+        propertyid_no="OP-2026-PGW1",
+        slug="working-pg-op-2026-pgw1",
+        project_name="Executive Co-Living",
+        property_type=3,
+        looking_type=1,
+        looking_subcat_type=1,
+        rentalallow_forid="Working Professionals",
+        area="250",
+        area_unit=1,
+        expected_price=11000,
+        is_active=1,
+        verified_status=1,
+        sold_status=0,
+        recyclebin_status=0,
+    )
+    db_session.add_all([agri, pg_boys, pg_work])
+    await db_session.flush()
+    db_session.add_all([
+        TblPayingGuest(property_id=pg_boys.property_id, pg_name="Scholars Boys PG", gender=1, room_type=2, food_option=1),
+        TblPayingGuest(property_id=pg_work.property_id, pg_name="Executive Co-Living", gender=3, room_type=1, food_option=1),
+    ])
+    await db_session.commit()
+
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            detail = await client.get(f"/v1/public/properties/{agri.slug}")
+            assert detail.status_code == 200
+            d = detail.json()
+            assert d["baathroom"] == 0
+            assert d["noof_floors"] == 0
+            assert d["noof_bhk"] == 0
+            assert d["price_per_gaj"] is None
+            assert d["price_per_bigha"] is not None and d["price_per_bigha"] > 0
+
+            bg = await client.get("/v1/public/properties", params={"property_type": 3, "pg_audience": "boys_girls"})
+            wp = await client.get("/v1/public/properties", params={"property_type": 3, "pg_audience": "working_professionals"})
+            assert bg.status_code == 200 and wp.status_code == 200
+            bg_ids = {x["propertyid_no"] for x in bg.json()["items"]}
+            wp_ids = {x["propertyid_no"] for x in wp.json()["items"]}
+            assert "OP-2026-PGB1" in bg_ids and "OP-2026-PGW1" not in bg_ids
+            assert "OP-2026-PGW1" in wp_ids and "OP-2026-PGB1" not in wp_ids
+
+            girls = await client.get("/v1/public/properties", params={"property_type": 3, "pg_gender": 2})
+            assert girls.status_code == 200
+            girls_ids = {x["propertyid_no"] for x in girls.json()["items"]}
+            assert "OP-2026-PGB1" not in girls_ids
+            assert "OP-2026-PGW1" in girls_ids
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_verifier_can_complete_7_step_verification_and_edit_property(db_session: AsyncSession):
+    await seed_departments_and_roles(db_session)
+    _, ver_tok = await _create_staff_with_role(
+        db_session,
+        employee_id="EMP-VER-HUB",
+        name="Verifier Officer",
+        mobile="9000002001",
+        role_code="VERIFICATION_OFFICER",
+    )
+
+    prop = TblProperty(
+        propertyid_no="OP-2026-VER01",
+        slug="pending-verify-op-2026-ver01",
+        project_name="Pending Verify Flat",
+        property_type=2,
+        looking_type=1,
+        looking_subcat_type=1,
+        noof_bhk=2,
+        area="1100",
+        area_unit=1,
+        expected_price=3500000,
+        is_active=0,
+        verified_status=0,
+        sold_status=0,
+        recyclebin_status=0,
+    )
+    db_session.add(prop)
+    await db_session.commit()
+    await db_session.refresh(prop)
+
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            h = {"Authorization": f"Bearer {ver_tok}"}
+            # Verifier can edit property details
+            edit_res = await client.put(
+                f"/v1/properties/tbl/{prop.property_id}",
+                headers=h,
+                json={"project_name": "Verified & Edited Flat"},
+            )
+            assert edit_res.status_code == 200
+
+            # Verifier can complete 7-step verification
+            ver_res = await client.patch(
+                f"/v1/properties/tbl/{prop.property_id}/status",
+                headers=h,
+                json={
+                    "verified_status": 1,
+                    "document_submit": 1,
+                    "verification_description": "7-step telephonic & document check passed",
+                },
+            )
+            assert ver_res.status_code == 200
+            await db_session.refresh(prop)
+            assert prop.verified_status == 1
+            assert prop.document_submit == 1
+            assert prop.verification_description == "7-step telephonic & document check passed"
+            assert prop.document_approve_date is not None
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_guide_bot_skips_test_doc_and_blocks_external_sites(db_session: AsyncSession):
+    from unittest.mock import AsyncMock
+    from app.models.documents import AIDocument, AIDocumentChunk
+    from app.services.ai.agents.customer_support_agent import CustomerSupportAgent
+    from app.services.ai.vector_store import embed_texts, search_document_chunks
+
+    doc_test = AIDocument(title="test", filename="test.txt", category="GENERAL", chunk_count=1)
+    doc_real = AIDocument(title="Propira RERA Guide", filename="rera_guide.pdf", category="RERA", chunk_count=1)
+    db_session.add_all([doc_test, doc_real])
+    await db_session.flush()
+
+    vecs, _ = await embed_texts(["RERA registration Alwar", "RERA registration Alwar property"])
+    db_session.add_all([
+        AIDocumentChunk(document_id=doc_test.id, chunk_index=0, content="test content", embedding=vecs[0]),
+        AIDocumentChunk(document_id=doc_real.id, chunk_index=0, content="RERA registration is mandatory for projects over 500 sq m.", embedding=vecs[1]),
+    ])
+    await db_session.commit()
+
+    matches = await search_document_chunks(db_session, "RERA registration Alwar", top_k=5)
+    titles = [m["document_title"] for m in matches]
+    assert "test" not in titles
+    assert "Propira RERA Guide" in titles
+
+    agent = CustomerSupportAgent(db=db_session)
+    agent.ai_client.chat_completion_json = AsyncMock(
+        return_value={"answer": "You should check local listings or other real estate platforms for details.", "suggestions": []}
+    )
+    res = await agent.answer_from_knowledge_base("What is RERA registration rule in Alwar?")
+    assert res["success"] is True
+    assert "other real estate" not in res["answer"].lower()
+    assert "local listings" not in res["answer"].lower()
+    assert "Propira.com" in res["answer"]
+    assert all(s["document_title"] != "test" for s in res["sources"])
+
+
+@pytest.mark.asyncio
+async def test_sync003_intake_dedup_across_mobile_formats_and_sec004_prod_otp(db_session: AsyncSession, monkeypatch):
+    from app.core.config import settings
+
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            r1 = await client.post(
+                "/v1/intake/lead",
+                json={"full_name": "Sync Test Buyer", "mobile": "9812345601", "source": "WEBSITE"},
+            )
+            assert r1.status_code == 201
+            lead_id_1 = r1.json()["lead_id"]
+
+            r2 = await client.post(
+                "/v1/intake/lead",
+                json={"full_name": "Sync Test Buyer", "mobile": "+919812345601", "source": "WEBSITE"},
+            )
+            assert r2.status_code == 200
+            assert r2.json()["is_duplicate"] is True
+            assert r2.json()["lead_id"] == lead_id_1
+
+            monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+            otp_res = await client.post(
+                "/v1/public/auth/whatsapp-otp/send",
+                json={"mobile": "9812345602", "mode": "login"},
+            )
+            assert otp_res.status_code == 200
+            assert "dev_otp" not in otp_res.json()
+    finally:
+        app.dependency_overrides.clear()

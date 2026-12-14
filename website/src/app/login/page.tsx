@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: 'Log in or sign up — Propira.com',
   description:
     'Log in or sign up on Propira.com using WhatsApp OTP or Google to manage your listings, shortlist, and alerts.',
+  alternates: { canonical: '/login' },
 };
 
 export default function LoginPage() {

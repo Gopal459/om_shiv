@@ -84,12 +84,13 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 origins = [origin.strip() for origin in os.environ.get("CORS_ORIGINS", "*").split(",") if origin.strip()]
 use_wildcard_cors = not origins or "*" in origins
 is_dev_env = getattr(settings, "DEBUG", False) or os.environ.get("DEBUG", "").lower() in ("true", "1") or settings.ENVIRONMENT.lower() in ("development", "dev", "local")
+propira_origin_regex = r"https?://([a-zA-Z0-9-]+\.)?propira\.com(:\d+)?"
 dev_origin_regex = r"https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|([a-zA-Z0-9-]+\.)?propira\.com)(:\d+)?"
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[] if use_wildcard_cors else origins,
-    allow_origin_regex="https?://.*" if use_wildcard_cors else (dev_origin_regex if is_dev_env else None),
+    allow_origin_regex="https?://.*" if use_wildcard_cors else (dev_origin_regex if is_dev_env else propira_origin_regex),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -25,6 +25,22 @@ VALID_STAGES = [
 ]
 
 STAGE_ALIASES = {
+    "IN_PROGRESS": "CONNECTED",
+    "IN PROGRESS": "CONNECTED",
+    "IN_DISCUSSION": "CONNECTED",
+    "IN DISCUSSION": "CONNECTED",
+    "CONTACTED": "CONNECTED",
+    "FOLLOW_UP": "CONNECTED",
+    "FOLLOWUP": "CONNECTED",
+    "PROPOSAL": "NEGOTIATION",
+    "SOLVED": "WON",
+    "CONVERTED": "WON",
+    "CLOSED_WON": "WON",
+    "BOOKED": "WON",
+    "REGISTERED": "WON",
+    "DISQUALIFIED": "LOST",
+    "CLOSED_LOST": "LOST",
+    "SITE VISIT": "SITE_VISIT",
     "MEETING_PLANNED": "MEETING",
     "SITE_VISIT_PLANNED": "SITE_VISIT",
     "SITE_VISIT_DONE": "SITE_VISIT",
@@ -97,7 +113,7 @@ class PipelineService:
         norm_temp: Optional[str] = None
         norm_f_date: Optional[datetime] = None
 
-        if target in COMPULSORY_FOLLOWUP_STAGES:
+        if target in COMPULSORY_FOLLOWUP_STAGES and curr != target:
             # 1. Temperature validation
             if not temperature:
                 raise HTTPException(
@@ -129,7 +145,6 @@ class PipelineService:
                     status_code=HTTP_422,
                     detail="follow_up_date must be a future datetime",
                 )
-
             # Max horizon rules: <= 30 days for HOT/WARM, <= 100 days for COLD
             if norm_temp in ("HOT", "WARM"):
                 max_horizon = now + timedelta(days=30)

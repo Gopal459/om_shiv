@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   title: 'Privacy Policy | Propira',
   description:
     'Privacy Policy for Propira Global Private Limited (www.propira.com) under the Digital Personal Data Protection Act, 2023 and IT Act, 2000.',
+  alternates: { canonical: '/privacy-policy' },
 };
 
 const DATA_PURPOSE_ROWS = [

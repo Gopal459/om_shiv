@@ -34,11 +34,17 @@ export const ProjectImageSlider: React.FC<{
             src={safeImages[currentIdx]}
             alt=""
             aria-hidden="true"
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).src = '/images/prop-apartment.svg';
+            }}
             className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-40 pointer-events-none"
           />
           <img
             src={safeImages[currentIdx]}
             alt={`${projectName} photo ${currentIdx + 1}`}
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).src = '/images/prop-apartment.svg';
+            }}
             onClick={() => setLightboxOpen(true)}
             className="relative z-[1] w-full h-full object-contain cursor-pointer transition-transform duration-300"
           />
@@ -125,6 +131,9 @@ export const ProjectImageSlider: React.FC<{
               <img
                 src={safeImages[currentIdx]}
                 alt={`${projectName} slide ${currentIdx + 1}`}
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = '/images/prop-apartment.svg';
+                }}
                 className="max-h-full max-w-full object-contain"
               />
               {safeImages.length > 1 && (

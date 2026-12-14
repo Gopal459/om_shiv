@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   title: 'Report A Problem — Propira.com',
   description:
     'Report any listing inaccuracy, sold property, pricing mismatch, or website issue to Propira.com.',
+  alternates: { canonical: '/report-problem' },
 };
 
 export default function ReportProblemPage() {

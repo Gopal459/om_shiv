@@ -445,7 +445,9 @@ export function canAccessRoute(user: AuthUserLike | null | undefined, pathname: 
   if (pathname.startsWith('/leads')) return hasPermission(user, 'leads');
   if (pathname.startsWith('/opportunities')) return hasPermission(user, 'opportunities');
   if (pathname === '/properties/create') return hasPermission(user, 'properties', 'post_listing');
-  if (/^\/properties\/\d+\/edit/.test(pathname)) return hasPermission(user, 'properties', 'post_listing');
+  if (/^\/properties\/\d+\/edit/.test(pathname)) {
+    return hasPermission(user, 'properties', 'post_listing') || hasPermission(user, 'properties', 'verify');
+  }
   if (pathname.startsWith('/properties')) return hasPermission(user, 'properties');
   if (pathname.startsWith('/verifications')) return hasPermission(user, 'properties', 'verify');
   if (pathname.startsWith('/recycle-bin')) return hasPermission(user, 'properties', 'recycle_bin');

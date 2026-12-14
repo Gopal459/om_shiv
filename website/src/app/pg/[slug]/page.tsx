@@ -11,7 +11,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const preset = PG_CATEGORY_PRESETS[slug];
-  if (!preset) return { title: 'PG & Co-Living in Alwar | Propira.com' };
+  if (!preset) return { title: 'PG & Co-Living in Alwar' };
   return {
     title: preset.metaTitle,
     description: preset.metaDescription,
@@ -40,6 +40,7 @@ export default async function PgCategoryPage({
   return (
     <PropertiesListingView
       propertyType={preset.propertyType}
+      pgAudience={preset.pgAudience}
       search={sp.search}
       activeType={preset.activeType}
       badge={preset.badge}

@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: 'Buy Properties in Alwar — Flats, Villas, Plots & Commercial',
   description:
     'Explore verified residential flats, independent villas, plots, and commercial properties for sale in Alwar.',
+  alternates: { canonical: '/buy' },
 };
 
 export default async function BuyPropertiesPage({

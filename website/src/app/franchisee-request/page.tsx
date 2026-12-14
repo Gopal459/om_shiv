@@ -20,6 +20,7 @@ export const metadata: Metadata = {
   title: 'Franchisee Request — Partner with Propira.com',
   description:
     'Become an authorized Propira.com real estate franchisee partner in Alwar, Tapukara, RIICO, Neemrana, or Bhiwadi.',
+  alternates: { canonical: '/franchisee-request' },
 };
 
 const ELIGIBILITY_CARDS = [

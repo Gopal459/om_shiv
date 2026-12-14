@@ -366,7 +366,7 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
                       ? lead.lead_remark
                       : `Interested For ${lead.lead_type} Property`);
                   const displayAddress = lead.address || lead.property_address || 'Alwar, Rajasthan';
-                  const ownerLabel = lead.assigned_to_name || lead.source_name || 'Om Shiv Properties';
+                  const ownerLabel = lead.assigned_to_name || lead.source_name || 'Propira Central Desk';
                   const followUpText = formatCardDateTime(lead.followup_datetime || lead.created_date);
                   const updateLabel =
                     lead.current_update ||

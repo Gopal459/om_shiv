@@ -18,6 +18,7 @@ export const metadata: Metadata = {
   title: 'Contact Propira.com — Talk to Our Alwar Property Advisors',
   description:
     'Get in touch with Propira.com for property buying, selling, renting, site visits, home loans, or project inquiries in Alwar, Rajasthan.',
+  alternates: { canonical: '/contact' },
 };
 
 const CONTACT_CARDS = [

@@ -10,6 +10,7 @@ export const metadata: Metadata = {
   title: 'Grievance Officer | Propira',
   description:
     'Contact details and complaint resolution timelines for Propira Global Private Limited Grievance Officer under IT Act, 2000, Consumer Protection Rules, 2020 and DPDP Act, 2023.',
+  alternates: { canonical: '/grievance' },
 };
 
 const OFFICER_DETAILS = [

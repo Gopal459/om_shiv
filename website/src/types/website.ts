@@ -102,6 +102,7 @@ export interface PublicProperty {
   priceSuffix?: string;
   price_per_sqft?: number | null;
   price_per_gaj?: number | null;
+  price_per_bigha?: number | null;
 }
 
 export interface LocalityRateItem {

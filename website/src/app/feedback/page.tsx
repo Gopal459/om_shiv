@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   title: 'Feedback — Share Your Experience on Propira.com',
   description:
     'Rate your experience on Propira.com and help us improve our property search and advisory services in Alwar.',
+  alternates: { canonical: '/feedback' },
 };
 
 export default function FeedbackPage() {

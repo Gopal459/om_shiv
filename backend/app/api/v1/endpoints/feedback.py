@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.db.session import get_db
 from app.api.v1.endpoints.callbacks import get_current_employee
 from app.models.feedback import TblFeedback
@@ -124,7 +125,8 @@ async def submit_feedback_and_send_otp(
         "mobile": payload.mobile,
         "message": f"A 3-digit verification OTP has been sent to {payload.mobile}.",
     }
-    if not sms_configured:
+    is_dev_env = (settings.ENVIRONMENT or "development").strip().lower() in ("development", "dev", "local", "test")
+    if not sms_configured and is_dev_env:
         response["dev_otp"] = otp_code
     return response
 

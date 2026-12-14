@@ -131,6 +131,15 @@ async def search_document_chunks(
 
     scored: List[Tuple[float, Dict[str, Any]]] = []
     for chunk, title, category, filename in rows:
+        t_low = (title or "").strip().lower()
+        f_low = (filename or "").strip().lower()
+        if (
+            t_low in ("test", "test doc", "sample", "dummy")
+            or t_low.startswith("test ")
+            or t_low.startswith("test_")
+            or f_low in ("test.txt", "test.pdf", "test.md")
+        ):
+            continue
         score = _cosine_similarity(q_vec, chunk.embedding or [])
         scored.append(
             (

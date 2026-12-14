@@ -241,6 +241,8 @@ class TblPropertyStatusUpdateRequest(BaseModel):
     recyclebin_reason: Optional[str] = None
     live_request_sent: Optional[int] = None
     hide_images: Optional[int] = None
+    document_submit: Optional[int] = None
+    verification_description: Optional[str] = None
 
 
 class TblPropertyItem(BaseModel):

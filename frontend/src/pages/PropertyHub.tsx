@@ -21,6 +21,7 @@ import {
   Phone,
   RefreshCw,
   EyeOff,
+  ShieldCheck,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import PropertyForm from './PropertyForm';
@@ -149,6 +150,16 @@ export const PropertyHub: React.FC = () => {
   const [loadingStaff, setLoadingStaff] = useState(false);
   const [selectedStaffId, setSelectedStaffId] = useState<number>(0);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [verifyModalProp, setVerifyModalProp] = useState<any | null>(null);
+  const [verifyChecks, setVerifyChecks] = useState({
+    ownerContact: false,
+    locationVerified: false,
+    areaConfirmed: false,
+    priceRealistic: false,
+    photosGenuine: false,
+    ownershipDocs: false,
+  });
+  const [verifyNotes, setVerifyNotes] = useState('');
 
   // Fetch active staff members from DB
   const fetchStaff = useCallback(async () => {
@@ -540,6 +551,29 @@ export const PropertyHub: React.FC = () => {
                       {/* Actions */}
                       <td className="px-5 py-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
+                          {/* 7-Step Verification Action */}
+                          {canVerifyProperty && prop.verified_status !== 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setVerifyChecks({
+                                  ownerContact: false,
+                                  locationVerified: false,
+                                  areaConfirmed: false,
+                                  priceRealistic: false,
+                                  photosGenuine: false,
+                                  ownershipDocs: false,
+                                });
+                                setVerifyNotes('');
+                                setVerifyModalProp(prop);
+                              }}
+                              className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100"
+                              title="7-Step Property Verification Checklist"
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
                           {/* Assign Staff Button */}
                           {(canVerifyProperty || canApproveProperty) && (
                             <button
@@ -631,7 +665,7 @@ export const PropertyHub: React.FC = () => {
                           )}
 
                           {/* Edit Details */}
-                          {canPostProperty && (
+                          {(canPostProperty || canVerifyProperty) && (
                             <button
                               type="button"
                               onClick={() => {
@@ -859,6 +893,106 @@ export const PropertyHub: React.FC = () => {
                 }`}
               >
                 {updatingStatus ? 'Processing...' : confirmAction.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* 7-Step Property Verification Checklist Modal */}
+      {verifyModalProp && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl max-w-lg w-full p-6 space-y-4 animate-scale-up">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-indigo-600" />
+                7-Step Property Verification
+              </h3>
+              <button
+                type="button"
+                onClick={() => setVerifyModalProp(null)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="text-xs text-slate-600 dark:text-slate-300">
+              <span className="font-bold text-slate-900 dark:text-white">{verifyModalProp.propertyid_no}</span> —{' '}
+              {verifyModalProp.title}
+            </div>
+
+            <div className="space-y-2.5 text-xs">
+              {[
+                { key: 'ownerContact', label: 'Step 1: Owner / Seller telephonic contact confirmed' },
+                { key: 'locationVerified', label: 'Step 2: City, locality & address verified' },
+                { key: 'areaConfirmed', label: 'Step 3: Super / Plot area & unit dimensions confirmed' },
+                { key: 'priceRealistic', label: 'Step 4: Expected price & purpose (Sale/Rent/PG) realistic' },
+                { key: 'photosGenuine', label: 'Step 5: Photos genuine & watermark-free' },
+                { key: 'ownershipDocs', label: 'Step 6: Ownership / legal documents & UIT/RERA status checked' },
+              ].map((step) => (
+                <label
+                  key={step.key}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={verifyChecks[step.key as keyof typeof verifyChecks]}
+                    onChange={(e) =>
+                      setVerifyChecks((prev) => ({ ...prev, [step.key]: e.target.checked }))
+                    }
+                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span className="font-medium text-slate-800 dark:text-slate-200">{step.label}</span>
+                </label>
+              ))}
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  Step 7: Verification Notes *
+                </label>
+                <textarea
+                  rows={2}
+                  value={verifyNotes}
+                  onChange={(e) => setVerifyNotes(e.target.value)}
+                  placeholder="Enter telephonic / document verification remarks..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={updatingStatus}
+                onClick={() => setVerifyModalProp(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  updatingStatus ||
+                  !Object.values(verifyChecks).every(Boolean) ||
+                  !verifyNotes.trim()
+                }
+                onClick={async () => {
+                  const target = verifyModalProp;
+                  setVerifyModalProp(null);
+                  await handleQuickStatusChange(
+                    target.property_id,
+                    {
+                      verified_status: 1,
+                      document_submit: 1,
+                      verification_description: verifyNotes.trim(),
+                    },
+                    `Property ${target.propertyid_no} passed 7-Step Verification!`
+                  );
+                }}
+                className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                {updatingStatus ? 'Verifying...' : 'Complete 7-Step Verification'}
               </button>
             </div>
           </div>

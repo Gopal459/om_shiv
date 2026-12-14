@@ -184,7 +184,7 @@ export default function ComparePropertiesPage() {
                   No properties selected to compare
                 </div>
                 <p className="text-xs text-slate-500 mt-1 mb-4 max-w-md mx-auto">
-                  Kisi bhi property card par Compare icon par click karein (up to 4 properties) aur yahan price, area, ownership aur specs side-by-side compare karein.
+                  Click the Compare icon on any property card (up to 4 properties) to compare price, area, ownership, and specs side-by-side here.
                 </p>
                 <Link
                   href="/properties"

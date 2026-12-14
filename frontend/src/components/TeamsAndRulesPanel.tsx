@@ -14,6 +14,18 @@ interface Props {
 }
 
 export const TeamsAndRulesPanel: React.FC<Props> = ({ mode, staff, roles }) => {
+  const uniqueStaff = React.useMemo(() => {
+    const seenIds = new Set<string>();
+    const seenNameRole = new Set<string>();
+    return staff.filter((s) => {
+      if (seenIds.has(s.employee_id)) return false;
+      seenIds.add(s.employee_id);
+      const key = `${s.name.trim().toLowerCase()}|${s.role_code || ''}`;
+      if (seenNameRole.has(key)) return false;
+      seenNameRole.add(key);
+      return true;
+    });
+  }, [staff]);
   const [teams, setTeams] = useState<any[]>([]);
   const [rules, setRules] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -181,7 +193,7 @@ export const TeamsAndRulesPanel: React.FC<Props> = ({ mode, staff, roles }) => {
                 className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-xs"
               >
                 <option value="">Select Team Leader (Optional)</option>
-                {staff.map((s) => (
+                {uniqueStaff.map((s) => (
                   <option key={s.employee_id} value={s.employee_id}>
                     {s.name} ({s.employee_id})
                   </option>
@@ -191,7 +203,7 @@ export const TeamsAndRulesPanel: React.FC<Props> = ({ mode, staff, roles }) => {
             <div>
               <label className="block text-[11px] font-semibold text-slate-500 mb-1">Team Members</label>
               <div className="flex flex-wrap gap-2">
-                {staff.map((s) => {
+                {uniqueStaff.map((s) => {
                   const checked = selectedMembers.includes(s.employee_id);
                   return (
                     <button
@@ -231,7 +243,11 @@ export const TeamsAndRulesPanel: React.FC<Props> = ({ mode, staff, roles }) => {
                   <div>
                     <div className="font-bold">{t.name} <span className="font-mono text-slate-400">({t.code})</span></div>
                     <div className="text-slate-500">
-                      City: {t.city || 'All'} · Leader: {t.leader_employee_id || 'Unassigned'} · Members: {t.member_count}
+                      City: {t.city || 'All'} · Leader:{' '}
+                      {uniqueStaff.find((s) => s.employee_id === t.leader_employee_id)?.name ||
+                        t.leader_employee_id ||
+                        'Unassigned'}{' '}
+                      · Members: {t.member_count}
                     </div>
                   </div>
                   <button onClick={() => handleDeleteTeam(t.id)} className="text-rose-500 hover:text-rose-700 p-1">
@@ -322,7 +338,7 @@ export const TeamsAndRulesPanel: React.FC<Props> = ({ mode, staff, roles }) => {
                   className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-xs"
                 >
                   <option value="">Select Employee</option>
-                  {staff.map((s) => (
+                  {uniqueStaff.map((s) => (
                     <option key={s.employee_id} value={s.employee_id}>{s.name} ({s.employee_id})</option>
                   ))}
                 </select>

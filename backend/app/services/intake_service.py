@@ -157,7 +157,12 @@ class IntakeService:
             except (TypeError, ValueError):
                 dedup_days = 30
 
+        from app.models.leads import TblLead
+
         cutoff_time = datetime.now(timezone.utc) - timedelta(days=dedup_days)
+        digits_10 = normalized_mobile[-10:] if len(normalized_mobile) >= 10 else normalized_mobile
+        mobile_variants = list({v for v in (normalized_mobile, f"+{normalized_mobile}", digits_10) if v})
+
         if normalized_mobile == "919999999999" and email:
             stmt_dedup = (
                 select(Lead)
@@ -175,7 +180,7 @@ class IntakeService:
                 select(Lead)
                 .where(
                     and_(
-                        Lead.mobile == normalized_mobile,
+                        Lead.mobile.in_(mobile_variants),
                         Lead.created_at >= cutoff_time,
                         Lead.deleted_at.is_(None),
                     )
@@ -184,6 +189,40 @@ class IntakeService:
             )
         res_dedup = await db.execute(stmt_dedup)
         recent_leads = list(res_dedup.scalars().all())
+
+        # Fallback: also check legacy tbl_leads in case the first enquiry was created only in tbl_leads
+        if not recent_leads and normalized_mobile != "919999999999":
+            tbl_dup = (
+                await db.execute(
+                    select(TblLead)
+                    .where(
+                        TblLead.mobile.in_(mobile_variants),
+                        TblLead.deleted_at.is_(None),
+                    )
+                    .order_by(desc(TblLead.leads_id))
+                )
+            ).scalars().first()
+            if tbl_dup and tbl_dup.lead_unique_id:
+                existing_from_tbl = (
+                    await db.execute(
+                        select(Lead).where(Lead.lead_id == tbl_dup.lead_unique_id, Lead.deleted_at.is_(None))
+                    )
+                ).scalar_one_or_none()
+                if existing_from_tbl:
+                    recent_leads = [existing_from_tbl]
+                else:
+                    reg_dt_tbl = getattr(tbl_dup, "created_date", None)
+                    return {
+                        "lead_id": tbl_dup.lead_unique_id,
+                        "is_duplicate": True,
+                        "is_test": False,
+                        "status": "duplicate",
+                        "already_registered_date": reg_dt_tbl.date().isoformat() if reg_dt_tbl else None,
+                        "full_name": tbl_dup.contact_name,
+                        "mobile": normalized_mobile,
+                        "stage": "NEW",
+                        "is_untouched": True,
+                    }
 
         incoming_property = (related_listing_id or "").strip() or None
         existing_lead: Optional[Lead] = None

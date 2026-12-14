@@ -28,6 +28,7 @@ interface PropertiesExplorerClientProps {
   initialLookingType?: number;
   initialSubcatType?: number;
   initialFeatured?: boolean;
+  initialPgAudience?: string;
   initialSort?: 'featured' | 'newest' | 'price_asc' | 'price_desc';
   initialSearch?: string;
   heading?: string;
@@ -158,6 +159,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   initialLookingType,
   initialSubcatType,
   initialFeatured,
+  initialPgAudience,
   initialSort,
   initialSearch = '',
   heading = 'Properties in Alwar',
@@ -181,6 +183,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   const [pgGender, setPgGender] = useState<number | undefined>(undefined);
   const [pgRoomType, setPgRoomType] = useState<number | undefined>(undefined);
   const [pgFoodOption, setPgFoodOption] = useState<number | undefined>(undefined);
+  const [pgAudience, setPgAudience] = useState<string | undefined>(initialPgAudience);
   const [sourceType, setSourceType] = useState<number | undefined>(undefined);
   const [bhk, setBhk] = useState<number | undefined>(undefined);
   const [budgetKey, setBudgetKey] = useState('all');
@@ -380,6 +383,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
         pg_gender: isPG ? pgGender : undefined,
         pg_room_type: isPG ? pgRoomType : undefined,
         pg_food_option: isPG ? pgFoodOption : undefined,
+        pg_audience: isPG ? pgAudience : undefined,
         source_type: sourceType,
         bhk: showBhk ? bhk : undefined,
         min_price: budget?.min,
@@ -407,6 +411,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       pgGender,
       pgRoomType,
       pgFoodOption,
+      pgAudience,
       sourceType,
       bhk,
       city,
@@ -504,6 +509,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
     setPgGender(undefined);
     setPgRoomType(undefined);
     setPgFoodOption(undefined);
+    setPgAudience(undefined);
     setSourceType(undefined);
     setBhk(undefined);
     setBudgetKey('all');
@@ -1225,12 +1231,12 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
               <span>AI Search</span>
             </button>
 
-            {/* 7. Fullscreen 3D Map View Modal */}
+            {/* 7. Fullscreen 3D Map View Modal (Desktop) */}
             <button
               type="button"
               aria-label="Open Map View"
               onClick={() => setShowMapView(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 hover:border-amber-400 hover:bg-slate-900 hover:text-amber-300 text-xs font-bold cursor-pointer transition shrink-0 whitespace-nowrap"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 hover:border-amber-400 hover:bg-slate-900 hover:text-amber-300 text-xs font-bold cursor-pointer transition shrink-0 whitespace-nowrap"
             >
               <MapIcon className="w-3.5 h-3.5 text-amber-500" />
               <span>Map View</span>

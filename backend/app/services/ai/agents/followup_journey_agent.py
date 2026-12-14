@@ -17,7 +17,7 @@ TERMINAL_LEAD_STAGES = {"WON", "CLOSED_WON", "LOST", "CLOSED_LOST", "BOOKED", "J
 
 STEP_TEMPLATES: Dict[str, str] = {
     "DAY_0": (
-        "Namaste {name}! Welcome to Omshiv Buildcon. Thank you for expressing interest "
+        "Namaste {name}! Welcome to Propira.com. Thank you for expressing interest "
         "in our properties. How can we assist you with your property search today?"
     ),
     "DAY_1": (
@@ -299,7 +299,7 @@ class FollowupJourneyAgent:
 
         # 4. LLM Classification via AI Client
         system_prompt = (
-            "You are an AI post-site-visit feedback classifier for Omshiv Buildcon (Indian real estate). "
+            "You are an AI post-site-visit feedback classifier for Propira.com (Indian real estate). "
             "Analyze customer feedback and classify into JSON: "
             "intent (FUTURE_PROSPECT, INTERESTED, BUDGET_MISMATCH, NOT_INTERESTED, ESCALATE), "
             "timeline_months (integer), "

@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: 'List Your Property on Propira.com',
   description:
     'Sell or rent your flat, villa, plot, shop, warehouse, or PG in Alwar fast. Reach thousands of verified buyers and tenants.',
+  alternates: { canonical: '/list-property' },
 };
 
 export default function ListPropertyPage() {

@@ -110,12 +110,12 @@ const MAP_ZONES: MapZone[] = [
     polygon: makeZoneBox(76.685, 27.535, 0.032, 0.024),
   },
   {
-    id: 'jaipur',
-    label: 'Jaipur',
-    query: 'Jaipur',
-    center: [75.7873, 26.9124],
-    zoom: 11.2,
-    polygon: makeZoneBox(75.7873, 26.9124, 0.095, 0.07),
+    id: 'bhiwadi',
+    label: 'Bhiwadi',
+    query: 'Bhiwadi',
+    center: [76.845, 28.21],
+    zoom: 12.2,
+    polygon: makeZoneBox(76.845, 28.21, 0.045, 0.035),
   },
 ];
 

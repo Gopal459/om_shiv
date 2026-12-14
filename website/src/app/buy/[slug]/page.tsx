@@ -11,7 +11,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const preset = BUY_CATEGORY_PRESETS[slug];
-  if (!preset) return { title: 'Buy Properties in Alwar | Propira.com' };
+  if (!preset) return { title: 'Buy Properties in Alwar' };
   return {
     title: preset.metaTitle,
     description: preset.metaDescription,

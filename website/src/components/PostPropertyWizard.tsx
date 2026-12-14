@@ -284,7 +284,14 @@ export const PostPropertyWizard: React.FC<{
   const [carpetArea, setCarpetArea] = useState(
     editProperty?.carpet_area && editProperty.carpet_area !== '0' ? String(editProperty.carpet_area) : ''
   );
-  const [areaUnit, setAreaUnit] = useState(editProperty?.area_unit ? String(editProperty.area_unit) : '');
+  const defaultAreaUnitForProp = (propId: string): string => {
+    if (propId === 'agr_land') return '6'; // Bigha
+    if (propId === 'res_plot' || propId === 'com_plot' || propId === 'ind_plot' || propId === 'agr_farm') return '2'; // Gaj (Sq.Yd.)
+    return '1'; // Sq.Ft.
+  };
+  const [areaUnit, setAreaUnit] = useState(
+    editProperty?.area_unit ? String(editProperty.area_unit) : defaultAreaUnitForProp(initialResolved.propTypeId)
+  );
   const [furnishing, setFurnishing] = useState(
     editProperty?.furnished_type && editProperty.furnished_type !== '0' ? editProperty.furnished_type : ''
   );
@@ -459,6 +466,12 @@ export const PostPropertyWizard: React.FC<{
   const selectedPropObj =
     availablePropTypes.find((p) => p.id === propTypeId) || availablePropTypes[0];
   const currentPropId = selectedPropObj?.id || 'res_apt';
+
+  useEffect(() => {
+    if (!isEditMode) {
+      setAreaUnit(defaultAreaUnitForProp(currentPropId));
+    }
+  }, [currentPropId, isEditMode]);
 
   const isPlotType =
     purpose !== 3 &&
@@ -711,10 +724,28 @@ export const PostPropertyWizard: React.FC<{
     }
   };
 
+  const getPriceValidationError = (): string | null => {
+    const minPrice = purpose === 2 ? 50000 : 1000;
+    const purposeLabel = purpose === 2 ? 'Sale' : purpose === 3 ? 'PG' : 'Rent';
+    const priceNum = Number(expectedPrice);
+    if (!Number.isFinite(priceNum) || priceNum < minPrice) {
+      return `Please enter a realistic Expected Price for ${purposeLabel} (minimum ₹${minPrice.toLocaleString('en-IN')}).`;
+    }
+    if (priceNum > 10_000_000_000) {
+      return 'Expected price exceeds the maximum allowed limit (₹1,000 Cr).';
+    }
+    return null;
+  };
+
   const handleStep1QuickSubmit = async () => {
     setError(null);
     if (!agreeTerms) {
       setError('Please agree to Propira.com T&C, Privacy Policy & Cookie Policy to continue.');
+      return;
+    }
+    const priceErr = getPriceValidationError();
+    if (priceErr) {
+      setError(priceErr);
       return;
     }
     if (!user) {
@@ -863,10 +894,18 @@ export const PostPropertyWizard: React.FC<{
       setError('Please enter a valid 10-digit mobile number.');
       return;
     }
-    const priceNum = Number(expectedPrice);
-    if (!isEditMode && (!Number.isFinite(priceNum) || priceNum <= 0)) {
-      setError('Please enter a valid Expected Price.');
-      return;
+    if (!isEditMode) {
+      const priceErr = getPriceValidationError();
+      if (priceErr) {
+        setError(priceErr);
+        return;
+      }
+    } else if (expectedPrice.trim()) {
+      const priceErr = getPriceValidationError();
+      if (priceErr) {
+        setError(priceErr);
+        return;
+      }
     }
     if (superArea.trim() && !areaUnit) {
       setError('Please select an area unit (Sq.Ft., Gaj, Bigha, etc.).');
@@ -1301,17 +1340,22 @@ export const PostPropertyWizard: React.FC<{
             )}
 
             <div className="space-y-2.5 pt-2 text-xs text-slate-700">
-              <label className="flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isExclusive}
-                  onChange={(e) => setIsExclusive(e.target.checked)}
-                  className="w-4 h-4 accent-[#D7191F] rounded"
-                />
-                <span>
-                  I am posting this property <strong>&apos;exclusively&apos;</strong> on Propira.com
-                </span>
-              </label>
+              <div>
+                <label className="flex items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isExclusive}
+                    onChange={(e) => setIsExclusive(e.target.checked)}
+                    className="w-4 h-4 accent-[#D7191F] rounded"
+                  />
+                  <span>
+                    I am posting this property <strong>&apos;exclusively&apos;</strong> on Propira.com (Associate Listing)
+                  </span>
+                </label>
+                <p className="mt-0.5 pl-6 text-[11px] text-slate-500">
+                  Associate Listing means Propira helps manage buyer/tenant verification and assisted site visits for your property.
+                </p>
+              </div>
 
               <label className="flex items-center gap-2.5 cursor-pointer">
                 <input
@@ -1453,7 +1497,7 @@ export const PostPropertyWizard: React.FC<{
                 onClick={handleStep1Continue}
                 className="btn-secondary w-full whitespace-nowrap"
               >
-                Add More Details →
+                Continue →
               </button>
             </div>
           </div>
@@ -1656,6 +1700,7 @@ export const PostPropertyWizard: React.FC<{
               <div>
                 <Label text="Area Unit" required />
                 <select value={areaUnit} onChange={(e) => setAreaUnit(e.target.value)} className={inputCls}>
+                  <option value="">Select unit *</option>
                   <option value="2">Gaj (Sq.Yd.)</option>
                   <option value="1">Sq.Ft.</option>
                   <option value="4">Sq.Mtr</option>

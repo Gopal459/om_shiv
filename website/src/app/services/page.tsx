@@ -10,6 +10,7 @@ export const metadata: Metadata = {
   title: 'Real Estate Services — Home Loan, Legal & Valuation',
   description:
     'End-to-end real estate services in Alwar: Home Loan Assistance, Legal & RERA Verification, and Property Valuation.',
+  alternates: { canonical: '/services' },
 };
 
 const SERVICES = [

@@ -1346,6 +1346,19 @@ async def update_lead_stage(
             )
         )
 
+    from app.models.settings import AuditLog
+    lead_code_audit = tbl_lead.lead_unique_id if tbl_lead else (modern_lead.lead_id if modern_lead else id)
+    audit_stage = str(payload.stage or payload.lead_status or "UPDATED")
+    db.add(
+        AuditLog(
+            entity_name="leads",
+            entity_id=str(lead_code_audit),
+            action="STAGE_CHANGE",
+            new_state={"stage": audit_stage, "reason": payload.remark or f"Stage updated to {audit_stage}"},
+            performed_by=actor.employee_id,
+        )
+    )
+
     await db.commit()
     if tbl_lead:
         await db.refresh(tbl_lead)
@@ -1448,6 +1461,18 @@ async def reassign_lead(
             created_at=now,
         )
         db.add(transfer_act)
+
+    from app.models.settings import AuditLog
+    lead_code_audit = tbl_lead.lead_unique_id if tbl_lead else (modern_lead.lead_id if modern_lead else id)
+    db.add(
+        AuditLog(
+            entity_name="leads",
+            entity_id=str(lead_code_audit),
+            action="REASSIGN",
+            new_state={"assigned_to": assigned_to_val or "Propira Central Desk", "reason": payload.remark or "Lead reassigned"},
+            performed_by=actor_emp_id,
+        )
+    )
 
     await db.commit()
     return {
@@ -2113,12 +2138,27 @@ async def list_lead_assignees(
         )
         .order_by(Employee.name.asc())
     )
-    sales_roles = {"FIELD_EXECUTIVE", "TELECALLER", "SALES_MANAGER", "TEAM_LEAD", "FRANCHISEE_AGENT"}
-    employees = [
-        emp
-        for emp in (await db.execute(stmt)).scalars().all()
-        if emp.role and (emp.role.code or "").upper() in sales_roles
-    ]
+    sales_roles = {
+        "SALE",
+        "SALES",
+        "SALES_EXECUTIVE",
+        "SALES_AGENT",
+        "FIELD_EXECUTIVE",
+        "TELECALLER",
+        "SALES_MANAGER",
+        "TEAM_LEAD",
+        "FRANCHISEE_AGENT",
+    }
+    seen_emp_keys: set[tuple[str, str]] = set()
+    employees: List[Employee] = []
+    for emp in (await db.execute(stmt)).scalars().all():
+        if not emp.role or (emp.role.code or "").upper() not in sales_roles:
+            continue
+        dedup_key = (emp.name.strip().lower(), (emp.mobile or "").strip()[-10:])
+        if dedup_key in seen_emp_keys:
+            continue
+        seen_emp_keys.add(dedup_key)
+        employees.append(emp)
     return [
         {
             "employee_id": emp.employee_id,

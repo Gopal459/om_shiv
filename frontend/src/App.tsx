@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useNavigate, useParams, useLocation, useSearchParams } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
 import { canAccessRoute } from './utils/permissions';
+import { clearCrmSession, onSessionExpired } from './utils/authFetch';
 import Login from './pages/Login';
 import AdminLayout, { AdminTab } from './layouts/AdminLayout';
 import AdminDashboard from './pages/AdminDashboard';
@@ -80,9 +81,23 @@ const AppContent: React.FC = () => {
   const location = useLocation();
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('access_token'));
   const [user, setUser] = useState<any>(() => {
-    const saved = localStorage.getItem('user');
-    return saved ? JSON.parse(saved) : null;
+    try {
+      const saved = localStorage.getItem('user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
   });
+
+  useEffect(() => {
+    return onSessionExpired(() => {
+      setToken(null);
+      setUser(null);
+      if (!location.pathname.startsWith('/login')) {
+        navigate('/login?reason=session_expired', { replace: true });
+      }
+    });
+  }, [navigate, location.pathname]);
 
   useEffect(() => {
     if (!token) return;
@@ -93,10 +108,10 @@ const AppContent: React.FC = () => {
       .then(async (res) => {
         if (res.status === 401) {
           if (!cancelled) {
-            localStorage.removeItem('access_token');
-            localStorage.removeItem('user');
+            clearCrmSession();
             setToken(null);
             setUser(null);
+            navigate('/login?reason=session_expired', { replace: true });
           }
           return;
         }

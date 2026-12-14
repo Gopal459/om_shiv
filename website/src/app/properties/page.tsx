@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: 'Properties in Alwar — Buy, Rent & PG Listings',
   description:
     'Browse verified flats, villas, residential plots, commercial shops, and warehouses in Alwar, Tapukara, RIICO, Neemrana, and Bhiwadi.',
+  alternates: { canonical: '/properties' },
 };
 
 interface PropertiesPageProps {

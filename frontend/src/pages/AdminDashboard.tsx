@@ -232,6 +232,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       </div>
 
       {/* 2. 6 VIBRANT GRADIENT KPI CARDS MATCHING SCREENSHOT 1 */}
+      {hasSalesView && (
       <div>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -394,6 +395,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
           </div>
         </div>
       </div>
+      )}
 
 
       {/* 5. LIVE REPORTS: TEAM PERFORMANCE, SOURCE ROI, LOST REASONS & COMMISSION SLABS */}

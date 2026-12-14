@@ -22,7 +22,15 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
   const [channel, setChannel] = useState<'WHATSAPP' | 'SMS_FALLBACK' | null>(null);
 
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('reason') === 'session_expired') {
+        return 'Your session has expired. Please sign in again.';
+      }
+    }
+    return '';
+  });
 
   // Handle Admin / Staff Password Login
   const handlePasswordLogin = async (e: React.FormEvent) => {

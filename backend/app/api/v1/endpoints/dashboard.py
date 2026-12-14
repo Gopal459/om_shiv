@@ -90,6 +90,7 @@ async def get_live_dashboard_stats(
         verification_pending = (
             await db.execute(
                 select(func.count(TblProperty.property_id)).where(
+                    TblProperty.deleted_at.is_(None),
                     TblProperty.verified_status == 0,
                     TblProperty.is_active == 0,
                     TblProperty.recyclebin_status == 0,
@@ -100,18 +101,23 @@ async def get_live_dashboard_stats(
         recycle_count = (
             await db.execute(
                 select(func.count(TblProperty.property_id)).where(
-                    or_(TblProperty.recyclebin_status == 1, TblProperty.delete_request_sent == 1)
+                    TblProperty.deleted_at.is_(None),
+                    or_(TblProperty.recyclebin_status == 1, TblProperty.delete_request_sent == 1),
                 )
             )
         ).scalar_one()
         total_props = (
             await db.execute(
-                select(func.count(TblProperty.property_id)).where(TblProperty.recyclebin_status == 0)
+                select(func.count(TblProperty.property_id)).where(
+                    TblProperty.deleted_at.is_(None),
+                    TblProperty.recyclebin_status == 0,
+                )
             )
         ).scalar_one()
         live_props = (
             await db.execute(
                 select(func.count(TblProperty.property_id)).where(
+                    TblProperty.deleted_at.is_(None),
                     TblProperty.verified_status == 1,
                     TblProperty.is_active == 1,
                     TblProperty.recyclebin_status == 0,
@@ -122,7 +128,8 @@ async def get_live_dashboard_stats(
         sold_props = (
             await db.execute(
                 select(func.count(TblProperty.property_id)).where(
-                    or_(TblProperty.sold_status == 1, TblProperty.sold_request_sent == 1)
+                    TblProperty.deleted_at.is_(None),
+                    or_(TblProperty.sold_status == 1, TblProperty.sold_request_sent == 1),
                 )
             )
         ).scalar_one()

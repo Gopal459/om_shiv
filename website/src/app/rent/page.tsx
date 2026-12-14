@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: 'Properties for Rent in Alwar — Flats, Shops, Offices & Warehouses',
   description:
     'Find verified 1, 2 & 3 BHK flats, houses, shops, offices, and industrial warehouses for rent in Alwar.',
+  alternates: { canonical: '/rent' },
 };
 
 export default async function RentPropertiesPage({

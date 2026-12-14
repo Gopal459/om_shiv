@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { Bath, BedDouble, GitCompareArrows, Heart, MapPin, Maximize2 } from 'lucide-react';
 import type { PublicProperty } from '@/types/website';
@@ -18,6 +18,14 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
   const { isCompared, toggleCompare } = usePropertyActivity();
   const liked = isWishlisted(property.property_id);
   const compared = isCompared(property.property_id);
+  const [tapFeedback, setTapFeedback] = useState<string | null>(null);
+
+  const handleToggleShortlist = () => {
+    const nextLiked = !liked;
+    toggleWishlist(property.property_id);
+    setTapFeedback(nextLiked ? 'Shortlisted!' : 'Removed');
+    setTimeout(() => setTapFeedback(null), 1500);
+  };
 
   const badge =
     property.badge ||
@@ -77,25 +85,43 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
         </button>
         <button
           type="button"
-          onClick={() => toggleWishlist(property.property_id)}
-          aria-label="Save to wishlist"
+          onClick={handleToggleShortlist}
+          aria-label={liked ? 'Remove from Shortlist' : 'Save to Shortlist'}
+          title={liked ? 'Remove from Shortlist' : 'Save to Shortlist'}
           className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-white/95 hover:bg-white hover:scale-110 active:scale-95 shadow-sm flex items-center justify-center transition-all cursor-pointer"
         >
           <Heart
             className={`w-4 h-4 ${liked ? 'fill-[#D7191F] text-[#D7191F]' : 'text-slate-600'}`}
           />
         </button>
+        {tapFeedback && (
+          <span className="absolute top-12 right-3 z-20 px-2.5 py-1 rounded-lg bg-slate-900/90 text-white text-[10px] font-bold shadow-md">
+            {tapFeedback}
+          </span>
+        )}
       </div>
 
       {/* Body */}
       <Link href={`/properties/${property.slug}`} className="p-4 flex-1 flex flex-col">
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-[20px] leading-tight font-bold text-slate-900">
-            {formatInrPrice(property.expected_price)}
-          </span>
-          {property.priceSuffix && (
-            <span className="text-xs font-normal text-slate-500">{property.priceSuffix}</span>
-          )}
+        <div className="flex items-baseline justify-between gap-2">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-[20px] leading-tight font-bold text-slate-900">
+              {formatInrPrice(property.expected_price)}
+            </span>
+            {property.priceSuffix && (
+              <span className="text-xs font-normal text-slate-500">{property.priceSuffix}</span>
+            )}
+          </div>
+          {property.property_type === 2 &&
+            (property.looking_subcat_type === 8 && property.price_per_bigha && property.price_per_bigha > 0 ? (
+              <span className="text-[11px] font-semibold text-slate-600 shrink-0">
+                ₹{property.price_per_bigha.toLocaleString('en-IN')}/Bigha
+              </span>
+            ) : property.price_per_sqft && property.price_per_sqft > 0 ? (
+              <span className="text-[11px] font-semibold text-slate-600 shrink-0">
+                ₹{property.price_per_sqft.toLocaleString('en-IN')}/sq.ft.
+              </span>
+            ) : null)}
         </div>
 
         <h3 className="mt-1 text-base font-bold text-slate-900 group-hover:text-[#D7191F] truncate">

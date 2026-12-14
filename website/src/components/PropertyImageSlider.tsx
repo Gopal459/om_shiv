@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Camera } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Camera, Expand, X } from 'lucide-react';
 
 interface PropertyImageSliderProps {
   images: string[];
@@ -28,8 +28,20 @@ export const PropertyImageSlider: React.FC<PropertyImageSliderProps> = ({
   const validImages = images.length > 0 ? images : [fallbackSrc];
   const [currentIdx, setCurrentIdx] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   const hasMultiple = !hideImages && validImages.length > 1;
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+      if (e.key === 'ArrowLeft') setCurrentIdx((prev) => (prev - 1 + validImages.length) % validImages.length);
+      if (e.key === 'ArrowRight') setCurrentIdx((prev) => (prev + 1) % validImages.length);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxOpen, validImages.length]);
 
   useEffect(() => {
     if (!hasMultiple || paused) return;
@@ -105,8 +117,13 @@ export const PropertyImageSlider: React.FC<PropertyImageSliderProps> = ({
                 e.currentTarget.src = fallbackSrc;
               }
             }}
+            onClick={() => {
+              if (variant === 'detail') setLightboxOpen(true);
+            }}
             className={`w-full h-full object-cover shrink-0 ${
-              variant === 'card' ? 'group-hover:scale-105 transition-transform duration-500' : ''
+              variant === 'card'
+                ? 'group-hover:scale-105 transition-transform duration-500'
+                : 'cursor-zoom-in'
             }`}
           />
         ))}
@@ -128,7 +145,7 @@ export const PropertyImageSlider: React.FC<PropertyImageSliderProps> = ({
         slideContent
       )}
 
-      {/* Photo count pill */}
+      {/* Photo count pill + Fullscreen trigger on detail */}
       {validImages.length > 0 && (
         <span
           className={`absolute z-10 px-2.5 py-1 rounded-lg bg-black/70 text-white font-semibold backdrop-blur-xs ${
@@ -141,6 +158,16 @@ export const PropertyImageSlider: React.FC<PropertyImageSliderProps> = ({
               ? `${currentIdx + 1}/${validImages.length}`
               : '1/1'}
         </span>
+      )}
+      {variant === 'detail' && validImages.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setLightboxOpen(true)}
+          className="absolute z-10 bottom-3.5 left-3.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/70 hover:bg-black/85 text-white text-xs font-semibold backdrop-blur-xs cursor-pointer"
+        >
+          <Expand className="w-3.5 h-3.5" />
+          Fullscreen
+        </button>
       )}
 
       {/* Prev / Next arrows */}
@@ -189,6 +216,64 @@ export const PropertyImageSlider: React.FC<PropertyImageSliderProps> = ({
               }`}
             />
           ))}
+        </div>
+      )}
+      {/* Fullscreen Lightbox Modal */}
+      {lightboxOpen && variant === 'detail' && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-xs flex flex-col items-center justify-center p-4"
+          onClick={() => setLightboxOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-5xl flex flex-col items-center gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-full flex items-center justify-between text-white">
+              <span className="text-sm font-bold">
+                {alt} ({currentIdx + 1} / {validImages.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(false)}
+                aria-label="Close fullscreen photo viewer"
+                className="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="relative w-full h-[70vh] flex items-center justify-center bg-black/50 rounded-2xl overflow-hidden">
+              <img
+                src={validImages[currentIdx]}
+                alt={`${alt} - Fullscreen ${currentIdx + 1}`}
+                onError={(e) => {
+                  if (e.currentTarget.src !== window.location.origin + fallbackSrc) {
+                    e.currentTarget.src = fallbackSrc;
+                  }
+                }}
+                className="max-h-full max-w-full object-contain"
+              />
+              {validImages.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={goPrev}
+                    aria-label="Previous photo"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-lg flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={goNext}
+                    aria-label="Next photo"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-lg flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

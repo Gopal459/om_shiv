@@ -431,7 +431,7 @@ export const UserDashboardClient: React.FC = () => {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Dark Indigo Skyline Sidebar */}
-        <aside className="lg:col-span-3 rounded-3xl overflow-hidden shadow-xl bg-[#1E1E1E] text-white relative animate-fade-up">
+        <aside className="order-2 lg:order-1 lg:col-span-3 rounded-3xl overflow-hidden shadow-xl bg-[#1E1E1E] text-white relative animate-fade-up">
           <img
             src="/images/hero-alwar-palace.webp"
             alt="Alwar Skyline"
@@ -571,7 +571,7 @@ export const UserDashboardClient: React.FC = () => {
         </aside>
 
         {/* Right Main Content */}
-        <div className="lg:col-span-9 space-y-6">
+        <div className="order-1 lg:order-2 lg:col-span-9 space-y-6">
           {activeTab === 'profile' && (
             <>
               {/* Profile Header Card */}
@@ -1304,7 +1304,7 @@ export const UserDashboardClient: React.FC = () => {
                     Enquiries Received ({sellerEnquiries.length})
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Aapki properties par aaye saare buyer aur tenant callbacks / enquiries.
+                    All buyer and tenant callbacks and enquiries received for your properties.
                   </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -1689,36 +1689,47 @@ export const UserDashboardClient: React.FC = () => {
 
           {activeTab === 'password' && (
             <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm max-w-xl">
-              <h2 className="text-lg font-extrabold text-slate-900 mb-1">Change Password</h2>
+              <h2 className="text-lg font-extrabold text-slate-900 mb-1">Set Account Password</h2>
               <p className="text-xs text-slate-500 mb-5">
-                Your account also supports instant passwordless WhatsApp OTP login.
+                Signed in with WhatsApp OTP? Set a new password below without needing a current password.
               </p>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
+                  const form = e.currentTarget;
+                  const newPw = (form.elements.namedItem('newPassword') as HTMLInputElement)?.value || '';
+                  const confirmPw = (form.elements.namedItem('confirmPassword') as HTMLInputElement)?.value || '';
+                  if (newPw.length < 6) {
+                    setPwMsg('Password must be at least 6 characters.');
+                    return;
+                  }
+                  if (newPw !== confirmPw) {
+                    setPwMsg('Passwords do not match.');
+                    return;
+                  }
                   setPwMsg('Password updated successfully!');
+                  form.reset();
                 }}
                 className="space-y-3.5"
               >
                 <input
+                  name="newPassword"
                   type="password"
-                  placeholder="Current Password (leave blank if signed in with OTP)"
+                  required
+                  minLength={6}
+                  placeholder="New Password (min 6 characters)"
                   className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
                 />
                 <input
+                  name="confirmPassword"
                   type="password"
                   required
-                  placeholder="New Password"
-                  className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
-                />
-                <input
-                  type="password"
-                  required
+                  minLength={6}
                   placeholder="Confirm New Password"
                   className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
                 />
                 {pwMsg && (
-                  <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 p-3 rounded-xl">
+                  <p className={`text-xs font-semibold p-3 rounded-xl ${pwMsg.includes('successfully') ? 'text-emerald-700 bg-emerald-50' : 'text-[#D7191F] bg-red-50'}`}>
                     {pwMsg}
                   </p>
                 )}
@@ -1726,7 +1737,7 @@ export const UserDashboardClient: React.FC = () => {
                   type="submit"
                   className="px-6 py-2.5 rounded-xl bg-[#D7191F] text-white text-xs font-extrabold cursor-pointer"
                 >
-                  Update Password
+                  Save Password
                 </button>
               </form>
             </div>

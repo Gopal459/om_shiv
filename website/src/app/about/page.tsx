@@ -26,6 +26,7 @@ export const metadata: Metadata = {
   title: 'About Propira — Propira Global Private Limited | Alwar Real Estate',
   description:
     'Propira is a real estate services platform owned and operated by Propira Global Private Limited (CIN U70101RJ2015PTC047177), serving Alwar district, Rajasthan.',
+  alternates: { canonical: '/about' },
 };
 
 const STATS = [
@@ -86,7 +87,7 @@ const COMPANY_INFO = [
 
 const LOCALITIES = [
   'Scheme No. 3',
-  'Vaishali Nagar',
+  'Vaishali Nagar (Alwar)',
   'Mannaka',
   'RIICO Industrial Area',
   'Tapukara',
@@ -129,7 +130,7 @@ export default async function AboutPage() {
                 {liveAbout?.highlight || 'Your Local Property Expert'}
               </span>
             </h1>
-            <p className="mt-3 sm:mt-4 text-xs sm:text-base text-slate-200 max-w-2xl leading-relaxed">
+            <p className="mt-3 sm:mt-4 text-xs sm:text-base text-slate-200 max-w-prose leading-relaxed">
               {liveAbout?.subtitle ||
                 'Propira is a real estate services platform owned and operated by Propira Global Private Limited, a company incorporated in India with its registered office in Alwar, Rajasthan. We bring buyers, sellers, tenants, landlords, brokers, channel partners and developers together on one platform, with clear written terms for everyone.'}
             </p>
@@ -192,7 +193,7 @@ export default async function AboutPage() {
             <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900">
               Who We Work With
             </h2>
-            <p className="mt-2 text-sm text-slate-600">
+            <p className="mt-2 text-sm text-slate-600 max-w-prose">
               We currently serve <strong className="text-slate-900">Alwar district, Rajasthan</strong>,
               connecting every participant in the real estate journey under clear written terms.
             </p>

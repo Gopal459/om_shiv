@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, ShieldCheck, UserRound, Zap } from 'lucide-react';
 import { submitProjectLead } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -21,6 +21,10 @@ export const ProjectEnquiryForm: React.FC<{
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [mobileError, setMobileError] = useState<string | null>(null);
+  const [termsError, setTermsError] = useState<string | null>(null);
+  const mobileInputRef = useRef<HTMLInputElement | null>(null);
+  const termsContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -41,19 +45,25 @@ export const ProjectEnquiryForm: React.FC<{
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
+    setMobileError(null);
+    setTermsError(null);
+
     const digits = mobile.replace(/\D/g, '').slice(0, 10);
-    if (!/^[0-9]{10}$/.test(digits)) {
-      setErrorMsg('Please enter a valid 10-digit mobile number.');
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      setMobileError('Please enter a valid 10-digit Indian mobile number starting with 6–9.');
+      mobileInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      mobileInputRef.current?.focus();
       return;
     }
     if (!termsAccepted) {
-      setErrorMsg('Please agree to the Terms of Use and Privacy Policy to continue.');
+      setTermsError('Please agree to the Terms of Use and Privacy Policy to continue.');
+      termsContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
     setSubmitting(true);
     setSuccessMsg(null);
-    setErrorMsg(null);
     try {
       const refMatch =
         typeof document !== 'undefined'
@@ -114,11 +124,6 @@ export const ProjectEnquiryForm: React.FC<{
             <span>{successMsg}</span>
           </div>
         )}
-        {errorMsg && (
-          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#D7191F] text-xs font-semibold">
-            {errorMsg}
-          </div>
-        )}
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <input
@@ -136,28 +141,56 @@ export const ProjectEnquiryForm: React.FC<{
             placeholder="Enter Your Email (Optional)"
             className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/20 focus:border-[#D7191F]"
           />
-          <div className="flex items-stretch border border-slate-200 rounded-xl overflow-hidden">
-            <span className="px-3 bg-slate-50 border-r border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1">
-              <span>🇮🇳</span> +91
-            </span>
-            <input
-              type="tel"
-              required
-              maxLength={10}
-              value={mobile}
-              onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
-              placeholder="10-Digit Mobile *"
-              className="w-full px-3.5 py-2.5 text-sm focus:outline-none"
-            />
+          <div>
+            <div className={`flex items-stretch border rounded-xl overflow-hidden ${mobileError ? 'border-[#D7191F] bg-red-50/40' : 'border-slate-200'}`}>
+              <span className="px-3 bg-slate-50 border-r border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1">
+                <span>🇮🇳</span> +91
+              </span>
+              <input
+                ref={mobileInputRef}
+                type="tel"
+                required
+                maxLength={10}
+                value={mobile}
+                onChange={(e) => {
+                  setMobile(e.target.value.replace(/\D/g, '').slice(0, 10));
+                  if (mobileError) setMobileError(null);
+                }}
+                placeholder="10-Digit Mobile *"
+                aria-invalid={Boolean(mobileError)}
+                className="w-full px-3.5 py-2.5 text-sm focus:outline-none"
+              />
+            </div>
+            {mobileError && (
+              <p role="alert" className="mt-1.5 text-xs font-semibold text-[#D7191F]">
+                {mobileError}
+              </p>
+            )}
           </div>
 
-          <ConsentCheckboxes
-            termsAccepted={termsAccepted}
-            onTermsChange={setTermsAccepted}
-            marketingConsent={marketingConsent}
-            onMarketingChange={setMarketingConsent}
-            compact
-          />
+          <div ref={termsContainerRef}>
+            <ConsentCheckboxes
+              termsAccepted={termsAccepted}
+              onTermsChange={(checked) => {
+                setTermsAccepted(checked);
+                if (checked && termsError) setTermsError(null);
+              }}
+              marketingConsent={marketingConsent}
+              onMarketingChange={setMarketingConsent}
+              compact
+            />
+            {termsError && (
+              <p role="alert" className="mt-1.5 text-xs font-semibold text-[#D7191F]">
+                {termsError}
+              </p>
+            )}
+          </div>
+
+          {errorMsg && (
+            <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-[#D7191F] text-xs font-semibold">
+              {errorMsg}
+            </div>
+          )}
 
           <button
             type="submit"

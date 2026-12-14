@@ -139,7 +139,7 @@ export const HeroSearch: React.FC = () => {
                     placeholder={
                       isListening
                         ? 'Listening... speak now'
-                        : 'Search locality, project or 2 BHK...'
+                        : 'Locality, project or 2 BHK'
                     }
                     className="w-full text-base text-slate-800 placeholder:text-slate-400 focus:outline-none"
                   />
@@ -228,7 +228,7 @@ export const HeroSearch: React.FC = () => {
 
             {/* Popular Searches */}
             <div className="mt-3 flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-hide whitespace-nowrap pb-0.5">
-              <span className="shrink-0 text-[11px] font-semibold text-slate-500">Popular:</span>
+              <span className="shrink-0 text-xs font-semibold text-slate-700">Popular:</span>
               {POPULAR_SEARCHES.map((loc) => (
                 <button
                   key={loc}
@@ -243,7 +243,7 @@ export const HeroSearch: React.FC = () => {
                     setQuery(loc);
                     triggerNavigation(`/properties/location/${slug}`);
                   }}
-                  className="shrink-0 px-2.5 py-1 rounded-md bg-[#F7F7F8] hover:bg-[#D7191F]/10 text-[11px] font-semibold text-[#D7191F] transition-colors cursor-pointer"
+                  className="shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-[#D7191F] text-xs font-semibold text-slate-800 hover:text-white transition-colors cursor-pointer"
                 >
                   {loc}
                 </button>

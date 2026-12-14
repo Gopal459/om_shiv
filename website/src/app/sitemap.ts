@@ -1,46 +1,67 @@
 import type { MetadataRoute } from 'next';
+import {
+  BUY_CATEGORY_PRESETS,
+  PG_CATEGORY_PRESETS,
+  RENT_CATEGORY_PRESETS,
+} from '@/lib/seoRoutes';
 
-export const revalidate = 300;
+export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://Propira.com';
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000';
+  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://propira.com').replace(/\/$/, '');
+  const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
   const now = new Date();
 
-  const staticRoutes = [
+  const staticPaths = [
     '',
+    '/buy',
+    '/rent',
+    '/pg',
+    '/properties',
+    '/projects',
+    '/blogs',
+    '/services',
     '/about',
+    '/contact',
+    '/list-property',
+    '/faqs',
+    '/locality-rates',
     '/terms-of-use',
     '/privacy-policy',
     '/disclaimer',
     '/grievance',
     '/deal-verification',
-    '/properties',
-    '/projects',
-    '/blogs',
-    '/list-property',
-    '/services',
     '/franchisee-request',
     '/report-problem',
     '/feedback',
     '/login',
     '/register',
-    '/contact',
-  ].map((route) => ({
+    ...Object.values(BUY_CATEGORY_PRESETS).map((p) => p.basePath),
+    ...Object.values(RENT_CATEGORY_PRESETS).map((p) => p.basePath),
+    ...Object.values(PG_CATEGORY_PRESETS).map((p) => p.basePath),
+  ];
+
+  const staticRoutes: MetadataRoute.Sitemap = Array.from(new Set(staticPaths)).map((route) => ({
     url: `${baseUrl}${route}`,
     lastModified: now,
-    changeFrequency: 'daily' as const,
-    priority: route === '' ? 1.0 : 0.8,
+    changeFrequency: 'daily',
+    priority: route === '' ? 1.0 : route.startsWith('/buy') || route.startsWith('/rent') || route.startsWith('/pg') ? 0.9 : 0.8,
   }));
 
   const dynamicRoutes: MetadataRoute.Sitemap = [];
 
+  // 1. Live properties (paginated with limit=50 to satisfy API validation le=50)
   try {
-    const propRes = await fetch(`${apiUrl}/v1/public/properties?limit=500`, {
-      next: { revalidate: 300 },
-    });
-    if (propRes.ok) {
+    let offset = 0;
+    const limit = 50;
+    let total = 0;
+    do {
+      const propRes = await fetch(`${apiUrl}/v1/public/properties?limit=${limit}&offset=${offset}`, {
+        cache: 'no-store',
+      });
+      if (!propRes.ok) break;
       const propData = await propRes.json();
+      total = Number(propData?.total || 0);
       const items = Array.isArray(propData?.items) ? propData.items : [];
       for (const item of items) {
         if (!item?.slug) continue;
@@ -51,14 +72,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           priority: 0.7,
         });
       }
-    }
+      offset += items.length;
+      if (items.length === 0 || offset >= 500) break;
+    } while (offset < total);
   } catch {
-    // Non-blocking when API is unreachable at build time
+    // Non-blocking when API is unreachable
   }
 
+  // 2. Live projects
   try {
     const projRes = await fetch(`${apiUrl}/v1/public/projects`, {
-      next: { revalidate: 300 },
+      cache: 'no-store',
     });
     if (projRes.ok) {
       const projData = await projRes.json();
@@ -80,7 +104,33 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       }
     }
   } catch {
-    // Non-blocking when API is unreachable at build time
+    // Non-blocking when API is unreachable
+  }
+
+  // 3. Live blogs
+  try {
+    const blogRes = await fetch(`${apiUrl}/v1/public/blogs?limit=50`, {
+      cache: 'no-store',
+    });
+    if (blogRes.ok) {
+      const blogData = await blogRes.json();
+      const blogs = Array.isArray(blogData?.items)
+        ? blogData.items
+        : Array.isArray(blogData)
+          ? blogData
+          : [];
+      for (const post of blogs) {
+        if (!post?.slug) continue;
+        dynamicRoutes.push({
+          url: `${baseUrl}/blogs/${post.slug}`,
+          lastModified: now,
+          changeFrequency: 'weekly',
+          priority: 0.6,
+        });
+      }
+    }
+  } catch {
+    // Non-blocking when API is unreachable
   }
 
   return [...staticRoutes, ...dynamicRoutes];

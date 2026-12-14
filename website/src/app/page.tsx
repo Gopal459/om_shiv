@@ -18,6 +18,7 @@ export const metadata: Metadata = {
   title: 'Propira.com — Find, Buy, Rent & Invest Properties in Alwar',
   description:
     "Alwar's Trusted Property Platform. Explore verified villas, 2/3 BHK flats, residential plots, commercial shops, and trending projects in Alwar, Tapukara, RIICO & Neemrana.",
+  alternates: { canonical: '/' },
 };
 
 export default async function HomePage() {

@@ -10,6 +10,7 @@ export const metadata: Metadata = {
   title: 'Deal Verification Acknowledgment | Propira',
   description:
     'Standard Deal Verification Acknowledgment format for buyers and tenants before paying any token amount or signing an agreement with Propira Global Private Limited.',
+  alternates: { canonical: '/deal-verification' },
 };
 
 const DEAL_FIELDS = [

@@ -9,6 +9,7 @@ interface PropertiesListingViewProps {
   lookingType?: number;
   lookingSubcatType?: number;
   featured?: boolean;
+  pgAudience?: string;
   sort?: 'featured' | 'newest' | 'price_asc' | 'price_desc';
   search?: string;
   activeType?: string;
@@ -26,6 +27,7 @@ export async function PropertiesListingView({
   lookingType,
   lookingSubcatType,
   featured,
+  pgAudience,
   sort,
   search,
   title = 'Properties in',
@@ -36,6 +38,7 @@ export async function PropertiesListingView({
     looking_type: lookingType,
     looking_subcat_type: lookingSubcatType,
     featured,
+    pg_audience: pgAudience,
     sort,
     search,
     limit: 12,
@@ -55,6 +58,7 @@ export async function PropertiesListingView({
           initialLookingType={lookingType}
           initialSubcatType={lookingSubcatType}
           initialFeatured={featured}
+          initialPgAudience={pgAudience}
           initialSort={sort}
           initialSearch={search || ''}
           heading={heading}

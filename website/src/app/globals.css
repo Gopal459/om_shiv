@@ -51,6 +51,14 @@ body {
   }
 }
 
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 @layer components {
   .btn-primary {
     min-height: 48px;

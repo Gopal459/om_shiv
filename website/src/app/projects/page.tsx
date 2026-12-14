@@ -13,6 +13,7 @@ export const metadata: Metadata = {
   title: 'Trending & New Launch Projects in Alwar',
   description:
     'Explore top RERA-registered residential and commercial projects in Alwar, RIICO, Mannaka, Tapukara, Neemrana, and Bhiwadi.',
+  alternates: { canonical: '/projects' },
 };
 
 export default async function ProjectsPage({

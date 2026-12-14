@@ -120,6 +120,7 @@ export interface PublicPropertiesQuery {
   pg_gender?: number;
   pg_room_type?: number;
   pg_food_option?: number;
+  pg_audience?: string;
   min_price?: number;
   max_price?: number;
   city?: string;
@@ -153,6 +154,7 @@ export async function fetchPublicPropertiesPaged(
     if (params?.pg_gender) qs.set('pg_gender', String(params.pg_gender));
     if (params?.pg_room_type) qs.set('pg_room_type', String(params.pg_room_type));
     if (params?.pg_food_option) qs.set('pg_food_option', String(params.pg_food_option));
+    if (params?.pg_audience) qs.set('pg_audience', params.pg_audience);
     if (params?.min_price != null) qs.set('min_price', String(params.min_price));
     if (params?.max_price != null) qs.set('max_price', String(params.max_price));
     if (params?.city) qs.set('city', params.city);

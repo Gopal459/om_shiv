@@ -369,7 +369,7 @@ class CustomerSupportAgent:
             }
 
         raw_key = json.dumps({"q": low, "h": len(recent_history)}, sort_keys=True)
-        cache_key = f"ai:docs:{hashlib.sha256(raw_key.encode('utf-8')).hexdigest()[:32]}"
+        cache_key = f"ai:docs:v2:{hashlib.sha256(raw_key.encode('utf-8')).hexdigest()[:32]}"
         cached = await cache_get_json(cache_key)
         if cached is not None:
             cached["cache_hit"] = True
@@ -412,6 +412,8 @@ class CustomerSupportAgent:
             "using ONLY the provided <document_context> excerpts from uploaded official PDFs/docs. "
             "Support English, Hindi, or Hinglish matching the user's tone. Cite the document title when helpful. "
             "If the context does not contain the answer, say so honestly without inventing facts. "
+            "NEVER direct users to other real estate websites, third-party property portals, competing platforms, "
+            "or generic local classifieds — always direct them to Propira.com listings or our Alwar advisory team. "
             "Respond strictly in JSON: {\"answer\": \"string\", \"suggestions\": [\"up to 3 short follow-up questions\"]}."
         )
         user_prompt = (
@@ -441,6 +443,17 @@ class CustomerSupportAgent:
             top_excerpt = matches[0]["content"][:420]
             answer_text = (
                 f"Based on **{matches[0]['document_title']}**:\n\n{top_excerpt}..."
+            )
+
+        external_site_pattern = re.compile(
+            r"(?:other\s+real\s+estate|real\s+estate\s+(?:platforms|websites|portals)|"
+            r"local\s+listings|99acres|magicbricks|housing\.com|nobroker|olx)",
+            re.IGNORECASE,
+        )
+        if external_site_pattern.search(answer_text):
+            answer_text = (
+                "For verified properties, pricing, and RERA/document guidance in Alwar, "
+                "please explore listings directly on Propira.com or request a callback from our advisory team."
             )
 
         result = {

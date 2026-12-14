@@ -1,26 +1,5 @@
-import React from 'react';
-import type { Metadata } from 'next';
-import { PropertiesListingView } from '@/components/PropertiesListingView';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = {
-  title: 'Shops & Showrooms in Alwar | Propira.com',
-  description: 'Explore verified commercial shops and showrooms for sale or rent in Alwar.',
-};
-
-export default function ShopsShowroomsPropertiesPage() {
-  return (
-    <PropertiesListingView
-      lookingSubcatType={6}
-      activeSubcat="6"
-      badge="Shops & Showrooms"
-      title="Shops & Showrooms in"
-      highlight="Alwar"
-      breadcrumbs={[
-        { label: 'Home', href: '/' },
-        { label: 'Properties', href: '/properties' },
-        { label: 'Shops & Showrooms' },
-      ]}
-      basePath="/properties/shops-showrooms"
-    />
-  );
+export default function LegacyShopsShowroomsRedirect() {
+  redirect('/buy/commercial-spaces');
 }

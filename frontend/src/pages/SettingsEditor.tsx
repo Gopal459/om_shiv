@@ -207,11 +207,22 @@ export const SettingsEditor: React.FC = () => {
                 key={log.id}
                 className="p-3 bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between"
               >
-                <div>
-                  <span className="font-mono font-bold text-blue-600 dark:text-blue-400 mr-2">{log.action}</span>
-                  <span className="text-slate-700 dark:text-slate-300">{log.entity_name}</span>
-                  <span className="ml-2 text-[10px] font-semibold text-slate-500">by {log.performed_by || 'System'}</span>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Reason: {log.reason || log.new_state?.reason || 'None specified'}</p>
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-md bg-blue-500/10 font-mono font-bold text-blue-600 dark:text-blue-400">
+                      {log.action}
+                    </span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      {log.entity_name}
+                      {log.entity_id ? ` (${log.entity_id})` : ''}
+                    </span>
+                    <span className="text-[11px] font-medium text-slate-500">
+                      by {log.performed_by || 'System'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Reason: {log.reason || log.new_state?.reason || 'Standard workflow action'}
+                  </p>
                 </div>
                 <span className="text-[10px] text-slate-400">
                   {log.timestamp || log.created_at ? new Date(log.timestamp || log.created_at).toLocaleString() : '—'}

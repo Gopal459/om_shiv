@@ -11,7 +11,7 @@ export async function generateMetadata({
   const { locality } = await params;
   const label = unslugifyLocality(locality) || 'Alwar';
   return {
-    title: `Properties in ${label}, Alwar | Propira.com`,
+    title: `Properties in ${label}, Alwar`,
     description: `Browse verified flats, houses, plots, shops, and PG listings in ${label}, Alwar.`,
   };
 }

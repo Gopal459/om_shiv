@@ -36,8 +36,8 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const project = await fetchPublicProjectBySlug(slug);
-  if (!project) return { title: 'Project Not Found | Propira.com' };
-  const title = `${project.name} in ${project.locality} | Propira.com`;
+  if (!project) return { title: 'Project Not Found' };
+  const title = `${project.name} in ${project.locality}`;
   const ogImage = project.imageUrl || '/images/hero-alwar-palace.jpg';
   return {
     title,
@@ -142,12 +142,12 @@ export default async function ProjectDetailPage({
                 <p className="text-[11px] text-slate-500">
                   Price excludes maintenance, floor rise &amp; statutory taxes.
                 </p>
-                <a
-                  href="#contact-seller"
-                  className="px-5 py-2 rounded-lg bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold shadow-sm transition-colors"
-                >
-                  Builder se baat karein
-                </a>
+                  <a
+                    href="#contact-seller"
+                    className="px-5 py-2 rounded-lg bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold shadow-sm transition-colors"
+                  >
+                    Talk to Developer
+                  </a>
               </div>
             </div>
 
@@ -377,6 +377,7 @@ export default async function ProjectDetailPage({
                   {project.brochre_image ? (
                     <a
                       href={project.brochre_image}
+                      download
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold shadow-sm"
@@ -385,9 +386,18 @@ export default async function ProjectDetailPage({
                       Download Brochure
                     </a>
                   ) : (
-                    <p className="text-xs text-slate-500">
-                      Official brochure builder se directly maang sakte hain.
-                    </p>
+                    <div className="space-y-2.5">
+                      <p className="text-xs text-slate-600">
+                        Official brochure PDF is shared directly by the developer desk on request.
+                      </p>
+                      <a
+                        href="#contact-seller"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold shadow-sm"
+                      >
+                        <FileDown className="w-4 h-4" />
+                        Request Official Brochure
+                      </a>
+                    </div>
                   )}
                 </div>
               </div>

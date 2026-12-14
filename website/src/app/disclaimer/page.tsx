@@ -10,6 +10,7 @@ export const metadata: Metadata = {
   title: 'Disclaimer | Propira',
   description:
     'Important legal disclaimer for Propira Global Private Limited (www.propira.com), listing verification, RERA projects, AI tools, and fraud warnings.',
+  alternates: { canonical: '/disclaimer' },
 };
 
 const SECTIONS = [

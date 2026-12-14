@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: 'PG & Co-Living in Alwar — Boys, Girls & Working Professionals',
   description:
     'Browse verified PG accommodations and co-living spaces for boys, girls, students, and working professionals in Alwar.',
+  alternates: { canonical: '/pg' },
 };
 
 export default async function PgPropertiesPage({

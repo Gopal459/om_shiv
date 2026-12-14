@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Res
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -189,8 +189,10 @@ def _live_filters(now_utc: datetime):
 
 def _serialize_public_property(prop: TblProperty, include_description: bool = False) -> Dict[str, Any]:
     """Serialize a verified property for public website consumption without exposing PII."""
-    subcat_name = SUBCAT_LABELS.get(prop.looking_subcat_type, "Property")
-    bhk_prefix = f"{prop.noof_bhk} BHK " if prop.noof_bhk and prop.noof_bhk > 0 else ""
+    is_pg = prop.property_type == 3
+    subcat_name = "PG / Co-Living" if is_pg else SUBCAT_LABELS.get(prop.looking_subcat_type, "Property")
+    is_plot_or_land = prop.looking_subcat_type in (3, 7, 8, 11)
+    bhk_prefix = f"{prop.noof_bhk} BHK " if not is_plot_or_land and not is_pg and prop.noof_bhk and prop.noof_bhk > 0 else ""
     title = prop.project_name or f"{bhk_prefix}{subcat_name}".strip()
     slug = prop.slug or f"{prop.propertyid_no.lower()}-{prop.property_id}"
 
@@ -218,15 +220,16 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
         "nearby_area": prop.nearby_area,
         "location_lat": getattr(prop, "location_lat", None),
         "location_long": getattr(prop, "location_long", None),
-        "noof_bhk": prop.noof_bhk,
-        "baathroom": prop.baathroom,
-        "balcony": prop.balcony,
+        "noof_bhk": 0 if (is_plot_or_land or is_pg) else prop.noof_bhk,
+        "baathroom": 0 if is_plot_or_land else prop.baathroom,
+        "balcony": 0 if is_plot_or_land else prop.balcony,
         "area": prop.area,
         "area_unit": int(prop.area_unit or 1),
         "area_unit_label": AREA_UNIT_LABELS.get(prop.area_unit, "Sq.Ft."),
         "expected_price": float(prop.expected_price or 0),
         "price_per_sqft": None,
         "price_per_gaj": None,
+        "price_per_bigha": None,
         "price_negociable": prop.price_negociable,
         "possession_status": prop.possession_status,
         "is_exclusive": prop.is_exclusive,
@@ -251,10 +254,14 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
             if sqft > 0:
                 ppsqft = round(float(prop.expected_price) / sqft)
                 data["price_per_sqft"] = ppsqft
-                data["price_per_gaj"] = round(ppsqft * 9)
+                if prop.looking_subcat_type == 8:
+                    data["price_per_bigha"] = round(ppsqft * 27225)
+                    data["price_per_gaj"] = None
+                else:
+                    data["price_per_gaj"] = round(ppsqft * 9)
         except (ValueError, TypeError):
             pass
-    if prop.property_type == 1:
+    if prop.property_type in (1, 3):
         import re as _rent_re
         desc_txt = prop.description or ""
         def _extract_meta(label: str) -> Optional[str]:
@@ -276,9 +283,9 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
         data["super_area"] = prop.super_area
         data["carpet_area"] = prop.carpet_area
         data["constructed_area"] = prop.constructed_area
-        data["noof_floors"] = prop.noof_floors
-        data["constructed_floors"] = prop.constructed_floors
-        data["property_which_floors"] = prop.property_which_floors
+        data["noof_floors"] = 0 if is_plot_or_land else prop.noof_floors
+        data["constructed_floors"] = 0 if is_plot_or_land else prop.constructed_floors
+        data["property_which_floors"] = "0" if is_plot_or_land else prop.property_which_floors
         data["construction_age"] = prop.construction_age
         data["garage_parking"] = prop.garage_parking
         data["flooring"] = prop.flooring
@@ -503,6 +510,7 @@ async def list_public_properties(
     pg_gender: Optional[int] = Query(None, description="1=Boys, 2=Girls, 3=Both"),
     pg_room_type: Optional[int] = Query(None, description="1=Private, 2=Sharing, 3=Both"),
     pg_food_option: Optional[int] = Query(None, description="1=With Food, 2=Without Food"),
+    pg_audience: Optional[str] = Query(None, description="boys_girls | working_professionals"),
     min_price: Optional[float] = Query(None),
     max_price: Optional[float] = Query(None),
     city: Optional[str] = Query(None),
@@ -532,6 +540,7 @@ async def list_public_properties(
         "pg_gender": pg_gender,
         "pg_room_type": pg_room_type,
         "pg_food_option": pg_food_option,
+        "pg_audience": pg_audience,
         "min_price": min_price,
         "max_price": max_price,
         "city": city,
@@ -582,14 +591,79 @@ async def list_public_properties(
     if furnished_type and furnished_type.strip():
         conditions.append(TblProperty.furnished_type.ilike(f"%{furnished_type.strip()}%"))
     if pg_gender is not None or pg_room_type is not None or pg_food_option is not None:
+        all_pg_ids = select(TblPayingGuest.property_id)
         pg_sub = select(TblPayingGuest.property_id)
         if pg_gender is not None:
-            pg_sub = pg_sub.where(TblPayingGuest.gender == pg_gender)
+            if pg_gender in (1, 2):
+                pg_sub = pg_sub.where(TblPayingGuest.gender.in_([pg_gender, 3]))
+            else:
+                pg_sub = pg_sub.where(TblPayingGuest.gender == pg_gender)
         if pg_room_type is not None:
-            pg_sub = pg_sub.where(TblPayingGuest.room_type == pg_room_type)
+            if pg_room_type in (1, 2):
+                pg_sub = pg_sub.where(TblPayingGuest.room_type.in_([pg_room_type, 3]))
+            else:
+                pg_sub = pg_sub.where(TblPayingGuest.room_type == pg_room_type)
         if pg_food_option is not None:
             pg_sub = pg_sub.where(TblPayingGuest.food_option == pg_food_option)
-        conditions.append(TblProperty.property_id.in_(pg_sub))
+
+        if pg_gender == 1 and pg_room_type is None and pg_food_option is None:
+            conditions.append(
+                or_(
+                    TblProperty.property_id.in_(pg_sub),
+                    and_(
+                        ~TblProperty.property_id.in_(all_pg_ids),
+                        or_(
+                            TblProperty.project_name.ilike("%boy%"),
+                            TblProperty.description.ilike("%boy%"),
+                            TblProperty.rentalallow_forid.ilike("%boy%"),
+                        ),
+                    ),
+                )
+            )
+        elif pg_gender == 2 and pg_room_type is None and pg_food_option is None:
+            conditions.append(
+                or_(
+                    TblProperty.property_id.in_(pg_sub),
+                    and_(
+                        ~TblProperty.property_id.in_(all_pg_ids),
+                        or_(
+                            TblProperty.project_name.ilike("%girl%"),
+                            TblProperty.description.ilike("%girl%"),
+                            TblProperty.rentalallow_forid.ilike("%girl%"),
+                        ),
+                    ),
+                )
+            )
+        else:
+            conditions.append(TblProperty.property_id.in_(pg_sub))
+
+    if pg_audience == "working_professionals":
+        wp_pg_ids = select(TblPayingGuest.property_id).where(TblPayingGuest.room_type == 1)
+        conditions.append(
+            or_(
+                TblProperty.rentalallow_forid.ilike("%working%"),
+                TblProperty.rentalallow_forid.ilike("%professional%"),
+                TblProperty.project_name.ilike("%working%"),
+                TblProperty.project_name.ilike("%professional%"),
+                TblProperty.project_name.ilike("%co-living%"),
+                TblProperty.description.ilike("%working%"),
+                TblProperty.description.ilike("%professional%"),
+                TblProperty.property_id.in_(wp_pg_ids),
+            )
+        )
+    elif pg_audience == "boys_girls":
+        bg_pg_ids = select(TblPayingGuest.property_id).where(TblPayingGuest.gender.in_([1, 2]))
+        conditions.append(
+            or_(
+                TblProperty.project_name.ilike("%boy%"),
+                TblProperty.project_name.ilike("%girl%"),
+                TblProperty.project_name.ilike("%student%"),
+                TblProperty.rentalallow_forid.ilike("%student%"),
+                TblProperty.description.ilike("%boy%"),
+                TblProperty.description.ilike("%girl%"),
+                TblProperty.property_id.in_(bg_pg_ids),
+            )
+        )
     if min_price is not None:
         conditions.append(TblProperty.expected_price >= min_price)
     if max_price is not None:
@@ -763,7 +837,8 @@ async def send_whatsapp_otp(payload: WhatsAppOtpSendRequest) -> Dict[str, Any]:
         "channel": channel,
         "message": f"OTP sent to +91 {mobile} on WhatsApp.",
     }
-    if channel != "whatsapp_cloud":
+    is_dev_env = (settings.ENVIRONMENT or "development").strip().lower() in ("development", "dev", "local", "test")
+    if channel != "whatsapp_cloud" and is_dev_env:
         resp["dev_otp"] = otp_code
     return resp
 
@@ -1199,6 +1274,22 @@ async def public_upload_property_image(
     return await optimize_and_store_property_image(file)
 
 
+def _validate_expected_price_for_purpose(expected_price: float, purpose: int) -> None:
+    """Enforce realistic minimum/maximum property price per purpose (Sale vs Rent/PG)."""
+    min_price = 50_000 if purpose == 2 else 1_000
+    purpose_label = "Sale" if purpose == 2 else ("PG" if purpose == 3 else "Rent")
+    if expected_price < min_price:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Please enter a realistic expected price for {purpose_label} (minimum ₹{min_price:,}).",
+        )
+    if expected_price > 10_000_000_000:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Expected price exceeds the maximum allowed limit (₹1,000 Cr).",
+        )
+
+
 @router.post("/properties/submit", status_code=status.HTTP_201_CREATED)
 async def submit_public_property(
     payload: PublicPropertySubmitRequest,
@@ -1207,24 +1298,14 @@ async def submit_public_property(
     """Save a public owner property submission into tbl_property (and tbl_payingguest for PG) for admin verification."""
     mobile = _normalize_indian_mobile(payload.owner_mobile)
 
+    _validate_expected_price_for_purpose(payload.expected_price, payload.property_type)
+
     valid_images = [u.strip() for u in (payload.images or []) if u and u.strip()]
     if not payload.quick_submit:
         if len(valid_images) < 1:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Please upload at least 1 photo of your property.",
-            )
-
-        min_price = 50000 if payload.purpose == 2 else 1000
-        if payload.expected_price < min_price:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"Please enter a realistic expected price (minimum ₹{min_price:,}).",
-            )
-        if payload.expected_price > 10_000_000_000:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Expected price exceeds the maximum allowed limit (₹1,000 Cr).",
             )
 
     # Spec Section 11 validations
@@ -1246,10 +1327,32 @@ async def submit_public_property(
                 detail="Property floor cannot exceed total floors.",
             )
 
+    # WEB-021: Prevent duplicate property submission for same owner/type/locality/price within 24h
+    import re as _slug_re
+    dup_cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+    mob_10 = mobile[-10:] if len(mobile) >= 10 else mobile
+    dup_stmt = select(TblProperty).where(
+        TblProperty.deleted_at.is_(None),
+        TblProperty.recyclebin_status == 0,
+        TblProperty.source_owner_mobile.in_([mobile, mob_10, f"+91{mob_10}"]),
+        TblProperty.property_type == payload.property_type,
+        TblProperty.looking_subcat_type == payload.looking_subcat_type,
+        TblProperty.expected_price == payload.expected_price,
+        TblProperty.created_date >= dup_cutoff,
+    )
+    if payload.draft_property_id:
+        dup_stmt = dup_stmt.where(TblProperty.property_id != payload.draft_property_id)
+    existing_dup = (await db.execute(dup_stmt)).scalars().first()
+    if existing_dup:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"This property appears to be already submitted ({existing_dup.propertyid_no}). Please check My Properties.",
+        )
+
     year = datetime.now(timezone.utc).year
     prop_code = f"OP-{year}-{secrets.randbelow(90000) + 10000}"
     slug_base = (payload.project_name or payload.sub_category_label or payload.locality or "property").lower()
-    slug_clean = "".join(ch if ch.isalnum() else "-" for ch in slug_base).strip("-")
+    slug_clean = _slug_re.sub(r"[^a-z0-9]+", "-", slug_base).strip("-") or "property"
     slug = f"{slug_clean}-{prop_code.lower()}"
 
     desc_parts = [payload.description or ""]
@@ -1517,8 +1620,11 @@ async def list_owner_submitted_properties(
         digits = "".join(ch for ch in mobile if ch.isdigit())
         if len(digits) == 12 and digits.startswith("91"):
             digits = digits[2:]
+        elif len(digits) == 11 and digits.startswith("0"):
+            digits = digits[1:]
         if digits:
-            match_clauses.append(TblProperty.source_owner_mobile == digits)
+            variants = list({digits, f"91{digits}", f"+91{digits}", f"0{digits}"})
+            match_clauses.append(TblProperty.source_owner_mobile.in_(variants))
     if email:
         match_clauses.append(TblProperty.source_owner_email == email)
 
@@ -1642,7 +1748,9 @@ async def update_seller_property(
         prop.sold_status = 1
         prop.is_active = 0
     elif act == "edit":
+        effective_purpose = payload.property_type if payload.property_type is not None else (prop.property_type or 2)
         if payload.expected_price is not None:
+            _validate_expected_price_for_purpose(payload.expected_price, effective_purpose)
             prop.expected_price = payload.expected_price
         if payload.description is not None:
             prop.description = payload.description.strip() or prop.description
@@ -2550,10 +2658,11 @@ async def save_user_property_draft(
             prop = None
 
     if prop is None:
+        import re as _slug_re
         year = datetime.now(timezone.utc).year
         prop_code = f"OP-{year}-{secrets.randbelow(90000) + 10000}"
         slug_base = (proj_name or "draft").lower()
-        slug_clean = "".join(ch if ch.isalnum() else "-" for ch in slug_base).strip("-")
+        slug_clean = _slug_re.sub(r"[^a-z0-9]+", "-", slug_base).strip("-") or "draft"
         prop = TblProperty(
             propertyid_no=prop_code,
             slug=f"{slug_clean}-{prop_code.lower()}",

@@ -11,6 +11,7 @@ export const metadata: Metadata = {
   title: 'Blogs & Real Estate Insights in Alwar',
   description:
     'Read expert property guides, Alwar locality reviews, investment tips, and legal checklists on Propira.com.',
+  alternates: { canonical: '/blogs' },
 };
 
 interface BlogsPageProps {
