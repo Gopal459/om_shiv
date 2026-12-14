@@ -59,7 +59,7 @@ const SUBCAT_BY_CATEGORY: Record<number, SubcatOption[]> = {
     { key: 'res_apt', label: 'Apartment / Flat / Builder Floor', subcatIds: [1, 4] },
     { key: 'res_house', label: 'Independent House', subcatIds: [2] },
     { key: 'res_villa', label: 'Villa', subcatIds: [2] },
-    { key: 'res_plot', label: 'Residential Plot / Land', subcatIds: [3, 4] },
+    { key: 'res_plot', label: 'Residential Plot / Land', subcatIds: [3] },
   ],
   2: [
     { key: 'com_plots', label: 'Commercial Plots', subcatIds: [7] },
@@ -1213,6 +1213,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
             {/* 6. AI Search Toggle */}
             <button
               type="button"
+              aria-label="Toggle AI Property Search"
               onClick={() => setShowAdvisor((v) => !v)}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer transition shrink-0 whitespace-nowrap ${
                 showAdvisor
@@ -1227,6 +1228,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
             {/* 7. Fullscreen 3D Map View Modal */}
             <button
               type="button"
+              aria-label="Open Map View"
               onClick={() => setShowMapView(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 hover:border-amber-400 hover:bg-slate-900 hover:text-amber-300 text-xs font-bold cursor-pointer transition shrink-0 whitespace-nowrap"
             >
@@ -1237,6 +1239,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
             {hasAnyFilter && (
               <button
                 type="button"
+                aria-label="Reset all filters"
                 onClick={handleResetFilters}
                 className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:text-[#D7191F] hover:bg-slate-100 cursor-pointer shrink-0 whitespace-nowrap"
               >
@@ -1280,7 +1283,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
           {/* Results Header + Sort */}
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h1 className="text-base sm:text-xl font-extrabold text-slate-900 leading-tight truncate">
+              <h1 className="text-base sm:text-xl font-extrabold text-slate-900 leading-tight">
                 {heading}
               </h1>
               <p className="text-[11px] sm:text-xs font-semibold text-slate-500 mt-0.5 flex items-center gap-1.5">
@@ -1424,6 +1427,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
               </p>
               <button
                 type="button"
+                aria-label="Reset all filters"
                 onClick={handleResetFilters}
                 className="inline-flex items-center gap-1.5 mt-4 px-5 py-2.5 rounded-lg bg-[#E51D24] hover:bg-[#c9161d] text-white text-xs font-extrabold cursor-pointer"
               >

@@ -180,6 +180,9 @@ def _live_filters(now_utc: datetime):
         TblProperty.sold_status == 0,
         TblProperty.recyclebin_status == 0,
         TblProperty.deleted_at.is_(None),
+        TblProperty.area.is_not(None),
+        TblProperty.area != "",
+        TblProperty.area != "0",
         or_(TblProperty.expiarydate.is_(None), TblProperty.expiarydate >= now_utc),
     ]
 
@@ -1212,10 +1215,16 @@ async def submit_public_property(
                 detail="Please upload at least 1 photo of your property.",
             )
 
-        if payload.expected_price <= 0:
+        min_price = 50000 if payload.purpose == 2 else 1000
+        if payload.expected_price < min_price:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Please enter a valid expected price greater than 0.",
+                detail=f"Please enter a realistic expected price (minimum ₹{min_price:,}).",
+            )
+        if payload.expected_price > 10_000_000_000:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Expected price exceeds the maximum allowed limit (₹1,000 Cr).",
             )
 
     # Spec Section 11 validations

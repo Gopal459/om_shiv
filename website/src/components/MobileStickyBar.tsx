@@ -49,37 +49,7 @@ export function MobileStickyBar() {
     !pathname.startsWith('/properties/featured');
 
   if (isListingDetail) {
-    const shareText = encodeURIComponent(
-      `Hi Propira! I am interested in this property: https://propira.com${pathname}`
-    );
-    return (
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2.5 py-1.5 shadow-[0_-4px_16px_rgba(15,23,42,0.08)]">
-        <div className="grid grid-cols-3 gap-1.5">
-          <a
-            href={`tel:${CALL_NUMBER}`}
-            className="h-8 inline-flex items-center justify-center gap-1 px-2 rounded-lg bg-slate-900 text-white text-[10px] font-bold whitespace-nowrap"
-          >
-            <PhoneCall className="w-3 h-3 shrink-0" />
-            <span>Call</span>
-          </a>
-          <a
-            href={`https://wa.me/${WHATSAPP_NUMBER}?text=${shareText}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="h-8 inline-flex items-center justify-center gap-1 px-2 rounded-lg bg-[#128C4A] text-white text-[10px] font-bold whitespace-nowrap"
-          >
-            <MessageSquare className="w-3 h-3 shrink-0" />
-            <span>WhatsApp</span>
-          </a>
-          <a
-            href="#inquiry-form"
-            className="h-8 inline-flex items-center justify-center gap-1 px-2 rounded-lg bg-[#D7191F] text-white text-[10px] font-bold whitespace-nowrap"
-          >
-            <span>Enquire</span>
-          </a>
-        </div>
-      </div>
-    );
+    return null;
   }
 
   const defaultWhatsappText = encodeURIComponent(

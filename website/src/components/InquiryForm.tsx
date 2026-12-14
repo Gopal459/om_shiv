@@ -55,6 +55,18 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const rawMob = mobile.trim();
+    if (/[a-zA-Z]/.test(rawMob)) {
+      setErrorMsg('Please enter a valid 10-digit Indian mobile number starting with 6–9 (digits only).');
+      return;
+    }
+    let mobDigits = rawMob.replace(/\D/g, '');
+    if (mobDigits.startsWith('0') && mobDigits.length === 11) mobDigits = mobDigits.slice(1);
+    if (mobDigits.startsWith('91') && mobDigits.length === 12) mobDigits = mobDigits.slice(2);
+    if (!/^[6-9]\d{9}$/.test(mobDigits)) {
+      setErrorMsg('Please enter a valid 10-digit Indian mobile number starting with 6–9.');
+      return;
+    }
     if (!termsAccepted) {
       setErrorMsg('Please agree to the Terms of Use and Privacy Policy to continue.');
       return;

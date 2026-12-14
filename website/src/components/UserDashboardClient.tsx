@@ -787,7 +787,9 @@ export const UserDashboardClient: React.FC = () => {
 
               {/* Hi Name + Profile Completeness + Live/Pending/Enquiries Status Cards + Post Property */}
               {(() => {
-                const firstName = (user.name || 'User').split(' ')[0];
+                const nameParts = (user.name || 'User').trim().split(/\s+/);
+  const firstName =
+    nameParts[0]?.toUpperCase() === 'TEST' && nameParts[1] ? nameParts[1] : nameParts[0] || 'User';
                 const profileFields = [
                   Boolean(user.name && !user.name.startsWith('Propira User')),
                   Boolean(user.mobile && user.mobile.length >= 10),
@@ -1537,7 +1539,9 @@ export const UserDashboardClient: React.FC = () => {
                         <div className="font-extrabold text-slate-900">{al.requirement}</div>
                         <div className="text-slate-600">
                           Locality: <span className="font-bold">{al.locality}</span> • Budget:{' '}
-                          <span className="font-bold">{al.budget}</span>
+                          <span className="font-bold">
+                            {Number(al.budget) ? formatInrPrice(Number(al.budget)) : al.budget}
+                          </span>
                         </div>
                         <div className="text-[11px] text-slate-400">Saved: {al.createdAt}</div>
                       </div>

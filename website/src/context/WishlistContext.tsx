@@ -19,6 +19,7 @@ const WishlistContext = createContext<WishlistContextValue>({
 export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, token, ready } = useAuth();
   const [wishlistIds, setWishlistIds] = useState<number[]>([]);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const storageKey = user?.id ? `Propira_wishlist_${user.id}` : 'Propira_wishlist_guest';
 
@@ -66,6 +67,9 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [user, token, ready, storageKey]);
 
   const toggleWishlist = (id: number) => {
+    const willSave = !wishlistIds.includes(id);
+    setToastMsg(willSave ? 'Saved to Saved Properties' : 'Removed from Saved Properties');
+    setTimeout(() => setToastMsg(null), 2000);
     setWishlistIds((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
       try {
@@ -103,6 +107,15 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   return (
     <WishlistContext.Provider value={{ wishlistIds, toggleWishlist, isWishlisted }}>
       {children}
+      {toastMsg && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-16 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-bold shadow-lg pointer-events-none"
+        >
+          {toastMsg}
+        </div>
+      )}
     </WishlistContext.Provider>
   );
 };

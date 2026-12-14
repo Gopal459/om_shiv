@@ -74,34 +74,34 @@ export const Footer: React.FC = () => {
         {/* Quick Links */}
         <div className="col-span-1 lg:col-span-2 space-y-2.5 sm:space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-white">Quick Links</h3>
-          <ul className="space-y-2 text-xs text-slate-300">
-            <li><Link href="/" className="hover:text-white">Home</Link></li>
-            <li><Link href="/buy" className="hover:text-white">Buy</Link></li>
-            <li><Link href="/rent" className="hover:text-white">Rent</Link></li>
-            <li><Link href="/pg" className="hover:text-white">PG / Co-Living</Link></li>
-            <li><Link href="/projects" className="hover:text-white">Projects</Link></li>
+          <ul className="space-y-0.5 text-xs text-slate-300">
+            <li><Link href="/" className="inline-flex items-center min-h-[36px] hover:text-white">Home</Link></li>
+            <li><Link href="/buy" className="inline-flex items-center min-h-[36px] hover:text-white">Buy</Link></li>
+            <li><Link href="/rent" className="inline-flex items-center min-h-[36px] hover:text-white">Rent</Link></li>
+            <li><Link href="/pg" className="inline-flex items-center min-h-[36px] hover:text-white">PG / Co-Living</Link></li>
+            <li><Link href="/projects" className="inline-flex items-center min-h-[36px] hover:text-white">Projects</Link></li>
           </ul>
         </div>
 
         {/* Services */}
         <div className="col-span-1 lg:col-span-2 space-y-2.5 sm:space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-white">Services</h3>
-          <ul className="space-y-2 text-xs text-slate-300">
-            <li><Link href="/list-property" className="hover:text-white">List Your Property</Link></li>
-            <li><Link href="/franchisee-request" className="hover:text-white">Franchisee Request</Link></li>
-            <li><Link href="/services#valuation" className="hover:text-white">Property Valuation</Link></li>
-            <li><Link href="/services#legal" className="hover:text-white">Legal Assistance</Link></li>
-            <li><Link href="/services#loan" className="hover:text-white">Home Loan</Link></li>
+          <ul className="space-y-0.5 text-xs text-slate-300">
+            <li><Link href="/list-property" className="inline-flex items-center min-h-[36px] hover:text-white">List Your Property</Link></li>
+            <li><Link href="/franchisee-request" className="inline-flex items-center min-h-[36px] hover:text-white">Franchisee Request</Link></li>
+            <li><Link href="/services#valuation" className="inline-flex items-center min-h-[36px] hover:text-white">Property Valuation</Link></li>
+            <li><Link href="/services#legal" className="inline-flex items-center min-h-[36px] hover:text-white">Legal Assistance</Link></li>
+            <li><Link href="/services#loan" className="inline-flex items-center min-h-[36px] hover:text-white">Home Loan</Link></li>
           </ul>
         </div>
 
         {/* Resources */}
         <div className="col-span-full lg:col-span-2 space-y-2.5 sm:space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-white">Resources</h3>
-          <ul className="grid grid-cols-2 lg:block gap-y-2 gap-x-4 lg:space-y-2 text-xs text-slate-300">
-            <li><Link href="/blogs" className="hover:text-white">Blog</Link></li>
-            <li><Link href="/properties" className="hover:text-white">Alwar Localities</Link></li>
-            <li><Link href="/faqs" className="hover:text-white">FAQs</Link></li>
+          <ul className="grid grid-cols-2 lg:block gap-y-0.5 gap-x-4 lg:space-y-0.5 text-xs text-slate-300">
+            <li><Link href="/blogs" className="inline-flex items-center min-h-[36px] hover:text-white">Blog</Link></li>
+            <li><Link href="/locality-rates" className="inline-flex items-center min-h-[36px] hover:text-white">Alwar Localities</Link></li>
+            <li><Link href="/faqs" className="inline-flex items-center min-h-[36px] hover:text-white">FAQs</Link></li>
           </ul>
         </div>
 

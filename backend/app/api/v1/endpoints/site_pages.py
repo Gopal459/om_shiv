@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import asc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.rbac import get_current_employee
 from app.core.security import decode_access_token
 from app.db.session import get_db
 from app.models.site_pages import TblWebsiteFaq, TblWebsitePage
@@ -78,14 +79,14 @@ async def get_public_page(slug: str, db: AsyncSession = Depends(get_db)) -> Dict
     return _serialize(row)
 
 
-@router.get("/admin/pages", status_code=status.HTTP_200_OK)
+@router.get("/admin/pages", status_code=status.HTTP_200_OK, dependencies=[Depends(get_current_employee)])
 async def list_admin_pages(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
     stmt = select(TblWebsitePage).order_by(asc(TblWebsitePage.id))
     rows: List[TblWebsitePage] = list((await db.execute(stmt)).scalars().all())
     return {"total": len(rows), "items": [_serialize(r) for r in rows]}
 
 
-@router.put("/admin/pages/{slug}", status_code=status.HTTP_200_OK)
+@router.put("/admin/pages/{slug}", status_code=status.HTTP_200_OK, dependencies=[Depends(get_current_employee)])
 async def upsert_admin_page(
     slug: str,
     payload: WebsitePageUpsertRequest,

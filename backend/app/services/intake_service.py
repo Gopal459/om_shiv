@@ -196,10 +196,10 @@ class IntakeService:
             existing_lead = recent_leads[0]
 
         if existing_lead:
-            # Refresh the existing request with the latest submitted details.
-            if full_name and full_name.strip():
+            # Preserve first-recorded customer name & owner; only enrich missing contact/budget fields.
+            if not existing_lead.full_name and full_name and full_name.strip():
                 existing_lead.full_name = full_name.strip()[:255]
-            if email and email.strip():
+            if not existing_lead.email and email and email.strip():
                 existing_lead.email = email.strip()[:255]
             if budget_min is not None:
                 existing_lead.budget_min = budget_min

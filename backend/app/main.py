@@ -139,7 +139,7 @@ app.include_router(projects.public_router, prefix="/v1", tags=["projects-public"
 app.include_router(projects.router, prefix="/v1", tags=["projects"], dependencies=_crm_auth)
 app.include_router(testimonials.router, prefix="/v1", tags=["testimonials"], dependencies=_crm_auth)
 app.include_router(facilities.router, prefix="/v1", tags=["facilities"], dependencies=_crm_auth)
-app.include_router(site_pages.router, prefix="/v1", tags=["website-pages"], dependencies=_crm_auth)
+app.include_router(site_pages.router, prefix="/v1", tags=["website-pages"])
 app.include_router(documents.router, prefix="/v1/documents", tags=["documents"], dependencies=_crm_auth)
 app.include_router(cp_creator.router)
 app.include_router(site_visits.router)

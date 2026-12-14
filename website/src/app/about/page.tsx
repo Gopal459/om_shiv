@@ -231,7 +231,7 @@ export default async function AboutPage() {
               <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
                 How We Check Listings
               </h2>
-              <p className="text-sm text-slate-600 leading-relaxed">
+              <p className="text-sm text-slate-600 leading-relaxed max-w-prose">
                 Each listing is marked either <strong className="text-slate-900">AI Verified</strong>{' '}
                 (the owner confirmed their mobile number by OTP, submitted a live, location-tagged
                 video of the property and confirmed the details through declarations) or{' '}
@@ -241,7 +241,7 @@ export default async function AboutPage() {
                   AI Verified is not a physical inspection or a legal title check.
                 </strong>
               </p>
-              <p className="text-sm text-slate-600 leading-relaxed">
+              <p className="text-sm text-slate-600 leading-relaxed max-w-prose">
                 For confirmed deals handled by Propira, before any token is paid or agreement is
                 signed, our team physically verifies the property and we arrange a legal opinion on
                 the title from an independent advocate (not a Propira employee). The legal opinion is
@@ -294,7 +294,7 @@ export default async function AboutPage() {
                   Leadership
                 </span>
                 <h2 className="text-xl font-extrabold text-slate-900">Founder</h2>
-                <p className="text-sm text-slate-600 leading-relaxed">
+                <p className="text-sm text-slate-600 leading-relaxed max-w-prose">
                   Propira is led by <strong className="text-slate-900">Deepak Solanki</strong>, who
                   has worked in Alwar real estate for over 20 years.
                 </p>
@@ -307,7 +307,7 @@ export default async function AboutPage() {
                 <h2 className="text-xl font-extrabold text-slate-900">
                   Related Company Disclosure
                 </h2>
-                <p className="text-sm text-slate-600 leading-relaxed">
+                <p className="text-sm text-slate-600 leading-relaxed max-w-prose">
                   Our directors are also directors of{' '}
                   <strong className="text-slate-900">Om Shiv Buildvision Private Limited</strong>, a
                   real estate company in Alwar. Its properties listed on Propira are marked{' '}

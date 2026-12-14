@@ -77,8 +77,10 @@ function editDistance(a: string, b: string): number {
 
 export interface SearchSuggestion {
   label: string;
-  kind: 'Locality' | 'Project';
+  kind: 'Locality' | 'Project' | 'Type';
 }
+
+const TYPE_TERMS = ['1 BHK', '2 BHK', '3 BHK', '4 BHK', 'Plot', 'Flat', 'House', 'Villa', 'Shop', 'Land', 'PG'];
 
 export function suggestLocalitiesAndProjects(
   rawQuery: string,
@@ -88,6 +90,7 @@ export function suggestLocalitiesAndProjects(
   const q = rawQuery.trim().toLowerCase();
   const pool: SearchSuggestion[] = [
     ...ALWAR_COLONIES.map((label) => ({ label, kind: 'Locality' as const })),
+    ...TYPE_TERMS.map((label) => ({ label, kind: 'Type' as const })),
     ...Array.from(new Set(extraProjects.filter(Boolean))).map((label) => ({
       label,
       kind: 'Project' as const,
@@ -134,6 +137,10 @@ export function suggestLocalitiesAndProjects(
     }
   }
 
-  scored.sort((a, b) => a.score - b.score || a.item.label.localeCompare(b.item.label));
+  scored.sort(
+    (a, b) =>
+      a.score - b.score ||
+      a.item.label.localeCompare(b.item.label, undefined, { numeric: true, sensitivity: 'base' })
+  );
   return scored.slice(0, limit).map((s) => s.item);
 }

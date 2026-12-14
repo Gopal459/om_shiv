@@ -1054,7 +1054,7 @@ async def get_kanban_board(
         assigned_to_name = (
             emp_map.get(assigned_emp_id, assigned_emp_id)
             if assigned_emp_id
-            else "Om Shiv Properties"
+            else "Propira Central Desk"
         )
         source_name = LEAD_SOURCES_MAP.get(l.lead_source_id or 1, (ml.source if ml else "Website Inbound Inquiry"))
         followup_dt = (
@@ -1124,7 +1124,17 @@ async def get_kanban_board(
     if unique_ids:
         modern_only_stmt = modern_only_stmt.where(Lead.lead_id.notin_(unique_ids))
     if type and type.lower() != "all":
-        modern_only_stmt = modern_only_stmt.where(Lead.lead_type.ilike(f"%{type}%"))
+        t_low = type.strip().lower()
+        if t_low == "rent":
+            modern_only_stmt = modern_only_stmt.where(
+                func.upper(Lead.lead_type).in_(["RENT", "TENANT"])
+            )
+        elif t_low == "sell":
+            modern_only_stmt = modern_only_stmt.where(
+                func.upper(Lead.lead_type).in_(["SELL", "SELLER", "OWNER"])
+            )
+        else:
+            modern_only_stmt = modern_only_stmt.where(Lead.lead_type.ilike(f"%{type}%"))
 
     modern_only_leads = (await db.execute(modern_only_stmt)).scalars().all()
     if modern_only_leads:
@@ -1175,7 +1185,7 @@ async def get_kanban_board(
             lead_type_upper = lt_norm_map.get(raw_lt, raw_lt)
             prop_title = prop_by_code.get(ml.related_listing_id) if ml.related_listing_id else None
             latest_outcome = ml.activities[0].outcome if (ml.activities and ml.activities[0].outcome) else None
-            assigned_to_name = emp_map.get(ml.assigned_to, ml.assigned_to) if ml.assigned_to else "Om Shiv Properties"
+            assigned_to_name = emp_map.get(ml.assigned_to, ml.assigned_to) if ml.assigned_to else "Propira Central Desk"
             card = {
                 "leads_id": ml.id,
                 "lead_unique_id": ml.lead_id,
@@ -1432,7 +1442,7 @@ async def reassign_lead(
             lead_id=modern_lead.lead_id,
             action_type="TRANSFER",
             outcome="Reassigned",
-            note=payload.remark or f"Reassigned to {assigned_to_val or 'Om Shiv Central Desk'}",
+            note=payload.remark or f"Reassigned to {assigned_to_val or 'Propira Central Desk'}",
             logged_by=actor_emp_id,
             performed_by=actor_emp_id,
             created_at=now,

@@ -693,6 +693,36 @@ export const PropertyHub: React.FC = () => {
                 })}
               </tbody>
             </table>
+            {total > 20 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 text-xs">
+                <span className="text-slate-600 dark:text-slate-400 font-medium">
+                  Showing <span className="font-bold text-slate-900 dark:text-white">{(page - 1) * 20 + 1}</span>–
+                  <span className="font-bold text-slate-900 dark:text-white">{Math.min(page * 20, total)}</span> of{' '}
+                  <span className="font-bold text-slate-900 dark:text-white">{total}</span>
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={page <= 1 || loading}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
+                  >
+                    Previous
+                  </button>
+                  <span className="font-mono text-slate-500">
+                    Page {page} / {Math.max(1, Math.ceil(total / 20))}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={page * 20 >= total || loading}
+                    onClick={() => setPage((p) => p + 1)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
