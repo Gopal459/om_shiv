@@ -43,11 +43,11 @@ MIGRATION_STEPS = [
     "app.db.migrations.0032_assignment_rule_budget_and_fallback",
     "app.db.migrations.0033_add_missing_roles",
     "app.db.migrations.0035_sync_sale_role_permissions",
+    "app.db.migrations.0036_site_visits_table",
 ]
 
 
-async def run_all_migrations(engine: AsyncEngine) -> None:
-    """Executes all pending database migrations in sequence, recording applied migrations."""
+async def _run_migrations_locked(engine: AsyncEngine) -> None:
     # 1. Ensure schema_migrations ledger table exists
     async with engine.begin() as conn:
         await conn.execute(
@@ -85,8 +85,34 @@ async def run_all_migrations(engine: AsyncEngine) -> None:
 
         # Record as applied (schema_migrations.applied_at is TIMESTAMP WITHOUT TIME ZONE)
         async with engine.begin() as conn:
-            await conn.execute(
-                text("INSERT INTO schema_migrations (version, applied_at) VALUES (:ver, :at)"),
-                {"ver": version_name, "at": datetime.now(timezone.utc).replace(tzinfo=None)},
-            )
+            is_sqlite = "sqlite" in str(engine.url)
+            if is_sqlite:
+                await conn.execute(
+                    text("INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (:ver, :at)"),
+                    {"ver": version_name, "at": datetime.now(timezone.utc).replace(tzinfo=None)},
+                )
+            else:
+                await conn.execute(
+                    text(
+                        "INSERT INTO schema_migrations (version, applied_at) VALUES (:ver, :at) "
+                        "ON CONFLICT (version) DO NOTHING"
+                    ),
+                    {"ver": version_name, "at": datetime.now(timezone.utc).replace(tzinfo=None)},
+                )
         logger.info(f"Migration {version_name} applied successfully.")
+
+
+async def run_all_migrations(engine: AsyncEngine) -> None:
+    """Executes all pending database migrations sequentially, serialized across workers."""
+    is_sqlite = "sqlite" in str(engine.url)
+    if is_sqlite:
+        await _run_migrations_locked(engine)
+        return
+
+    # Serialize concurrent Gunicorn/Uvicorn worker startups in PostgreSQL using a session advisory lock.
+    async with engine.connect() as lock_conn:
+        await lock_conn.execute(text("SELECT pg_advisory_lock(88202601)"))
+        try:
+            await _run_migrations_locked(engine)
+        finally:
+            await lock_conn.execute(text("SELECT pg_advisory_unlock(88202601)"))
