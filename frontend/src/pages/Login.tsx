@@ -56,13 +56,6 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
     }
   };
 
-  // Quick helper to fill admin credentials
-  const fillAdminCredentials = () => {
-    setUsername('admin');
-    setPassword('Admin@123');
-    setError('');
-  };
-
   // Handle WhatsApp OTP Flow
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -261,17 +254,6 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                   className="w-full py-2.5 px-4 bg-gradient-to-r from-[#CE0000] to-[#E11D2E] hover:opacity-95 disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-[#CE0000]/30 transition-all hover:-translate-y-0.5 active:translate-y-0"
                 >
                   {loading ? 'Authenticating...' : 'Sign In to Admin Console'}
-                </button>
-              </div>
-
-              {/* Demo auto-fill helper */}
-              <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 text-center">
-                <button
-                  type="button"
-                  onClick={fillAdminCredentials}
-                  className="text-xs text-[#CE0000] dark:text-indigo-400 hover:underline font-mono font-bold"
-                >
-                  ⚡ Auto-fill Super Admin (admin / Admin@123)
                 </button>
               </div>
             </form>

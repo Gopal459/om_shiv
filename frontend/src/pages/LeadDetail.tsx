@@ -45,11 +45,10 @@ interface LeadDetailProps {
 
 const STAGE_OPTIONS = [
   { value: 'NEW', label: 'New Intake', statusNum: 0, stageNum: 1 },
-  { value: 'CONNECTED', label: 'In Discussion', statusNum: 1, stageNum: 1 },
-  { value: 'SITE_VISIT', label: 'Site Visit Planned', statusNum: 1, stageNum: 2 },
-  { value: 'FINALIZATION', label: 'Site Visit Completed', statusNum: 1, stageNum: 3 },
-  { value: 'QUALIFIED', label: 'Qualified Lead', statusNum: 4, stageNum: 3 },
-  { value: 'CONVERTED', label: 'Deal Closed / Converted', statusNum: 5, stageNum: 3 },
+  { value: 'CONNECTED', label: 'In Progress', statusNum: 1, stageNum: 1 },
+  { value: 'SITE_VISIT', label: 'Site Visit / Inspection', statusNum: 1, stageNum: 2 },
+  { value: 'QUALIFIED', label: 'Qualified Deals', statusNum: 4, stageNum: 2 },
+  { value: 'CONVERTED', label: 'Deal Closed / Won', statusNum: 5, stageNum: 4 },
   { value: 'LOST', label: 'Disqualified / Lost', statusNum: 2, stageNum: 1 },
 ];
 
@@ -60,6 +59,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [accessDenied, setAccessDenied] = useState(false);
   const [success, setSuccess] = useState('');
   const [copiedId, setCopiedId] = useState(false);
   const [copiedMessage, setCopiedMessage] = useState(false);
@@ -152,6 +152,8 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
   const fetchLead = async (isSilent = false) => {
     if (!isSilent) setLoading(true);
     else setRefreshing(true);
+    setAccessDenied(false);
+    setError('');
     try {
       const token = localStorage.getItem('access_token');
       const res = await fetch(`/v1/leads/${leadId}`, {
@@ -195,6 +197,9 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
         } catch {
           // Non-blocking AI panel enrichment
         }
+      } else if (res.status === 403) {
+        setAccessDenied(true);
+        setError("You don't have access to this lead");
       } else {
         setError('Lead profile not found in database');
       }
@@ -365,7 +370,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => null);
-        throw new Error(errData?.detail || `Failed to update pipeline stage (HTTP ${res.status})`);
+        throw new Error(errData?.detail || 'Could not update the stage. Please try again.');
       }
 
       setSuccess(`Pipeline stage updated to ${targetOption.label}!`);
@@ -393,14 +398,14 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
         },
         body: JSON.stringify({
           assigned_to: selectedAssignee,
-          remark: assignRemark || `Reassigned lead to ${selectedAssignee || 'Om Shiv Central Desk'}`,
+          remark: assignRemark || `Reassigned lead to ${selectedAssignee || 'Propira Central Desk'}`,
         }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         throw new Error(data?.detail || `Failed to reassign lead (HTTP ${res.status})`);
       }
-      setSuccess(`Lead reassigned to ${selectedAssignee || 'Om Shiv Central Desk'} successfully!`);
+      setSuccess(`Lead reassigned to ${selectedAssignee || 'Propira Central Desk'} successfully!`);
       setActiveModal(null);
       setAssignRemark('');
       fetchLead(true);
@@ -427,8 +432,14 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
       <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4 max-w-md mx-auto my-12 shadow-sm font-sans">
         <AlertCircle className="w-12 h-12 text-rose-500 mx-auto" />
         <div className="space-y-1">
-          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Lead Record Not Found</h3>
-          <p className="text-xs text-slate-500">The lead dossier #{leadId} does not exist or has been archived.</p>
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+            {accessDenied ? "You don't have access to this lead" : 'Lead Record Not Found'}
+          </h3>
+          <p className="text-xs text-slate-500">
+            {accessDenied
+              ? 'This lead is outside your assigned scope.'
+              : `The lead dossier #${leadId} does not exist or has been archived.`}
+          </p>
         </div>
         <button
           onClick={onBack}
@@ -466,7 +477,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
       ? 'Investor'
       : 'Direct User';
   const sourceName = lead.lead_source_name || lead.source || 'Website Inbound';
-  const assignedDesk = lead.assigned_to ? `Staff (${lead.assigned_to})` : 'Om Shiv Central Desk';
+  const assignedDesk = lead.assigned_to_name || (lead.assigned_to ? `Staff (${lead.assigned_to})` : 'Propira Central Desk');
   const supervisorRemark = lead.lead_remark || (lead.activities && lead.activities[0]?.note) || '';
   const currentStage = lead.stage || 'NEW';
   const leadTemp = lead.temperature || 'WARM';
@@ -516,6 +527,73 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
           </span>
         </div>
       </div>
+
+      {/* MOBILE QUICK ACTIONS (360px+ above-the-fold touch targets) */}
+      {(hasPermission(getStoredUser(), 'leads', 'call_log') ||
+        hasPermission(getStoredUser(), 'leads', 'edit_stage') ||
+        hasPermission(getStoredUser(), 'leads', 'reassign') ||
+        hasPermission(getStoredUser(), 'leads', 'follow_up')) && (
+        <div className="md:hidden sticky top-0 z-20 grid grid-cols-4 gap-2 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-2 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+          {hasPermission(getStoredUser(), 'leads', 'call_log') && (
+            <button
+              type="button"
+              onClick={() => openActionModal('CALL')}
+              className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-emerald-600 text-white text-[11px] font-bold px-2 py-1.5"
+            >
+              Call / Log
+            </button>
+          )}
+          {hasPermission(getStoredUser(), 'leads', 'edit_stage') && (
+            <button
+              type="button"
+              onClick={() => openActionModal('STATUS')}
+              className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-indigo-600 text-white text-[11px] font-bold px-2 py-1.5"
+            >
+              Stage
+            </button>
+          )}
+          {hasPermission(getStoredUser(), 'leads', 'reassign') && (
+            <button
+              type="button"
+              onClick={() => openActionModal('ASSIGN')}
+              className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-amber-600 text-white text-[11px] font-bold px-2 py-1.5"
+            >
+              Reassign
+            </button>
+          )}
+          {hasPermission(getStoredUser(), 'leads', 'follow_up') && (
+            <button
+              type="button"
+              onClick={() => openActionModal('FOLLOWUP')}
+              className="min-h-[44px] flex flex-col items-center justify-center rounded-xl bg-slate-800 dark:bg-slate-700 text-white text-[11px] font-bold px-2 py-1.5"
+            >
+              Follow-up
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 1-TAP WHATSAPP TEMPLATES (hidden if phone is masked) */}
+      {!lead?.mobile_masked && lead?.mobile && (
+        <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900 px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs">
+          <span className="font-bold text-emerald-700 dark:text-emerald-400">WhatsApp Quick Send:</span>
+          {[
+            { label: 'Intro', text: `Hi ${customerName}, thank you for contacting Propira regarding your property requirement. When is a good time to connect?` },
+            { label: 'Site Visit', text: `Hi ${customerName}, confirming your Propira site visit schedule. Please reply to confirm your preferred slot.` },
+            { label: 'Follow-up', text: `Hi ${customerName}, following up on your property inquiry (${leadUid}) with Propira. Let us know if you need more options.` },
+          ].map((tpl) => (
+            <a
+              key={tpl.label}
+              href={`https://wa.me/${String(lead.mobile).replace(/\D/g, '')}?text=${encodeURIComponent(tpl.text)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-200 dark:border-emerald-800"
+            >
+              {tpl.label}
+            </a>
+          ))}
+        </div>
+      )}
 
       {/* FEEDBACK ALERTS */}
       {success && (
@@ -1487,7 +1565,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                   Send property recommendation and inquiry confirmation directly to customer mobile on WhatsApp:
                 </p>
                 <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 font-mono text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                  {`Hello ${customerName}, this is Om Shiv Properties regarding your inquiry for ${
+                  {`Hello ${customerName}, this is Propira regarding your inquiry for ${
                     propertyAddress || `${leadType} Property`
                   }. We have selected verified properties matching your budget (${formattedDealPrice}).`}
                 </div>
@@ -1495,7 +1573,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                   <div className="space-y-2">
                     <a
                       href={`https://wa.me/91${phone}?text=${encodeURIComponent(
-                        `Hello ${customerName}, this is Om Shiv Properties regarding your inquiry for ${
+                        `Hello ${customerName}, this is Propira regarding your inquiry for ${
                           propertyAddress || `${leadType} Property`
                         }. We have selected verified properties matching your budget (${formattedDealPrice}).`
                       )}`}
@@ -1509,7 +1587,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                     <button
                       type="button"
                       onClick={() => {
-                        const msg = `Hello ${customerName}, this is Om Shiv Properties regarding your inquiry for ${
+                        const msg = `Hello ${customerName}, this is Propira regarding your inquiry for ${
                           propertyAddress || `${leadType} Property`
                         }. We have selected verified properties matching your budget (${formattedDealPrice}).`;
                         navigator.clipboard.writeText(msg);
@@ -1592,7 +1670,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                     onChange={(e) => setSelectedAssignee(e.target.value)}
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
                   >
-                    <option value="">Om Shiv Central Desk (Unassigned)</option>
+                    <option value="">Propira Central Desk (Unassigned)</option>
                     {assignees.map((emp) => (
                       <option key={emp.employee_id} value={emp.employee_id}>
                         {emp.name} ({emp.role_name || emp.role_code || emp.employee_id})

@@ -43,6 +43,10 @@ from app.api.v1.endpoints import (
     facilities,
     documents,
     cp_creator,
+    site_visits,
+    teams,
+    assignment_rules,
+    dashboard,
     site_pages,
 )
 
@@ -135,9 +139,13 @@ app.include_router(projects.public_router, prefix="/v1", tags=["projects-public"
 app.include_router(projects.router, prefix="/v1", tags=["projects"], dependencies=_crm_auth)
 app.include_router(testimonials.router, prefix="/v1", tags=["testimonials"], dependencies=_crm_auth)
 app.include_router(facilities.router, prefix="/v1", tags=["facilities"], dependencies=_crm_auth)
-app.include_router(site_pages.router, prefix="/v1", tags=["website-pages"], dependencies=_crm_auth)
+app.include_router(site_pages.router, prefix="/v1", tags=["website-pages"])
 app.include_router(documents.router, prefix="/v1/documents", tags=["documents"], dependencies=_crm_auth)
 app.include_router(cp_creator.router)
+app.include_router(site_visits.router)
+app.include_router(teams.router)
+app.include_router(assignment_rules.router)
+app.include_router(dashboard.router)
 
 
 @app.get("/", status_code=status.HTTP_200_OK, tags=["root"])

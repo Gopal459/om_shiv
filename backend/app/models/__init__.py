@@ -1,7 +1,7 @@
 from app.core.database import Base
 from app.models.identity import Department, Role, Employee, AuthSession
 from app.models.settings import SystemSetting, AuditLog
-from app.models.leads import Lead, LeadSequence, LeadActivity, LeadActionLog
+from app.models.leads import Lead, LeadSequence, LeadActivity, LeadActionLog, SiteVisit
 from app.models.inquiries import WebsiteInquiry, BuilderProject
 from app.models.feedback import TblFeedback
 from app.models.callbacks import (

@@ -284,15 +284,15 @@ export const PostPropertyWizard: React.FC<{
   const [carpetArea, setCarpetArea] = useState(
     editProperty?.carpet_area && editProperty.carpet_area !== '0' ? String(editProperty.carpet_area) : ''
   );
-  const [areaUnit, setAreaUnit] = useState(editProperty?.area_unit ? String(editProperty.area_unit) : '1');
+  const [areaUnit, setAreaUnit] = useState(editProperty?.area_unit ? String(editProperty.area_unit) : '');
   const [furnishing, setFurnishing] = useState(
-    editProperty?.furnished_type && editProperty.furnished_type !== '0' ? editProperty.furnished_type : 'Semi-Furnished'
+    editProperty?.furnished_type && editProperty.furnished_type !== '0' ? editProperty.furnished_type : ''
   );
-  const [flooring, setFlooring] = useState(editProperty?.flooring ? String(editProperty.flooring) : '1');
-  const [facing, setFacing] = useState(editProperty?.facing ? String(editProperty.facing) : '1');
+  const [flooring, setFlooring] = useState(editProperty?.flooring ? String(editProperty.flooring) : '');
+  const [facing, setFacing] = useState(editProperty?.facing ? String(editProperty.facing) : '');
   const [corner, setCorner] = useState(editProperty?.corner ? String(editProperty.corner) : '0');
   const [ownership, setOwnership] = useState(
-    editProperty?.property_ownership ? String(editProperty.property_ownership) : '2'
+    editProperty?.property_ownership ? String(editProperty.property_ownership) : ''
   );
   const [transactionType, setTransactionType] = useState(
     editProperty?.transaction_type ? String(editProperty.transaction_type) : '2'
@@ -301,9 +301,11 @@ export const PostPropertyWizard: React.FC<{
     editProperty?.possession_status ? String(editProperty.possession_status) : '1'
   );
   const [dimensions, setDimensions] = useState('');
-  const [boundary, setBoundary] = useState(editProperty?.boundary ? String(editProperty.boundary) : '1');
+  const [boundary, setBoundary] = useState(
+    editProperty?.boundary != null && String(editProperty.boundary) !== '' ? String(editProperty.boundary) : ''
+  );
   const [roadWidth, setRoadWidth] = useState(
-    editProperty?.width_facing_road && editProperty.width_facing_road !== '0' ? String(editProperty.width_facing_road) : '30'
+    editProperty?.width_facing_road && editProperty.width_facing_road !== '0' ? String(editProperty.width_facing_road) : ''
   );
   const [shed, setShed] = useState(editProperty?.shade || 'Yes');
   const [storageCapacity, setStorageCapacity] = useState('');
@@ -556,15 +558,15 @@ export const PostPropertyWizard: React.FC<{
           area: superArea || '0',
           carpet_area: carpetArea || '0',
           area_unit: Number(areaUnit) || 1,
-          furnishing: isPlotType ? null : furnishing,
-          flooring: Number(flooring) || 1,
-          facing: Number(facing) || 1,
+          furnishing: isPlotType ? null : (furnishing || null),
+          flooring: Number(flooring) || 0,
+          facing: Number(facing) || 0,
           corner: Number(corner) || 0,
-          ownership: Number(ownership) || 2,
+          ownership: Number(ownership) || 0,
           transaction_type: Number(transactionType) || 2,
           possession_status: Number(possession) || 1,
-          boundary: Number(boundary) || 0,
-          road_width: roadWidth || null,
+          boundary: boundary !== '' ? Number(boundary) : 0,
+          road_width: roadWidth.trim() || null,
           expected_price: Number(expectedPrice) || 0,
           description: description.trim() || null,
           source_type: sourceType,
@@ -618,7 +620,7 @@ export const PostPropertyWizard: React.FC<{
       if (d.corner != null) setCorner(String(d.corner));
       if (d.furnishing) setFurnishing(String(d.furnishing));
       if (d.description) setDescription(String(d.description));
-      setAiFillMsg('AI ne saari fields auto-fill kar di hain — ab verify karke Quick Submit karein!');
+      setAiFillMsg('AI pre-filled matching fields — please verify everything before submitting.');
     } catch {
       setAiFillMsg('Could not auto-fill right now. Please fill manually.');
     } finally {
@@ -793,11 +795,18 @@ export const PostPropertyWizard: React.FC<{
   };
 
   const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []).slice(0, 5 - uploadedPhotos.length);
+    const MAX_PHOTOS = 12;
+    const rawFiles = Array.from(e.target.files || []);
+    const remaining = Math.max(0, MAX_PHOTOS - uploadedPhotos.length);
+    const files = rawFiles.slice(0, remaining);
     e.target.value = '';
+    if (rawFiles.length > remaining) {
+      setError(`Maximum ${MAX_PHOTOS} photos allowed (${remaining} slot${remaining === 1 ? '' : 's'} remaining).`);
+    } else {
+      setError(null);
+    }
     if (files.length === 0) return;
 
-    setError(null);
     setUploadingPhotos(true);
     try {
       for (const file of files) {
@@ -857,6 +866,10 @@ export const PostPropertyWizard: React.FC<{
     const priceNum = Number(expectedPrice);
     if (!isEditMode && (!Number.isFinite(priceNum) || priceNum <= 0)) {
       setError('Please enter a valid Expected Price.');
+      return;
+    }
+    if (superArea.trim() && !areaUnit) {
+      setError('Please select an area unit (Sq.Ft., Gaj, Bigha, etc.).');
       return;
     }
     if (!isEditMode && uploadedPhotos.length < 1) {
@@ -923,15 +936,15 @@ export const PostPropertyWizard: React.FC<{
         area: superArea || '0',
         carpet_area: carpetArea || '0',
         area_unit: Number(areaUnit) || 1,
-        furnishing: isPlotType ? null : furnishing,
-        flooring: Number(flooring) || 1,
-        facing: Number(facing) || 1,
+        furnishing: isPlotType ? null : (furnishing || null),
+        flooring: Number(flooring) || 0,
+        facing: Number(facing) || 0,
         corner: Number(corner) || 0,
-        ownership: Number(ownership) || 2,
+        ownership: Number(ownership) || 0,
         transaction_type: Number(transactionType) || 2,
         possession_status: Number(possession) || 1,
-        boundary: Number(boundary) || 0,
-        road_width: roadWidth,
+        boundary: boundary !== '' ? Number(boundary) : 0,
+        road_width: roadWidth.trim() || null,
         dimensions: dimensions.trim() || null,
         shed: isIndustrialBuilding || currentPropId === 'ind_plot' ? shed : null,
         storage_capacity_mt: currentPropId === 'ind_cold' ? storageCapacity.trim() || null : null,
@@ -1386,10 +1399,12 @@ export const PostPropertyWizard: React.FC<{
                       className={`${inputCls} w-1/2`}
                     />
                     <select
+                      required
                       value={areaUnit}
                       onChange={(e) => setAreaUnit(e.target.value)}
                       className={`${inputCls} w-1/2`}
                     >
+                      <option value="">Select unit *</option>
                       <option value="1">Sq.Ft.</option>
                       <option value="2">Gaj (Sq.Yd.)</option>
                       <option value="4">Sq.Meter</option>
@@ -1660,7 +1675,8 @@ export const PostPropertyWizard: React.FC<{
               </div>
               <div>
                 <Label text="Boundary Wall" required />
-                <select value={boundary} onChange={(e) => setBoundary(e.target.value)} className={inputCls}>
+                <select required value={boundary} onChange={(e) => setBoundary(e.target.value)} className={inputCls}>
+                  <option value="">Select boundary wall *</option>
                   <option value="1">Yes (Boundary Wall Built)</option>
                   <option value="0">No</option>
                 </select>
@@ -1962,6 +1978,7 @@ export const PostPropertyWizard: React.FC<{
               <div>
                 <Label text="Boundary Wall" />
                 <select value={boundary} onChange={(e) => setBoundary(e.target.value)} className={inputCls}>
+                  <option value="">Select...</option>
                   <option value="1">Yes</option>
                   <option value="0">No</option>
                 </select>
@@ -2021,6 +2038,7 @@ export const PostPropertyWizard: React.FC<{
                 <div>
                   <Label text="Facing" />
                   <select value={facing} onChange={(e) => setFacing(e.target.value)} className={inputCls}>
+                    <option value="">Select facing</option>
                     {FACING_OPTIONS.map((f) => (
                       <option key={f.id} value={f.id}>
                         {f.label}
@@ -2038,7 +2056,8 @@ export const PostPropertyWizard: React.FC<{
                 {purpose === 2 && (
                   <div>
                     <Label text="Ownership Type" required />
-                    <select value={ownership} onChange={(e) => setOwnership(e.target.value)} className={inputCls}>
+                    <select required value={ownership} onChange={(e) => setOwnership(e.target.value)} className={inputCls}>
+                      <option value="">Select ownership *</option>
                       {OWNERSHIP_OPTIONS.map((o) => (
                         <option key={o.id} value={o.id}>
                           {o.label}
@@ -2234,7 +2253,7 @@ export const PostPropertyWizard: React.FC<{
             </div>
 
             <div>
-              <Label text="Property Photos (Max 5)" />
+              <Label text="Property Photos (Max 12 • First photo is Cover)" />
               <label className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-[#D7191F]/40 bg-[#F7F7F8] text-xs font-bold text-[#D7191F] cursor-pointer hover:bg-[#D7191F]/5">
                 {uploadingPhotos ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -2243,12 +2262,12 @@ export const PostPropertyWizard: React.FC<{
                 )}
                 {uploadingPhotos
                   ? 'Optimizing WebP...'
-                  : `Upload Photos (${uploadedPhotos.length}/5)`}
+                  : `Upload Photos (${uploadedPhotos.length}/12)`}
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
                   multiple
-                  disabled={uploadingPhotos || uploadedPhotos.length >= 5}
+                  disabled={uploadingPhotos || uploadedPhotos.length >= 12}
                   onChange={handlePhotoSelect}
                   className="hidden"
                 />
@@ -2261,13 +2280,32 @@ export const PostPropertyWizard: React.FC<{
               {uploadedPhotos.map((photo, i) => (
                 <div
                   key={photo.url + i}
-                  className="relative group w-28 h-24 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shadow-sm"
+                  className="relative group w-32 h-28 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shadow-sm"
                 >
                   <img
                     src={photo.preview}
                     alt={`Uploaded ${i + 1}`}
                     className="w-full h-full object-cover"
                   />
+                  {i === 0 ? (
+                    <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold">
+                      COVER
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setUploadedPhotos((prev) => {
+                          const next = [...prev];
+                          const [picked] = next.splice(i, 1);
+                          return [picked, ...next];
+                        })
+                      }
+                      className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-900/80 hover:bg-slate-900 text-white text-[9px] font-bold cursor-pointer"
+                    >
+                      Set Cover
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => removePhoto(i)}
@@ -2400,7 +2438,7 @@ export const PostPropertyWizard: React.FC<{
             </div>
             {completeness.missing.length > 0 && (
               <p className="text-[11px] text-slate-500">
-                Missing: {completeness.missing.join(', ')}. My Properties se Edit karke 100% karein — 3x zyada responses milte hain.
+                Missing: {completeness.missing.join(', ')}. Edit from My Properties to reach 100% — complete listings get up to 3x more responses.
               </p>
             )}
           </div>

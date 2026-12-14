@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, and_
 
-from app.models.identity import Employee
+from app.models.identity import Employee, Role, Team
 from app.models.leads import Lead, LeadActivity
 from app.services.settings_service import get_system_setting
 
@@ -117,3 +117,200 @@ async def assign_lead(
     await db.refresh(lead)
 
     return selected_emp
+
+
+async def resolve_assignee_for_lead(
+    db: AsyncSession,
+    *,
+    lead_type: Optional[str] = None,
+    city: Optional[str] = None,
+    locality: Optional[str] = None,
+    source: Optional[str] = None,
+    customer_type: Optional[str] = None,
+    budget: Optional[float] = None,
+    cp_id: Optional[int] = None,
+) -> Optional[Employee]:
+    """
+    Evaluate active AssignmentRule rows ordered by priority (asc), id (asc).
+    Supports EMPLOYEE, TEAM, ROLE_ROUND_ROBIN, and CP targets with automatic
+    fallback when the primary agent is inactive or on leave.
+    """
+    from app.models.leads import AssignmentRule
+    from app.models.franchise import ChannelPartner
+
+    rules = (
+        await db.execute(
+            select(AssignmentRule)
+            .where(AssignmentRule.is_active.is_(True))
+            .order_by(AssignmentRule.priority.asc(), AssignmentRule.id.asc())
+        )
+    ).scalars().all()
+
+    lt_norm = (lead_type or "").strip().upper()
+    city_norm = (city or "").strip().lower()
+    loc_norm = (locality or "").strip().lower()
+    src_norm = (source or "").strip().upper()
+    ctype_norm = (customer_type or "").strip().upper()
+
+    async def _get_active_emp(emp_id: Optional[str]) -> Optional[Employee]:
+        if not emp_id:
+            return None
+        return (
+            await db.execute(
+                select(Employee).where(
+                    Employee.employee_id == emp_id,
+                    Employee.is_active.is_(True),
+                    Employee.deleted_at.is_(None),
+                    Employee.is_on_leave.is_(False),
+                )
+            )
+        ).scalar_one_or_none()
+
+    async def _fallback_for_employee(emp_id: Optional[str]) -> Optional[Employee]:
+        """Fallback: next active agent in the employee's team pool, then team manager / reporting_to."""
+        if not emp_id:
+            return None
+        orig = (
+            await db.execute(
+                select(Employee).where(
+                    Employee.employee_id == emp_id,
+                    Employee.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if not orig:
+            return None
+        if orig.team_id:
+            pool = (
+                await db.execute(
+                    select(Employee)
+                    .where(
+                        Employee.team_id == orig.team_id,
+                        Employee.employee_id != orig.employee_id,
+                        Employee.is_active.is_(True),
+                        Employee.deleted_at.is_(None),
+                        Employee.is_on_leave.is_(False),
+                    )
+                    .order_by(Employee.id.asc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if pool:
+                return pool
+            team = (
+                await db.execute(select(Team).where(Team.id == orig.team_id))
+            ).scalar_one_or_none()
+            if team and team.leader_employee_id and team.leader_employee_id != orig.employee_id:
+                mgr = await _get_active_emp(team.leader_employee_id)
+                if mgr:
+                    return mgr
+        if orig.reporting_to and orig.reporting_to != orig.employee_id:
+            rep = await _get_active_emp(orig.reporting_to)
+            if rep:
+                return rep
+        return None
+
+    for rule in rules:
+        if rule.lead_type and rule.lead_type.strip().upper() != lt_norm:
+            continue
+        if rule.city and rule.city.strip().lower() not in city_norm:
+            continue
+        if rule.locality and rule.locality.strip().lower() not in loc_norm:
+            continue
+        if rule.source and rule.source.strip().upper() != src_norm:
+            continue
+        if rule.customer_type and rule.customer_type.strip().upper() != ctype_norm:
+            continue
+        if rule.budget_min is not None and (budget is None or float(budget) < float(rule.budget_min)):
+            continue
+        if rule.budget_max is not None and (budget is None or float(budget) > float(rule.budget_max)):
+            continue
+        if rule.target_cp_id is not None and cp_id is not None and rule.target_cp_id != cp_id:
+            continue
+
+        ttype = (rule.target_type or "").strip().upper()
+        matched_emp: Optional[Employee] = None
+
+        if ttype == "EMPLOYEE":
+            matched_emp = await _get_active_emp(rule.target_employee_id)
+            if not matched_emp and rule.target_employee_id:
+                matched_emp = await _fallback_for_employee(rule.target_employee_id)
+
+        elif ttype == "CP" and rule.target_cp_id:
+            cp = (
+                await db.execute(
+                    select(ChannelPartner).where(
+                        ChannelPartner.id == rule.target_cp_id,
+                        ChannelPartner.is_active.is_(True),
+                        ChannelPartner.deleted_at.is_(None),
+                    )
+                )
+            ).scalar_one_or_none()
+            if cp and cp.employee_id:
+                matched_emp = await _get_active_emp(cp.employee_id)
+
+        elif ttype == "TEAM" and rule.target_team_id:
+            members = (
+                await db.execute(
+                    select(Employee)
+                    .where(
+                        Employee.team_id == rule.target_team_id,
+                        Employee.is_active.is_(True),
+                        Employee.deleted_at.is_(None),
+                        Employee.is_on_leave.is_(False),
+                    )
+                    .order_by(Employee.id.asc())
+                )
+            ).scalars().all()
+            if members:
+                idx = rule.round_robin_index % len(members)
+                rule.round_robin_index = (rule.round_robin_index + 1) % max(len(members), 1)
+                matched_emp = members[idx]
+
+        elif ttype == "ROLE_ROUND_ROBIN" and rule.target_role_code:
+            candidates = (
+                await db.execute(
+                    select(Employee)
+                    .join(Role, Employee.role_id == Role.id)
+                    .where(
+                        Role.code == rule.target_role_code.strip().upper(),
+                        Employee.is_active.is_(True),
+                        Employee.deleted_at.is_(None),
+                        Employee.is_on_leave.is_(False),
+                    )
+                    .order_by(Employee.id.asc())
+                )
+            ).scalars().all()
+            if candidates:
+                idx = rule.round_robin_index % len(candidates)
+                rule.round_robin_index = (rule.round_robin_index + 1) % max(len(candidates), 1)
+                matched_emp = candidates[idx]
+
+        if matched_emp:
+            return matched_emp
+
+        # Fallback when primary agent/team/CP is inactive or on leave
+        if rule.fallback_employee_id:
+            fb_emp = await _get_active_emp(rule.fallback_employee_id)
+            if fb_emp:
+                return fb_emp
+
+        # Global fallback to active SALES_MANAGER if rule matched but primary target was inactive
+        mgr = (
+            await db.execute(
+                select(Employee)
+                .join(Role, Employee.role_id == Role.id)
+                .where(
+                    Role.code == "SALES_MANAGER",
+                    Employee.is_active.is_(True),
+                    Employee.deleted_at.is_(None),
+                    Employee.is_on_leave.is_(False),
+                )
+                .order_by(Employee.id.asc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if mgr:
+            return mgr
+
+    return None

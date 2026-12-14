@@ -44,7 +44,7 @@ export default function TermsOfUsePage() {
       fallbackTitle="Terms of"
       fallbackHighlight="Use"
       fallbackSubtitle="These Terms of Use govern your access to and use of www.propira.com, our mobile applications, WhatsApp and other messaging channels, and related services."
-      fallbackMetaLine="Propira Global Private Limited (CIN U70101RJ2015PTC047177) | www.propira.com | Effective: 2026"
+      fallbackMetaLine="Propira Global Private Limited (CIN U70101RJ2015PTC047177) | www.propira.com | Effective date: 11 December 2026"
       sections={SECTIONS}
       fallbackContent={
         <>
@@ -123,9 +123,23 @@ export default function TermsOfUsePage() {
           listing, <strong>Propira is not the owner, seller or landlord</strong> of the property.
         </p>
         <p>
-          <strong>4.2 Brokerage services.</strong> Where you engage Propira under a written
-          agreement or mandate to help you buy, sell or rent a property, Propira acts as your real
-          estate agent on the terms of that agreement.
+          <strong>4.2 We work only through brokerage.</strong> Propira is a real estate brokerage
+          platform. Every enquiry on the Platform, whether to buy, sell, rent, take on lease or for
+          paying-guest (PG) accommodation, is handled only by Propira itself or by its authorised
+          associate, channel partner, broker partner or franchise partner (together, &quot;
+          <strong>Propira Partners</strong>&quot;). Propira does not arrange direct deals between
+          buyers and sellers or between tenants and landlords.
+        </p>
+        <p>
+          <strong>4.2A Commission.</strong> Propira, or the Propira Partner handling the enquiry,
+          will charge brokerage or commission on the deal, as agreed in writing or as communicated
+          before the deal is finalised. Applicable taxes are payable in addition.
+        </p>
+        <p>
+          <strong>4.2B No direct owner contact as of right.</strong> Using the Platform, sending an
+          enquiry or registering does not give any user a right to receive the contact details of an
+          owner, seller or landlord. Contact details are shared only through Propira or a Propira
+          Partner, except as stated in clause 9A.
         </p>
         <p>
           <strong>4.3 RERA-registered projects.</strong> For projects registered under the Real
@@ -256,6 +270,16 @@ export default function TermsOfUsePage() {
           <strong>7.5</strong> Refunds for paid services are governed by the terms shown at the time
           of purchase or in the relevant written agreement.
         </p>
+        <p>
+          <strong>7.6 Paid plans.</strong> Where a paid listing or subscription plan is offered, it
+          may renew automatically at the end of its term unless you cancel it before the renewal
+          date, as shown at the time of purchase.
+        </p>
+        <p>
+          <strong>7.7 Card details.</strong> Propira does not receive or store your debit card,
+          credit card or bank login details. These are entered directly with the authorised payment
+          gateway.
+        </p>
       </section>
 
       <section id="sec-8" className="scroll-mt-24 space-y-2">
@@ -312,10 +336,23 @@ export default function TermsOfUsePage() {
       <section id="sec-9a" className="scroll-mt-24 space-y-2">
         <h2 className="text-lg font-extrabold text-slate-900">9A. Owner contact details</h2>
         <p>
-          <strong>9A.1</strong> An owner&apos;s mobile number is shown only for listings where the
-          owner has allowed it while posting the property, and only to users who have verified their
-          own mobile number by OTP. When you view an owner&apos;s number, your name and number may
-          also be shared with that owner.
+          <strong>9A.1 Discretionary direct contact for rentals.</strong> For selected rental or PG
+          listings only, Propira may, at its sole discretion and on such conditions as it decides
+          (for example, by rent amount, location or type of property), show a landlord&apos;s
+          contact number to users who have verified their own mobile number by OTP, where the
+          landlord has allowed it. Propira may change these conditions, route any such enquiry
+          through Propira or a Propira Partner instead, or stop showing contact numbers at any time
+          without notice.{' '}
+          <strong>Owner or seller contact numbers are not shown for properties for sale.</strong>
+        </p>
+        <p>
+          <strong>9A.1A No role of Propira in direct contact.</strong> Where Propira has shown a
+          landlord&apos;s number and the parties deal directly, Propira only provides support as a
+          platform and is not a party to, agent for or guarantor of that deal. The parties must
+          verify the property, the documents and the other party themselves, with advice from their
+          own legal expert, and are solely responsible for the rent, deposit, agreement and
+          payments. When you view a landlord&apos;s number, your name and number may also be shared
+          with that landlord.
         </p>
         <p>
           <strong>9A.2</strong> We record each contact view and may limit the number of contacts a
@@ -394,6 +431,11 @@ export default function TermsOfUsePage() {
           <strong>14.2</strong> To the extent permitted by law, Propira&apos;s total liability for
           any claim relating to the Platform or our services is limited to the fees actually paid by
           you to Propira for the specific service giving rise to the claim.
+        </p>
+        <p>
+          <strong>14.2A Rental and PG stays.</strong> If you take a rental property or paying-guest
+          (PG) accommodation, you are responsible for the care of your own valuables and belongings
+          during your stay.
         </p>
         <p>
           <strong>14.3</strong> Nothing in these Terms limits liability that cannot be limited under

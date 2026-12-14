@@ -8,6 +8,15 @@ from sqlalchemy import select, or_
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.rbac import (
+    can_view_unmasked_owner_phone,
+    get_current_employee,
+    get_optional_employee,
+    has_permission,
+    mask_phone,
+    require_permission,
+)
+from app.models.identity import Employee
 from app.models.properties import Property
 from app.repositories import property_repo
 from app.schemas.property_schemas import PropertyPostRequest, QuickListingRequest
@@ -240,18 +249,43 @@ async def get_properties_hub(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(require_permission("properties")),
 ) -> Dict[str, Any]:
     """Retrieves paginated property listings mapped to the 7 admin sidebar tabs."""
-    return await get_tbl_properties_hub(tab=tab, search=search, page=page, limit=limit, db=db)
+    scoped_cp_id: Optional[int] = None
+    scoped_emp_int_id: Optional[int] = None
+    if not has_permission(actor, "properties", "view_all"):
+        from app.models.franchise import ChannelPartner
+        scoped_emp_int_id = actor.id
+        scoped_cp_id = (
+            await db.execute(
+                select(ChannelPartner.id).where(
+                    ChannelPartner.employee_id == actor.employee_id,
+                    ChannelPartner.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+    return await get_tbl_properties_hub(
+        tab=tab,
+        search=search,
+        page=page,
+        limit=limit,
+        db=db,
+        can_view_owner_phone=can_view_unmasked_owner_phone(actor),
+        scoped_cp_id=scoped_cp_id,
+        scoped_emp_int_id=scoped_emp_int_id,
+    )
 
 
 @router.post("/properties/create", status_code=status.HTTP_201_CREATED)
 async def post_tbl_property(
     payload: TblPropertyCreateRequest,
     db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(require_permission("properties", "post_listing")),
 ) -> Dict[str, Any]:
     """Creates a validated property in tbl_property and optional tbl_payingguest."""
     prop = await create_tbl_property(payload, db=db)
+    show_phone = can_view_unmasked_owner_phone(actor)
     return {
         "property_id": prop.property_id,
         "propertyid_no": prop.propertyid_no,
@@ -260,7 +294,7 @@ async def post_tbl_property(
         "looking_subcat_type": prop.looking_subcat_type,
         "expected_price": float(prop.expected_price),
         "source_owner_name": prop.source_owner_name,
-        "source_owner_mobile": prop.source_owner_mobile,
+        "source_owner_mobile": prop.source_owner_mobile if show_phone else mask_phone(prop.source_owner_mobile),
         "verified_status": prop.verified_status,
         "is_active": prop.is_active,
         "slug": prop.slug,
@@ -272,14 +306,37 @@ async def post_tbl_property(
 async def get_tbl_property(
     id: int,
     db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(require_permission("properties")),
 ) -> Dict[str, Any]:
     """Retrieves full 124-column details + PG details for a property."""
-    prop = await get_tbl_property_by_id(id, db=db)
+    prop = await get_tbl_property_by_id(
+        id,
+        db=db,
+        can_view_owner_phone=can_view_unmasked_owner_phone(actor),
+    )
     if not prop:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Property {id} not found.",
         )
+    if not has_permission(actor, "properties", "view_all"):
+        from app.models.franchise import ChannelPartner
+        cp_id = (
+            await db.execute(
+                select(ChannelPartner.id).where(
+                    ChannelPartner.employee_id == actor.employee_id,
+                    ChannelPartner.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        owns_prop = (prop.get("assigned_user_id") == actor.id) or (
+            cp_id is not None and prop.get("franchiseemember_id") == cp_id
+        )
+        if not owns_prop:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Permission denied: you can only view your own property inventory",
+            )
     return prop
 
 
@@ -288,8 +345,18 @@ async def put_tbl_property(
     id: int,
     payload: TblPropertyUpdateRequest,
     db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(get_current_employee),
 ) -> Dict[str, Any]:
     """Updates property fields in tbl_property."""
+    if not (
+        has_permission(actor, "properties", "post_listing")
+        or has_permission(actor, "properties", "verify")
+        or has_permission(actor, "properties", "approve_reject")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: requires properties.post_listing or properties.verify",
+        )
     prop = await update_tbl_property(id, payload, db=db)
     if not prop:
         raise HTTPException(
@@ -304,8 +371,18 @@ async def patch_tbl_property_status(
     id: int,
     payload: TblPropertyStatusUpdateRequest,
     db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(get_current_employee),
 ) -> Dict[str, Any]:
     """Updates status flags (assigned user, verified, live, sold, recycle)."""
+    if not (
+        has_permission(actor, "properties", "verify")
+        or has_permission(actor, "properties", "approve_reject")
+        or has_permission(actor, "properties", "recycle_bin")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: requires properties.verify, properties.approve_reject, or properties.recycle_bin",
+        )
     prop = await update_tbl_property_status(id, payload, db=db)
     if not prop:
         raise HTTPException(
@@ -319,6 +396,7 @@ async def patch_tbl_property_status(
 async def post_property(
     payload: PropertyPostRequest,
     db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(require_permission("properties", "post_listing")),
 ) -> Dict[str, Any]:
     """Posts a new property listing with strict validation and 5-digit OP-YYYY-NNNNN sequence."""
     prop = await create_property(payload, db=db, source="PORTAL")
@@ -366,6 +444,7 @@ async def post_quick_listing(
 async def get_property(
     id: str,
     db: AsyncSession = Depends(get_db),
+    actor: Optional[Employee] = Depends(get_optional_employee),
 ) -> Dict[str, Any]:
     """Retrieves property details by alphanumeric OP-YYYY-NNNNN or numeric id."""
     prop = await property_repo.get_by_id_or_code(db, id)
@@ -374,6 +453,7 @@ async def get_property(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Property {id} not found.",
         )
+    show_phone = can_view_unmasked_owner_phone(actor) if actor else False
     return {
         "id": prop.id,
         "property_id": prop.property_id,
@@ -387,8 +467,8 @@ async def get_property(
         "locality": prop.locality,
         "expected_price": float(prop.expected_price),
         "owner_name": prop.owner_name,
-        # Mask owner mobile for privacy if public viewer
-        "owner_mobile": prop.owner_mobile[:2] + "XXXXXX" + prop.owner_mobile[-2:],
+        "owner_mobile": prop.owner_mobile if show_phone else mask_phone(prop.owner_mobile),
+        "owner_mobile_masked": not show_phone,
         "verified_status": prop.verified_status,
         "is_live": prop.is_live,
         "is_recycled": prop.is_recycled,

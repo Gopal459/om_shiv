@@ -160,13 +160,13 @@ export const DocumentsManager: React.FC = () => {
         <div>
           <div className="inline-flex items-center gap-2 rounded-full bg-indigo-50 dark:bg-indigo-950/50 px-3 py-1 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
             <Database className="h-3.5 w-3.5" />
-            PGVector Knowledge Base
+            Knowledge Base
           </div>
           <h1 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
-            Documents &amp; Vector DB
+            Documents &amp; Knowledge Base
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Upload property brochures, RERA guidelines, and policies to index chunks into PGVector.
+            Upload property brochures, RERA guidelines, and policies for AI search.
           </p>
         </div>
 

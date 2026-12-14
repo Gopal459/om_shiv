@@ -559,8 +559,9 @@ export const PropertyHub: React.FC = () => {
                             </button>
                           )}
 
-                          {/* Quick Verify & Live toggle */}
+                          {/* Quick Live / Offline toggle (only after verification) */}
                           {canApproveProperty && (prop.is_active === 0 ? (
+                            prop.verified_status === 1 && (
                             <button
                               type="button"
                               onClick={() =>
@@ -568,9 +569,9 @@ export const PropertyHub: React.FC = () => {
                                   property: prop,
                                   actionType: 'LIVE',
                                   title: 'Make Property Live on Portal?',
-                                  description: `Are you sure you want to verify and publish ${prop.propertyid_no} (${prop.title}) live on the Propira portal?`,
+                                  description: `Are you sure you want to publish ${prop.propertyid_no} (${prop.title}) live on the Propira portal?`,
                                   confirmLabel: 'Yes, Make Live',
-                                  payload: { is_active: 1, verified_status: 1 },
+                                  payload: { is_active: 1 },
                                   successMsg: `Property ${prop.propertyid_no} is now LIVE on portal!`,
                                 })
                               }
@@ -579,6 +580,7 @@ export const PropertyHub: React.FC = () => {
                             >
                               <Check className="w-3.5 h-3.5" />
                             </button>
+                            )
                           ) : (
                             <button
                               type="button"
@@ -601,6 +603,7 @@ export const PropertyHub: React.FC = () => {
                           ))}
 
                           {/* Toggle Hide Images on Website */}
+                          {canApproveProperty && (
                           <button
                             type="button"
                             onClick={() =>
@@ -625,6 +628,7 @@ export const PropertyHub: React.FC = () => {
                           >
                             <EyeOff className="w-3.5 h-3.5" />
                           </button>
+                          )}
 
                           {/* Edit Details */}
                           {canPostProperty && (
@@ -689,6 +693,36 @@ export const PropertyHub: React.FC = () => {
                 })}
               </tbody>
             </table>
+            {total > 20 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 text-xs">
+                <span className="text-slate-600 dark:text-slate-400 font-medium">
+                  Showing <span className="font-bold text-slate-900 dark:text-white">{(page - 1) * 20 + 1}</span>–
+                  <span className="font-bold text-slate-900 dark:text-white">{Math.min(page * 20, total)}</span> of{' '}
+                  <span className="font-bold text-slate-900 dark:text-white">{total}</span>
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={page <= 1 || loading}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
+                  >
+                    Previous
+                  </button>
+                  <span className="font-mono text-slate-500">
+                    Page {page} / {Math.max(1, Math.ceil(total / 20))}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={page * 20 >= total || loading}
+                    onClick={() => setPage((p) => p + 1)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

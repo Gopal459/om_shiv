@@ -787,7 +787,9 @@ export const UserDashboardClient: React.FC = () => {
 
               {/* Hi Name + Profile Completeness + Live/Pending/Enquiries Status Cards + Post Property */}
               {(() => {
-                const firstName = (user.name || 'User').split(' ')[0];
+                const nameParts = (user.name || 'User').trim().split(/\s+/);
+  const firstName =
+    nameParts[0]?.toUpperCase() === 'TEST' && nameParts[1] ? nameParts[1] : nameParts[0] || 'User';
                 const profileFields = [
                   Boolean(user.name && !user.name.startsWith('Propira User')),
                   Boolean(user.mobile && user.mobile.length >= 10),
@@ -1350,10 +1352,10 @@ export const UserDashboardClient: React.FC = () => {
                       <div className="py-12 text-center bg-[#F7F7F8] rounded-2xl px-4">
                         <MessageCircle className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                         <div className="text-sm font-extrabold text-slate-700">
-                          Abhi tak koi enquiry nahi aayi hai
+                          No enquiries yet
                         </div>
                         <p className="text-xs text-slate-500 mt-1 mb-4">
-                          Jab bhi koi buyer ya tenant aapki property par callback ya enquiry submit karega, woh yahan dikhega.
+                          When a buyer or tenant submits a callback or enquiry on your property, it will appear here.
                         </p>
                         <button
                           type="button"
@@ -1537,7 +1539,9 @@ export const UserDashboardClient: React.FC = () => {
                         <div className="font-extrabold text-slate-900">{al.requirement}</div>
                         <div className="text-slate-600">
                           Locality: <span className="font-bold">{al.locality}</span> • Budget:{' '}
-                          <span className="font-bold">{al.budget}</span>
+                          <span className="font-bold">
+                            {Number(al.budget) ? formatInrPrice(Number(al.budget)) : al.budget}
+                          </span>
                         </div>
                         <div className="text-[11px] text-slate-400">Saved: {al.createdAt}</div>
                       </div>
@@ -1698,8 +1702,7 @@ export const UserDashboardClient: React.FC = () => {
               >
                 <input
                   type="password"
-                  required
-                  placeholder="Current Password"
+                  placeholder="Current Password (leave blank if signed in with OTP)"
                   className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
                 />
                 <input

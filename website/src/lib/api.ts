@@ -14,8 +14,15 @@ import type {
   PublicTestimonial,
 } from '@/types/website';
 
+const configuredApiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '');
+
+// On the server (SSR/ISR) fetch needs an absolute URL. In the browser we fall
+// back to same-origin relative URLs so Next.js rewrites can proxy /v1 and
+// /uploads to the backend. This keeps enquiries working regardless of which
+// host/IP the site is opened from (previously hardcoded 127.0.0.1 caused
+// "Failed to fetch" whenever the backend was not on the viewer's machine).
 export const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') || 'http://127.0.0.1:8000';
+  configuredApiBase || (typeof window === 'undefined' ? 'http://127.0.0.1:8000' : '');
 
 export function formatInrPrice(price: number): string {
   if (!price || price <= 0) return 'Price on Request';

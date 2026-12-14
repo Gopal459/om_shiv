@@ -90,6 +90,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         headers: { Authorization: `Bearer ${authToken}` },
         cache: 'no-store',
       });
+      if (res.status === 401) {
+        setUser(null);
+        setToken(null);
+        setMyListings([]);
+        setMyAlerts([]);
+        setNotifications([]);
+        if (typeof window !== 'undefined') {
+          window.localStorage.removeItem(AUTH_KEY);
+        }
+        return;
+      }
       if (!res.ok) return;
       const data = await res.json();
       if (data?.user) {
@@ -312,7 +323,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       return {
         ok: false,
-        error: 'Server se connect nahi ho paya (network/CORS error). Kripya dubara try karein.',
+        error: 'Could not connect to the server (network/CORS error). Please try again.',
       };
     }
   };

@@ -293,12 +293,23 @@ async def get_tbl_properties_hub(
     page: int,
     limit: int,
     db: AsyncSession,
+    can_view_owner_phone: bool = False,
+    scoped_cp_id: Optional[int] = None,
+    scoped_emp_int_id: Optional[int] = None,
 ) -> dict:
     """Fetches paginated tbl_property listings mapped to the 7 sidebar queues."""
     from app.models.properties import TblProperty
+    from app.core.rbac import mask_phone
     from sqlalchemy import or_, desc, func
 
     stmt = select(TblProperty)
+    if scoped_cp_id is not None or scoped_emp_int_id is not None:
+        scope_conds = []
+        if scoped_cp_id is not None:
+            scope_conds.append(TblProperty.franchiseemember_id == scoped_cp_id)
+        if scoped_emp_int_id is not None:
+            scope_conds.append(TblProperty.assigned_user_id == scoped_emp_int_id)
+        stmt = stmt.where(or_(*scope_conds))
 
     # Filter by Tab
     if tab == "new_assign":
@@ -352,15 +363,15 @@ async def get_tbl_properties_hub(
     # Optional search
     if search and search.strip():
         term = f"%{search.strip()}%"
-        stmt = stmt.where(
-            or_(
-                TblProperty.propertyid_no.ilike(term),
-                TblProperty.source_owner_name.ilike(term),
-                TblProperty.source_owner_mobile.ilike(term),
-                TblProperty.sublocality_address.ilike(term),
-                TblProperty.project_name.ilike(term),
-            )
-        )
+        search_conds = [
+            TblProperty.propertyid_no.ilike(term),
+            TblProperty.source_owner_name.ilike(term),
+            TblProperty.sublocality_address.ilike(term),
+            TblProperty.project_name.ilike(term),
+        ]
+        if can_view_owner_phone:
+            search_conds.append(TblProperty.source_owner_mobile.ilike(term))
+        stmt = stmt.where(or_(*search_conds))
 
     # Total count
     count_stmt = select(func.count()).select_from(stmt.subquery())
@@ -388,7 +399,8 @@ async def get_tbl_properties_hub(
             "sublocality_address": r.sublocality_address,
             "location": r.location,
             "source_owner_name": r.source_owner_name,
-            "source_owner_mobile": r.source_owner_mobile,
+            "source_owner_mobile": r.source_owner_mobile if can_view_owner_phone else mask_phone(r.source_owner_mobile),
+            "owner_mobile_masked": not can_view_owner_phone,
             "verified_status": r.verified_status,
             "is_active": r.is_active,
             "sold_status": r.sold_status,
@@ -411,9 +423,14 @@ async def get_tbl_properties_hub(
     }
 
 
-async def get_tbl_property_by_id(property_id: int, db: AsyncSession) -> Optional[dict]:
+async def get_tbl_property_by_id(
+    property_id: int,
+    db: AsyncSession,
+    can_view_owner_phone: bool = False,
+) -> Optional[dict]:
     """Retrieves full 124-column details + PG details for a property."""
     from app.models.properties import TblProperty, TblPayingGuest
+    from app.core.rbac import mask_phone
     
     stmt = select(TblProperty).where(TblProperty.property_id == property_id)
     res = await db.execute(stmt)
@@ -441,6 +458,15 @@ async def get_tbl_property_by_id(property_id: int, db: AsyncSession) -> Optional
         data["pg_details"] = pg_data
     else:
         data["pg_details"] = None
+
+    if not can_view_owner_phone:
+        if data.get("source_owner_mobile"):
+            data["source_owner_mobile"] = mask_phone(data["source_owner_mobile"])
+        if data.get("owner_mobile"):
+            data["owner_mobile"] = mask_phone(data["owner_mobile"])
+        data["owner_mobile_masked"] = True
+    else:
+        data["owner_mobile_masked"] = False
 
     return data
 
@@ -498,6 +524,14 @@ async def update_tbl_property_status(
         return None
 
     status_dict = payload.model_dump(exclude_unset=True)
+    # Enforce 7-step verification before making property Live
+    if status_dict.get("is_active") == 1 and prop.verified_status != 1:
+        from fastapi import HTTPException, status as http_status
+        raise HTTPException(
+            status_code=http_status.HTTP_400_BAD_REQUEST,
+            detail="Property must complete verification before it can be made Live.",
+        )
+
     if "assigned_user_id" in status_dict:
         prop.assigned_user_id = status_dict["assigned_user_id"]
         prop.assigned_user_date_time = datetime.now(timezone.utc)

@@ -18,7 +18,7 @@ export default function NotFound() {
               Page Not Found
             </h1>
             <p className="text-sm text-slate-600">
-              Yeh page ya property listing ab available nahi hai ya URL badal gaya hai.
+              This page or property listing is no longer available or the URL has changed.
             </p>
           </div>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">

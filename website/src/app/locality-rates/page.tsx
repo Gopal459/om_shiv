@@ -10,7 +10,7 @@ import { fetchPublicLocalityRates, formatInrPrice } from '@/lib/api';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Alwar Colony-Wise Property Rates (₹/Sq.Ft. & ₹/Gaj) | Propira.com',
+  title: 'Alwar Colony-Wise Property Rates (₹/Sq.Ft. & ₹/Gaj)',
   description:
     'Live colony-wise average property rates per Sq.Ft. and per Gaj across Alwar, Tijara Road, Scheme No. 1–10, Bhiwadi, Tapukara & Neemrana.',
   alternates: { canonical: '/locality-rates' },

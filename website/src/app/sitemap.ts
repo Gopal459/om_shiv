@@ -1,8 +1,10 @@
 import type { MetadataRoute } from 'next';
-import { DUMMY_BLOGS, DUMMY_FEATURED_PROPERTIES, DUMMY_LATEST_PROPERTIES, DUMMY_PROJECTS } from '@/data/dummyData';
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const revalidate = 300;
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://Propira.com';
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000';
   const now = new Date();
 
   const staticRoutes = [
@@ -31,21 +33,55 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: route === '' ? 1.0 : 0.8,
   }));
 
-  const propertyRoutes = [...DUMMY_FEATURED_PROPERTIES, ...DUMMY_LATEST_PROPERTIES, ...DUMMY_PROJECTS].map(
-    (item) => ({
-      url: `${baseUrl}/properties/${item.slug}`,
-      lastModified: now,
-      changeFrequency: 'weekly' as const,
-      priority: 0.7,
-    })
-  );
+  const dynamicRoutes: MetadataRoute.Sitemap = [];
 
-  const blogRoutes = DUMMY_BLOGS.map((blog) => ({
-    url: `${baseUrl}/blogs/${blog.slug}`,
-    lastModified: now,
-    changeFrequency: 'weekly' as const,
-    priority: 0.6,
-  }));
+  try {
+    const propRes = await fetch(`${apiUrl}/v1/public/properties?limit=500`, {
+      next: { revalidate: 300 },
+    });
+    if (propRes.ok) {
+      const propData = await propRes.json();
+      const items = Array.isArray(propData?.items) ? propData.items : [];
+      for (const item of items) {
+        if (!item?.slug) continue;
+        dynamicRoutes.push({
+          url: `${baseUrl}/properties/${item.slug}`,
+          lastModified: now,
+          changeFrequency: 'weekly',
+          priority: 0.7,
+        });
+      }
+    }
+  } catch {
+    // Non-blocking when API is unreachable at build time
+  }
 
-  return [...staticRoutes, ...propertyRoutes, ...blogRoutes];
+  try {
+    const projRes = await fetch(`${apiUrl}/v1/public/projects`, {
+      next: { revalidate: 300 },
+    });
+    if (projRes.ok) {
+      const projData = await projRes.json();
+      const projects = Array.isArray(projData?.items)
+        ? projData.items
+        : Array.isArray(projData?.projects)
+          ? projData.projects
+          : Array.isArray(projData)
+            ? projData
+            : [];
+      for (const proj of projects) {
+        if (!proj?.slug) continue;
+        dynamicRoutes.push({
+          url: `${baseUrl}/projects/${proj.slug}`,
+          lastModified: now,
+          changeFrequency: 'weekly',
+          priority: 0.7,
+        });
+      }
+    }
+  } catch {
+    // Non-blocking when API is unreachable at build time
+  }
+
+  return [...staticRoutes, ...dynamicRoutes];
 }

@@ -1,9 +1,11 @@
 import csv
 import io
 import logging
-from typing import Dict, Any, Optional
+import time
+from collections import defaultdict
+from typing import Dict, Any, List, Optional
 from datetime import timedelta
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +26,38 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 bearer_scheme = HTTPBearer(auto_error=False)
+
+# In-memory sliding-window login rate limiter: max 5 failed attempts per 5 minutes per (ip, username)
+_LOGIN_WINDOW_SECONDS = 300
+_LOGIN_MAX_ATTEMPTS = 5
+_FAILED_LOGIN_ATTEMPTS: Dict[str, List[float]] = defaultdict(list)
+
+
+def _login_rate_key(request: Request, username: str) -> str:
+    ip = request.client.host if request.client else "unknown"
+    return f"{ip}:{(username or '').strip().lower()}"
+
+
+def _check_login_rate_limit(key: str) -> None:
+    now = time.monotonic()
+    recent = [ts for ts in _FAILED_LOGIN_ATTEMPTS.get(key, []) if now - ts < _LOGIN_WINDOW_SECONDS]
+    _FAILED_LOGIN_ATTEMPTS[key] = recent
+    if len(recent) >= _LOGIN_MAX_ATTEMPTS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts. Please wait 5 minutes before trying again.",
+        )
+
+
+def _record_failed_login(key: str) -> None:
+    now = time.monotonic()
+    recent = [ts for ts in _FAILED_LOGIN_ATTEMPTS.get(key, []) if now - ts < _LOGIN_WINDOW_SECONDS]
+    recent.append(now)
+    _FAILED_LOGIN_ATTEMPTS[key] = recent
+
+
+def _clear_failed_login(key: str) -> None:
+    _FAILED_LOGIN_ATTEMPTS.pop(key, None)
 
 
 class AdminLoginRequest(BaseModel):
@@ -56,12 +90,17 @@ class AdminLoginResponse(BaseModel):
 )
 async def admin_login(
     payload: AdminLoginRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> AdminLoginResponse:
+    rate_key = _login_rate_key(request, payload.username)
+    _check_login_rate_limit(rate_key)
+
     # Query Employee by username (case-insensitive), email, or employee_id via Repository
     employee = await staff_repo.get_by_username_or_email(db, payload.username)
 
     if not employee:
+        _record_failed_login(rate_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password",
@@ -74,10 +113,13 @@ async def admin_login(
         )
 
     if not employee.password_hash or not verify_password(payload.password, employee.password_hash):
+        _record_failed_login(rate_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password",
         )
+
+    _clear_failed_login(rate_key)
 
     role_code = employee.role.code if employee.role else "STAFF"
     permissions = employee.role.permissions if employee.role else {}
@@ -90,6 +132,7 @@ async def admin_login(
             "role": role_code,
             "permissions": permissions,
             "department": department_name,
+            "tv": getattr(employee, "token_version", 1) or 1,
         },
         expires_delta=timedelta(hours=24),
     )
@@ -138,6 +181,13 @@ async def get_admin_me(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Staff account not found or inactive",
         )
+    token_tv = payload.get("tv")
+    emp_tv = getattr(employee, "token_version", 1) or 1
+    if token_tv is not None and int(token_tv) != int(emp_tv):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session invalidated. Please log in again.",
+        )
 
     role_code = employee.role.code if employee.role else "STAFF"
     permissions = employee.role.permissions if employee.role else {}
@@ -153,6 +203,27 @@ async def get_admin_me(
         role=role_code,
         permissions=permissions,
     )
+
+
+@router.post(
+    "/admin/logout-all",
+    status_code=status.HTTP_200_OK,
+    summary="Revoke all active sessions for the current staff member",
+)
+async def logout_all_sessions(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    from app.core.rbac import _resolve_employee_from_token
+
+    if not credentials or not credentials.credentials:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    emp = await _resolve_employee_from_token(credentials.credentials, db)
+    if not emp:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    emp.token_version = (getattr(emp, "token_version", 1) or 1) + 1
+    await db.commit()
+    return {"status": "success", "message": "All sessions revoked."}
 
 
 @router.get(

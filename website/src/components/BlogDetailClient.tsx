@@ -332,14 +332,6 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
               <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-hide whitespace-nowrap pb-0.5 sm:pb-0">
                 <button
                   type="button"
-                  onClick={() => setHindiMode(!hindiMode)}
-                  className="shrink-0 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#D7191F] hover:bg-[#B51419] text-white text-[11px] sm:text-xs font-bold shadow-sm hover:scale-105 active:scale-95 transition-all cursor-pointer"
-                >
-                  <Languages className="w-3.5 h-3.5" />
-                  {hindiMode ? 'Read in English' : 'हिंदी में पढ़ें'}
-                </button>
-                <button
-                  type="button"
                   onClick={() => handleShare('facebook')}
                   className="shrink-0 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#3B5998] hover:opacity-90 text-white text-[11px] font-bold cursor-pointer"
                 >

@@ -20,29 +20,38 @@ import {
   Search,
   Filter,
   RotateCcw,
+  KeyRound,
 } from 'lucide-react';
 import {
   MODULE_PERMISSION_SCHEMA,
   getStoredUser,
   hasPermission,
+  isSuperAdmin,
 } from '../utils/permissions';
+import { TeamsAndRulesPanel } from '../components/TeamsAndRulesPanel';
 
 export const StaffManager: React.FC = () => {
   const currentUser = getStoredUser();
   const canCreateStaff = hasPermission(currentUser, 'staff', 'create_staff');
-  const canEditPermissions = hasPermission(currentUser, 'staff', 'edit_permissions');
+  const canEditPermissions = isSuperAdmin(currentUser);
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab')?.toUpperCase();
   const roleParam = searchParams.get('role');
 
-  const activeSubTab = useMemo<'ROSTER' | 'ROLES' | 'PERMISSIONS'>(() => {
-    if (tabParam === 'ROLES' || tabParam === 'PERMISSIONS' || tabParam === 'ROSTER') {
-      return tabParam as 'ROSTER' | 'ROLES' | 'PERMISSIONS';
+  const activeSubTab = useMemo<'ROSTER' | 'ROLES' | 'PERMISSIONS' | 'TEAMS' | 'RULES'>(() => {
+    if (
+      tabParam === 'ROLES' ||
+      tabParam === 'PERMISSIONS' ||
+      tabParam === 'ROSTER' ||
+      tabParam === 'TEAMS' ||
+      tabParam === 'RULES'
+    ) {
+      return tabParam as 'ROSTER' | 'ROLES' | 'PERMISSIONS' | 'TEAMS' | 'RULES';
     }
     return 'ROSTER';
   }, [tabParam]);
 
-  const setActiveSubTab = (tab: 'ROSTER' | 'ROLES' | 'PERMISSIONS') => {
+  const setActiveSubTab = (tab: 'ROSTER' | 'ROLES' | 'PERMISSIONS' | 'TEAMS' | 'RULES') => {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -188,9 +197,17 @@ export const StaffManager: React.FC = () => {
   const handleTogglePermission = (module: string, permKey: string) => {
     setRolePermissions((prev) => {
       const currentList = prev[module] || [];
-      const updated = currentList.includes(permKey)
+      let updated = currentList.includes(permKey)
         ? currentList.filter((k) => k !== permKey)
         : [...currentList, permKey];
+      // Mutual exclusion: a role can hold either view_all or view_assigned, never both (R4-10)
+      if (!currentList.includes(permKey)) {
+        if (permKey === 'view_all') {
+          updated = updated.filter((k) => k !== 'view_assigned');
+        } else if (permKey === 'view_assigned') {
+          updated = updated.filter((k) => k !== 'view_all');
+        }
+      }
       return { ...prev, [module]: updated };
     });
   };
@@ -584,6 +601,33 @@ export const StaffManager: React.FC = () => {
     return filteredRoles.slice(start, start + rolePageSize);
   }, [filteredRoles, currentRolePage, rolePageSize]);
 
+  const handleResetStaffPassword = async (emp: any) => {
+    const newPassword = window.prompt(`Enter new password (min 6 chars) for ${emp.name} (${emp.employee_id}):`);
+    if (!newPassword) return;
+    if (newPassword.trim().length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+    setError('');
+    setSuccessMsg('');
+    try {
+      const token = localStorage.getItem('access_token');
+      const res = await fetch(`/v1/admin/staff/${encodeURIComponent(emp.employee_id)}/reset-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ new_password: newPassword.trim() }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.detail || 'Failed to reset password');
+      setSuccessMsg(data?.message || `Password reset for ${emp.name}.`);
+    } catch (e: any) {
+      setError(e.message || 'Error resetting password');
+    }
+  };
+
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Top Header */}
@@ -658,7 +702,7 @@ export const StaffManager: React.FC = () => {
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          Role Management & CRUD ({roles.length})
+          Roles ({roles.length})
         </button>
         {canEditPermissions && (
           <button
@@ -672,6 +716,26 @@ export const StaffManager: React.FC = () => {
             Module Permission Matrix
           </button>
         )}
+        <button
+          onClick={() => setActiveSubTab('TEAMS')}
+          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+            activeSubTab === 'TEAMS'
+              ? 'bg-[#CE0000] text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          Teams
+        </button>
+        <button
+          onClick={() => setActiveSubTab('RULES')}
+          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+            activeSubTab === 'RULES'
+              ? 'bg-[#CE0000] text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          Assignment Rules
+        </button>
       </div>
 
       {successMsg && (
@@ -699,6 +763,10 @@ export const StaffManager: React.FC = () => {
       )}
 
       {/* VIEW 1: STAFF DIRECTORY */}
+      {(activeSubTab === 'TEAMS' || activeSubTab === 'RULES') && (
+        <TeamsAndRulesPanel mode={activeSubTab} staff={staff} roles={roles} />
+      )}
+
       {activeSubTab === 'ROSTER' && (
         <div className="space-y-4">
           {/* Search & Filter Toolbar */}
@@ -912,6 +980,13 @@ export const StaffManager: React.FC = () => {
                                   title="Edit Staff Member"
                                 >
                                   <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  onClick={() => handleResetStaffPassword(emp)}
+                                  className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-900/80 transition-colors"
+                                  title="Reset Staff Password"
+                                >
+                                  <KeyRound className="w-3.5 h-3.5" />
                                 </button>
                                 {!isRootAdmin && (
                                   <button

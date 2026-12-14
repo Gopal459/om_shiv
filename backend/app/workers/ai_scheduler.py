@@ -125,6 +125,11 @@ async def run_nurturing_cycle(db: AsyncSession) -> Dict[str, Any]:
         summary["status"] = "DISABLED"
         return summary
 
+    if is_quiet_hours(start_str="20:00", end_str="09:00"):
+        logger.info("[ai_scheduler] nurturing_cycle: quiet hours (20:00-09:00 IST) — skipping.")
+        summary["status"] = "DEFERRED_QUIET_HOURS"
+        return summary
+
     now = datetime.now(timezone.utc)
 
     # Build a window of qualifying lead ages (cadence day ± 6 hours)
@@ -148,8 +153,21 @@ async def run_nurturing_cycle(db: AsyncSession) -> Dict[str, Any]:
     )
     rows = (await db.execute(stmt)).all()
 
+    recent_cutoff = now - timedelta(hours=24)
+    recent_logs_res = await db.execute(
+        select(AIAgentExecutionLog.lead_id).where(
+            AIAgentExecutionLog.agent_name == "lead_nurturing",
+            AIAgentExecutionLog.created_at >= recent_cutoff,
+            AIAgentExecutionLog.lead_id.is_not(None),
+        )
+    )
+    recently_evaluated_ids = {r[0] for r in recent_logs_res.all()}
+
     eligible_lead_ids: List[str] = []
     for lead_id, stage, created_at in rows:
+        if lead_id in recently_evaluated_ids:
+            summary["skipped_cooldown"] += 1
+            continue
         # Normalise timezone
         if created_at.tzinfo is None:
             created_at = created_at.replace(tzinfo=timezone.utc)

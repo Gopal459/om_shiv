@@ -6,7 +6,7 @@ import { Footer } from '@/components/Footer';
 import { AIDocumentAdvisor } from '@/components/AIDocumentAdvisor';
 
 export const metadata = {
-  title: 'Property & RERA Guide | Propira.com',
+  title: 'Property & RERA Guide',
   description:
     'Get instant answers on Rajasthan RERA rules, property documentation, and buyer/seller guidelines.',
 };

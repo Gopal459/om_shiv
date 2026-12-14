@@ -139,7 +139,7 @@ export const HeroSearch: React.FC = () => {
                     placeholder={
                       isListening
                         ? 'Listening... speak now'
-                        : 'Search Scheme 1-10, Kala Kuan, Tijara Rd...'
+                        : 'Search locality, project or 2 BHK...'
                     }
                     className="w-full text-base text-slate-800 placeholder:text-slate-400 focus:outline-none"
                   />
@@ -179,6 +179,7 @@ export const HeroSearch: React.FC = () => {
                             e.preventDefault();
                             setQuery(item.label);
                             setShowSuggestions(false);
+                            triggerSearchFor(item.label);
                           }}
                           className="w-full px-3.5 py-2 text-xs hover:bg-[#F7F7F8] flex items-center justify-between gap-2 text-slate-800 cursor-pointer"
                         >

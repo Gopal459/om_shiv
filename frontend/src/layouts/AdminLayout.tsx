@@ -42,6 +42,7 @@ export type AdminTab =
   | 'PROPIRA_USERS'
   | 'PAGES'
   | 'FRANCHISE'
+  | 'CP_PORTAL'
   | 'SETTINGS'
   | 'DYNAMIC_MASTERS'
   | 'VERIFICATION'
@@ -155,6 +156,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         { label: 'PG', path: '/leads?type=pg' },
         { label: 'Create Lead', path: '/leads?action=create' },
         { label: 'Import Lead', path: '/leads?action=import' },
+        { label: 'Site Visits', path: '/site-visits' },
       ],
     },
     {
@@ -219,7 +221,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       badgeColor: 'bg-blue-500/10 text-blue-500 border border-blue-500/20',
       subItems: [
         { label: 'Staff Directory', path: '/staff?tab=roster' },
-        { label: 'Dynamic Roles & CRUD', path: '/staff?tab=roles' },
+        { label: 'Role Management', path: '/staff?tab=roles' },
         { label: 'Permissions Matrix', path: '/staff?tab=permissions' },
       ],
     },
@@ -261,6 +263,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       ],
     },
     {
+      id: 'CP_PORTAL',
+      path: '/cp-portal',
+      label: 'CP Self-Service',
+      icon: Handshake,
+    },
+    {
       id: 'AI_AGENTS',
       path: '/ai-agents',
       label: 'AI Agents',
@@ -268,8 +276,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       badge: '15 AI',
       badgeColor: 'bg-[#CE0000]/10 text-[#CE0000] dark:text-indigo-300 border border-[#CE0000]/25',
       subItems: [
-        { label: 'All Agents Control', path: '/ai-agents' },
-        { label: 'HITL Approvals Queue', path: '/ai-approvals' },
+        { label: 'Agent Overview', path: '/ai-agents' },
+        { label: 'AI Approvals', path: '/ai-approvals' },
       ],
     },
     {
@@ -287,11 +295,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     {
       id: 'SETTINGS',
       path: '/settings',
-      label: 'Settings & Schema',
+      label: 'Settings',
       icon: Settings,
       subItems: [
         { label: 'System Settings', path: '/settings' },
-        { label: 'Dynamic Property Masters', path: '/masters' },
+        { label: 'Property Masters', path: '/masters' },
         { label: 'Documents', path: '/documents' },
       ],
     },
@@ -304,7 +312,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         const allowedSubs = item.subItems.filter((sub) =>
           canAccessSubItem(user, item.id, sub.path)
         );
-        return { ...item, subItems: allowedSubs };
+        const nextPath =
+          allowedSubs.length > 0 && !allowedSubs.some((s) => s.path === item.path)
+            ? allowedSubs[0].path
+            : item.path;
+        return { ...item, path: nextPath, subItems: allowedSubs };
       })
       .filter((item) => !item.subItems || item.subItems.length > 0);
   }, [user]);

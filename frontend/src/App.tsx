@@ -28,8 +28,10 @@ import ProjectLeadsCRM from './pages/ProjectLeadsCRM';
 import TestimonialsManager from './pages/TestimonialsManager';
 import FacilitiesManager from './pages/FacilitiesManager';
 import WebsitePagesManager from './pages/WebsitePagesManager';
+import SiteVisitsPage from './pages/SiteVisitsPage';
 import DocumentsManager from './pages/DocumentsManager';
 import RegisteredUsersHub from './pages/RegisteredUsersHub';
+import CPSelfService from './pages/CPSelfService';
 import { ThemeProvider } from './context/ThemeContext';
 
 const LeadDetailPage: React.FC = () => {
@@ -113,10 +115,17 @@ const AppContent: React.FC = () => {
     };
   }, [token]);
 
+  const getHomePath = (u: any) => {
+    const role = (u?.role || '').toUpperCase();
+    if (role === 'FRANCHISEE_AGENT') return '/cp-portal';
+    if (role === 'VERIFICATION_OFFICER') return '/verifications';
+    return '/dashboard';
+  };
+
   const handleLoginSuccess = (userData: any, userToken: string) => {
     setUser(userData);
     setToken(userToken);
-    const origin = (location.state as any)?.from?.pathname || '/dashboard';
+    const origin = (location.state as any)?.from?.pathname || getHomePath(userData);
     navigate(origin, { replace: true });
   };
 
@@ -190,7 +199,7 @@ const AppContent: React.FC = () => {
         </div>
       ) : (
       <Routes>
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/" element={<Navigate to={getHomePath(user)} replace />} />
         <Route
           path="/dashboard"
           element={<AdminDashboard onNavigate={handleDashboardNavigate} />}
@@ -208,6 +217,7 @@ const AppContent: React.FC = () => {
         <Route path="/documents" element={<DocumentsManager />} />
         <Route path="/ai-agents" element={<AIAgentHub />} />
         <Route path="/ai-approvals" element={<AIApprovalsQueue />} />
+        <Route path="/site-visits" element={<SiteVisitsPage />} />
 
         {/* 11 Enterprise Module Hub Routes */}
         <Route path="/website-forms" element={<WebsiteFormsHub />} />
@@ -267,9 +277,26 @@ const AppContent: React.FC = () => {
           }
         />
         <Route path="/franchise" element={<FranchiseHub />} />
+        <Route path="/cp-portal" element={<CPSelfService />} />
 
         <Route path="/login" element={<Navigate to="/dashboard" replace />} />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route
+          path="*"
+          element={
+            <div className="max-w-md mx-auto my-16 p-8 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 text-center space-y-4">
+              <div className="text-3xl font-black text-slate-900 dark:text-white">404</div>
+              <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">CRM Page Not Found</h2>
+              <p className="text-xs text-slate-500">The requested route ({location.pathname}) does not exist.</p>
+              <button
+                type="button"
+                onClick={() => navigate(getHomePath(user), { replace: true })}
+                className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+              >
+                Return to Home
+              </button>
+            </div>
+          }
+        />
       </Routes>
       )}
     </AdminLayout>

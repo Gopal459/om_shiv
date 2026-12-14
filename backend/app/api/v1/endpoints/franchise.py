@@ -46,6 +46,7 @@ from app.services.cp_governance_service import (
     validate_and_create_payout,
 )
 from app.core.passwords import hash_password
+from app.core.rbac import get_current_employee, is_super_admin
 from app.models.identity import Employee
 from app.repositories import department_repo, role_repo, staff_repo
 
@@ -72,10 +73,15 @@ def get_actor_from_token(
 
 
 def _partner_source_filter():
-    """SQLAlchemy filter matching CRM leads sourced via franchise, partners, or referral codes."""
+    """SQLAlchemy filter matching CRM leads sourced via franchise, partners, referral codes, or assigned to a CP."""
+    cp_emp_subq = select(ChannelPartner.employee_id).where(
+        ChannelPartner.employee_id.isnot(None),
+        ChannelPartner.deleted_at.is_(None),
+    )
     return or_(
         Lead.partner_id.isnot(None),
         Lead.referral_code.isnot(None),
+        Lead.assigned_to.in_(cp_emp_subq),
         func.lower(Lead.source).contains("partner"),
         func.lower(Lead.source).contains("franchise"),
         func.lower(Lead.source).contains("broker"),
@@ -604,6 +610,22 @@ async def create_partner(payload: PartnerCreateRequest, db: AsyncSession = Depen
         if not outlet_exists:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assigned franchise outlet not found.")
 
+    # Enforce 1 mobile number = 1 Channel Partner
+    norm_cp_digits = "".join(c for c in payload.mobile if c.isdigit())[-10:]
+    if norm_cp_digits:
+        all_cps = (
+            await db.execute(
+                select(ChannelPartner).where(ChannelPartner.deleted_at.is_(None))
+            )
+        ).scalars().all()
+        for existing_cp in all_cps:
+            existing_digits = "".join(c for c in (existing_cp.mobile or "") if c.isdigit())[-10:]
+            if existing_digits and existing_digits == norm_cp_digits:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Mobile number already mapped to Channel Partner {existing_cp.partner_code} ({existing_cp.full_name}). One mobile number can only map to one CP.",
+                )
+
     code = await next_franchise_code(db, ChannelPartner, ChannelPartner.partner_code, "CP")
     tracking_code = payload.tracking_code.strip().upper() if payload.tracking_code else None
     if norm_type == "CREATOR_PARTNER" and not tracking_code:
@@ -890,15 +912,45 @@ async def update_mediated_meeting(
 # Payouts & Partner Leads Endpoints
 # ---------------------------------------------------------------------------
 
+def _require_finance_or_super_admin(actor: Employee) -> None:
+    role_code = (actor.role.code if actor.role else "").upper()
+    if not (is_super_admin(actor) or role_code == "FINANCE_PAYOUTS"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Finance or Super Admin can approve, create, or settle payouts.",
+        )
+
+
 @router.get("/payouts", summary="List partner commission, referral, and retainer payouts")
-async def list_payouts(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
+async def list_payouts(
+    db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(get_current_employee),
+) -> Dict[str, Any]:
+    role_code = (actor.role.code if actor.role else "").upper()
     stmt = select(PartnerPayout).order_by(PartnerPayout.created_at.desc(), PartnerPayout.id.desc())
+    if role_code == "FRANCHISEE_AGENT":
+        cp = (
+            await db.execute(
+                select(ChannelPartner).where(
+                    ChannelPartner.employee_id == actor.employee_id,
+                    ChannelPartner.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if not cp:
+            return {"payouts": [], "total": 0}
+        stmt = stmt.where(PartnerPayout.partner_id == cp.id)
     rows = (await db.execute(stmt)).scalars().all()
     return {"payouts": [_serialize_payout(p) for p in rows], "total": len(rows)}
 
 
 @router.post("/payouts", status_code=status.HTTP_201_CREATED, summary="Create payout respecting CP type rules")
-async def create_payout(payload: PayoutCreateRequest, db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
+async def create_payout(
+    payload: PayoutCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(get_current_employee),
+) -> Dict[str, Any]:
+    _require_finance_or_super_admin(actor)
     partner = await _get_partner_or_404(db, payload.partner_id)
     st = payload.status.strip().upper()
     if st not in VALID_PAYOUT_STATUSES:
@@ -931,7 +983,11 @@ async def create_payout(payload: PayoutCreateRequest, db: AsyncSession = Depends
 
 
 @router.post("/payouts/generate-retainers", summary="Generate monthly retainers for Top Creator Partners")
-async def generate_retainers_endpoint(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
+async def generate_retainers_endpoint(
+    db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(get_current_employee),
+) -> Dict[str, Any]:
+    _require_finance_or_super_admin(actor)
     return await generate_creator_retainers(db)
 
 
@@ -940,7 +996,9 @@ async def update_payout(
     payout_id: int,
     payload: PayoutUpdateRequest,
     db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(get_current_employee),
 ) -> Dict[str, Any]:
+    _require_finance_or_super_admin(actor)
     payout = await db.get(PartnerPayout, payout_id)
     if not payout:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payout record not found.")

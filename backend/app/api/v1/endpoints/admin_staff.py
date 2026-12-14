@@ -8,6 +8,7 @@ from sqlalchemy import select, or_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.rbac import require_permission
 from app.models.identity import Employee, Role, WebsiteUser
 from app.models.leads import Lead
 from app.models.properties import TblProperty
@@ -49,6 +50,7 @@ class StaffUpdateRequest(BaseModel):
     department_code: Optional[str] = None
     role_code: Optional[str] = None
     is_active: Optional[bool] = None
+    reassign_to: Optional[str] = None
 
 
 class StaffResponse(BaseModel):
@@ -333,13 +335,20 @@ async def delete_role(
     "/admin/roles/{code}/permissions",
     response_model=RoleResponse,
     status_code=status.HTTP_200_OK,
-    summary="Update granular module permissions for a role",
+    summary="Update granular module permissions for a role (SuperAdmin only)",
 )
 async def update_role_permissions(
     code: str,
     payload: UpdatePermissionsRequest,
     db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(get_current_employee),
 ) -> RoleResponse:
+    from app.core.rbac import is_super_admin
+    if not is_super_admin(actor):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: only SuperAdmin can modify role permissions.",
+        )
     role = await role_repo.get_by_code(db, code)
     if not role:
         raise HTTPException(
@@ -526,6 +535,44 @@ async def update_staff(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Primary Administrator (EMP-0001) cannot be deactivated.",
             )
+        if not payload.is_active and emp.is_active:
+            open_leads = (
+                await db.execute(
+                    select(Lead).where(
+                        Lead.assigned_to == emp.employee_id,
+                        Lead.deleted_at.is_(None),
+                        Lead.stage.not_in(["WON", "CONVERTED", "LOST", "DISQUALIFIED"]),
+                    )
+                )
+            ).scalars().all()
+            if open_leads:
+                if not payload.reassign_to:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"Cannot deactivate staff '{emp.name}' ({emp.employee_id}) with {len(open_leads)} open lead(s). Pass reassign_to to transfer them first.",
+                    )
+                target = await staff_repo.get_by_emp_id(db, payload.reassign_to.strip())
+                if not target or not target.is_active:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Target assignee '{payload.reassign_to}' is invalid or inactive.",
+                    )
+                for l in open_leads:
+                    l.assigned_to = target.employee_id
+            emp.token_version = (getattr(emp, "token_version", 1) or 1) + 1
+            from app.models.settings import AuditLog
+            db.add(
+                AuditLog(
+                    entity_name="employees",
+                    entity_id=emp.employee_id,
+                    action="DEACTIVATE_STAFF",
+                    old_state={"is_active": True},
+                    new_state={"is_active": False, "reassign_to": payload.reassign_to},
+                    performed_by="ADMIN",
+                    actor_role="ADMIN",
+                    timestamp=datetime.now(timezone.utc),
+                )
+            )
         emp.is_active = payload.is_active
 
     updated = await staff_repo.update(db, emp)
@@ -551,11 +598,13 @@ async def update_staff(
 @router.delete(
     "/admin/staff/{employee_id}",
     status_code=status.HTTP_200_OK,
-    summary="Soft delete a staff member via StaffRepository",
+    summary="Soft delete a staff member via StaffRepository (blocks if open leads exist unless reassign_to is given)",
 )
 async def delete_staff(
     employee_id: str,
+    reassign_to: Optional[str] = Query(None, description="Optional target employee_id to transfer open leads"),
     db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(require_permission("staff", "create_staff")),
 ) -> Dict[str, Any]:
     norm_id = employee_id.strip()
     if norm_id in ("EMP-0001", "admin"):
@@ -577,12 +626,134 @@ async def delete_staff(
             detail="The Super Administrator account cannot be deleted.",
         )
 
+    open_leads = (
+        await db.execute(
+            select(Lead).where(
+                Lead.assigned_to == emp.employee_id,
+                Lead.deleted_at.is_(None),
+                Lead.stage.not_in(["WON", "CONVERTED", "LOST", "DISQUALIFIED"]),
+            )
+        )
+    ).scalars().all()
+
+    if open_leads:
+        if not reassign_to:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot delete staff '{emp.name}' ({emp.employee_id}) with {len(open_leads)} open lead(s). Pass reassign_to to transfer them first.",
+            )
+        target = await staff_repo.get_by_emp_id(db, reassign_to.strip())
+        if not target or not target.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Target assignee '{reassign_to}' is invalid or inactive.",
+            )
+        for l in open_leads:
+            l.assigned_to = target.employee_id
+
+    emp.token_version = (getattr(emp, "token_version", 1) or 1) + 1
     await staff_repo.soft_delete(db, emp)
 
     return {
         "status": "success",
         "message": f"Staff member '{emp.name}' ({emp.employee_id}) soft-deleted successfully.",
         "deleted_at": emp.deleted_at.isoformat() if emp.deleted_at else datetime.now(timezone.utc).isoformat(),
+    }
+
+
+class StaffPasswordResetRequest(BaseModel):
+    new_password: str = Field(..., min_length=6, max_length=128, description="New password for staff account")
+
+
+@router.post(
+    "/admin/staff/{employee_id}/reset-password",
+    status_code=status.HTTP_200_OK,
+    summary="Admin password reset for a staff member",
+)
+async def reset_staff_password(
+    employee_id: str,
+    payload: StaffPasswordResetRequest,
+    db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(require_permission("staff", "create_staff")),
+) -> Dict[str, Any]:
+    from app.core.passwords import hash_password
+
+    emp = await staff_repo.get_by_emp_id(db, employee_id.strip())
+    if not emp:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Staff member '{employee_id}' not found.",
+        )
+
+    emp.password_hash = hash_password(payload.new_password)
+    emp.token_version = (getattr(emp, "token_version", 1) or 1) + 1
+    emp.updated_at = datetime.now(timezone.utc)
+    from app.models.settings import AuditLog
+    db.add(
+        AuditLog(
+            entity_name="employees",
+            entity_id=emp.employee_id,
+            action="PASSWORD_RESET",
+            old_state={"password": "***"},
+            new_state={"password": "***", "reason": "Admin password reset"},
+            performed_by=actor.employee_id,
+            actor_role=actor.role.code if actor.role else "ADMIN",
+            timestamp=datetime.now(timezone.utc),
+        )
+    )
+    await db.commit()
+    return {
+        "status": "success",
+        "employee_id": emp.employee_id,
+        "message": f"Password reset successfully for {emp.name} ({emp.employee_id}).",
+    }
+
+
+@router.post(
+    "/admin/staff/{employee_id}/logout-all",
+    status_code=status.HTTP_200_OK,
+    summary="Invalidate all active sessions for a staff member (Logout all devices)",
+)
+async def logout_all_staff_devices(
+    employee_id: str,
+    db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(get_current_employee),
+) -> Dict[str, Any]:
+    norm_id = employee_id.strip()
+    is_self = actor.employee_id == norm_id
+    actor_role = (actor.role.code if actor.role else "").upper()
+    if not is_self and actor_role != "SUPER_ADMIN":
+        perms = actor.role.permissions if actor.role and isinstance(actor.role.permissions, dict) else {}
+        staff_perms = perms.get("staff", [])
+        if not isinstance(staff_perms, list) or "create_staff" not in staff_perms:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Permission denied: cannot revoke sessions for another user.",
+            )
+    emp = await staff_repo.get_by_emp_id(db, norm_id)
+    if not emp:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Staff member '{employee_id}' not found.")
+    emp.token_version = (getattr(emp, "token_version", 1) or 1) + 1
+    emp.updated_at = datetime.now(timezone.utc)
+    from app.models.settings import AuditLog
+    db.add(
+        AuditLog(
+            entity_name="employees",
+            entity_id=emp.employee_id,
+            action="LOGOUT_ALL_DEVICES",
+            old_state={"token_version": emp.token_version - 1},
+            new_state={"token_version": emp.token_version},
+            performed_by=actor.employee_id,
+            actor_role=actor_role or "STAFF",
+            timestamp=datetime.now(timezone.utc),
+        )
+    )
+    await db.commit()
+    return {
+        "status": "success",
+        "employee_id": emp.employee_id,
+        "token_version": emp.token_version,
+        "message": f"All active sessions for '{emp.name}' ({emp.employee_id}) have been logged out.",
     }
 
 

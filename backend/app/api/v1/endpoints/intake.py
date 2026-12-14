@@ -23,6 +23,20 @@ security = HTTPBearer(auto_error=False)
 
 # --- Pydantic Schemas ---
 
+def _validate_indian_mobile(v: Any) -> str:
+    raw = str(v or "").strip()
+    if any(ch.isalpha() for ch in raw):
+        raise ValueError("Mobile number must contain digits only (no letters)")
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if digits.startswith("0") and len(digits) == 11:
+        digits = digits[1:]
+    if digits.startswith("91") and len(digits) == 12:
+        digits = digits[2:]
+    if len(digits) != 10 or digits[0] not in "6789":
+        raise ValueError("Please enter a valid 10-digit Indian mobile number starting with 6-9")
+    return digits
+
+
 class LeadIntakeRequest(BaseModel):
     source: str = Field(default="PROPERTY_INQUIRY", description="Lead source channel")
     full_name: str = Field(..., description="Customer full name")
@@ -46,6 +60,11 @@ class LeadIntakeRequest(BaseModel):
     utm_campaign: Optional[str] = None
     utm_term: Optional[str] = None
     utm_content: Optional[str] = None
+
+    @field_validator("mobile", mode="before")
+    @classmethod
+    def validate_indian_mobile(cls, v: Any) -> str:
+        return _validate_indian_mobile(v)
 
 
 class LeadIntakeResponse(BaseModel):
@@ -75,6 +94,11 @@ class WebsiteInquiryCreateRequest(BaseModel):
     utm_campaign: Optional[str] = None
     utm_term: Optional[str] = None
     utm_content: Optional[str] = None
+
+    @field_validator("mobile", mode="before")
+    @classmethod
+    def validate_indian_mobile(cls, v: Any) -> str:
+        return _validate_indian_mobile(v)
 
 
 class CallbackIntakeRequest(BaseModel):

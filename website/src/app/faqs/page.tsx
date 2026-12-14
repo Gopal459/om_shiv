@@ -7,7 +7,7 @@ import { FaqsAccordionClient, type PublicFaqItem } from '@/components/FaqsAccord
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Frequently Asked Questions (FAQs) | Propira.com',
+  title: 'Frequently Asked Questions (FAQs)',
   description:
     'Answers to common questions about verified properties, posting listings, requirement alerts, home loans, and legal services on Propira.com.',
   alternates: {

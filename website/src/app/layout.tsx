@@ -50,9 +50,6 @@ export const metadata: Metadata = {
     title: 'Propira.com — Find, Buy, Rent & Invest Properties in Alwar',
     description: 'Verified residential, commercial, plot & project listings across Alwar, Rajasthan.',
   },
-  alternates: {
-    canonical: '/',
-  },
 };
 
 export default function RootLayout({

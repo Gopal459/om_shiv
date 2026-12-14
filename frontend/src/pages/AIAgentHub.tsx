@@ -114,15 +114,29 @@ export const AIAgentHub: React.FC = () => {
 
   const updateAgent = async (
     agentName: string,
-    payload: { mode?: string; is_active?: boolean; active_mode?: string; rate_limit_per_hour?: number; reason?: string }
+    payload: { mode?: string; is_active?: boolean; active_mode?: string; rate_limit_per_hour?: number; reason?: string; confirm_live?: boolean }
   ) => {
+    const nextPayload = { ...payload };
+    const requestedMode = (nextPayload.mode || nextPayload.active_mode || '').toUpperCase();
+    if (requestedMode === 'LIVE') {
+      const reasonInput = window.prompt(
+        `Switching "${agentName}" to LIVE mode will execute real external actions.\nEnter an audit reason to confirm:`,
+        nextPayload.reason || ''
+      );
+      if (!reasonInput || !reasonInput.trim()) {
+        setBanner({ type: 'error', text: 'LIVE mode switch cancelled: a confirmation reason is required.' });
+        return;
+      }
+      nextPayload.reason = reasonInput.trim();
+      nextPayload.confirm_live = true;
+    }
     setUpdatingAgent(agentName);
     setBanner(null);
     try {
       const res = await fetch(`/v1/ai/agents/${agentName}`, {
         method: 'PATCH',
         headers: getAuthHeaders(),
-        body: JSON.stringify(payload),
+        body: JSON.stringify(nextPayload),
       });
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
@@ -210,7 +224,7 @@ export const AIAgentHub: React.FC = () => {
             <span>AI Agents Control Center</span>
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            View all 13 AI agents, switch any agent Active / Inactive instantly, or choose between Safe Shadow Trial and Live execution.
+            View all {agents.length} AI agents, switch any agent Active / Inactive instantly, or choose between Safe Shadow Trial and Live execution.
           </p>
         </div>
 
@@ -221,7 +235,7 @@ export const AIAgentHub: React.FC = () => {
             className="px-3.5 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer"
           >
             <ShieldAlert className="w-4 h-4" />
-            <span>HITL Approvals Queue</span>
+            <span>AI Approvals</span>
             <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px]">
               {summary.pending_approvals}
             </span>

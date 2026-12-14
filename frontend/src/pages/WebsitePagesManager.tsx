@@ -90,7 +90,10 @@ export const WebsitePagesManager: React.FC = () => {
   });
 
   const getAuthHeaders = (json = false): Record<string, string> => {
-    const token = localStorage.getItem('omshiv_token') || localStorage.getItem('token');
+    const token =
+      localStorage.getItem('access_token') ||
+      localStorage.getItem('omshiv_token') ||
+      localStorage.getItem('token');
     return {
       ...(json ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -186,7 +189,7 @@ export const WebsitePagesManager: React.FC = () => {
   const fetchPages = async (keepSlug?: string) => {
     setLoading(true);
     try {
-      const res = await fetch('/v1/admin/pages');
+      const res = await fetch('/v1/admin/pages', { headers: getAuthHeaders() });
       if (!res.ok) throw new Error('Failed to load website pages');
       const data = await res.json();
       const items: WebsitePageItem[] = data.items || [];
@@ -215,13 +218,9 @@ export const WebsitePagesManager: React.FC = () => {
     setSaving(true);
     setToast(null);
     try {
-      const token = localStorage.getItem('omshiv_token') || localStorage.getItem('token');
       const res = await fetch(`/v1/admin/pages/${encodeURIComponent(selectedSlug)}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           badge: badge.trim() || 'Information',
           title: title.trim(),
@@ -260,13 +259,9 @@ export const WebsitePagesManager: React.FC = () => {
 
     setSaving(true);
     try {
-      const token = localStorage.getItem('omshiv_token') || localStorage.getItem('token');
       const res = await fetch(`/v1/admin/pages/${encodeURIComponent(cleanSlug)}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           badge: 'Information',
           title: newTitle.trim(),
