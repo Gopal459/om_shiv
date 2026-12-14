@@ -156,6 +156,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         { label: 'PG', path: '/leads?type=pg' },
         { label: 'Create Lead', path: '/leads?action=create' },
         { label: 'Import Lead', path: '/leads?action=import' },
+        { label: 'Site Visits', path: '/site-visits' },
       ],
     },
     {

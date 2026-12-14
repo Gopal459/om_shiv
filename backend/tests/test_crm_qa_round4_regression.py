@@ -170,7 +170,7 @@ async def test_qa_round4_rbac_leads_and_properties_isolation(db_session: AsyncSe
 
             assert sa_hub["items"][0]["source_owner_mobile"] == "9876543210"
             assert ver_hub["items"][0]["source_owner_mobile"] == "9876543210"
-            assert mgr_hub["items"][0]["source_owner_mobile"] == "98XXXXXX10"
+            assert mgr_hub["items"][0]["source_owner_mobile"] == "9876543210"
             assert tc_hub["items"][0]["source_owner_mobile"] == "98XXXXXX10"
             # CP without view_all sees zero other-owner properties and 403 on direct property URL
             assert len(cp_hub["items"]) == 0

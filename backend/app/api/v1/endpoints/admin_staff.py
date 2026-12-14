@@ -50,6 +50,7 @@ class StaffUpdateRequest(BaseModel):
     department_code: Optional[str] = None
     role_code: Optional[str] = None
     is_active: Optional[bool] = None
+    reassign_to: Optional[str] = None
 
 
 class StaffResponse(BaseModel):
@@ -534,6 +535,44 @@ async def update_staff(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Primary Administrator (EMP-0001) cannot be deactivated.",
             )
+        if not payload.is_active and emp.is_active:
+            open_leads = (
+                await db.execute(
+                    select(Lead).where(
+                        Lead.assigned_to == emp.employee_id,
+                        Lead.deleted_at.is_(None),
+                        Lead.stage.not_in(["WON", "CONVERTED", "LOST", "DISQUALIFIED"]),
+                    )
+                )
+            ).scalars().all()
+            if open_leads:
+                if not payload.reassign_to:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=f"Cannot deactivate staff '{emp.name}' ({emp.employee_id}) with {len(open_leads)} open lead(s). Pass reassign_to to transfer them first.",
+                    )
+                target = await staff_repo.get_by_emp_id(db, payload.reassign_to.strip())
+                if not target or not target.is_active:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Target assignee '{payload.reassign_to}' is invalid or inactive.",
+                    )
+                for l in open_leads:
+                    l.assigned_to = target.employee_id
+            emp.token_version = (getattr(emp, "token_version", 1) or 1) + 1
+            from app.models.settings import AuditLog
+            db.add(
+                AuditLog(
+                    entity_name="employees",
+                    entity_id=emp.employee_id,
+                    action="DEACTIVATE_STAFF",
+                    old_state={"is_active": True},
+                    new_state={"is_active": False, "reassign_to": payload.reassign_to},
+                    performed_by="ADMIN",
+                    actor_role="ADMIN",
+                    timestamp=datetime.now(timezone.utc),
+                )
+            )
         emp.is_active = payload.is_active
 
     updated = await staff_repo.update(db, emp)
@@ -667,6 +706,54 @@ async def reset_staff_password(
         "status": "success",
         "employee_id": emp.employee_id,
         "message": f"Password reset successfully for {emp.name} ({emp.employee_id}).",
+    }
+
+
+@router.post(
+    "/admin/staff/{employee_id}/logout-all",
+    status_code=status.HTTP_200_OK,
+    summary="Invalidate all active sessions for a staff member (Logout all devices)",
+)
+async def logout_all_staff_devices(
+    employee_id: str,
+    db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(get_current_employee),
+) -> Dict[str, Any]:
+    norm_id = employee_id.strip()
+    is_self = actor.employee_id == norm_id
+    actor_role = (actor.role.code if actor.role else "").upper()
+    if not is_self and actor_role != "SUPER_ADMIN":
+        perms = actor.role.permissions if actor.role and isinstance(actor.role.permissions, dict) else {}
+        staff_perms = perms.get("staff", [])
+        if not isinstance(staff_perms, list) or "create_staff" not in staff_perms:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Permission denied: cannot revoke sessions for another user.",
+            )
+    emp = await staff_repo.get_by_emp_id(db, norm_id)
+    if not emp:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Staff member '{employee_id}' not found.")
+    emp.token_version = (getattr(emp, "token_version", 1) or 1) + 1
+    emp.updated_at = datetime.now(timezone.utc)
+    from app.models.settings import AuditLog
+    db.add(
+        AuditLog(
+            entity_name="employees",
+            entity_id=emp.employee_id,
+            action="LOGOUT_ALL_DEVICES",
+            old_state={"token_version": emp.token_version - 1},
+            new_state={"token_version": emp.token_version},
+            performed_by=actor.employee_id,
+            actor_role=actor_role or "STAFF",
+            timestamp=datetime.now(timezone.utc),
+        )
+    )
+    await db.commit()
+    return {
+        "status": "success",
+        "employee_id": emp.employee_id,
+        "token_version": emp.token_version,
+        "message": f"All active sessions for '{emp.name}' ({emp.employee_id}) have been logged out.",
     }
 
 

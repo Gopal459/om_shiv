@@ -328,6 +328,7 @@ class AgentPatchRequest(BaseModel):
     rate_limit_per_hour: Optional[int] = Field(None, ge=1, le=1000)
     requires_hitl: Optional[bool] = None
     reason: Optional[str] = None
+    confirm_live: bool = False
 
 
 class ApprovalDecisionRequest(BaseModel):
@@ -481,6 +482,17 @@ async def update_ai_agent(
             target_mode = preferred if preferred in {"LIVE", "SHADOW"} else "LIVE"
 
     now = datetime.now(timezone.utc)
+    if target_mode == "LIVE" and (cfg.mode or "").upper() != "LIVE":
+        if not payload.confirm_live:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Switching an AI agent to LIVE mode requires explicit confirmation (confirm_live=true).",
+            )
+        if not (payload.reason or "").strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Switching an AI agent to LIVE mode requires a non-empty audit reason.",
+            )
     if target_mode is not None:
         cfg.mode = target_mode
     if payload.rate_limit_per_hour is not None:

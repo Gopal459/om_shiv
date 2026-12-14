@@ -352,6 +352,25 @@ async def get_crm_reports_and_today_focus(
         except Exception:
             slabs = DEFAULT_COMMISSION_SLABS
 
+    # Lead Ageing (computed from the same scoped leads list)
+    ageing_buckets = {"0-24h": 0, "1-3d": 0, "3-7d": 0, "7d+": 0}
+    for l in leads:
+        stg = (l.stage or "").upper()
+        if stg in ("WON", "CONVERTED", "LOST", "DISQUALIFIED"):
+            continue
+        if not l.created_at:
+            continue
+        created_utc = l.created_at if l.created_at.tzinfo else l.created_at.replace(tzinfo=timezone.utc)
+        age_hours = max(0.0, (now - created_utc).total_seconds() / 3600.0)
+        if age_hours <= 24:
+            ageing_buckets["0-24h"] += 1
+        elif age_hours <= 72:
+            ageing_buckets["1-3d"] += 1
+        elif age_hours <= 168:
+            ageing_buckets["3-7d"] += 1
+        else:
+            ageing_buckets["7d+"] += 1
+
     return {
         "today_focus": {
             "new_today": new_today,
@@ -362,6 +381,7 @@ async def get_crm_reports_and_today_focus(
         "team_performance": team_performance if (view_all or has_permission(actor, "staff")) else [],
         "lost_reasons": [{"reason": k, "count": v} for k, v in sorted(lost_map.items(), key=lambda x: -x[1])],
         "source_roi": [{"source": k, **v} for k, v in sorted(source_map.items(), key=lambda x: -x[1]["total"])],
+        "lead_ageing": [{"bucket": k, "count": v} for k, v in ageing_buckets.items()],
         "cp_leaderboard": cp_leaderboard,
         "commission_slabs": slabs,
     }

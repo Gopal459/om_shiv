@@ -370,7 +370,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => null);
-        throw new Error(errData?.detail || `Failed to update pipeline stage (HTTP ${res.status})`);
+        throw new Error(errData?.detail || 'Could not update the stage. Please try again.');
       }
 
       setSuccess(`Pipeline stage updated to ${targetOption.label}!`);

@@ -43,6 +43,7 @@ from app.api.v1.endpoints import (
     facilities,
     documents,
     cp_creator,
+    site_visits,
     teams,
     assignment_rules,
     dashboard,
@@ -141,6 +142,7 @@ app.include_router(facilities.router, prefix="/v1", tags=["facilities"], depende
 app.include_router(site_pages.router, prefix="/v1", tags=["website-pages"], dependencies=_crm_auth)
 app.include_router(documents.router, prefix="/v1/documents", tags=["documents"], dependencies=_crm_auth)
 app.include_router(cp_creator.router)
+app.include_router(site_visits.router)
 app.include_router(teams.router)
 app.include_router(assignment_rules.router)
 app.include_router(dashboard.router)

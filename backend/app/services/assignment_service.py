@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, and_
 
-from app.models.identity import Employee
+from app.models.identity import Employee, Role, Team
 from app.models.leads import Lead, LeadActivity
 from app.services.settings_service import get_system_setting
 
@@ -166,6 +166,50 @@ async def resolve_assignee_for_lead(
             )
         ).scalar_one_or_none()
 
+    async def _fallback_for_employee(emp_id: Optional[str]) -> Optional[Employee]:
+        """Fallback: next active agent in the employee's team pool, then team manager / reporting_to."""
+        if not emp_id:
+            return None
+        orig = (
+            await db.execute(
+                select(Employee).where(
+                    Employee.employee_id == emp_id,
+                    Employee.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if not orig:
+            return None
+        if orig.team_id:
+            pool = (
+                await db.execute(
+                    select(Employee)
+                    .where(
+                        Employee.team_id == orig.team_id,
+                        Employee.employee_id != orig.employee_id,
+                        Employee.is_active.is_(True),
+                        Employee.deleted_at.is_(None),
+                        Employee.is_on_leave.is_(False),
+                    )
+                    .order_by(Employee.id.asc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if pool:
+                return pool
+            team = (
+                await db.execute(select(Team).where(Team.id == orig.team_id))
+            ).scalar_one_or_none()
+            if team and team.leader_employee_id and team.leader_employee_id != orig.employee_id:
+                mgr = await _get_active_emp(team.leader_employee_id)
+                if mgr:
+                    return mgr
+        if orig.reporting_to and orig.reporting_to != orig.employee_id:
+            rep = await _get_active_emp(orig.reporting_to)
+            if rep:
+                return rep
+        return None
+
     for rule in rules:
         if rule.lead_type and rule.lead_type.strip().upper() != lt_norm:
             continue
@@ -189,6 +233,8 @@ async def resolve_assignee_for_lead(
 
         if ttype == "EMPLOYEE":
             matched_emp = await _get_active_emp(rule.target_employee_id)
+            if not matched_emp and rule.target_employee_id:
+                matched_emp = await _fallback_for_employee(rule.target_employee_id)
 
         elif ttype == "CP" and rule.target_cp_id:
             cp = (

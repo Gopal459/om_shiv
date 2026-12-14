@@ -142,10 +142,13 @@ def mask_phone(mobile: Optional[str]) -> Optional[str]:
 
 
 def can_view_unmasked_owner_phone(employee: Optional[Employee]) -> bool:
-    """Only SuperAdmin and Verifier roles (properties.verify / properties.approve_reject) see unmasked owner phones."""
+    """SuperAdmin, Sales Manager, and Verifier roles (properties.verify / approve_reject) see unmasked owner phones."""
     if not employee:
         return False
     if is_super_admin(employee):
+        return True
+    role_code = (employee.role.code if employee.role else "").upper()
+    if role_code == "SALES_MANAGER":
         return True
     return has_permission(employee, "properties", "verify") or has_permission(
         employee, "properties", "approve_reject"

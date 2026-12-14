@@ -235,8 +235,65 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
     }
   };
 
+  const mobileLeads: Array<{ col: typeof COLUMNS[number]; item: KanbanLeadItem }> = COLUMNS.flatMap((col) =>
+    ((boardData as any)[col.key] || []).map((item: KanbanLeadItem) => ({ col, item }))
+  );
+
   return (
-    <div className="flex gap-4 overflow-x-auto pb-6 pt-2 custom-scrollbar select-none min-h-[620px]">
+    <>
+      {/* Mobile Card List (replaces horizontal Kanban on <768px screens) */}
+      <div className="md:hidden space-y-3 pb-4">
+        {mobileLeads.length === 0 ? (
+          <div className="p-6 text-center text-xs text-slate-500 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+            No leads in pipeline.
+          </div>
+        ) : (
+          mobileLeads.map(({ col, item }) => (
+            <div
+              key={`${col.key}-${item.lead_unique_id}`}
+              className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">{item.contact_name}</div>
+                  <div className="text-[11px] font-mono text-slate-500">{item.lead_unique_id}</div>
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                  {col.label}
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-500 flex flex-wrap gap-x-3 gap-y-1">
+                <span>{item.mobile}</span>
+                {item.assigned_to_name && <span>Owner: {item.assigned_to_name}</span>}
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                {item.mobile && !item.mobile.includes('X') ? (
+                  <a
+                    href={`tel:${item.mobile}`}
+                    className="min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                  >
+                    <Phone className="w-3.5 h-3.5" /> Call
+                  </a>
+                ) : (
+                  <span className="min-h-[44px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 text-xs font-semibold">
+                    Masked
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onSelectLead(item.lead_unique_id)}
+                  className="min-h-[44px] flex items-center justify-center gap-1 rounded-xl bg-indigo-600 text-white text-xs font-bold"
+                >
+                  Open Lead <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Desktop Kanban Board */}
+      <div className="hidden md:flex gap-4 overflow-x-auto pb-6 pt-2 custom-scrollbar select-none min-h-[620px]">
       {COLUMNS.map((col) => {
         const items = (boardData as any)[col.key] || [];
         const isDragTarget = dragOverColumn === col.key && draggedLead && draggedLead.fromColumn !== col.key;
@@ -474,7 +531,8 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
           </div>
         );
       })}
-    </div>
+      </div>
+    </>
   );
 };
 

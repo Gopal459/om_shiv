@@ -181,6 +181,13 @@ async def get_admin_me(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Staff account not found or inactive",
         )
+    token_tv = payload.get("tv")
+    emp_tv = getattr(employee, "token_version", 1) or 1
+    if token_tv is not None and int(token_tv) != int(emp_tv):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session invalidated. Please log in again.",
+        )
 
     role_code = employee.role.code if employee.role else "STAFF"
     permissions = employee.role.permissions if employee.role else {}

@@ -194,6 +194,10 @@ class LeadCreateManual(BaseModel):
     customer_type: str = Field(default="USER", description="USER, INVESTOR, or BROKER")
     assigned_to: Optional[str] = Field(default=None, description="Optional Employee ID to assign lead")
     lead_source_id: Optional[int] = 1
+    source: Optional[str] = None
+    city: Optional[str] = None
+    budget: Optional[float] = None
+    cp_id: Optional[int] = None
     rating: Optional[int] = 3
     indv_property_address: Optional[str] = None
     lead_remark: Optional[str] = None
@@ -259,6 +263,94 @@ class LeadCreateManual(BaseModel):
             return None
         s = str(v).strip()
         return s or None
+
+
+class LeadBulkReassign(BaseModel):
+    lead_ids: List[str] = Field(..., min_length=1)
+    assigned_to: str = Field(..., min_length=1)
+    remark: Optional[str] = None
+
+
+@router.post(
+    "/bulk-reassign",
+    status_code=status.HTTP_200_OK,
+    summary="Bulk reassign multiple leads to a staff member with audit logging",
+)
+async def bulk_reassign_leads(
+    payload: LeadBulkReassign,
+    db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(require_permission("leads", "reassign")),
+) -> Dict[str, Any]:
+    target_emp = (
+        await db.execute(
+            select(Employee).where(
+                Employee.employee_id == payload.assigned_to.strip(),
+                Employee.deleted_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if not target_emp:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Target employee {payload.assigned_to} not found.",
+        )
+    if not target_emp.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Target employee {target_emp.name} is inactive.",
+        )
+
+    from app.models import AuditLog
+
+    now = datetime.now(timezone.utc)
+    updated_ids: List[str] = []
+    for raw_lid in payload.lead_ids:
+        lid = str(raw_lid).strip()
+        if not lid:
+            continue
+        modern_lead, tbl_lead = await _resolve_lead_pair(db, lid)
+        if not tbl_lead and not modern_lead:
+            continue
+        if tbl_lead:
+            tbl_lead.assign_franchstaff_id = target_emp.id
+            tbl_lead.assignfranchiseestaff_date = _to_naive_utc(now)
+        if modern_lead:
+            modern_lead.assigned_to = target_emp.employee_id
+            modern_lead.updated_at = now
+            db.add(
+                LeadActivity(
+                    lead_id=modern_lead.lead_id,
+                    action_type="TRANSFER",
+                    outcome="Bulk Reassigned",
+                    note=payload.remark or f"Bulk reassigned to {target_emp.name} ({target_emp.employee_id})",
+                    logged_by=actor.employee_id,
+                    performed_by=actor.employee_id,
+                )
+            )
+        updated_ids.append(modern_lead.lead_id if modern_lead else (tbl_lead.lead_unique_id or lid))
+
+    db.add(
+        AuditLog(
+            entity_name="leads",
+            entity_id=",".join(updated_ids[:20]),
+            action="BULK_REASSIGN",
+            performed_by=actor.employee_id,
+            new_state={
+                "lead_ids": updated_ids,
+                "assigned_to": target_emp.employee_id,
+                "assigned_to_name": target_emp.name,
+                "remark": payload.remark,
+            },
+        )
+    )
+    await db.commit()
+    return {
+        "status": "success",
+        "updated_count": len(updated_ids),
+        "updated_lead_ids": updated_ids,
+        "assigned_to": target_emp.employee_id,
+        "assigned_to_name": target_emp.name,
+    }
 
 
 class LeadImportBulk(BaseModel):
@@ -469,6 +561,63 @@ def _redact_lead_dict(d: Dict[str, Any], restricted: bool) -> Dict[str, Any]:
 
 
 @router.get(
+    "/duplicates",
+    status_code=status.HTTP_200_OK,
+    summary="Admin duplicate lead report (leads with blocked REPEAT_INQUIRY submissions)",
+)
+async def list_duplicate_leads_report(
+    limit: int = Query(100, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+    actor: Employee = Depends(require_permission("leads", "view_all")),
+) -> Dict[str, Any]:
+    rows = (
+        await db.execute(
+            select(LeadActivity)
+            .where(LeadActivity.action_type == "REPEAT_INQUIRY")
+            .order_by(desc(LeadActivity.created_at), desc(LeadActivity.id))
+            .limit(limit * 5)
+        )
+    ).scalars().all()
+    lead_ids = list({r.lead_id for r in rows if r.lead_id})
+    leads_by_id: Dict[str, Lead] = {}
+    if lead_ids:
+        l_rows = (
+            await db.execute(select(Lead).where(Lead.lead_id.in_(lead_ids), Lead.deleted_at.is_(None)))
+        ).scalars().all()
+        leads_by_id = {l.lead_id: l for l in l_rows}
+    emp_ids = {l.assigned_to for l in leads_by_id.values() if l.assigned_to}
+    emp_names: Dict[str, str] = {}
+    if emp_ids:
+        e_rows = (
+            await db.execute(select(Employee.employee_id, Employee.name).where(Employee.employee_id.in_(emp_ids)))
+        ).all()
+        emp_names = {eid: name for eid, name in e_rows}
+
+    grouped: Dict[str, Dict[str, Any]] = {}
+    for act in rows:
+        lid = act.lead_id
+        lead_obj = leads_by_id.get(lid)
+        if not lead_obj:
+            continue
+        if lid not in grouped:
+            grouped[lid] = {
+                "lead_id": lid,
+                "full_name": lead_obj.full_name,
+                "mobile": lead_obj.mobile,
+                "first_owner_id": lead_obj.assigned_to,
+                "first_owner_name": emp_names.get(lead_obj.assigned_to or "", lead_obj.assigned_to or "Unassigned"),
+                "stage": lead_obj.stage,
+                "repeat_count": 0,
+                "latest_repeat_at": act.created_at.isoformat() if act.created_at else None,
+                "latest_note": act.note,
+            }
+        grouped[lid]["repeat_count"] += 1
+
+    items = list(grouped.values())[:limit]
+    return {"total_duplicate_events": len(rows), "unique_leads_count": len(items), "items": items}
+
+
+@router.get(
     "/check-duplicate",
     status_code=status.HTTP_200_OK,
     summary="Check whether a mobile number already exists in active leads",
@@ -620,11 +769,12 @@ async def create_manual_lead(
         assigned_emp = await resolve_assignee_for_lead(
             db,
             lead_type=lead_type,
-            city=payload.address,
+            city=payload.city or payload.address,
             locality=payload.indv_property_address,
-            source=f"SOURCE_{payload.lead_source_id or 1}",
+            source=payload.source or f"SOURCE_{payload.lead_source_id or 1}",
             customer_type=payload.customer_type,
-            budget=payload.deal_final_price,
+            budget=payload.budget if payload.budget is not None else payload.deal_final_price,
+            cp_id=payload.cp_id,
         )
 
     lead_uid = await generate_lead_id(db)
@@ -998,6 +1148,13 @@ async def get_kanban_board(
             "NEW": ("new", "New", 0, 1),
             "CONTACTED": ("in_progress", "In Progress", 1, 1),
             "IN_PROGRESS": ("in_progress", "In Progress", 1, 1),
+            "IN_DISCUSSION": ("in_progress", "In Progress", 1, 1),
+            "IN DISCUSSION": ("in_progress", "In Progress", 1, 1),
+            "CONNECTED": ("in_progress", "In Progress", 1, 1),
+            "FOLLOW_UP": ("in_progress", "In Progress", 1, 1),
+            "FOLLOWUP": ("in_progress", "In Progress", 1, 1),
+            "NEGOTIATION": ("in_progress", "In Progress", 1, 1),
+            "PROPOSAL": ("in_progress", "In Progress", 1, 1),
             "SITE_VISIT": ("site_visit", "Site Visit", 1, 2),
             "QUALIFIED": ("qualified", "Qualified", 4, 2),
             "CONVERTED": ("converted", "Converted", 5, 4),
@@ -1101,7 +1258,13 @@ async def update_lead_stage(
         "NEW": (0, 1),
         "CONTACTED": (1, 1),
         "IN_PROGRESS": (1, 1),
+        "IN_DISCUSSION": (1, 1),
+        "IN DISCUSSION": (1, 1),
         "CONNECTED": (1, 1),
+        "FOLLOW_UP": (1, 1),
+        "FOLLOWUP": (1, 1),
+        "NEGOTIATION": (1, 1),
+        "PROPOSAL": (1, 1),
         "SITE_VISIT": (1, 2),
         "MEETING": (1, 3),
         "QUALIFIED": (4, 2),
@@ -1157,6 +1320,19 @@ async def update_lead_stage(
         if linked_prop:
             linked_prop.sold_status = 1
             linked_prop.is_active = 0
+
+    if modern_lead:
+        stage_label = modern_lead.stage or str(payload.stage or lead_status_val)
+        db.add(
+            LeadActivity(
+                lead_id=modern_lead.lead_id,
+                action_type="STAGE_CHANGE",
+                outcome=stage_label,
+                note=payload.remark or f"Pipeline stage updated to {stage_label}",
+                logged_by=actor.employee_id,
+                performed_by=actor.employee_id,
+            )
+        )
 
     await db.commit()
     if tbl_lead:

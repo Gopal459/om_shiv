@@ -288,3 +288,38 @@ class AssignmentRule(Base):
     )
 
 
+class SiteVisit(Base):
+    """Scheduled buyer property site visit with reminder and outcome tracking."""
+
+    __tablename__ = "site_visits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    lead_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("leads.lead_id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    property_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    property_title: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    agent_id: Mapped[Optional[str]] = mapped_column(
+        String(32), ForeignKey("employees.employee_id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    scheduled_date: Mapped[str] = mapped_column(String(16), nullable=False, index=True)  # YYYY-MM-DD
+    scheduled_time: Mapped[str] = mapped_column(String(16), nullable=False)  # HH:MM
+    status: Mapped[str] = mapped_column(String(32), default="SCHEDULED", nullable=False, index=True)
+    outcome: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    buyer_reminded: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    agent_reminded: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+

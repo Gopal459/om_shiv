@@ -114,15 +114,29 @@ export const AIAgentHub: React.FC = () => {
 
   const updateAgent = async (
     agentName: string,
-    payload: { mode?: string; is_active?: boolean; active_mode?: string; rate_limit_per_hour?: number; reason?: string }
+    payload: { mode?: string; is_active?: boolean; active_mode?: string; rate_limit_per_hour?: number; reason?: string; confirm_live?: boolean }
   ) => {
+    const nextPayload = { ...payload };
+    const requestedMode = (nextPayload.mode || nextPayload.active_mode || '').toUpperCase();
+    if (requestedMode === 'LIVE') {
+      const reasonInput = window.prompt(
+        `Switching "${agentName}" to LIVE mode will execute real external actions.\nEnter an audit reason to confirm:`,
+        nextPayload.reason || ''
+      );
+      if (!reasonInput || !reasonInput.trim()) {
+        setBanner({ type: 'error', text: 'LIVE mode switch cancelled: a confirmation reason is required.' });
+        return;
+      }
+      nextPayload.reason = reasonInput.trim();
+      nextPayload.confirm_live = true;
+    }
     setUpdatingAgent(agentName);
     setBanner(null);
     try {
       const res = await fetch(`/v1/ai/agents/${agentName}`, {
         method: 'PATCH',
         headers: getAuthHeaders(),
-        body: JSON.stringify(payload),
+        body: JSON.stringify(nextPayload),
       });
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
