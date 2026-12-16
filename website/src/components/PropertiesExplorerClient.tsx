@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import type { PublicProperty } from '@/types/website';
 import { suggestLocalitiesAndProjects } from '@/lib/alwarLocalities';
-import { aiSearchProperties, fetchPublicPropertiesPaged, type AISearchResponse } from '@/lib/api';
+import { aiSearchProperties, fetchPublicLiveLocalities, fetchPublicPropertiesPaged, type AISearchResponse } from '@/lib/api';
 import { PropertyCard } from '@/components/PropertyCard';
 import { AIConversationalSearch } from '@/components/AIConversationalSearch';
 import { ZillowSplitMap } from '@/components/ZillowSplitMap';
@@ -188,7 +188,11 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   const [city, setCity] = useState('');
   const [locationQuery, setLocationQuery] = useState(initialSearch);
   const [showLocSuggest, setShowLocSuggest] = useState(false);
+  const [liveLocalities, setLiveLocalities] = useState<string[]>([]);
+  const [liveProjects, setLiveProjects] = useState<string[]>([]);
   const [debouncedQuery, setDebouncedQuery] = useState(initialSearch);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [propertyType, setPropertyType] = useState<number | undefined>(initialPropertyType);
   const initialSubcatMatch = findInitialSubcatKeys(initialSubcatType);
   const [lookingTypes, setLookingTypes] = useState<number[]>(
@@ -240,25 +244,51 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const filterBarRef = useRef<HTMLDivElement | null>(null);
 
-  // Close top filter dropdowns on outside click or Escape
+  // Load live Alwar localities & projects (only colonies with >= 1 live listing)
   useEffect(() => {
-    const onDocClick = (e: MouseEvent) => {
+    let active = true;
+    fetchPublicLiveLocalities().then((data) => {
+      if (!active) return;
+      if (data.localities.length > 0) setLiveLocalities(data.localities.map((l) => l.name));
+      if (data.projects.length > 0) setLiveProjects(data.projects.map((p) => p.name));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Close top filter dropdowns and search suggestions on outside click/tap, Escape, or Back
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent | TouchEvent) => {
       if (filterBarRef.current && !filterBarRef.current.contains(e.target as Node)) {
         setOpenDropdown(null);
+      }
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setShowLocSuggest(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpenDropdown(null);
+        setShowLocSuggest(false);
         setShowFilterSheet(false);
         setShowSortSheet(false);
+        searchInputRef.current?.blur();
       }
     };
+    const onPopState = () => {
+      setShowLocSuggest(false);
+      setOpenDropdown(null);
+    };
     document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('touchstart', onDocClick, { passive: true });
     document.addEventListener('keydown', onKey);
+    window.addEventListener('popstate', onPopState);
     return () => {
       document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('touchstart', onDocClick);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('popstate', onPopState);
     };
   }, []);
 
@@ -786,14 +816,14 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       >
         <div className="max-w-[1600px] mx-auto px-3 sm:px-5 py-2 lg:py-2.5 flex flex-col lg:flex-row lg:items-center gap-2.5">
           {/* Search Input (Visible on both Mobile & Desktop; Mobile includes single compact AI button) */}
-          <div className="flex items-center gap-2 lg:w-[340px] xl:w-[390px] shrink-0 relative">
+          <div ref={searchBoxRef} className="flex items-center gap-2 lg:w-[340px] xl:w-[390px] shrink-0 relative">
             <div className="flex-1 relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={locationQuery}
                 onFocus={() => setShowLocSuggest(true)}
-                onBlur={() => setTimeout(() => setShowLocSuggest(false), 180)}
                 onChange={(e) => {
                   setLocationQuery(e.target.value);
                   setShowLocSuggest(true);
@@ -815,24 +845,56 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                 </button>
               )}
 
-              {/* Autocomplete Suggestions */}
+              {/* Autocomplete Suggestions (Live Alwar Colonies Only + BHK Phrases) */}
               {showLocSuggest &&
                 (() => {
-                  const sugg = suggestLocalitiesAndProjects(locationQuery).slice(0, 6);
+                  const sugg = suggestLocalitiesAndProjects(
+                    locationQuery,
+                    liveProjects,
+                    6,
+                    liveLocalities
+                  );
                   if (sugg.length === 0) return null;
                   return (
-                    <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden">
+                    <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden">
+                      <div className="flex items-center justify-between px-3 py-1.5 bg-slate-50 border-b border-slate-100">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                          Suggestions
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Close suggestions"
+                          onClick={() => {
+                            setShowLocSuggest(false);
+                            searchInputRef.current?.blur();
+                          }}
+                          className="inline-flex items-center gap-0.5 text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                          <span>Close</span>
+                        </button>
+                      </div>
                       {sugg.map((item) => (
                         <button
                           key={`${item.kind}-${item.label}`}
                           type="button"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            setLocationQuery(item.label);
-                            setDebouncedQuery(item.label);
+                          onClick={() => {
+                            if (item.bhk && item.locality) {
+                              setBhk(item.bhk);
+                              setLocationQuery(item.locality);
+                              setDebouncedQuery(item.locality);
+                            } else if (item.bhk && !item.locality) {
+                              setBhk(item.bhk);
+                              setLocationQuery('');
+                              setDebouncedQuery('');
+                            } else {
+                              setLocationQuery(item.label);
+                              setDebouncedQuery(item.label);
+                            }
                             setShowLocSuggest(false);
+                            searchInputRef.current?.blur();
                           }}
-                          className="w-full px-3 py-2 text-left text-xs hover:bg-slate-50 flex items-center justify-between gap-2 border-b last:border-b-0 border-slate-100 cursor-pointer"
+                          className="w-full px-3 py-2.5 text-left text-xs hover:bg-slate-50 flex items-center justify-between gap-2 border-b last:border-b-0 border-slate-100 cursor-pointer"
                         >
                           <span className="font-semibold text-slate-800 truncate">{item.label}</span>
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0">

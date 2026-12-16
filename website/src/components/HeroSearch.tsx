@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Compass, Loader2, MapPin, Mic, MicOff, Search } from 'lucide-react';
+import { Loader2, MapPin, Mic, MicOff, Search, X } from 'lucide-react';
 import { useAdvisorVoice } from '@/hooks/useAdvisorVoice';
+import { fetchPublicLiveLocalities } from '@/lib/api';
 import { suggestLocalitiesAndProjects } from '@/lib/alwarLocalities';
 
 const SEARCH_TABS = [
@@ -27,6 +28,57 @@ export const HeroSearch: React.FC = () => {
   const [query, setQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
+  const [liveLocalities, setLiveLocalities] = useState<string[]>([]);
+  const [liveProjects, setLiveProjects] = useState<string[]>([]);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicLiveLocalities().then((data) => {
+      if (!active) return;
+      if (data.localities.length > 0) {
+        setLiveLocalities(data.localities.map((l) => l.name));
+      }
+      if (data.projects.length > 0) {
+        setLiveProjects(data.projects.map((p) => p.name));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Close suggestions cleanly on outside tap/click, Escape key, or browser Back
+  useEffect(() => {
+    if (!showSuggestions) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setShowSuggestions(false);
+        inputRef.current?.blur();
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowSuggestions(false);
+        inputRef.current?.blur();
+      }
+    };
+    const handlePopState = () => {
+      setShowSuggestions(false);
+      inputRef.current?.blur();
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [showSuggestions]);
 
   const triggerNavigation = (targetUrl: string) => {
     if (isSearching) return;
@@ -124,14 +176,14 @@ export const HeroSearch: React.FC = () => {
 
             {/* 48px Search Input + Primary Button */}
             <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2">
-              <div className="relative flex-1">
+              <div ref={searchBoxRef} className="relative flex-1">
                 <div className="h-12 flex items-center gap-2 px-3.5 rounded-xl border border-slate-200 bg-white focus-within:border-[#D7191F] focus-within:ring-2 focus-within:ring-[#D7191F]/15">
                   <MapPin className="w-4 h-4 text-[#D7191F] shrink-0" />
                   <input
+                    ref={inputRef}
                     type="text"
                     value={query}
                     onFocus={() => setShowSuggestions(true)}
-                    onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
                     onChange={(e) => {
                       setQuery(e.target.value);
                       setShowSuggestions(true);
@@ -143,6 +195,16 @@ export const HeroSearch: React.FC = () => {
                     }
                     className="w-full text-base text-slate-800 placeholder:text-slate-400 focus:outline-none"
                   />
+                  {query && (
+                    <button
+                      type="button"
+                      aria-label="Clear search"
+                      onClick={() => setQuery('')}
+                      className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={toggleVoiceInput}
@@ -160,28 +222,49 @@ export const HeroSearch: React.FC = () => {
                 </div>
 
                 {showSuggestions && (() => {
-                  const suggestions = suggestLocalitiesAndProjects(query, [
-                    'Shreeji Residency',
-                    'Aravalli Greens',
-                    'Royal Heritage Villa',
-                    'Ashiana Imperial',
-                    'Tapukara Heritage Enclave',
-                    'Alwar Trade Center',
-                  ]);
+                  const suggestions = suggestLocalitiesAndProjects(
+                    query,
+                    liveProjects,
+                    7,
+                    liveLocalities
+                  );
                   if (suggestions.length === 0) return null;
                   return (
-                    <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden text-left">
+                    <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-white rounded-xl border border-slate-200 shadow-2xl overflow-hidden text-left">
+                      <div className="flex items-center justify-between px-3.5 py-1.5 bg-slate-50 border-b border-slate-100">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                          Suggestions
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Close suggestions"
+                          onClick={() => {
+                            setShowSuggestions(false);
+                            inputRef.current?.blur();
+                          }}
+                          className="inline-flex items-center gap-0.5 text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                          <span>Close</span>
+                        </button>
+                      </div>
                       {suggestions.map((item) => (
                         <button
                           key={`${item.kind}-${item.label}`}
                           type="button"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
+                          onClick={() => {
                             setQuery(item.label);
                             setShowSuggestions(false);
-                            triggerSearchFor(item.label);
+                            if (item.bhk && item.locality && activeTab !== 'projects') {
+                              const base = activeTab === 'rent' ? '/rent' : activeTab === 'pg' ? '/pg' : '/buy';
+                              triggerNavigation(
+                                `${base}?search=${encodeURIComponent(item.locality)}&bhk=${item.bhk}`
+                              );
+                            } else {
+                              triggerSearchFor(item.label);
+                            }
                           }}
-                          className="w-full px-3.5 py-2 text-xs hover:bg-[#F7F7F8] flex items-center justify-between gap-2 text-slate-800 cursor-pointer"
+                          className="w-full px-3.5 py-2.5 text-xs hover:bg-[#F7F7F8] flex items-center justify-between gap-2 text-slate-800 border-b last:border-b-0 border-slate-100 cursor-pointer"
                         >
                           <span className="flex items-center gap-2 font-semibold truncate">
                             <MapPin className="w-3.5 h-3.5 text-[#D7191F] shrink-0" />
@@ -226,10 +309,10 @@ export const HeroSearch: React.FC = () => {
               </div>
             )}
 
-            {/* Popular Searches */}
+            {/* Popular Searches (from live colonies when loaded) */}
             <div className="mt-3 flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-hide whitespace-nowrap pb-0.5">
               <span className="shrink-0 text-xs font-semibold text-slate-700">Popular:</span>
-              {POPULAR_SEARCHES.map((loc) => (
+              {(liveLocalities.length > 0 ? liveLocalities.slice(0, 5) : POPULAR_SEARCHES).map((loc) => (
                 <button
                   key={loc}
                   type="button"

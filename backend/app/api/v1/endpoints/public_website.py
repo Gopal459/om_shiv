@@ -2751,3 +2751,76 @@ async def list_public_faqs(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]
             for r in rows
         ],
     }
+
+
+_NON_ALWAR_BLOCKLIST = {
+    "vaishali nagar",
+    "mansarovar",
+    "jagatpura",
+    "tonk road",
+    "c-scheme",
+    "malviya nagar jaipur",
+    "jaipur",
+}
+
+
+@router.get("/live-localities", status_code=status.HTTP_200_OK)
+async def list_public_live_localities(
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Return only Alwar localities and projects that currently have >= 1 live property."""
+    cache_key = "pub:live_localities"
+    cached = await cache_get_json(cache_key)
+    if cached is not None:
+        return cached
+
+    stmt = select(
+        TblProperty.sublocality_address,
+        TblProperty.location,
+        TblProperty.project_name,
+    ).where(
+        TblProperty.deleted_at.is_(None),
+        TblProperty.recyclebin_status == 0,
+        TblProperty.verified_status == 1,
+        TblProperty.is_active == 1,
+        TblProperty.sold_status == 0,
+    )
+    rows = (await db.execute(stmt)).all()
+
+    loc_counts: Dict[str, Dict[str, Any]] = {}
+    proj_counts: Dict[str, Dict[str, Any]] = {}
+
+    for subloc, loc, proj_name in rows:
+        loc_low = (loc or "").strip().lower()
+        if "jaipur" in loc_low:
+            continue
+
+        raw_col = (subloc or (loc or "").split(",")[0] or "").strip()
+        if raw_col:
+            col_low = raw_col.lower()
+            if col_low not in _NON_ALWAR_BLOCKLIST and "jaipur" not in col_low:
+                entry = loc_counts.setdefault(col_low, {"name": raw_col, "count": 0})
+                entry["count"] += 1
+
+        raw_proj = (proj_name or "").strip()
+        if raw_proj and raw_proj.lower() not in {"na", "n/a", "none", "-"}:
+            p_low = raw_proj.lower()
+            if p_low not in _NON_ALWAR_BLOCKLIST and "jaipur" not in p_low:
+                p_entry = proj_counts.setdefault(p_low, {"name": raw_proj, "count": 0})
+                p_entry["count"] += 1
+
+    localities = sorted(
+        loc_counts.values(),
+        key=lambda x: (-int(x["count"]), str(x["name"]).lower()),
+    )
+    projects = sorted(
+        proj_counts.values(),
+        key=lambda x: (-int(x["count"]), str(x["name"]).lower()),
+    )
+
+    payload = {
+        "localities": localities,
+        "projects": projects,
+    }
+    await cache_set_json(cache_key, payload, ttl_seconds=300)
+    return payload

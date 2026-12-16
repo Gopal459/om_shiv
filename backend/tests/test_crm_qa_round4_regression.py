@@ -901,3 +901,75 @@ async def test_go_live_requires_source_type_and_transaction_type(db_session: Asy
             assert r_pg_ok.status_code == 200
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_public_live_localities_excludes_jaipur_and_inactive(db_session: AsyncSession):
+    """GET /v1/public/live-localities returns only Alwar localities with >= 1 live listing."""
+    from app.models.properties import TblProperty
+    from app.core.redis_client import cache_delete_prefix
+
+    p_alwar = TblProperty(
+        propertyid_no="OP-2026-LOC1",
+        slug="scheme-3-flat-op-2026-loc1",
+        project_name="Alwar Greens",
+        sublocality_address="Scheme No. 3",
+        location="Scheme No. 3, Alwar",
+        property_type=2,
+        looking_type=1,
+        looking_subcat_type=1,
+        expected_price=3500000,
+        is_active=1,
+        verified_status=1,
+        sold_status=0,
+        recyclebin_status=0,
+    )
+    p_jaipur = TblProperty(
+        propertyid_no="OP-2026-LOC2",
+        slug="vaishali-nagar-flat-op-2026-loc2",
+        project_name="Jaipur Tower",
+        sublocality_address="Vaishali Nagar",
+        location="Vaishali Nagar, Jaipur",
+        property_type=2,
+        looking_type=1,
+        looking_subcat_type=1,
+        expected_price=4500000,
+        is_active=1,
+        verified_status=1,
+        sold_status=0,
+        recyclebin_status=0,
+    )
+    p_inactive = TblProperty(
+        propertyid_no="OP-2026-LOC3",
+        slug="kala-kuan-draft-op-2026-loc3",
+        project_name="Draft Colony",
+        sublocality_address="Kala Kuan",
+        location="Kala Kuan, Alwar",
+        property_type=2,
+        looking_type=1,
+        looking_subcat_type=1,
+        expected_price=2500000,
+        is_active=0,
+        verified_status=1,
+        sold_status=0,
+        recyclebin_status=0,
+    )
+    db_session.add_all([p_alwar, p_jaipur, p_inactive])
+    await db_session.commit()
+    await cache_delete_prefix("pub:")
+
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            res = await client.get("/v1/public/live-localities")
+            assert res.status_code == 200
+            data = res.json()
+            names = [item["name"] for item in data["localities"]]
+            assert "Scheme No. 3" in names
+            assert "Vaishali Nagar" not in names
+            assert "Kala Kuan" not in names
+    finally:
+        app.dependency_overrides.clear()

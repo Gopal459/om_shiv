@@ -757,3 +757,41 @@ export async function fetchPublicLocalityRates(
     return [];
   }
 }
+
+export interface LiveLocalityItem {
+  name: string;
+  count: number;
+}
+
+export interface LiveLocalitiesResponse {
+  localities: LiveLocalityItem[];
+  projects: LiveLocalityItem[];
+}
+
+let _liveLocalitiesCache: LiveLocalitiesResponse | null = null;
+let _liveLocalitiesPromise: Promise<LiveLocalitiesResponse> | null = null;
+
+export async function fetchPublicLiveLocalities(): Promise<LiveLocalitiesResponse> {
+  if (_liveLocalitiesCache) return _liveLocalitiesCache;
+  if (_liveLocalitiesPromise) return _liveLocalitiesPromise;
+  _liveLocalitiesPromise = fetch(`${API_BASE}/v1/public/live-localities`, {
+    cache: 'no-store',
+  })
+    .then(async (res) => {
+      if (!res.ok) return { localities: [], projects: [] };
+      const data = await res.json();
+      const parsed: LiveLocalitiesResponse = {
+        localities: Array.isArray(data?.localities) ? data.localities : [],
+        projects: Array.isArray(data?.projects) ? data.projects : [],
+      };
+      if (parsed.localities.length > 0 || parsed.projects.length > 0) {
+        _liveLocalitiesCache = parsed;
+      }
+      return parsed;
+    })
+    .catch(() => ({ localities: [], projects: [] }))
+    .finally(() => {
+      _liveLocalitiesPromise = null;
+    });
+  return _liveLocalitiesPromise;
+}
