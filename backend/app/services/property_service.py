@@ -524,13 +524,39 @@ async def update_tbl_property_status(
         return None
 
     status_dict = payload.model_dump(exclude_unset=True)
-    # Enforce 7-step verification before making property Live
-    if status_dict.get("is_active") == 1 and prop.verified_status != 1:
+    # Enforce 7-step verification + mandatory filter metadata before making property Live
+    if status_dict.get("is_active") == 1:
         from fastapi import HTTPException, status as http_status
-        raise HTTPException(
-            status_code=http_status.HTTP_400_BAD_REQUEST,
-            detail="Property must complete verification before it can be made Live.",
-        )
+        if prop.verified_status != 1:
+            raise HTTPException(
+                status_code=http_status.HTTP_400_BAD_REQUEST,
+                detail="Property must complete verification before it can be made Live.",
+            )
+        if prop.source_type not in (1, 2, 3):
+            raise HTTPException(
+                status_code=http_status.HTTP_400_BAD_REQUEST,
+                detail="Property must have 'Listed By' (Owner / Agent / Builder) set before going Live.",
+            )
+        if prop.property_type == 2 and prop.looking_subcat_type != 8 and prop.transaction_type not in (1, 2):
+            raise HTTPException(
+                status_code=http_status.HTTP_400_BAD_REQUEST,
+                detail="Sale property must have Transaction Type (Resale / New Property) set before going Live.",
+            )
+        if prop.property_type == 3:
+            from app.models.properties import TblPayingGuest
+            pg_row = (
+                await db.execute(select(TblPayingGuest).where(TblPayingGuest.property_id == prop.property_id))
+            ).scalar_one_or_none()
+            if (
+                not pg_row
+                or pg_row.gender not in (1, 2, 3)
+                or pg_row.room_type not in (1, 2, 3)
+                or pg_row.food_option not in (1, 2)
+            ):
+                raise HTTPException(
+                    status_code=http_status.HTTP_400_BAD_REQUEST,
+                    detail="PG listing must have Gender, Room Type, and Food Option set before going Live.",
+                )
 
     if "assigned_user_id" in status_dict:
         prop.assigned_user_id = status_dict["assigned_user_id"]

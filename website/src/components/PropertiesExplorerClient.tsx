@@ -330,6 +330,12 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
     if (txParam > 0) setTransactionType(txParam);
     const furnParam = sp.get('furnished');
     if (furnParam) setFurnishedType(furnParam);
+    const pgGenderParam = Number(sp.get('pg_gender'));
+    if (pgGenderParam > 0) setPgGender(pgGenderParam);
+    const pgRoomParam = Number(sp.get('pg_room'));
+    if (pgRoomParam > 0) setPgRoomType(pgRoomParam);
+    const pgFoodParam = Number(sp.get('pg_food'));
+    if (pgFoodParam > 0) setPgFoodOption(pgFoodParam);
     const sortParam = sp.get('sort');
     if (sortParam === 'newest' || sortParam === 'price_asc' || sortParam === 'price_desc' || sortParam === 'featured') {
       setSortBy(sortParam);
@@ -441,6 +447,9 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       if (sourceType) qs.set('source', String(sourceType));
       if (transactionType) qs.set('tx', String(transactionType));
       if (furnishedType) qs.set('furnished', furnishedType);
+      if (isPG && pgGender) qs.set('pg_gender', String(pgGender));
+      if (isPG && pgRoomType) qs.set('pg_room', String(pgRoomType));
+      if (isPG && pgFoodOption) qs.set('pg_food', String(pgFoodOption));
       if (featuredOnly) qs.set('featured', '1');
       if (debouncedQuery) qs.set('search', debouncedQuery);
       if (sortBy && sortBy !== 'featured') qs.set('sort', sortBy);
@@ -655,6 +664,30 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       key: 'featured',
       label: 'Featured Only',
       onRemove: () => setFeaturedOnly(false),
+    });
+  }
+  if (isPG && pgGender) {
+    const gLabel = PG_GENDER_OPTIONS.find((o) => o.id === pgGender)?.label || 'PG Gender';
+    activeChips.push({
+      key: 'pg_gender',
+      label: `PG: ${gLabel}`,
+      onRemove: () => setPgGender(undefined),
+    });
+  }
+  if (isPG && pgRoomType) {
+    const rLabel = PG_ROOM_OPTIONS.find((o) => o.id === pgRoomType)?.label || 'Room Type';
+    activeChips.push({
+      key: 'pg_room',
+      label: rLabel,
+      onRemove: () => setPgRoomType(undefined),
+    });
+  }
+  if (isPG && pgFoodOption) {
+    const fLabel = PG_FOOD_OPTIONS.find((o) => o.id === pgFoodOption)?.label || 'Food';
+    activeChips.push({
+      key: 'pg_food',
+      label: fLabel,
+      onRemove: () => setPgFoodOption(undefined),
     });
   }
 

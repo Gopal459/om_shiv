@@ -291,6 +291,8 @@ async def test_qa_round4_scorecard_security_and_role_fixes(db_session: AsyncSess
         looking_type=1,
         looking_subcat_type=1,
         expected_price=3500000,
+        source_type=2,
+        transaction_type=1,
         source_owner_name="Suresh Owner",
         source_owner_mobile="9876500000",
         verified_status=0,
@@ -813,3 +815,89 @@ async def test_my_properties_cors_allows_demo_and_prod_origins():
             )
             assert res.status_code == 200
             assert res.headers.get("access-control-allow-origin") == origin
+
+
+@pytest.mark.asyncio
+async def test_go_live_requires_source_type_and_transaction_type(db_session: AsyncSession):
+    await seed_departments_and_roles(db_session)
+    _, admin_tok = await _create_staff_with_role(
+        db_session, employee_id="EMP-LIVE-CHK", name="Admin Live", mobile="9000003001", role_code="SUPER_ADMIN"
+    )
+    prop = TblProperty(
+        propertyid_no="OP-2026-LIVE1",
+        slug="live-check-op-2026-live1",
+        project_name="Missing Filter Fields Flat",
+        property_type=2,
+        looking_type=1,
+        looking_subcat_type=1,
+        area="1100",
+        area_unit=1,
+        expected_price=4000000,
+        source_type=0,
+        transaction_type=0,
+        verified_status=1,
+        is_active=0,
+        sold_status=0,
+        recyclebin_status=0,
+    )
+    db_session.add(prop)
+    await db_session.commit()
+    await db_session.refresh(prop)
+
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            h = {"Authorization": f"Bearer {admin_tok}"}
+            # Blocked when source_type == 0
+            r1 = await client.patch(f"/v1/properties/tbl/{prop.property_id}/status", headers=h, json={"is_active": 1})
+            assert r1.status_code == 400
+            assert "Listed By" in r1.json()["detail"]
+
+            # Set source_type=2, still blocked when transaction_type == 0 on Sale
+            prop.source_type = 2
+            await db_session.commit()
+            r2 = await client.patch(f"/v1/properties/tbl/{prop.property_id}/status", headers=h, json={"is_active": 1})
+            assert r2.status_code == 400
+            assert "Transaction Type" in r2.json()["detail"]
+
+            # Set transaction_type=1 -> now allowed to go Live
+            prop.transaction_type = 1
+            await db_session.commit()
+            r3 = await client.patch(f"/v1/properties/tbl/{prop.property_id}/status", headers=h, json={"is_active": 1})
+            assert r3.status_code == 200
+
+            # PG go-live requires tbl_payingguest with gender, room_type, food_option
+            from app.models.properties import TblPayingGuest
+            pg_prop = TblProperty(
+                propertyid_no="OP-2026-PGLIV",
+                slug="pg-live-check-op-2026-pgliv",
+                project_name="PG Live Check",
+                property_type=3,
+                looking_type=1,
+                looking_subcat_type=1,
+                area="200",
+                area_unit=1,
+                expected_price=7000,
+                source_type=2,
+                verified_status=1,
+                is_active=0,
+                sold_status=0,
+                recyclebin_status=0,
+            )
+            db_session.add(pg_prop)
+            await db_session.commit()
+            await db_session.refresh(pg_prop)
+
+            r_pg_fail = await client.patch(f"/v1/properties/tbl/{pg_prop.property_id}/status", headers=h, json={"is_active": 1})
+            assert r_pg_fail.status_code == 400
+            assert "Food Option" in r_pg_fail.json()["detail"]
+
+            db_session.add(TblPayingGuest(property_id=pg_prop.property_id, pg_name="PG Live Check", gender=3, room_type=2, food_option=1))
+            await db_session.commit()
+            r_pg_ok = await client.patch(f"/v1/properties/tbl/{pg_prop.property_id}/status", headers=h, json={"is_active": 1})
+            assert r_pg_ok.status_code == 200
+    finally:
+        app.dependency_overrides.clear()
