@@ -39,16 +39,19 @@ export function MobileStickyBar() {
 
   if (inputFocused) return null;
 
-  const isListingDetail =
-    pathname.startsWith('/properties/') &&
-    !pathname.startsWith('/properties/commercial') &&
-    !pathname.startsWith('/properties/industrial') &&
-    !pathname.startsWith('/properties/plots-land') &&
-    !pathname.startsWith('/properties/shops-showrooms') &&
-    !pathname.startsWith('/properties/agricultural-land') &&
-    !pathname.startsWith('/properties/featured');
+  // Hide global sticky bar on property listing detail pages (have own sticky CTA)
+  // and on property results pages (have their own bottom Sort / Filter / Map bar).
+  const isPropertyExplorerOrDetail =
+    pathname === '/buy' ||
+    pathname.startsWith('/buy/') ||
+    pathname === '/rent' ||
+    pathname.startsWith('/rent/') ||
+    pathname === '/pg' ||
+    pathname.startsWith('/pg/') ||
+    pathname === '/properties' ||
+    pathname.startsWith('/properties/');
 
-  if (isListingDetail) {
+  if (isPropertyExplorerOrDetail) {
     return null;
   }
 

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowUpDown,
   Check,
   ChevronDown,
   List,
@@ -150,7 +151,27 @@ const PG_BUDGET_PRESETS = [
   { key: '20kp', label: '₹ 20,000+', min: 20000, max: undefined },
 ];
 
-type DropdownKey = 'ptype' | 'price' | 'bhk' | 'category' | 'more' | null;
+function formatCompactInr(val: number): string {
+  if (!Number.isFinite(val) || val <= 0) return '';
+  if (val >= 10000000) {
+    const cr = val / 10000000;
+    return `₹${Number.isInteger(cr) ? cr : cr.toFixed(2).replace(/\.?0+$/, '')} Cr`;
+  }
+  if (val >= 100000) {
+    const l = val / 100000;
+    return `₹${Number.isInteger(l) ? l : l.toFixed(1).replace(/\.0$/, '')} L`;
+  }
+  return `₹${val.toLocaleString('en-IN')}`;
+}
+
+const SORT_OPTIONS: { value: 'featured' | 'newest' | 'price_asc' | 'price_desc'; label: string }[] = [
+  { value: 'featured', label: 'Featured' },
+  { value: 'newest', label: 'Newest First' },
+  { value: 'price_asc', label: 'Price: Low to High' },
+  { value: 'price_desc', label: 'Price: High to Low' },
+];
+
+type DropdownKey = 'ptype' | 'price' | 'bhk' | 'category' | null;
 
 export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> = ({
   initialItems,
@@ -187,6 +208,10 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   const [sourceType, setSourceType] = useState<number | undefined>(undefined);
   const [bhk, setBhk] = useState<number | undefined>(undefined);
   const [budgetKey, setBudgetKey] = useState('all');
+  const [customMinPrice, setCustomMinPrice] = useState('');
+  const [customMaxPrice, setCustomMaxPrice] = useState('');
+  const [debouncedMinPrice, setDebouncedMinPrice] = useState('');
+  const [debouncedMaxPrice, setDebouncedMaxPrice] = useState('');
   const [featuredOnly, setFeaturedOnly] = useState<boolean>(Boolean(initialFeatured));
   const [sortBy, setSortBy] = useState<'featured' | 'newest' | 'price_asc' | 'price_desc'>(
     initialSort || 'featured'
@@ -194,9 +219,9 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
 
   const [openDropdown, setOpenDropdown] = useState<DropdownKey>(null);
   const [mobileView, setMobileView] = useState<'list' | 'map'>('list');
-  const [mobileFiltersExpanded, setMobileFiltersExpanded] = useState(false);
+  const [showFilterSheet, setShowFilterSheet] = useState(false);
+  const [showSortSheet, setShowSortSheet] = useState(false);
   const [hoveredPropertyId, setHoveredPropertyId] = useState<number | null>(null);
-  const [showAiPanel, setShowAiPanel] = useState(false);
   const [showMapView, setShowMapView] = useState(false);
 
   const [items, setItems] = useState<PublicProperty[]>(initialItems);
@@ -223,7 +248,11 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenDropdown(null);
+      if (e.key === 'Escape') {
+        setOpenDropdown(null);
+        setShowFilterSheet(false);
+        setShowSortSheet(false);
+      }
     };
     document.addEventListener('mousedown', onDocClick);
     document.addEventListener('keydown', onKey);
@@ -324,6 +353,19 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
     if (bhkParam > 0) setBhk(bhkParam);
     const budgetParam = sp.get('budget');
     if (budgetParam) setBudgetKey(budgetParam);
+    const minPriceParam = sp.get('min_price');
+    const maxPriceParam = sp.get('max_price');
+    if ((minPriceParam && Number(minPriceParam) > 0) || (maxPriceParam && Number(maxPriceParam) > 0)) {
+      setBudgetKey('custom');
+      if (minPriceParam && Number(minPriceParam) > 0) {
+        setCustomMinPrice(minPriceParam);
+        setDebouncedMinPrice(minPriceParam);
+      }
+      if (maxPriceParam && Number(maxPriceParam) > 0) {
+        setCustomMaxPrice(maxPriceParam);
+        setDebouncedMaxPrice(maxPriceParam);
+      }
+    }
     const srcParam = Number(sp.get('source'));
     if (srcParam > 0) setSourceType(srcParam);
     const txParam = Number(sp.get('tx'));
@@ -347,9 +389,21 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
     return () => clearTimeout(t);
   }, [locationQuery]);
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedMinPrice(customMinPrice.trim());
+      setDebouncedMaxPrice(customMaxPrice.trim());
+    }, 350);
+    return () => clearTimeout(t);
+  }, [customMinPrice, customMaxPrice]);
+
   const handlePropertyTypeSwitch = (nextType: number | undefined) => {
     setPropertyType(nextType);
     setBudgetKey('all');
+    setCustomMinPrice('');
+    setCustomMaxPrice('');
+    setDebouncedMinPrice('');
+    setDebouncedMaxPrice('');
     if (nextType === 3) {
       setLookingTypes([]);
       setSelectedSubcatKeys([]);
@@ -371,7 +425,9 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
 
   const buildQuery = useCallback(
     (offset: number) => {
-      const budget = budgetPresets.find((b) => b.key === budgetKey);
+      const budget = budgetKey === 'custom' ? undefined : budgetPresets.find((b) => b.key === budgetKey);
+      const parsedMin = budgetKey === 'custom' && Number(debouncedMinPrice) > 0 ? Number(debouncedMinPrice) : budget?.min;
+      const parsedMax = budgetKey === 'custom' && Number(debouncedMaxPrice) > 0 ? Number(debouncedMaxPrice) : budget?.max;
       const allSubcatOpts = Object.values(SUBCAT_BY_CATEGORY).flat();
       const subcatIds = Array.from(
         new Set(
@@ -392,8 +448,8 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
         pg_audience: isPG ? pgAudience : undefined,
         source_type: sourceType,
         bhk: showBhk ? bhk : undefined,
-        min_price: budget?.min,
-        max_price: budget?.max,
+        min_price: parsedMin,
+        max_price: parsedMax,
         city: city || undefined,
         featured: featuredOnly || undefined,
         sort: sortBy,
@@ -405,6 +461,8 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
     [
       budgetPresets,
       budgetKey,
+      debouncedMinPrice,
+      debouncedMaxPrice,
       propertyType,
       isPG,
       isBuy,
@@ -443,7 +501,12 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       else if (propertyType === 3) qs.set('type', 'pg');
       if (lookingTypes.length === 1) qs.set('category', String(lookingTypes[0]));
       if (bhk) qs.set('bhk', String(bhk));
-      if (budgetKey && budgetKey !== 'all') qs.set('budget', budgetKey);
+      if (budgetKey === 'custom') {
+        if (Number(debouncedMinPrice) > 0) qs.set('min_price', debouncedMinPrice);
+        if (Number(debouncedMaxPrice) > 0) qs.set('max_price', debouncedMaxPrice);
+      } else if (budgetKey && budgetKey !== 'all') {
+        qs.set('budget', budgetKey);
+      }
       if (sourceType) qs.set('source', String(sourceType));
       if (transactionType) qs.set('tx', String(transactionType));
       if (furnishedType) qs.set('furnished', furnishedType);
@@ -522,6 +585,10 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
     setSourceType(undefined);
     setBhk(undefined);
     setBudgetKey('all');
+    setCustomMinPrice('');
+    setCustomMaxPrice('');
+    setDebouncedMinPrice('');
+    setDebouncedMaxPrice('');
     setFeaturedOnly(false);
     setSortBy('featured');
     setOpenDropdown(null);
@@ -555,12 +622,25 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
     (featuredOnly ? 1 : 0) +
     (city && city !== 'Alwar' ? 1 : 0);
 
+  const hasCustomBudget =
+    budgetKey === 'custom' && (Number(debouncedMinPrice) > 0 || Number(debouncedMaxPrice) > 0);
+  const customPriceLabel = (() => {
+    const minN = Number(debouncedMinPrice);
+    const maxN = Number(debouncedMaxPrice);
+    if (minN > 0 && maxN > 0) return `${formatCompactInr(minN)} – ${formatCompactInr(maxN)}`;
+    if (minN > 0) return `Min ${formatCompactInr(minN)}`;
+    if (maxN > 0) return `Up to ${formatCompactInr(maxN)}`;
+    return 'Price';
+  })();
+
   const ptypeLabel =
     PROPERTY_TYPE_OPTIONS.find((o) => o.id === propertyType)?.label || 'Buy / Rent';
   const priceLabel =
-    budgetKey === 'all'
-      ? 'Price'
-      : budgetPresets.find((b) => b.key === budgetKey)?.label || 'Price';
+    budgetKey === 'custom'
+      ? customPriceLabel
+      : budgetKey === 'all'
+        ? 'Price'
+        : budgetPresets.find((b) => b.key === budgetKey)?.label || 'Price';
   const bhkLabel = bhk ? (bhk >= 4 ? '4+ BHK' : `${bhk} BHK`) : 'BHK';
   const catLabel =
     lookingTypes.length === 1
@@ -574,7 +654,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       lookingTypes.length > 0 ||
       selectedSubcatKeys.length > 0 ||
       bhk ||
-      budgetKey !== 'all' ||
+      (budgetKey !== 'all' && (budgetKey !== 'custom' || hasCustomBudget)) ||
       debouncedQuery ||
       extraFilterCount > 0
   );
@@ -615,11 +695,17 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       onRemove: () => setBhk(undefined),
     });
   }
-  if (budgetKey !== 'all') {
+  if (budgetKey !== 'all' && (budgetKey !== 'custom' || hasCustomBudget)) {
     activeChips.push({
       key: 'budget',
       label: priceLabel,
-      onRemove: () => setBudgetKey('all'),
+      onRemove: () => {
+        setBudgetKey('all');
+        setCustomMinPrice('');
+        setCustomMaxPrice('');
+        setDebouncedMinPrice('');
+        setDebouncedMaxPrice('');
+      },
     });
   }
   if (debouncedQuery) {
@@ -692,82 +778,14 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   }
 
   return (
-    <div className="w-full">
-      {/* ZILLOW-STYLE TOP STICKY FILTER BAR */}
+    <div className="w-full pb-16 lg:pb-0">
+      {/* TOP STICKY BAR: Mobile = clean Search + single AI button; Desktop = single-row filter bar */}
       <div
         ref={filterBarRef}
         className="sticky top-14 sm:top-20 z-30 bg-white border-b border-slate-200 shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
       >
-        <div className="max-w-[1600px] mx-auto px-3 sm:px-5 py-2 lg:py-2.5 flex flex-col gap-2">
-          {/* Mobile Compact Header Bar (1-row button to expand Search & Filters) */}
-          <div className="flex lg:hidden items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setMobileFiltersExpanded((v) => !v)}
-              className={`flex-1 inline-flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition ${
-                mobileFiltersExpanded || hasAnyFilter
-                  ? 'border-[#D7191F] bg-[#D7191F]/5 text-[#D7191F]'
-                  : 'border-slate-300 bg-white text-slate-800'
-              }`}
-            >
-              <span className="inline-flex items-center gap-1.5 truncate">
-                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">
-                  {mobileFiltersExpanded
-                    ? 'Hide Search & Filters'
-                    : debouncedQuery
-                      ? `Search: ${debouncedQuery}`
-                      : 'Search & Filters'}
-                </span>
-                {activeChips.length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-[#D7191F] text-white text-[10px] font-extrabold leading-none">
-                    {activeChips.length}
-                  </span>
-                )}
-              </span>
-              <ChevronDown
-                className={`w-3.5 h-3.5 shrink-0 transition-transform ${
-                  mobileFiltersExpanded ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowAdvisor((v) => !v)}
-              className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold cursor-pointer shrink-0 ${
-                showAdvisor ? 'bg-[#D7191F] text-white' : 'bg-[#D7191F]/10 text-[#D7191F]'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>AI</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMobileView((v) => (v === 'list' ? 'map' : 'list'))}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0 cursor-pointer"
-            >
-              {mobileView === 'list' ? (
-                <>
-                  <MapIcon className="w-3.5 h-3.5" />
-                  <span>Map</span>
-                </>
-              ) : (
-                <>
-                  <List className="w-3.5 h-3.5" />
-                  <span>List</span>
-                </>
-              )}
-            </button>
-          </div>
-
-          <div
-            className={`${
-              mobileFiltersExpanded ? 'flex' : 'hidden'
-            } lg:flex flex-col lg:flex-row lg:items-center gap-2.5`}
-          >
-          {/* Row 1: Search Input */}
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-5 py-2 lg:py-2.5 flex flex-col lg:flex-row lg:items-center gap-2.5">
+          {/* Search Input (Visible on both Mobile & Desktop; Mobile includes single compact AI button) */}
           <div className="flex items-center gap-2 lg:w-[340px] xl:w-[390px] shrink-0 relative">
             <div className="flex-1 relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -780,8 +798,8 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                   setLocationQuery(e.target.value);
                   setShowLocSuggest(true);
                 }}
-                placeholder="Address, locality, colony, or project..."
-                className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#D7191F] focus:ring-2 focus:ring-[#D7191F]/15"
+                placeholder="Locality, project, or BHK..."
+                className="w-full pl-9 pr-8 py-2.5 lg:py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#D7191F] focus:ring-2 focus:ring-[#D7191F]/15"
               />
               {locationQuery && (
                 <button
@@ -826,10 +844,23 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                   );
                 })()}
             </div>
+
+            {/* Single compact AI button on Mobile (no duplicate AI button anywhere else on mobile) */}
+            <button
+              type="button"
+              aria-label="Toggle AI Property Search"
+              onClick={() => setShowAdvisor((v) => !v)}
+              className={`lg:hidden inline-flex items-center justify-center gap-1 min-h-[42px] px-3 rounded-xl text-xs font-extrabold cursor-pointer shrink-0 transition ${
+                showAdvisor ? 'bg-[#D7191F] text-white' : 'bg-[#D7191F]/10 text-[#D7191F]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>AI</span>
+            </button>
           </div>
 
-          {/* Row 2 (Horizontal Scroll on Mobile, Single Row on Laptop): Top Filter Pills */}
-          <div className="flex items-center gap-2 overflow-x-auto lg:overflow-visible pb-0.5 lg:pb-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] flex-1">
+          {/* Desktop Single-Row Filter Bar (Mobile uses bottom Sort / Filter / Map bar + single Filter Sheet) */}
+          <div className="hidden lg:flex items-center gap-2 flex-1">
             {/* 1. Buy / Rent / PG */}
             <div className="relative shrink-0">
               <button
@@ -894,23 +925,60 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                 <ChevronDown className="w-3.5 h-3.5" />
               </button>
               {openDropdown === 'price' && (
-                <div className="fixed lg:absolute left-3 right-3 lg:left-0 lg:right-auto top-[148px] lg:top-full lg:mt-1.5 w-auto lg:w-56 bg-white rounded-2xl border border-slate-200 shadow-2xl p-2 z-50 space-y-1">
-                  {budgetPresets.map((b) => (
-                    <button
-                      key={b.key}
-                      type="button"
-                      onClick={() => {
-                        setBudgetKey(b.key);
-                        setOpenDropdown(null);
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer ${
-                        budgetKey === b.key ? 'bg-[#D7191F]/10 text-[#D7191F]' : 'hover:bg-slate-50 text-slate-700'
-                      }`}
-                    >
-                      <span>{b.label}</span>
-                      {budgetKey === b.key && <Check className="w-3.5 h-3.5" />}
-                    </button>
-                  ))}
+                <div className="absolute left-0 top-full mt-1.5 w-72 bg-white rounded-2xl border border-slate-200 shadow-2xl p-3 z-50 space-y-2">
+                  <div className="space-y-1">
+                    {budgetPresets.map((b) => (
+                      <button
+                        key={b.key}
+                        type="button"
+                        onClick={() => {
+                          setBudgetKey(b.key);
+                          setCustomMinPrice('');
+                          setCustomMaxPrice('');
+                          setDebouncedMinPrice('');
+                          setDebouncedMaxPrice('');
+                          setOpenDropdown(null);
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between cursor-pointer ${
+                          budgetKey === b.key ? 'bg-[#D7191F]/10 text-[#D7191F]' : 'hover:bg-slate-50 text-slate-700'
+                        }`}
+                      >
+                        <span>{b.label}</span>
+                        {budgetKey === b.key && <Check className="w-3.5 h-3.5" />}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="pt-2 border-t border-slate-100">
+                    <p className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mb-1.5">
+                      Custom Range (₹)
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="number"
+                        min={0}
+                        inputMode="numeric"
+                        placeholder={isBuy ? 'Min e.g. 2000000' : 'Min ₹'}
+                        value={customMinPrice}
+                        onChange={(e) => {
+                          setCustomMinPrice(e.target.value);
+                          setBudgetKey('custom');
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#D7191F]"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        inputMode="numeric"
+                        placeholder={isBuy ? 'Max e.g. 6000000' : 'Max ₹'}
+                        value={customMaxPrice}
+                        onChange={(e) => {
+                          setCustomMaxPrice(e.target.value);
+                          setBudgetKey('custom');
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#D7191F]"
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -1052,204 +1120,24 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
               </div>
             )}
 
-            {/* 5. More Filters */}
-            <div className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => setOpenDropdown((d) => (d === 'more' ? null : 'more'))}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition whitespace-nowrap ${
-                  extraFilterCount > 0
-                    ? 'border-[#D7191F] bg-[#D7191F]/5 text-[#D7191F]'
-                    : 'border-slate-300 bg-white text-slate-800 hover:border-slate-400'
-                }`}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>Filters{extraFilterCount > 0 ? ` (${extraFilterCount})` : ''}</span>
-              </button>
-              {openDropdown === 'more' && (
-                <div className="fixed lg:absolute left-3 right-3 lg:left-auto lg:right-0 top-[148px] lg:top-full lg:mt-1.5 w-auto lg:w-80 max-h-[70vh] overflow-y-auto bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 z-50 space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                    <span className="text-xs font-extrabold text-slate-900">More Filters</span>
-                    <button
-                      type="button"
-                      onClick={handleResetFilters}
-                      className="text-[11px] font-bold text-[#D7191F] hover:underline cursor-pointer"
-                    >
-                      Reset All
-                    </button>
-                  </div>
+            {/* 5. All Filters (opens Single Unified Filter Sheet) */}
+            <button
+              type="button"
+              onClick={() => {
+                setOpenDropdown(null);
+                setShowFilterSheet(true);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition whitespace-nowrap shrink-0 ${
+                extraFilterCount > 0 || activeChips.length > 0
+                  ? 'border-[#D7191F] bg-[#D7191F]/5 text-[#D7191F]'
+                  : 'border-slate-300 bg-white text-slate-800 hover:border-slate-400'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>All Filters{activeChips.length > 0 ? ` (${activeChips.length})` : ''}</span>
+            </button>
 
-                  {/* City */}
-                  <div>
-                    <label className="block text-[11px] font-extrabold text-slate-600 mb-1">
-                      City
-                    </label>
-                    <input
-                      type="text"
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      placeholder="Alwar"
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800"
-                    />
-                  </div>
-
-                  {/* Listed By */}
-                  <div>
-                    <p className="text-[11px] font-extrabold text-slate-600 mb-1.5">Listed By</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {LISTED_BY_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setSourceType(sourceType === opt.id ? undefined : opt.id)}
-                          className={`px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
-                            sourceType === opt.id
-                              ? 'border-[#D7191F] bg-[#D7191F] text-white'
-                              : 'border-slate-200 text-slate-700 hover:border-slate-400'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Sale Type */}
-                  {isBuy && (
-                    <div>
-                      <p className="text-[11px] font-extrabold text-slate-600 mb-1.5">Sale Type</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {SALE_TYPE_OPTIONS.map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() =>
-                              setTransactionType(transactionType === opt.id ? undefined : opt.id)
-                            }
-                            className={`px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
-                              transactionType === opt.id
-                                ? 'border-[#D7191F] bg-[#D7191F] text-white'
-                                : 'border-slate-200 text-slate-700 hover:border-slate-400'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Furnishing */}
-                  {isRent && (
-                    <div>
-                      <p className="text-[11px] font-extrabold text-slate-600 mb-1.5">Furnishing</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {FURNISHING_OPTIONS.map((f) => (
-                          <button
-                            key={f}
-                            type="button"
-                            onClick={() => setFurnishedType(furnishedType === f ? undefined : f)}
-                            className={`px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
-                              furnishedType === f
-                                ? 'border-[#D7191F] bg-[#D7191F] text-white'
-                                : 'border-slate-200 text-slate-700 hover:border-slate-400'
-                            }`}
-                          >
-                            {f}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* PG Options */}
-                  {isPG && (
-                    <div className="space-y-3">
-                      <div>
-                        <p className="text-[11px] font-extrabold text-slate-600 mb-1">Available For</p>
-                        <div className="flex gap-1.5">
-                          {PG_GENDER_OPTIONS.map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setPgGender(pgGender === opt.id ? undefined : opt.id)}
-                              className={`px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${
-                                pgGender === opt.id
-                                  ? 'border-[#D7191F] bg-[#D7191F] text-white'
-                                  : 'border-slate-200 text-slate-700'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-extrabold text-slate-600 mb-1">Room Type</p>
-                        <div className="flex gap-1.5">
-                          {PG_ROOM_OPTIONS.map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setPgRoomType(pgRoomType === opt.id ? undefined : opt.id)}
-                              className={`px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${
-                                pgRoomType === opt.id
-                                  ? 'border-[#D7191F] bg-[#D7191F] text-white'
-                                  : 'border-slate-200 text-slate-700'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-extrabold text-slate-600 mb-1">Food</p>
-                        <div className="flex gap-1.5">
-                          {PG_FOOD_OPTIONS.map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() =>
-                                setPgFoodOption(pgFoodOption === opt.id ? undefined : opt.id)
-                              }
-                              className={`px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${
-                                pgFoodOption === opt.id
-                                  ? 'border-[#D7191F] bg-[#D7191F] text-white'
-                                  : 'border-slate-200 text-slate-700'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Featured Toggle */}
-                  <label className="flex items-center justify-between pt-2 border-t border-slate-100 cursor-pointer">
-                    <span className="text-xs font-bold text-slate-800">Featured Properties Only</span>
-                    <input
-                      type="checkbox"
-                      checked={featuredOnly}
-                      onChange={(e) => setFeaturedOnly(e.target.checked)}
-                      className="w-4 h-4 accent-[#D7191F]"
-                    />
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={() => setOpenDropdown(null)}
-                    className="w-full py-2 rounded-xl bg-[#D7191F] text-white text-xs font-extrabold cursor-pointer"
-                  >
-                    Done ({total} results)
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* 6. AI Search Toggle */}
+            {/* 6. AI Search Toggle (Desktop) */}
             <button
               type="button"
               aria-label="Toggle AI Property Search"
@@ -1269,7 +1157,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
               type="button"
               aria-label="Open Map View"
               onClick={() => setShowMapView(true)}
-              className="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 hover:border-amber-400 hover:bg-slate-900 hover:text-amber-300 text-xs font-bold cursor-pointer transition shrink-0 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 hover:border-amber-400 hover:bg-slate-900 hover:text-amber-300 text-xs font-bold cursor-pointer transition shrink-0 whitespace-nowrap"
             >
               <MapIcon className="w-3.5 h-3.5 text-amber-500" />
               <span>Map View</span>
@@ -1286,7 +1174,6 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                 <span>Reset</span>
               </button>
             )}
-          </div>
           </div>
         </div>
       </div>
@@ -1334,8 +1221,8 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
               </p>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <label htmlFor="prop-sort" className="hidden sm:inline text-xs font-bold text-slate-500">
+            <div className="hidden lg:flex items-center gap-1.5 shrink-0">
+              <label htmlFor="prop-sort" className="text-xs font-bold text-slate-500">
                 Sort:
               </label>
               <select
@@ -1344,12 +1231,13 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
                 onChange={(e) =>
                   setSortBy(e.target.value as 'featured' | 'newest' | 'price_asc' | 'price_desc')
                 }
-                className="px-2 sm:px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] sm:text-xs font-bold text-slate-800 focus:outline-none focus:border-[#D7191F] cursor-pointer"
+                className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-[#D7191F] cursor-pointer"
               >
-                <option value="featured">Featured</option>
-                <option value="newest">Newest First</option>
-                <option value="price_asc">Price: Low to High</option>
-                <option value="price_desc">Price: High to Low</option>
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -1519,24 +1407,538 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
         </div>
       </div>
 
-      {/* Mobile Floating Map / List Toggle Pill */}
-      <button
-        type="button"
-        onClick={() => setMobileView((v) => (v === 'list' ? 'map' : 'list'))}
-        className="lg:hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-30 inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-slate-900 text-white text-xs font-extrabold shadow-2xl border border-white/20 cursor-pointer"
-      >
-        {mobileView === 'list' ? (
-          <>
-            <MapIcon className="w-4 h-4 text-amber-400" />
-            <span>Map View</span>
-          </>
-        ) : (
-          <>
-            <List className="w-4 h-4 text-emerald-400" />
-            <span>List View</span>
-          </>
-        )}
-      </button>
+      {/* MOBILE FIXED BOTTOM BAR: Sort | Filter | Map (replaces scattered bars & floating Map pill) */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_16px_rgba(15,23,42,0.08)]">
+        <div className="grid grid-cols-3 divide-x divide-slate-200">
+          <button
+            type="button"
+            onClick={() => setShowSortSheet(true)}
+            className={`min-h-[52px] inline-flex items-center justify-center gap-1.5 text-xs font-extrabold cursor-pointer transition ${
+              sortBy !== 'featured' ? 'text-[#D7191F]' : 'text-slate-800'
+            }`}
+          >
+            <ArrowUpDown className="w-4 h-4 shrink-0" />
+            <span>Sort</span>
+            {sortBy !== 'featured' && (
+              <span className="w-1.5 h-1.5 rounded-full bg-[#D7191F]" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowFilterSheet(true)}
+            className={`min-h-[52px] inline-flex items-center justify-center gap-1.5 text-xs font-extrabold cursor-pointer transition ${
+              activeChips.length > 0 ? 'text-[#D7191F]' : 'text-slate-800'
+            }`}
+          >
+            <SlidersHorizontal className="w-4 h-4 shrink-0" />
+            <span>Filter</span>
+            {activeChips.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-[#D7191F] text-white text-[10px] font-extrabold leading-none">
+                {activeChips.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileView((v) => (v === 'list' ? 'map' : 'list'))}
+            className={`min-h-[52px] inline-flex items-center justify-center gap-1.5 text-xs font-extrabold cursor-pointer transition ${
+              mobileView === 'map' ? 'bg-slate-900 text-white' : 'text-slate-800'
+            }`}
+          >
+            {mobileView === 'list' ? (
+              <>
+                <MapIcon className="w-4 h-4 shrink-0 text-[#D7191F]" />
+                <span>Map</span>
+              </>
+            ) : (
+              <>
+                <List className="w-4 h-4 shrink-0 text-emerald-400" />
+                <span>List</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* MOBILE SORT BOTTOM SHEET */}
+      {showSortSheet && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-end justify-center"
+          onClick={() => setShowSortSheet(false)}
+        >
+          <div
+            className="w-full max-w-lg bg-white rounded-t-3xl p-5 pb-7 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="text-base font-extrabold text-slate-900">Sort Properties</h2>
+              <button
+                type="button"
+                aria-label="Close sort sheet"
+                onClick={() => setShowSortSheet(false)}
+                className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              {SORT_OPTIONS.map((opt) => {
+                const active = sortBy === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      setSortBy(opt.value);
+                      setShowSortSheet(false);
+                    }}
+                    className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-bold flex items-center justify-between cursor-pointer transition ${
+                      active
+                        ? 'bg-[#D7191F]/10 text-[#D7191F]'
+                        : 'text-slate-800 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {active && <Check className="w-4 h-4" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SINGLE UNIFIED FILTER SHEET (Mobile Bottom Sheet + Desktop Modal) */}
+      {showFilterSheet && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-end lg:items-center justify-center"
+          onClick={() => setShowFilterSheet(false)}
+        >
+          <div
+            className="w-full lg:max-w-xl bg-white rounded-t-3xl lg:rounded-2xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Sheet Header */}
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 shrink-0">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900">Filters</h2>
+                <p className="text-[11px] font-semibold text-slate-500">
+                  {total} matching {total === 1 ? 'property' : 'properties'}
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                {hasAnyFilter && (
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="text-xs font-extrabold text-[#D7191F] hover:underline cursor-pointer"
+                  >
+                    Reset All
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Close filters"
+                  onClick={() => setShowFilterSheet(false)}
+                  className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Scrollable Filter Sections */}
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+              {/* 1. Purpose */}
+              <div>
+                <p className="text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
+                  Looking To
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handlePropertyTypeSwitch(undefined)}
+                    className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
+                      propertyType === undefined
+                        ? 'border-[#D7191F] bg-[#D7191F] text-white'
+                        : 'border-slate-200 text-slate-700 hover:border-slate-400'
+                    }`}
+                  >
+                    All
+                  </button>
+                  {PROPERTY_TYPE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handlePropertyTypeSwitch(opt.id)}
+                      className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
+                        propertyType === opt.id
+                          ? 'border-[#D7191F] bg-[#D7191F] text-white'
+                          : 'border-slate-200 text-slate-700 hover:border-slate-400'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 2. Budget / Price (Presets + Custom Min/Max) */}
+              <div>
+                <p className="text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
+                  Budget / Price
+                </p>
+                <div className="flex flex-wrap gap-1.5 mb-3">
+                  {budgetPresets.map((b) => (
+                    <button
+                      key={b.key}
+                      type="button"
+                      onClick={() => {
+                        setBudgetKey(b.key);
+                        setCustomMinPrice('');
+                        setCustomMaxPrice('');
+                        setDebouncedMinPrice('');
+                        setDebouncedMaxPrice('');
+                      }}
+                      className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                        budgetKey === b.key
+                          ? 'border-[#D7191F] bg-[#D7191F] text-white'
+                          : 'border-slate-200 text-slate-700 hover:border-slate-400'
+                      }`}
+                    >
+                      {b.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                      Min Price (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      placeholder={isBuy ? 'e.g. 2000000' : 'e.g. 5000'}
+                      value={customMinPrice}
+                      onChange={(e) => {
+                        setCustomMinPrice(e.target.value);
+                        setBudgetKey('custom');
+                      }}
+                      className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#D7191F]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                      Max Price (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      placeholder={isBuy ? 'e.g. 6000000' : 'e.g. 25000'}
+                      value={customMaxPrice}
+                      onChange={(e) => {
+                        setCustomMaxPrice(e.target.value);
+                        setBudgetKey('custom');
+                      }}
+                      className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#D7191F]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. Property Category & Subtype */}
+              {!isPG && (
+                <div>
+                  <p className="text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
+                    Property Type
+                  </p>
+                  <div className="space-y-2">
+                    {LOOKING_TYPE_OPTIONS.map((lt) => {
+                      const checked = lookingTypes.includes(lt.id);
+                      const subOpts = SUBCAT_BY_CATEGORY[lt.id] || [];
+                      return (
+                        <div key={lt.id} className="space-y-1.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleLookingType(lt.id)}
+                            className={`w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left cursor-pointer ${
+                              checked
+                                ? 'border-[#D7191F] bg-[#D7191F]/5 text-[#D7191F]'
+                                : 'border-slate-200 text-slate-800 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span
+                              className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                                checked
+                                  ? 'bg-[#D7191F] border-[#D7191F] text-white'
+                                  : 'border-slate-300 bg-white'
+                              }`}
+                            >
+                              {checked && <Check className="w-3 h-3" />}
+                            </span>
+                            <span className="text-xs font-bold">{lt.label}</span>
+                          </button>
+                          {checked && subOpts.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pl-4">
+                              {subOpts.map((sub) => {
+                                const subChecked = selectedSubcatKeys.includes(sub.key);
+                                return (
+                                  <button
+                                    key={sub.key}
+                                    type="button"
+                                    onClick={() => toggleSubcatKey(sub.key)}
+                                    className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                                      subChecked
+                                        ? 'border-[#D7191F] bg-[#D7191F] text-white'
+                                        : 'border-slate-200 bg-white text-slate-700'
+                                    }`}
+                                  >
+                                    {sub.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 4. Bedrooms (BHK) */}
+              {showBhk && (
+                <div>
+                  <p className="text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
+                    Bedrooms (BHK)
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setBhk(undefined)}
+                      className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                        bhk === undefined
+                          ? 'border-[#D7191F] bg-[#D7191F] text-white'
+                          : 'border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      Any
+                    </button>
+                    {BHK_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setBhk(bhk === opt.id ? undefined : opt.id)}
+                        className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                          bhk === opt.id
+                            ? 'border-[#D7191F] bg-[#D7191F] text-white'
+                            : 'border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 5. PG Options */}
+              {isPG && (
+                <div className="space-y-4">
+                  <div>
+                    <p className="text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
+                      Available For
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PG_GENDER_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setPgGender(pgGender === opt.id ? undefined : opt.id)}
+                          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                            pgGender === opt.id
+                              ? 'border-[#D7191F] bg-[#D7191F] text-white'
+                              : 'border-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
+                      Room Type
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PG_ROOM_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setPgRoomType(pgRoomType === opt.id ? undefined : opt.id)}
+                          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                            pgRoomType === opt.id
+                              ? 'border-[#D7191F] bg-[#D7191F] text-white'
+                              : 'border-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
+                      Food
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PG_FOOD_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            setPgFoodOption(pgFoodOption === opt.id ? undefined : opt.id)
+                          }
+                          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                            pgFoodOption === opt.id
+                              ? 'border-[#D7191F] bg-[#D7191F] text-white'
+                              : 'border-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 6. Listed By */}
+              <div>
+                <p className="text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
+                  Listed By
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {LISTED_BY_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setSourceType(sourceType === opt.id ? undefined : opt.id)}
+                      className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                        sourceType === opt.id
+                          ? 'border-[#D7191F] bg-[#D7191F] text-white'
+                          : 'border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 7. Sale Type */}
+              {isBuy && (
+                <div>
+                  <p className="text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
+                    Sale Type
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SALE_TYPE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          setTransactionType(transactionType === opt.id ? undefined : opt.id)
+                        }
+                        className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                          transactionType === opt.id
+                            ? 'border-[#D7191F] bg-[#D7191F] text-white'
+                            : 'border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 8. Furnishing */}
+              {isRent && (
+                <div>
+                  <p className="text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2">
+                    Furnishing
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {FURNISHING_OPTIONS.map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setFurnishedType(furnishedType === f ? undefined : f)}
+                        className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                          furnishedType === f
+                            ? 'border-[#D7191F] bg-[#D7191F] text-white'
+                            : 'border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 9. City & Featured */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-1.5">
+                    City
+                  </label>
+                  <input
+                    type="text"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="Alwar"
+                    className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:border-[#D7191F]"
+                  />
+                </div>
+                <label className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-slate-200 cursor-pointer self-end min-h-[42px]">
+                  <span className="text-xs font-bold text-slate-800">Featured Only</span>
+                  <input
+                    type="checkbox"
+                    checked={featuredOnly}
+                    onChange={(e) => setFeaturedOnly(e.target.checked)}
+                    className="w-4 h-4 accent-[#D7191F]"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Sticky Sheet Footer */}
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-white flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="min-h-[46px] px-5 rounded-xl border border-slate-300 text-xs font-extrabold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowFilterSheet(false)}
+                className="flex-1 min-h-[46px] rounded-xl bg-[#D7191F] hover:bg-[#b8141a] text-white text-sm font-extrabold cursor-pointer transition"
+              >
+                Show {total} {total === 1 ? 'property' : 'properties'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <PropertyMapViewModal
         isOpen={showMapView}
         onClose={() => setShowMapView(false)}
