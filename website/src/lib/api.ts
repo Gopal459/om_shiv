@@ -688,15 +688,20 @@ export async function submitWebsiteInquiry(payload: {
   return res.json();
 }
 
-export async function submitFeedback(payload: {
-  rating: string;
-  email: string;
-  mobile: string;
-  message: string;
-}): Promise<{ status: string; feedback_id: number; mobile: string; message: string; dev_otp?: string }> {
+export async function submitFeedback(
+  payload: {
+    rating: string;
+    email?: string;
+    mobile?: string;
+    message: string;
+  },
+  token?: string | null
+): Promise<{ status: string; verified?: boolean; feedback_id: number; mobile: string; message: string; dev_otp?: string }> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`${API_BASE}/v1/feedback/submit`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(await parseApiError(res, 'Unable to submit feedback right now.'));

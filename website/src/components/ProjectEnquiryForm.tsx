@@ -21,8 +21,10 @@ export const ProjectEnquiryForm: React.FC<{
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [mobileError, setMobileError] = useState<string | null>(null);
   const [termsError, setTermsError] = useState<string | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const mobileInputRef = useRef<HTMLInputElement | null>(null);
   const termsContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -46,8 +48,16 @@ export const ProjectEnquiryForm: React.FC<{
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setNameError(null);
     setMobileError(null);
     setTermsError(null);
+
+    if (!name.trim()) {
+      setNameError('Please enter your name.');
+      nameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      nameInputRef.current?.focus();
+      return;
+    }
 
     const digits = mobile.replace(/\D/g, '').slice(0, 10);
     if (!/^[6-9]\d{9}$/.test(digits)) {
@@ -125,15 +135,30 @@ export const ProjectEnquiryForm: React.FC<{
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Enter Your Name *"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/20 focus:border-[#D7191F]"
-          />
+        <form onSubmit={handleSubmit} noValidate className="space-y-3">
+          <div>
+            <input
+              ref={nameInputRef}
+              type="text"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (nameError) setNameError(null);
+              }}
+              placeholder="Enter Your Name *"
+              aria-invalid={Boolean(nameError)}
+              className={`w-full px-3.5 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 ${
+                nameError
+                  ? 'border-[#D7191F] bg-red-50/40 focus:ring-[#D7191F]/30'
+                  : 'border-slate-200 focus:ring-[#D7191F]/20 focus:border-[#D7191F]'
+              }`}
+            />
+            {nameError && (
+              <p role="alert" className="mt-1.5 text-xs font-semibold text-[#D7191F]">
+                {nameError}
+              </p>
+            )}
+          </div>
           <input
             type="email"
             value={email}

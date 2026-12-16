@@ -30,7 +30,6 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
       <label className={`flex items-start gap-2 ${textSize} text-slate-600 cursor-pointer select-none`}>
         <input
           type="checkbox"
-          required
           checked={termsAccepted}
           onChange={(e) => onTermsChange(e.target.checked)}
           className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#D7191F] focus:ring-[#D7191F] shrink-0"

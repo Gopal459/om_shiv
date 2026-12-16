@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Car,
   CheckCircle2,
@@ -33,8 +33,14 @@ export const FloatingCallbackWidget: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [mobileError, setMobileError] = useState<string | null>(null);
+  const [termsError, setTermsError] = useState<string | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const mobileInputRef = useRef<HTMLInputElement | null>(null);
+  const termsContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -48,17 +54,29 @@ export const FloatingCallbackWidget: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanMobile = mobile.replace(/\D/g, '');
+    setErrorMsg(null);
+    setNameError(null);
+    setMobileError(null);
+    setTermsError(null);
+
     if (!name.trim()) {
-      setErrorMsg('Please enter your full name.');
+      setNameError('Please enter your full name.');
+      nameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      nameInputRef.current?.focus();
       return;
     }
-    if (cleanMobile.length < 10) {
-      setErrorMsg('Please enter a valid 10-digit mobile number.');
+    let cleanMobile = mobile.replace(/\D/g, '');
+    if (cleanMobile.startsWith('0') && cleanMobile.length === 11) cleanMobile = cleanMobile.slice(1);
+    if (cleanMobile.startsWith('91') && cleanMobile.length === 12) cleanMobile = cleanMobile.slice(2);
+    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
+      setMobileError('Please enter a valid 10-digit Indian mobile number starting with 6–9.');
+      mobileInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      mobileInputRef.current?.focus();
       return;
     }
     if (!termsAccepted) {
-      setErrorMsg('Please agree to the Terms of Use and Privacy Policy.');
+      setTermsError('Please agree to the Terms of Use and Privacy Policy to continue.');
+      termsContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
@@ -154,29 +172,61 @@ export const FloatingCallbackWidget: React.FC = () => {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-3">
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Full Name"
-                className="w-full px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/20 focus:border-[#D7191F]"
-              />
-
-              <div className="flex items-stretch border border-slate-200 rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-[#D7191F]/20 focus-within:border-[#D7191F]">
-                <span className="px-3 bg-slate-50 border-r border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 shrink-0">
-                  <span aria-hidden="true">🇮🇳</span>
-                  <span>+91</span>
-                </span>
+            <form onSubmit={handleSubmit} noValidate className="space-y-3">
+              <div>
                 <input
-                  type="tel"
-                  required
-                  value={mobile}
-                  onChange={(e) => setMobile(e.target.value)}
-                  placeholder="Enter Mobile Number"
-                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                  ref={nameInputRef}
+                  type="text"
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (nameError) setNameError(null);
+                  }}
+                  placeholder="Full Name"
+                  aria-invalid={Boolean(nameError)}
+                  className={`w-full px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 border rounded-xl focus:outline-none focus:ring-2 ${
+                    nameError
+                      ? 'border-[#D7191F] bg-red-50/40 focus:ring-[#D7191F]/30'
+                      : 'border-slate-200 focus:ring-[#D7191F]/20 focus:border-[#D7191F]'
+                  }`}
                 />
+                {nameError && (
+                  <p role="alert" className="mt-1 text-xs font-semibold text-[#D7191F]">
+                    {nameError}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <div
+                  className={`flex items-stretch border rounded-xl overflow-hidden focus-within:ring-2 ${
+                    mobileError
+                      ? 'border-[#D7191F] bg-red-50/40 focus-within:ring-[#D7191F]/30'
+                      : 'border-slate-200 focus-within:ring-[#D7191F]/20 focus-within:border-[#D7191F]'
+                  }`}
+                >
+                  <span className="px-3 bg-slate-50 border-r border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 shrink-0">
+                    <span aria-hidden="true">🇮🇳</span>
+                    <span>+91</span>
+                  </span>
+                  <input
+                    ref={mobileInputRef}
+                    type="tel"
+                    value={mobile}
+                    onChange={(e) => {
+                      setMobile(e.target.value);
+                      if (mobileError) setMobileError(null);
+                    }}
+                    placeholder="Enter Mobile Number"
+                    aria-invalid={Boolean(mobileError)}
+                    className="w-full px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none bg-transparent"
+                  />
+                </div>
+                {mobileError && (
+                  <p role="alert" className="mt-1 text-xs font-semibold text-[#D7191F]">
+                    {mobileError}
+                  </p>
+                )}
               </div>
 
               <div className="relative">
@@ -213,13 +263,23 @@ export const FloatingCallbackWidget: React.FC = () => {
                 </div>
               </div>
 
-              <ConsentCheckboxes
-                termsAccepted={termsAccepted}
-                onTermsChange={setTermsAccepted}
-                marketingConsent={marketingConsent}
-                onMarketingChange={setMarketingConsent}
-                compact
-              />
+              <div ref={termsContainerRef}>
+                <ConsentCheckboxes
+                  termsAccepted={termsAccepted}
+                  onTermsChange={(checked) => {
+                    setTermsAccepted(checked);
+                    if (checked && termsError) setTermsError(null);
+                  }}
+                  marketingConsent={marketingConsent}
+                  onMarketingChange={setMarketingConsent}
+                  compact
+                />
+                {termsError && (
+                  <p role="alert" className="mt-1 text-xs font-semibold text-[#D7191F]">
+                    {termsError}
+                  </p>
+                )}
+              </div>
 
               <button
                 type="submit"

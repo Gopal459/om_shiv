@@ -949,6 +949,20 @@ async def import_bulk_leads(
     }
 
 
+def _normalize_lead_type(raw: Optional[str]) -> str:
+    """Normalize BUY/BUYER, RENT/RENTAL/TENANT, PG/CO-LIVING, SELL/SELLER/OWNER consistently."""
+    val = (raw or "BUY").strip().upper()
+    if val in ("BUY", "BUYER", "PURCHASE", "SALE"):
+        return "BUY"
+    if val in ("RENT", "RENTAL", "TENANT"):
+        return "RENT"
+    if val in ("PG", "CO-LIVING", "COLIVING", "PAYING GUEST"):
+        return "PG"
+    if val in ("SELL", "SELLER", "OWNER"):
+        return "SELL"
+    return val or "BUY"
+
+
 @router.get(
     "/kanban",
     status_code=status.HTTP_200_OK,
@@ -960,11 +974,9 @@ async def get_kanban_board(
     actor: Employee = Depends(require_permission("leads")),
 ) -> Dict[str, List[Dict[str, Any]]]:
     view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id, restricted = await _get_actor_scope(db, actor)
+    target_type = _normalize_lead_type(type) if (type and type.strip().lower() not in ("all", "")) else None
 
     stmt = select(TblLead).where(TblLead.deleted_at.is_(None))
-    if type and type.lower() != "all":
-        stmt = stmt.where(TblLead.lead_table_name.ilike(f"%{type}%"))
-
     res = await db.execute(stmt.order_by(TblLead.leads_id.desc()))
     all_leads = res.scalars().all()
 
@@ -1037,7 +1049,9 @@ async def get_kanban_board(
         ml = modern_map.get(uid)
         if not _is_lead_visible(ml, l, actor, view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id):
             continue
-        lead_type_upper = (l.lead_table_name or (ml.lead_type if ml else "BUY") or "BUY").upper()
+        lead_type_upper = _normalize_lead_type(l.lead_table_name or (ml.lead_type if ml else None))
+        if target_type and lead_type_upper != target_type:
+            continue
         prop_title = (
             prop_by_id.get(l.property_id)
             or (prop_by_code.get(l.property_idno) if l.property_idno else None)
@@ -1123,18 +1137,6 @@ async def get_kanban_board(
     )
     if unique_ids:
         modern_only_stmt = modern_only_stmt.where(Lead.lead_id.notin_(unique_ids))
-    if type and type.lower() != "all":
-        t_low = type.strip().lower()
-        if t_low == "rent":
-            modern_only_stmt = modern_only_stmt.where(
-                func.upper(Lead.lead_type).in_(["RENT", "TENANT"])
-            )
-        elif t_low == "sell":
-            modern_only_stmt = modern_only_stmt.where(
-                func.upper(Lead.lead_type).in_(["SELL", "SELLER", "OWNER"])
-            )
-        else:
-            modern_only_stmt = modern_only_stmt.where(Lead.lead_type.ilike(f"%{type}%"))
 
     modern_only_leads = (await db.execute(modern_only_stmt)).scalars().all()
     if modern_only_leads:
@@ -1176,13 +1178,13 @@ async def get_kanban_board(
         for ml in modern_only_leads:
             if not _is_lead_visible(ml, None, actor, view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id):
                 continue
+            lead_type_upper = _normalize_lead_type(ml.lead_type)
+            if target_type and lead_type_upper != target_type:
+                continue
             ml.activities.sort(key=lambda a: (a.created_at, a.id or 0), reverse=True)
             col_key, status_lbl, lstatus_num, stage_num = stage_to_col.get(
                 (ml.stage or "NEW").upper(), ("new", "New", 0, 1)
             )
-            raw_lt = (ml.lead_type or "BUY").upper()
-            lt_norm_map = {"BUYER": "BUY", "TENANT": "RENT", "SELLER": "SELL", "OWNER": "SELL"}
-            lead_type_upper = lt_norm_map.get(raw_lt, raw_lt)
             prop_title = prop_by_code.get(ml.related_listing_id) if ml.related_listing_id else None
             latest_outcome = ml.activities[0].outcome if (ml.activities and ml.activities[0].outcome) else None
             assigned_to_name = emp_map.get(ml.assigned_to, ml.assigned_to) if ml.assigned_to else "Propira Central Desk"
@@ -1817,8 +1819,8 @@ async def _build_customer_groups(
         modern = modern_map.get(tbl.lead_unique_id or "")
         if actor is not None and not _is_lead_visible(modern, tbl, actor, view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id):
             continue
-        lead_type = (tbl.lead_table_name or (modern.lead_type if modern else "BUY") or "BUY").upper()
-        if type_norm not in ("all", "") and lead_type.lower() != type_norm:
+        lead_type = _normalize_lead_type(tbl.lead_table_name or (modern.lead_type if modern else None))
+        if type_norm not in ("all", "") and lead_type != _normalize_lead_type(type_norm):
             continue
         if source_norm not in ("all", "lead"):
             continue
@@ -1868,8 +1870,8 @@ async def _build_customer_groups(
             continue
         if actor is not None and not _is_lead_visible(modern, None, actor, view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id):
             continue
-        lead_type = (modern.lead_type or "BUY").upper()
-        if type_norm not in ("all", "") and lead_type.lower() != type_norm:
+        lead_type = _normalize_lead_type(modern.lead_type)
+        if type_norm not in ("all", "") and lead_type != _normalize_lead_type(type_norm):
             continue
         if source_norm not in ("all", "lead"):
             continue

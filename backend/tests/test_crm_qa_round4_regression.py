@@ -973,3 +973,146 @@ async def test_public_live_localities_excludes_jaipur_and_inactive(db_session: A
             assert "Kala Kuan" not in names
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_feedback_logged_in_user_skips_otp_r2_018(db_session: AsyncSession):
+    """R2-018: Logged-in website user submits feedback with Bearer token -> auto-verified without OTP."""
+    import base64, hashlib, hmac, json
+    from datetime import datetime, timezone, timedelta
+    from app.core.config import settings
+    from app.models.feedback import TblFeedback
+
+    payload_dict = {
+        "uid": "u-test-1",
+        "mobile": "9876543210",
+        "email": "user@example.com",
+        "exp": int((datetime.now(timezone.utc) + timedelta(hours=2)).timestamp()),
+    }
+    raw = json.dumps(payload_dict, separators=(",", ":")).encode("utf-8")
+    b64 = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    sig = hmac.new(settings.SECRET_KEY.encode("utf-8"), b64.encode("ascii"), hashlib.sha256).hexdigest()
+    web_token = f"am_usr_{b64}.{sig}"
+
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            # Logged-in user skips mobile/email/OTP
+            r_auth = await client.post(
+                "/v1/feedback/submit",
+                headers={"Authorization": f"Bearer {web_token}"},
+                json={"rating": "Good", "message": "Great Alwar listings!"},
+            )
+            assert r_auth.status_code == 200
+            body = r_auth.json()
+            assert body["status"] == "verified"
+            assert body["verified"] is True
+            assert body["mobile"] == "9876543210"
+
+            row = (
+                await db_session.execute(select(TblFeedback).where(TblFeedback.mobile == "9876543210"))
+            ).scalar_one()
+            assert row.verify == 1
+
+            # Guest still goes through OTP flow
+            r_guest = await client.post(
+                "/v1/feedback/submit",
+                json={
+                    "rating": "Awesome",
+                    "mobile": "9123456789",
+                    "email": "guest@example.com",
+                    "message": "Nice site",
+                },
+            )
+            assert r_guest.status_code == 200
+            assert r_guest.json()["status"] == "otp_sent"
+            assert r_guest.json()["verified"] is False
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_rent_callback_creates_rent_lead_and_matches_kanban_counter(db_session: AsyncSession):
+    """Website rent property enquiry creates/links a RENT lead and Rent tab counter == Rent list."""
+    from app.models.properties import TblProperty
+    from app.models.leads import Lead, TblLead
+
+    await seed_departments_and_roles(db_session)
+    _, admin_tok = await _create_staff_with_role(
+        db_session, employee_id="EMP-RENT-CHK", name="Admin Rent", mobile="9000003099", role_code="SUPER_ADMIN"
+    )
+
+    rent_prop = TblProperty(
+        propertyid_no="AM-SEED-012",
+        slug="rent-house-am-seed-012",
+        project_name="2 BHK House Scheme 8",
+        sublocality_address="Scheme No. 8",
+        location="Scheme No. 8, Alwar",
+        property_type=1,  # 1 = Rent
+        looking_type=1,
+        looking_subcat_type=2,
+        expected_price=12000,
+        is_active=1,
+        verified_status=1,
+        sold_status=0,
+        recyclebin_status=0,
+    )
+    db_session.add(rent_prop)
+    await db_session.flush()
+
+    # Also seed a legacy TblLead with lead_table_name=None + Lead(lead_type="TENANT")
+    legacy_lead = Lead(
+        lead_id="OB-2026-RENT99",
+        full_name="Legacy Tenant",
+        mobile="+915000099901",
+        lead_type="TENANT",
+        source="Website",
+        stage="NEW",
+    )
+    legacy_tbl = TblLead(
+        lead_unique_id="OB-2026-RENT99",
+        contact_name="Legacy Tenant",
+        mobile="+915000099901",
+        lead_table_name="TENANT",
+        lead_status=0,
+        stage=1,
+        lead_open=1,
+    )
+    db_session.add_all([legacy_lead, legacy_tbl])
+    await db_session.commit()
+
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            cb_res = await client.post(
+                "/v1/intake/callback",
+                json={
+                    "name": "TEST R8 Tenant",
+                    "mobile_number": "5000088812",
+                    "property_id": rent_prop.property_id,
+                    "property_code": "AM-SEED-012",
+                    "message": "Interested in renting 2 BHK House",
+                },
+            )
+            assert cb_res.status_code in (200, 201), cb_res.text
+
+            h = {"Authorization": f"Bearer {admin_tok}"}
+            all_board = (await client.get("/v1/leads/kanban", headers=h)).json()
+            rent_board = (await client.get("/v1/leads/kanban?type=rent", headers=h)).json()
+
+            all_cards = [c for col in all_board.values() for c in col]
+            rent_cards_from_all = [c for c in all_cards if c.get("lead_type") == "RENT"]
+            rent_cards_filtered = [c for col in rent_board.values() for c in col]
+
+            assert len(rent_cards_from_all) == len(rent_cards_filtered) == 2
+            names = {c["contact_name"] for c in rent_cards_filtered}
+            assert "TEST R8 Tenant" in names
+            assert "Legacy Tenant" in names
+    finally:
+        app.dependency_overrides.clear()

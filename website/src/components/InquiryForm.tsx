@@ -50,10 +50,12 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [mobileError, setMobileError] = useState<string | null>(null);
   const [termsError, setTermsError] = useState<string | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const mobileInputRef = useRef<HTMLInputElement | null>(null);
   const termsContainerRef = useRef<HTMLDivElement | null>(null);
   const successRef = useRef<HTMLDivElement | null>(null);
@@ -61,8 +63,16 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setNameError(null);
     setMobileError(null);
     setTermsError(null);
+
+    if (!fullName.trim()) {
+      setNameError('Please enter your full name.');
+      nameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      nameInputRef.current?.focus();
+      return;
+    }
 
     const rawMob = mobile.trim();
     if (/[a-zA-Z]/.test(rawMob)) {
@@ -176,17 +186,30 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
       <h2 className="text-lg font-extrabold text-slate-900">{title}</h2>
       {subtitle && <p className="mt-1 text-xs text-slate-500">{subtitle}</p>}
 
-      <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+      <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-3.5">
         <div>
           <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
           <input
+            ref={nameInputRef}
             type="text"
-            required
             value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
+            onChange={(e) => {
+              setFullName(e.target.value);
+              if (nameError) setNameError(null);
+            }}
             placeholder="e.g. Ramesh Sharma"
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
+            aria-invalid={Boolean(nameError)}
+            className={`w-full px-3.5 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 ${
+              nameError
+                ? 'border-[#D7191F] bg-red-50/40 focus:ring-[#D7191F]/30'
+                : 'border-slate-200 focus:ring-[#D7191F]/25'
+            }`}
           />
+          {nameError && (
+            <p role="alert" className="mt-1.5 text-xs font-semibold text-[#D7191F]">
+              {nameError}
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

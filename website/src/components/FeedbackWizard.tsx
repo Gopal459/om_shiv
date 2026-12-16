@@ -30,7 +30,9 @@ const RATINGS: {
 ];
 
 export const FeedbackWizard: React.FC = () => {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
+  const loggedInMobile = (user?.mobile || '').replace(/\D/g, '').slice(-10);
+  const isLoggedIn = Boolean(user && token && /^[0-9]{10}$/.test(loggedInMobile));
   const [rating, setRating] = useState<RatingOption | null>(null);
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [mobile, setMobile] = useState('');
@@ -62,14 +64,16 @@ export const FeedbackWizard: React.FC = () => {
 
   const handleSubmitDetails = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanMobile = mobile.replace(/\D/g, '');
-    if (!/^[0-9]{10}$/.test(cleanMobile)) {
-      setErrorMsg('Please enter an exact 10-digit mobile number.');
-      return;
-    }
-    if (!email.trim()) {
-      setErrorMsg('Email is required.');
-      return;
+    const cleanMobile = (isLoggedIn ? loggedInMobile : mobile).replace(/\D/g, '');
+    if (!isLoggedIn) {
+      if (!/^[6-9][0-9]{9}$/.test(cleanMobile)) {
+        setErrorMsg('Please enter a valid 10-digit Indian mobile number.');
+        return;
+      }
+      if (!email.trim()) {
+        setErrorMsg('Email is required.');
+        return;
+      }
     }
     if (!message.trim()) {
       setErrorMsg('Please enter your feedback message.');
@@ -79,16 +83,26 @@ export const FeedbackWizard: React.FC = () => {
     setSubmitting(true);
     setErrorMsg(null);
     try {
-      const res = await submitFeedback({
-        rating: rating || 'Good',
-        email: email.trim(),
-        mobile: cleanMobile,
-        message: message.trim(),
-      });
-      setMobile(cleanMobile);
-      setDevOtpHint(res.dev_otp || null);
-      setOtp('');
-      setStep(3);
+      const res = await submitFeedback(
+        {
+          rating: rating || 'Good',
+          email: email.trim() || undefined,
+          mobile: cleanMobile || undefined,
+          message: message.trim(),
+        },
+        isLoggedIn ? token : null
+      );
+      setMobile(res.mobile || cleanMobile);
+      if (res.verified || res.status === 'verified') {
+        if (res.message) setThankYouMessage(res.message);
+        setDevOtpHint(null);
+        setOtp('');
+        setStep(4);
+      } else {
+        setDevOtpHint(res.dev_otp || null);
+        setOtp('');
+        setStep(3);
+      }
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to submit feedback right now.');
     } finally {
@@ -197,57 +211,82 @@ export const FeedbackWizard: React.FC = () => {
         </div>
       )}
 
-      {/* Step 2: Details Form & Send 3-Digit OTP */}
+      {/* Step 2: Feedback Details (Send first, then thank; skip mobile/email/OTP when logged in) */}
       {step === 2 && (
-        <form onSubmit={handleSubmitDetails} className="p-6 sm:p-8 space-y-4 animate-fade-up">
+        <form onSubmit={handleSubmitDetails} noValidate className="p-6 sm:p-8 space-y-4 animate-fade-up">
           <div className="flex flex-col items-center text-center space-y-2 pb-2">
             <div className="w-16 h-16 rounded-full bg-amber-50 border border-amber-200/70 flex items-center justify-center">
               <MapPin className="w-7 h-7 text-[#D7191F]" />
             </div>
-            <p className="text-base text-slate-800">
-              <strong>Thank you</strong> for your <strong>feedback!</strong>
+            <p className="text-base font-bold text-slate-900">
+              Tell us more about your experience
+            </p>
+            <p className="text-xs text-slate-500">
+              Selected rating: <strong className="text-slate-800">{rating}</strong>
+              {isLoggedIn && (
+                <>
+                  {' · '}Signed in as{' '}
+                  <strong className="text-slate-800">
+                    {user?.name && !user.name.startsWith('Propira User')
+                      ? user.name
+                      : `+91 ${loggedInMobile}`}
+                  </strong>
+                </>
+              )}
             </p>
           </div>
 
-          <div className="relative">
-            <input
-              type="tel"
-              required
-              maxLength={10}
-              value={mobile}
-              onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
-              placeholder="10-Digit Mobile Number *"
-              className="w-full px-4 py-3 pr-10 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25 focus:border-[#D7191F]"
-            />
-            <Smartphone className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
-          </div>
+          {!isLoggedIn && (
+            <>
+              <div className="relative">
+                <input
+                  type="tel"
+                  maxLength={10}
+                  value={mobile}
+                  onChange={(e) => {
+                    setMobile(e.target.value.replace(/\D/g, '').slice(0, 10));
+                    if (errorMsg) setErrorMsg(null);
+                  }}
+                  placeholder="10-Digit Mobile Number *"
+                  className="w-full px-4 py-3 pr-10 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25 focus:border-[#D7191F]"
+                />
+                <Smartphone className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
+              </div>
 
-          <div className="relative">
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Email *"
-              className="w-full px-4 py-3 pr-10 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25 focus:border-[#D7191F]"
-            />
-            <Mail className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
-          </div>
+              <div className="relative">
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (errorMsg) setErrorMsg(null);
+                  }}
+                  placeholder="Email *"
+                  className="w-full px-4 py-3 pr-10 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25 focus:border-[#D7191F]"
+                />
+                <Mail className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
+              </div>
+            </>
+          )}
 
           <div className="relative">
             <textarea
               rows={3}
-              required
               value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="Type your message... *"
+              onChange={(e) => {
+                setMessage(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
+              placeholder="Share what worked well or what we can improve... *"
               className="w-full px-4 py-3 pr-10 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25 focus:border-[#D7191F] resize-none"
             />
             <Pencil className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
           </div>
 
           {errorMsg && (
-            <p className="text-xs font-medium text-[#D7191F] bg-red-50 p-3 rounded-xl">{errorMsg}</p>
+            <p role="alert" className="text-xs font-medium text-[#D7191F] bg-red-50 p-3 rounded-xl">
+              {errorMsg}
+            </p>
           )}
 
           <button
@@ -256,7 +295,13 @@ export const FeedbackWizard: React.FC = () => {
             className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-sm font-extrabold shadow-md transition-colors disabled:opacity-60 cursor-pointer"
           >
             {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-            {submitting ? 'Sending OTP...' : 'Submit & Send OTP'}
+            {submitting
+              ? isLoggedIn
+                ? 'Submitting Feedback...'
+                : 'Sending OTP...'
+              : isLoggedIn
+                ? 'Submit Feedback'
+                : 'Submit & Send OTP'}
           </button>
         </form>
       )}
@@ -315,7 +360,7 @@ export const FeedbackWizard: React.FC = () => {
           <div className="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
             <CheckCircle2 className="w-8 h-8" />
           </div>
-          <h2 className="text-xl font-extrabold text-slate-900">Feedback Verified!</h2>
+          <h2 className="text-xl font-extrabold text-slate-900">Thank you for your feedback!</h2>
           <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
             {thankYouMessage}
           </p>

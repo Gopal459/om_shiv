@@ -19,7 +19,7 @@ from app.models.callbacks import (
 from app.models.identity import Employee, Role
 from app.models.inquiries import WebsiteInquiry
 from app.models.leads import Lead, LeadActivity, TblLead
-from app.models.properties import Property
+from app.models.properties import Property, TblProperty
 from app.services.intake_service import get_next_lead_id, normalize_phone
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -362,6 +362,167 @@ class CallbackService:
             performed_by=actor_emp_id or "SYSTEM",
         )
         db.add(activity)
+
+        # Auto-create or link a CRM Lead for property-linked website enquiries
+        # (Buy / Rent / PG inferred from the linked property so Rent enquiries land in Leads -> Rent).
+        if cb.property_id or cb.property_code:
+            inferred_type = "BUY"
+            inferred_locality: Optional[str] = None
+            linked_prop_id = cb.property_id or 0
+            linked_prop_code = cb.property_code
+
+            tbl_prop = None
+            if cb.property_id:
+                tbl_prop = (
+                    await db.execute(
+                        select(TblProperty).where(TblProperty.property_id == cb.property_id).limit(1)
+                    )
+                ).scalar_one_or_none()
+            if tbl_prop is None and cb.property_code:
+                tbl_prop = (
+                    await db.execute(
+                        select(TblProperty).where(TblProperty.propertyid_no == cb.property_code).limit(1)
+                    )
+                ).scalar_one_or_none()
+
+            if tbl_prop is not None:
+                linked_prop_id = tbl_prop.property_id
+                linked_prop_code = tbl_prop.propertyid_no or linked_prop_code
+                if tbl_prop.property_type == 1:
+                    inferred_type = "RENT"
+                elif tbl_prop.property_type == 3:
+                    inferred_type = "PG"
+                else:
+                    inferred_type = "BUY"
+                inferred_locality = (tbl_prop.sublocality_address or tbl_prop.location or "")[:100] or None
+            else:
+                mod_prop = None
+                if cb.property_code:
+                    mod_prop = (
+                        await db.execute(
+                            select(Property).where(Property.property_id == cb.property_code).limit(1)
+                        )
+                    ).scalar_one_or_none()
+                elif cb.property_id:
+                    mod_prop = (
+                        await db.execute(
+                            select(Property).where(Property.id == cb.property_id).limit(1)
+                        )
+                    ).scalar_one_or_none()
+                if mod_prop is not None:
+                    if mod_prop.listing_type == 1:
+                        inferred_type = "RENT"
+                    elif mod_prop.listing_type == 3:
+                        inferred_type = "PG"
+                    else:
+                        inferred_type = "BUY"
+                    inferred_locality = (mod_prop.locality or "")[:100] or None
+
+            norm_mobile = normalize_phone(clean_mobile)
+            last10 = clean_mobile[-10:] if len(clean_mobile) >= 10 else clean_mobile
+            mobile_variants = list({norm_mobile, clean_mobile, last10, f"91{last10}", f"+91{last10}", f"0{last10}"})
+
+            existing_lead = (
+                await db.execute(
+                    select(Lead)
+                    .where(
+                        Lead.mobile.in_(mobile_variants),
+                        Lead.deleted_at.is_(None),
+                        Lead.stage.notin_(["LOST", "DISQUALIFIED"]),
+                    )
+                    .order_by(Lead.created_at.asc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+
+            if existing_lead is not None:
+                cb.converted_lead_id = existing_lead.lead_id
+                db.add(
+                    LeadActivity(
+                        lead_id=existing_lead.lead_id,
+                        action_type="REPEAT_INQUIRY",
+                        outcome="Website Property Enquiry",
+                        note=f"Repeat {inferred_type} enquiry via {cb.lead_unique_id} for {linked_prop_code or 'property'}: {cb.message or ''}".strip(),
+                        performed_by=actor_emp_id or "SYSTEM",
+                    )
+                )
+                tbl_existing = (
+                    await db.execute(
+                        select(TblLead).where(
+                            TblLead.lead_unique_id == existing_lead.lead_id,
+                            TblLead.deleted_at.is_(None),
+                        ).limit(1)
+                    )
+                ).scalar_one_or_none()
+                if tbl_existing is None:
+                    db.add(
+                        TblLead(
+                            lead_unique_id=existing_lead.lead_id,
+                            contact_name=existing_lead.full_name or clean_name,
+                            mobile=norm_mobile,
+                            email=existing_lead.email,
+                            address=inferred_locality or existing_lead.preferred_locality,
+                            lead_table_name=inferred_type,
+                            lead_source_id=4,
+                            property_id=linked_prop_id,
+                            property_idno=linked_prop_code,
+                            indv_property_address=inferred_locality or existing_lead.preferred_locality,
+                            lead_remark=cb.message,
+                            lead_status=0,
+                            stage=1,
+                            lead_open=1,
+                            rating=3,
+                            create_by=actor_emp_id or "SYSTEM",
+                        )
+                    )
+            else:
+                new_lead_id = await get_next_lead_id(db)
+                new_lead = Lead(
+                    lead_id=new_lead_id,
+                    full_name=clean_name,
+                    mobile=norm_mobile,
+                    lead_type=inferred_type,
+                    function=inferred_type,
+                    source="Website Property Enquiry",
+                    related_listing_id=linked_prop_code,
+                    assigned_to=target_assignee,
+                    stage="NEW",
+                    preferred_locality=inferred_locality,
+                    is_untouched=True,
+                    is_duplicate=False,
+                    is_test=False,
+                )
+                db.add(new_lead)
+                db.add(
+                    TblLead(
+                        lead_unique_id=new_lead_id,
+                        contact_name=clean_name,
+                        mobile=norm_mobile,
+                        address=inferred_locality,
+                        lead_table_name=inferred_type,
+                        lead_source_id=4,
+                        property_id=linked_prop_id,
+                        property_idno=linked_prop_code,
+                        indv_property_address=inferred_locality,
+                        lead_remark=cb.message,
+                        lead_status=0,
+                        stage=1,
+                        lead_open=1,
+                        rating=3,
+                        create_by=actor_emp_id or "SYSTEM",
+                    )
+                )
+                db.add(
+                    LeadActivity(
+                        lead_id=new_lead_id,
+                        action_type="WEBSITE_ENQUIRY",
+                        outcome="Website Property Enquiry",
+                        note=f"Auto-linked from {cb.lead_unique_id} ({inferred_type}) for {linked_prop_code or 'property'}: {cb.message or ''}".strip(),
+                        performed_by=actor_emp_id or "SYSTEM",
+                    )
+                )
+                cb.converted_lead_id = new_lead_id
+
         await db.commit()
         await db.refresh(cb)
         return cb
