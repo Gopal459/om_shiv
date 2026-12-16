@@ -33,6 +33,24 @@ export interface SeoListingPreset {
 }
 
 export const BUY_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
+  residential: {
+    propertyType: 2,
+    lookingType: 1,
+    activeType: 'buy',
+    activeCategory: '1',
+    badge: 'Buy Residential',
+    title: 'Residential Properties for Sale in',
+    highlight: 'Alwar',
+    metaTitle: 'Residential Properties for Sale in Alwar — Flats, Villas & Plots',
+    metaDescription:
+      'Browse all verified residential properties for sale in Alwar including flats, independent houses, villas, builder floors, and plots.',
+    breadcrumbs: [
+      { label: 'Home', href: '/' },
+      { label: 'Buy', href: '/buy' },
+      { label: 'Residential' },
+    ],
+    basePath: '/buy/residential',
+  },
   'flats-apartments': {
     propertyType: 2,
     lookingSubcatType: 1,
@@ -105,6 +123,60 @@ export const BUY_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
     ],
     basePath: '/buy/commercial-spaces',
   },
+  'shops-showrooms': {
+    propertyType: 2,
+    lookingSubcatType: 6,
+    activeType: 'buy',
+    activeSubcat: '6',
+    badge: 'Commercial Sale',
+    title: 'Shops & Showrooms for Sale in',
+    highlight: 'Alwar',
+    metaTitle: 'Commercial Shops & Showrooms for Sale in Alwar',
+    metaDescription:
+      'Find verified retail shops and commercial showrooms for sale in prime Alwar markets.',
+    breadcrumbs: [
+      { label: 'Home', href: '/' },
+      { label: 'Buy', href: '/buy' },
+      { label: 'Shops & Showrooms' },
+    ],
+    basePath: '/buy/shops-showrooms',
+  },
+  industrial: {
+    propertyType: 2,
+    lookingType: 4,
+    activeType: 'buy',
+    activeCategory: '4',
+    badge: 'Industrial & RIICO',
+    title: 'Industrial Plots, Warehouses & Factories in',
+    highlight: 'Alwar & RIICO',
+    metaTitle: 'Industrial Plots, Warehouses & Factories for Sale in Alwar & RIICO',
+    metaDescription:
+      'Explore verified RIICO industrial plots, warehouses, cold storages, and factories in Alwar, MIA, Tapukara, Neemrana, and Bhiwadi.',
+    breadcrumbs: [
+      { label: 'Home', href: '/' },
+      { label: 'Buy', href: '/buy' },
+      { label: 'Industrial & Warehouses' },
+    ],
+    basePath: '/buy/industrial',
+  },
+  'agricultural-land': {
+    propertyType: 2,
+    lookingType: 3,
+    activeType: 'buy',
+    activeCategory: '3',
+    badge: 'Agri & Farmhouses',
+    title: 'Agricultural Land & Farmhouses in',
+    highlight: 'Alwar',
+    metaTitle: 'Agricultural Land & Farmhouses for Sale in Alwar',
+    metaDescription:
+      'Discover verified agricultural land, fertile farm plots, and farmhouses in Kishangarh Bas, Tijara, Ramgarh, and Alwar district.',
+    breadcrumbs: [
+      { label: 'Home', href: '/' },
+      { label: 'Buy', href: '/buy' },
+      { label: 'Agri Land & Farmhouses' },
+    ],
+    basePath: '/buy/agricultural-land',
+  },
 };
 
 export const RENT_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
@@ -125,6 +197,24 @@ export const RENT_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
       { label: 'Flats & Apartments' },
     ],
     basePath: '/rent/flats-apartments',
+  },
+  'independent-houses': {
+    propertyType: 1,
+    lookingSubcatType: 2,
+    activeType: 'rent',
+    activeSubcat: '2',
+    badge: 'Rent Residential',
+    title: 'Independent Houses & Villas for Rent in',
+    highlight: 'Alwar',
+    metaTitle: 'Independent Houses & Villas for Rent in Alwar',
+    metaDescription:
+      'Rent verified independent houses, duplexes, and villas for families in Alwar.',
+    breadcrumbs: [
+      { label: 'Home', href: '/' },
+      { label: 'Rent', href: '/rent' },
+      { label: 'Houses & Villas' },
+    ],
+    basePath: '/rent/independent-houses',
   },
   'shops-offices': {
     propertyType: 1,
@@ -200,3 +290,38 @@ export const PG_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
     basePath: '/pg/working-professionals',
   },
 };
+
+export const BUY_NAV_LINKS = [
+  { label: 'All Residential', href: BUY_CATEGORY_PRESETS.residential.basePath },
+  { label: 'Flats & Apartments', href: BUY_CATEGORY_PRESETS['flats-apartments'].basePath },
+  { label: 'Houses & Villas', href: BUY_CATEGORY_PRESETS['independent-villas'].basePath },
+  { label: 'Plots & Land', href: BUY_CATEGORY_PRESETS['residential-plots'].basePath },
+  { label: 'Commercial Spaces', href: BUY_CATEGORY_PRESETS['commercial-spaces'].basePath },
+  { label: 'Shops & Showrooms', href: BUY_CATEGORY_PRESETS['shops-showrooms'].basePath },
+  { label: 'Industrial & Warehouses', href: BUY_CATEGORY_PRESETS.industrial.basePath },
+  { label: 'Agri Land & Farmhouses', href: BUY_CATEGORY_PRESETS['agricultural-land'].basePath },
+];
+
+export const RENT_NAV_LINKS = [
+  { label: 'Flats & Apartments', href: RENT_CATEGORY_PRESETS['flats-apartments'].basePath },
+  { label: 'Houses & Villas', href: RENT_CATEGORY_PRESETS['independent-houses'].basePath },
+  { label: 'Shops & Offices', href: RENT_CATEGORY_PRESETS['shops-offices'].basePath },
+  { label: 'Industrial Warehouses', href: RENT_CATEGORY_PRESETS['industrial-warehouses'].basePath },
+  { label: 'PG / Co-Living', href: '/pg' },
+];
+
+export const PG_NAV_LINKS = [
+  { label: 'Boys & Girls PG', href: PG_CATEGORY_PRESETS['boys-girls'].basePath },
+  { label: 'Working Professionals', href: PG_CATEGORY_PRESETS['working-professionals'].basePath },
+];
+
+export const HOMEPAGE_CATEGORY_TILES = [
+  { label: 'Residential', href: BUY_CATEGORY_PRESETS.residential.basePath, iconKey: 'residential' as const },
+  { label: 'Commercial', href: BUY_CATEGORY_PRESETS['commercial-spaces'].basePath, iconKey: 'commercial' as const },
+  { label: 'Plots & Land', href: BUY_CATEGORY_PRESETS['residential-plots'].basePath, iconKey: 'plots' as const },
+  { label: 'Projects', href: '/projects', iconKey: 'projects' as const },
+  { label: 'PG / Co-Live', href: '/pg', iconKey: 'pg' as const },
+  { label: 'Shops', href: BUY_CATEGORY_PRESETS['shops-showrooms'].basePath, iconKey: 'shops' as const },
+  { label: 'Industrial', href: BUY_CATEGORY_PRESETS.industrial.basePath, iconKey: 'industrial' as const },
+  { label: 'Agri / Farm', href: BUY_CATEGORY_PRESETS['agricultural-land'].basePath, iconKey: 'agri' as const },
+];

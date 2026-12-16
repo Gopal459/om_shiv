@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
 
 export default function LegacyShopsShowroomsRedirect() {
-  redirect('/buy/commercial-spaces');
+  redirect('/buy/shops-showrooms');
 }

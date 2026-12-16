@@ -15,34 +15,23 @@ import {
 } from 'lucide-react';
 import { useWishlist } from '@/context/WishlistContext';
 import { useAuth } from '@/context/AuthContext';
+import { BUY_NAV_LINKS, PG_NAV_LINKS, RENT_NAV_LINKS } from '@/lib/seoRoutes';
 
 const NAV_ITEMS = [
   {
     label: 'Buy',
     href: '/buy',
-    children: [
-      { label: 'Flats & Apartments', href: '/buy/flats-apartments' },
-      { label: 'Independent Villas', href: '/buy/independent-villas' },
-      { label: 'Residential Plots', href: '/buy/residential-plots' },
-      { label: 'Commercial Spaces', href: '/buy/commercial-spaces' },
-    ],
+    children: BUY_NAV_LINKS,
   },
   {
     label: 'Rent',
     href: '/rent',
-    children: [
-      { label: '2 & 3 BHK Flats', href: '/rent/flats-apartments' },
-      { label: 'Shops & Offices', href: '/rent/shops-offices' },
-      { label: 'Industrial Warehouses', href: '/rent/industrial-warehouses' },
-    ],
+    children: RENT_NAV_LINKS,
   },
   {
     label: 'PG/Co-Living',
     href: '/pg',
-    children: [
-      { label: 'Boys & Girls PG', href: '/pg/boys-girls' },
-      { label: 'Working Professionals', href: '/pg/working-professionals' },
-    ],
+    children: PG_NAV_LINKS,
   },
   { label: 'Projects', href: '/projects' },
   {

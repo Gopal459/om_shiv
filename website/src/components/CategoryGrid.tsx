@@ -10,24 +10,25 @@ import {
   Store,
   Trees,
 } from 'lucide-react';
+import { HOMEPAGE_CATEGORY_TILES } from '@/lib/seoRoutes';
 
-const CATEGORIES = [
-  { label: 'Residential', href: '/buy/flats-apartments', icon: Home },
-  { label: 'Commercial', href: '/buy/commercial-spaces', icon: Building2 },
-  { label: 'Plots & Land', href: '/buy/residential-plots', icon: MapPinned },
-  { label: 'Projects', href: '/projects', icon: Landmark },
-  { label: 'PG / Co-Live', href: '/pg', icon: BedDouble },
-  { label: 'Shops', href: '/buy/commercial-spaces', icon: Store },
-  { label: 'Industrial', href: '/properties/industrial', icon: Factory },
-  { label: 'Agri / Farm', href: '/properties/agricultural-land', icon: Trees },
-];
+const TILE_ICONS = {
+  residential: Home,
+  commercial: Building2,
+  plots: MapPinned,
+  projects: Landmark,
+  pg: BedDouble,
+  shops: Store,
+  industrial: Factory,
+  agri: Trees,
+};
 
 export const CategoryGrid: React.FC = () => {
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-4">
       <div className="grid grid-cols-4 lg:grid-cols-8 gap-2 sm:gap-2.5">
-        {CATEGORIES.map((cat) => {
-          const Icon = cat.icon;
+        {HOMEPAGE_CATEGORY_TILES.map((cat) => {
+          const Icon = TILE_ICONS[cat.iconKey];
           return (
             <Link
               key={cat.label}
