@@ -11,15 +11,15 @@ export const metadata: Metadata = {
 export default function AgriculturalLandPropertiesPage() {
   return (
     <PropertiesListingView
-      lookingSubcatType={6}
-      activeSubcat="6"
-      badge="Agricultural Land"
-      title="Agricultural Land in"
+      lookingType={3}
+      activeCategory="3"
+      badge="Agri & Farmhouses"
+      title="Agricultural Land & Farmhouses in"
       highlight="Alwar"
       breadcrumbs={[
         { label: 'Home', href: '/' },
         { label: 'Properties', href: '/properties' },
-        { label: 'Agricultural Land' },
+        { label: 'Agricultural Land & Farmhouses' },
       ]}
       basePath="/properties/agricultural-land"
     />

@@ -797,3 +797,19 @@ async def test_sync003_intake_dedup_across_mobile_formats_and_sec004_prod_otp(db
             assert "dev_otp" not in otp_res.json()
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_my_properties_cors_allows_demo_and_prod_origins():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        for origin in ("https://propira.com", "https://demo.propira.com", "https://propira-demo.vercel.app"):
+            res = await client.options(
+                "/v1/public/my-properties",
+                headers={
+                    "Origin": origin,
+                    "Access-Control-Request-Method": "GET",
+                    "Access-Control-Request-Headers": "authorization",
+                },
+            )
+            assert res.status_code == 200
+            assert res.headers.get("access-control-allow-origin") == origin

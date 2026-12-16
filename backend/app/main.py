@@ -84,8 +84,8 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 origins = [origin.strip() for origin in os.environ.get("CORS_ORIGINS", "*").split(",") if origin.strip()]
 use_wildcard_cors = not origins or "*" in origins
 is_dev_env = getattr(settings, "DEBUG", False) or os.environ.get("DEBUG", "").lower() in ("true", "1") or settings.ENVIRONMENT.lower() in ("development", "dev", "local")
-propira_origin_regex = r"https?://([a-zA-Z0-9-]+\.)?propira\.com(:\d+)?"
-dev_origin_regex = r"https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|([a-zA-Z0-9-]+\.)?propira\.com)(:\d+)?"
+propira_origin_regex = r"https?://([a-zA-Z0-9-]+\.)?(propira\.com|propira\.in|vercel\.app|onrender\.com|railway\.app|netlify\.app|pages\.dev)(:\d+)?"
+dev_origin_regex = r"https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|([a-zA-Z0-9-]+\.)?(propira\.com|propira\.in|vercel\.app|onrender\.com|railway\.app|netlify\.app|pages\.dev))(:\d+)?"
 
 app.add_middleware(
     CORSMiddleware,
@@ -100,11 +100,18 @@ app.add_middleware(
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    """Ensure unhandled exceptions still return JSON through CORSMiddleware."""
+    """Ensure unhandled exceptions still return JSON with CORS headers."""
     logger.exception("Unhandled error on %s %s: %s", request.method, request.url.path, exc)
+    headers: Dict[str, str] = {}
+    origin = request.headers.get("origin")
+    if origin:
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Access-Control-Allow-Credentials"] = "true"
+        headers["Vary"] = "Origin"
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={"detail": "Internal server error"},
+        headers=headers,
     )
 
 # Mount Static Files & Media Uploads

@@ -238,20 +238,47 @@ export const UserDashboardClient: React.FC = () => {
     }
   };
 
+  const [listingsLoading, setListingsLoading] = useState(false);
+  const [listingsError, setListingsError] = useState<string | null>(null);
+
   const loadServerListings = React.useCallback(async () => {
     if (!user || !token) return;
+    setListingsLoading(true);
+    setListingsError(null);
+    const reqInit: RequestInit = {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    };
     try {
-      const res = await fetch(`${API_BASE}/v1/public/my-properties`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data?.items)) {
-          setServerListings(data.items);
+      let res: Response;
+      try {
+        res = await fetch(`${API_BASE}/v1/public/my-properties`, reqInit);
+      } catch (primaryErr) {
+        // Fallback to same-origin Next.js rewrite when cross-origin API_BASE fails (e.g. CORS/proxy)
+        if (API_BASE) {
+          res = await fetch('/v1/public/my-properties', reqInit);
+        } else {
+          throw primaryErr;
         }
       }
+      if (!res.ok) {
+        if (res.status === 401) {
+          setListingsError('Your session has expired. Please sign in again to view your properties.');
+        } else {
+          setListingsError(`Could not load your properties (HTTP ${res.status}). Please try again.`);
+        }
+        return;
+      }
+      const data = await res.json();
+      if (Array.isArray(data?.items)) {
+        setServerListings(data.items);
+      } else {
+        setListingsError('Unexpected response while loading your properties. Please retry.');
+      }
     } catch {
-      // ignore
+      setListingsError('Could not connect to the server to load your properties. Please check your connection and tap Retry.');
+    } finally {
+      setListingsLoading(false);
     }
   }, [user, token]);
 
@@ -1069,7 +1096,10 @@ export const UserDashboardClient: React.FC = () => {
             <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-extrabold text-slate-900">
-                  My Properties ({serverListings.length > 0 ? serverListings.length : myListings.length})
+                  My Properties
+                  {!listingsLoading && !listingsError
+                    ? ` (${serverListings.length > 0 ? serverListings.length : myListings.length})`
+                    : ''}
                 </h2>
                 <button
                   type="button"
@@ -1094,7 +1124,25 @@ export const UserDashboardClient: React.FC = () => {
                 </div>
               )}
 
-              {serverListings.length === 0 && myListings.length === 0 ? (
+              {listingsLoading && serverListings.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500 bg-[#F7F7F8] rounded-2xl">
+                  Loading your properties...
+                </div>
+              ) : listingsError ? (
+                <div
+                  role="alert"
+                  className="p-6 text-center bg-red-50 border border-red-200 rounded-2xl space-y-3"
+                >
+                  <p className="text-xs font-semibold text-[#D7191F]">{listingsError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void loadServerListings()}
+                    className="px-4 py-2 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : serverListings.length === 0 && myListings.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-500 bg-[#F7F7F8] rounded-2xl">
                   No properties listed yet.
                 </div>

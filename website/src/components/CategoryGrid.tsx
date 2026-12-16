@@ -12,12 +12,12 @@ import {
 } from 'lucide-react';
 
 const CATEGORIES = [
-  { label: 'Residential', href: '/properties/residential', icon: Home },
-  { label: 'Commercial', href: '/properties/commercial', icon: Building2 },
-  { label: 'Plots & Land', href: '/properties/plots-land', icon: MapPinned },
+  { label: 'Residential', href: '/buy/flats-apartments', icon: Home },
+  { label: 'Commercial', href: '/buy/commercial-spaces', icon: Building2 },
+  { label: 'Plots & Land', href: '/buy/residential-plots', icon: MapPinned },
   { label: 'Projects', href: '/projects', icon: Landmark },
   { label: 'PG / Co-Live', href: '/pg', icon: BedDouble },
-  { label: 'Shops', href: '/properties/shops-showrooms', icon: Store },
+  { label: 'Shops', href: '/buy/commercial-spaces', icon: Store },
   { label: 'Industrial', href: '/properties/industrial', icon: Factory },
   { label: 'Agri / Farm', href: '/properties/agricultural-land', icon: Trees },
 ];
