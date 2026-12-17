@@ -124,9 +124,9 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
   };
 
   return (
-    <section className="relative overflow-hidden min-h-[280px] sm:min-h-[320px] lg:min-h-[340px] flex items-center bg-[#F7F7F8] border-b border-slate-100">
+    <section className="relative z-20 min-h-[280px] sm:min-h-[320px] lg:min-h-[340px] flex items-center bg-[#F7F7F8] border-b border-slate-100">
       {/* Full-bleed Heritage Backdrop Image */}
-      <div className="absolute inset-0 pointer-events-none">
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <img
           src="/images/hero-alwar-palace.webp"
           alt="Alwar City Palace and Heritage Architecture"
@@ -150,7 +150,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
 
           {/* Search Widget */}
           <div
-            className={`relative mt-3.5 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-[0_10px_30px_rgba(15,23,42,0.07)] p-3 sm:p-3.5 transition-all duration-200 ${
+            className={`relative z-20 mt-3.5 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-[0_10px_30px_rgba(15,23,42,0.07)] p-3 sm:p-3.5 transition-all duration-200 ${
               isSearching ? 'opacity-90 scale-[0.99]' : ''
             }`}
           >
@@ -261,33 +261,35 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                           <span>Close</span>
                         </button>
                       </div>
-                      {suggestions.map((item) => (
-                        <button
-                          key={`${item.kind}-${item.label}`}
-                          type="button"
-                          onClick={() => {
-                            setQuery(item.label);
-                            setShowSuggestions(false);
-                            if (item.bhk && item.locality && activeTab !== 'projects') {
-                              const base = activeTab === 'rent' ? '/rent' : activeTab === 'pg' ? '/pg' : '/buy';
-                              triggerNavigation(
-                                `${base}?search=${encodeURIComponent(item.locality)}&bhk=${item.bhk}`
-                              );
-                            } else {
-                              triggerSearchFor(item.label);
-                            }
-                          }}
-                          className="w-full px-3.5 py-2.5 text-xs hover:bg-[#F7F7F8] flex items-center justify-between gap-2 text-slate-800 border-b last:border-b-0 border-slate-100 cursor-pointer"
-                        >
-                          <span className="flex items-center gap-2 font-semibold truncate">
-                            <MapPin className="w-3.5 h-3.5 text-[#D7191F] shrink-0" />
-                            {item.label}
-                          </span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 shrink-0">
-                            {item.kind}
-                          </span>
-                        </button>
-                      ))}
+                      <div className="max-h-72 overflow-y-auto">
+                        {suggestions.map((item) => (
+                          <button
+                            key={`${item.kind}-${item.label}`}
+                            type="button"
+                            onClick={() => {
+                              setQuery(item.label);
+                              setShowSuggestions(false);
+                              if (item.bhk && item.locality && activeTab !== 'projects') {
+                                const base = activeTab === 'rent' ? '/rent' : activeTab === 'pg' ? '/pg' : '/buy';
+                                triggerNavigation(
+                                  `${base}?search=${encodeURIComponent(item.locality)}&bhk=${item.bhk}`
+                                );
+                              } else {
+                                triggerSearchFor(item.label);
+                              }
+                            }}
+                            className="w-full px-3.5 py-2.5 text-xs hover:bg-[#F7F7F8] flex items-center justify-between gap-2 text-slate-800 border-b last:border-b-0 border-slate-100 cursor-pointer"
+                          >
+                            <span className="flex items-center gap-2 font-semibold truncate">
+                              <MapPin className="w-3.5 h-3.5 text-[#D7191F] shrink-0" />
+                              {item.label}
+                            </span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 shrink-0">
+                              {item.kind}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   );
                 })()}
