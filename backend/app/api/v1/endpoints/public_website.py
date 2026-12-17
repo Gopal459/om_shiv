@@ -793,7 +793,8 @@ def _is_demo_otp_host_allowed() -> bool:
     if not enabled:
         return False
     site_url = (os.environ.get("PUBLIC_WEBSITE_URL") or settings.PUBLIC_WEBSITE_URL or "").strip().lower()
-    host = (urlparse(site_url).hostname or "").strip().lower()
+    parsed = urlparse(site_url if "://" in site_url else f"https://{site_url}") if site_url else None
+    host = (parsed.hostname or "").strip().lower() if parsed else ""
     return host.startswith("demo.") or host in ("localhost", "127.0.0.1")
 
 
