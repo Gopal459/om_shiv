@@ -9,7 +9,7 @@ import json
 import os
 import secrets
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
@@ -782,75 +782,156 @@ async def get_public_property_detail(
     return serialized
 
 
+def _is_demo_otp_host_allowed() -> bool:
+    """Strictly allow fixed demo test OTP ONLY on demo.* or localhost hosts, NEVER on live production domains."""
+    enabled_env = os.environ.get("DEMO_TEST_OTP_ENABLED")
+    enabled = (
+        enabled_env.strip().lower() in ("true", "1", "yes")
+        if enabled_env is not None
+        else bool(getattr(settings, "DEMO_TEST_OTP_ENABLED", False))
+    )
+    if not enabled:
+        return False
+    site_url = (os.environ.get("PUBLIC_WEBSITE_URL") or settings.PUBLIC_WEBSITE_URL or "").strip().lower()
+    host = (urlparse(site_url).hostname or "").strip().lower()
+    return host.startswith("demo.") or host in ("localhost", "127.0.0.1")
+
+
+def _get_demo_test_otp_numbers() -> set[str]:
+    raw = os.environ.get("DEMO_TEST_OTP_NUMBERS")
+    if raw is None:
+        raw = getattr(settings, "DEMO_TEST_OTP_NUMBERS", "") or ""
+    nums: set[str] = set()
+    for part in raw.split(","):
+        digits = "".join(ch for ch in part.strip() if ch.isdigit())
+        if len(digits) == 12 and digits.startswith("91"):
+            digits = digits[2:]
+        elif len(digits) == 11 and digits.startswith("0"):
+            digits = digits[1:]
+        if len(digits) == 10:
+            nums.add(digits)
+    return nums
+
+
+def _get_demo_test_otp_code() -> str:
+    code = (os.environ.get("DEMO_TEST_OTP_CODE") or getattr(settings, "DEMO_TEST_OTP_CODE", "123456") or "123456").strip()
+    return code if (4 <= len(code) <= 8 and code.isdigit()) else "123456"
+
+
+def _is_demo_test_otp_number(mobile: str) -> bool:
+    return _is_demo_otp_host_allowed() and mobile in _get_demo_test_otp_numbers()
+
+
 @router.post("/auth/whatsapp-otp/send", status_code=status.HTTP_200_OK)
 async def send_whatsapp_otp(payload: WhatsAppOtpSendRequest) -> Dict[str, Any]:
-    """Generate a 6-digit OTP and dispatch via WhatsApp (with dev fallback when WhatsApp API keys are unset)."""
+    """Generate a 6-digit OTP and dispatch via WhatsApp Cloud -> DoubleTick -> SMS fallback (plus demo-only test OTP whitelist)."""
     mobile = _normalize_indian_mobile(payload.mobile)
-    otp_code = f"{secrets.randbelow(900000) + 100000}"
+    is_demo_test_num = _is_demo_test_otp_number(mobile)
+    otp_code = _get_demo_test_otp_code() if is_demo_test_num else f"{secrets.randbelow(900000) + 100000}"
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
 
-    _OTP_STORE[mobile] = {
+    record = {
         "otp": otp_code,
-        "expires_at": expires_at,
+        "expires_at": expires_at.isoformat(),
         "full_name": (payload.full_name or "").strip(),
         "user_role": _normalize_website_user_role(payload.user_role),
     }
+    _OTP_STORE[mobile] = {
+        **record,
+        "expires_at": expires_at,
+    }
+    await cache_set_json(f"public_otp:{mobile}", record, ttl_seconds=300)
 
-    wa_token = os.environ.get("WHATSAPP_CLOUD_TOKEN", "").strip()
-    wa_phone_id = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
+    if is_demo_test_num:
+        return {
+            "sent": True,
+            "mobile": mobile,
+            "channel": "demo_test_otp",
+            "message": f"Demo test OTP ready for +91 {mobile}.",
+        }
+
+    wa_token = (os.environ.get("WHATSAPP_CLOUD_TOKEN") or settings.WHATSAPP_CLOUD_TOKEN or "").strip()
+    wa_phone_id = (os.environ.get("WHATSAPP_PHONE_NUMBER_ID") or settings.WHATSAPP_PHONE_NUMBER_ID or "").strip()
+    wa_template = (os.environ.get("WHATSAPP_OTP_TEMPLATE") or settings.WHATSAPP_OTP_TEMPLATE or "auth_otp").strip()
     channel = "whatsapp_dev_preview"
 
+    # 1. Primary: Meta WhatsApp Cloud API
     if wa_token and wa_phone_id:
         try:
-            import urllib.request
-            import json as _json
-
-            req = urllib.request.Request(
-                f"https://graph.facebook.com/v20.0/{wa_phone_id}/messages",
-                data=_json.dumps(
-                    {
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                wa_resp = await client.post(
+                    f"https://graph.facebook.com/v20.0/{wa_phone_id}/messages",
+                    json={
                         "messaging_product": "whatsapp",
                         "to": f"91{mobile}",
                         "type": "template",
                         "template": {
-                            "name": os.environ.get("WHATSAPP_OTP_TEMPLATE", "auth_otp"),
+                            "name": wa_template,
                             "language": {"code": "en"},
                             "components": [
                                 {"type": "body", "parameters": [{"type": "text", "text": otp_code}]}
                             ],
                         },
-                    }
-                ).encode("utf-8"),
-                headers={
-                    "Authorization": f"Bearer {wa_token}",
-                    "Content-Type": "application/json",
-                },
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=5):
-                channel = "whatsapp_cloud"
+                    },
+                    headers={
+                        "Authorization": f"Bearer {wa_token}",
+                        "Content-Type": "application/json",
+                    },
+                )
+                if wa_resp.status_code in (200, 201):
+                    channel = "whatsapp_cloud"
+                else:
+                    logger.warning("WhatsApp Cloud OTP failed for %s: HTTP %s - %s", mobile, wa_resp.status_code, wa_resp.text[:200])
         except Exception as exc:
-            logger.error("WhatsApp OTP delivery failed for %s: %s", mobile, exc)
-            channel = "whatsapp_dev_preview"
+            logger.error("WhatsApp Cloud OTP delivery failed for %s: %s", mobile, exc)
+
+    # 2. Secondary: DoubleTick WhatsApp Gateway (when configured)
+    if channel == "whatsapp_dev_preview":
+        dt_key = (os.environ.get("DOUBLETICK_API_KEY") or settings.DOUBLETICK_API_KEY or "").strip()
+        if dt_key:
+            try:
+                from app.services.notifications.whatsapp_gateway import WhatsAppGateway
+                gw = WhatsAppGateway(api_key=dt_key)
+                if await gw.send_otp(mobile, otp_code):
+                    channel = "whatsapp_doubletick"
+            except Exception as exc:
+                logger.error("DoubleTick OTP delivery failed for %s: %s", mobile, exc)
+
+    # 3. Tertiary: SMS Fallback Gateway (Fast2SMS / MSG91 when configured)
+    if channel == "whatsapp_dev_preview":
+        f2s_key = (os.environ.get("FAST2SMS_API_KEY") or settings.FAST2SMS_API_KEY or "").strip()
+        msg91_key = (os.environ.get("MSG91_AUTH_KEY") or settings.MSG91_AUTH_KEY or "").strip()
+        if f2s_key or msg91_key:
+            try:
+                from app.services.notifications.sms_gateway import SMSGateway
+                sgw = SMSGateway(fast2sms_key=f2s_key, msg91_key=msg91_key)
+                if await sgw.send_otp(mobile, otp_code):
+                    channel = "sms_fallback"
+            except Exception as exc:
+                logger.error("SMS fallback OTP delivery failed for %s: %s", mobile, exc)
 
     is_dev_env = (settings.ENVIRONMENT or "development").strip().lower() in ("development", "dev", "local", "test")
-    if channel != "whatsapp_cloud" and not is_dev_env:
+    delivered_live = channel in ("whatsapp_cloud", "whatsapp_doubletick", "sms_fallback")
+    if not delivered_live and not is_dev_env:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Could not deliver WhatsApp OTP right now. Please tap Resend in a moment or contact support.",
+            detail="Could not deliver OTP right now. Please tap Resend in a moment or contact support.",
         )
 
+    channel_msg = (
+        f"OTP sent to +91 {mobile} via SMS."
+        if channel == "sms_fallback"
+        else f"OTP sent to +91 {mobile} on WhatsApp."
+        if delivered_live
+        else f"Dev preview OTP ready for +91 {mobile}."
+    )
     resp: Dict[str, Any] = {
         "sent": True,
         "mobile": mobile,
         "channel": channel,
-        "message": (
-            f"OTP sent to +91 {mobile} on WhatsApp."
-            if channel == "whatsapp_cloud"
-            else f"Dev preview OTP ready for +91 {mobile}."
-        ),
+        "message": channel_msg,
     }
-    if channel != "whatsapp_cloud" and is_dev_env:
+    if not delivered_live and is_dev_env:
         resp["dev_otp"] = otp_code
     return resp
 
@@ -860,21 +941,40 @@ async def verify_whatsapp_otp(
     payload: WhatsAppOtpVerifyRequest,
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
-    """Verify a WhatsApp OTP and return an authenticated website member profile."""
+    """Verify a WhatsApp/SMS OTP (or demo-only fixed test OTP on demo host) and return an authenticated website member profile."""
     mobile = _normalize_indian_mobile(payload.mobile)
     record = _OTP_STORE.get(mobile)
+    if not record:
+        cached = await cache_get_json(f"public_otp:{mobile}")
+        if isinstance(cached, dict) and cached.get("otp"):
+            try:
+                exp_dt = datetime.fromisoformat(str(cached["expires_at"]))
+                if exp_dt.tzinfo is None:
+                    exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+                record = {**cached, "expires_at": exp_dt}
+            except Exception:
+                record = None
+
+    demo_bypass_ok = (
+        _is_demo_test_otp_number(mobile)
+        and payload.otp.strip() == _get_demo_test_otp_code()
+    )
+
     if not record or datetime.now(timezone.utc) > record["expires_at"]:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="OTP expired or not requested. Please resend OTP on WhatsApp.",
-        )
-    if payload.otp.strip() != record["otp"]:
+        if not demo_bypass_ok:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="OTP expired or not requested. Please resend OTP on WhatsApp.",
+            )
+        record = {"otp": _get_demo_test_otp_code(), "full_name": (payload.full_name or "").strip(), "user_role": _normalize_website_user_role(payload.user_role)}
+    elif payload.otp.strip() != record["otp"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid OTP. Please check your WhatsApp message and try again.",
         )
 
     _OTP_STORE.pop(mobile, None)
+    await cache_delete_prefix(f"public_otp:{mobile}")
     if payload.marketing_consent:
         await SafetyGuardrailsService(db).register_consent(
             mobile=mobile,

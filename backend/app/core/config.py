@@ -29,8 +29,15 @@ class Settings(BaseSettings):
     DOUBLETICK_API_URL: str = os.environ.get(
         "DOUBLETICK_API_URL", "https://api.doubletick.io/v1"
     )
+    WHATSAPP_CLOUD_TOKEN: str = os.environ.get("WHATSAPP_CLOUD_TOKEN", "")
+    WHATSAPP_PHONE_NUMBER_ID: str = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "")
+    WHATSAPP_OTP_TEMPLATE: str = os.environ.get("WHATSAPP_OTP_TEMPLATE", "auth_otp")
     FAST2SMS_API_KEY: str = os.environ.get("FAST2SMS_API_KEY", "")
     MSG91_AUTH_KEY: str = os.environ.get("MSG91_AUTH_KEY", "")
+    # Strictly demo-only fixed test OTP (NEVER enabled on live production domains)
+    DEMO_TEST_OTP_ENABLED: bool = os.environ.get("DEMO_TEST_OTP_ENABLED", "false").lower() in ("true", "1", "yes")
+    DEMO_TEST_OTP_NUMBERS: str = os.environ.get("DEMO_TEST_OTP_NUMBERS", "")
+    DEMO_TEST_OTP_CODE: str = os.environ.get("DEMO_TEST_OTP_CODE", "123456")
     META_VERIFY_TOKEN: str = os.environ.get("META_VERIFY_TOKEN", "omshiv_meta_secret_token")
     META_PAGE_ACCESS_TOKEN: str = os.environ.get("META_PAGE_ACCESS_TOKEN", "")
     ENABLE_BACKGROUND_SCHEDULER: bool = True
