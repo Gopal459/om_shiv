@@ -26,9 +26,41 @@ export const API_BASE =
 
 export function formatInrPrice(price: number): string {
   if (!price || price <= 0) return 'Price on Request';
-  if (price >= 10_000_000) return `₹ ${(price / 10_000_000).toFixed(2)} Cr`;
-  if (price >= 100_000) return `₹ ${(price / 100_000).toFixed(2)} L`;
-  return `₹ ${price.toLocaleString('en-IN')}`;
+  if (price >= 10_000_000) {
+    const cr = Number((price / 10_000_000).toFixed(2));
+    return `₹${cr} Cr`;
+  }
+  if (price >= 100_000) {
+    const l = Number((price / 100_000).toFixed(2));
+    return `₹${l} L`;
+  }
+  return `₹${Math.round(price).toLocaleString('en-IN')}`;
+}
+
+export function stripHtmlAndTruncate(raw?: string | null, maxLen = 90): string {
+  if (!raw) return '';
+  const cleaned = raw
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleaned.length <= maxLen) return cleaned;
+  return `${cleaned.slice(0, maxLen - 1).trim()}…`;
+}
+
+export function formatPossessionDate(raw?: string | null): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})(?:-\d{2})?$/);
+  if (isoMatch) {
+    const year = Number(isoMatch[1]);
+    const monthIdx = Number(isoMatch[2]) - 1;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    if (monthIdx >= 0 && monthIdx < 12) {
+      return `${months[monthIdx]} ${year}`;
+    }
+  }
+  return trimmed;
 }
 
 function normalizeSingleImageUrl(rawUrl: string): string {
@@ -799,4 +831,38 @@ export async function fetchPublicLiveLocalities(): Promise<LiveLocalitiesRespons
       _liveLocalitiesPromise = null;
     });
   return _liveLocalitiesPromise;
+}
+
+export interface CompareAiItemNote {
+  property_id: number;
+  title: string;
+  location: string;
+  pros: string[];
+  cons: string[];
+}
+
+export interface CompareAiSummaryResponse {
+  language: 'en' | 'hi';
+  overview: string;
+  disclaimer: string;
+  items: CompareAiItemNote[];
+  spoken_text: string;
+}
+
+export async function fetchCompareAiSummary(
+  propertyIds: number[],
+  language: 'en' | 'hi' = 'en'
+): Promise<CompareAiSummaryResponse | null> {
+  if (propertyIds.length < 2) return null;
+  try {
+    const res = await fetch(`${API_BASE}/v1/public/compare-summary`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ property_ids: propertyIds.slice(0, 4), language }),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as CompareAiSummaryResponse;
+  } catch {
+    return null;
+  }
 }

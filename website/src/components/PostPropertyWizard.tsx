@@ -8,11 +8,14 @@ import {
   Loader2,
   MapPin,
   MessageCircle,
+  Mic,
+  MicOff,
   Send,
   Sparkles,
   X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useAdvisorVoice } from '@/hooks/useAdvisorVoice';
 import { API_BASE, formatInrPrice, parseApiError, resolveImageUrl } from '@/lib/api';
 
 const PURPOSE_OPTIONS = [
@@ -263,6 +266,13 @@ export const PostPropertyWizard: React.FC<{
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
+  const [otpResendIn, setOtpResendIn] = useState(0);
+
+  useEffect(() => {
+    if (otpResendIn <= 0) return;
+    const t = window.setTimeout(() => setOtpResendIn((v) => v - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [otpResendIn]);
 
   // Step 2 dynamic details
   const [projectName, setProjectName] = useState(editProperty?.project_name || '');
@@ -598,8 +608,8 @@ export const PostPropertyWizard: React.FC<{
     }
   };
 
-  const handleAiAutoFill = async () => {
-    const q = aiFillText.trim();
+  const handleAiAutoFill = async (overrideText?: string) => {
+    const q = (overrideText ?? aiFillText).trim();
     if (!q || q.length < 3) return;
     setAiFillBusy(true);
     setAiFillMsg(null);
@@ -640,6 +650,22 @@ export const PostPropertyWizard: React.FC<{
       setAiFillBusy(false);
     }
   };
+
+  const {
+    isListening: aiMicListening,
+    voiceLang: aiMicLang,
+    setVoiceLang: setAiMicLang,
+    voiceError: aiMicError,
+    toggleVoiceInput: toggleAiMic,
+  } = useAdvisorVoice({
+    onTranscriptReady: (spoken) => {
+      setAiFillText(spoken);
+      void handleAiAutoFill(spoken);
+    },
+    onInterimTranscript: (interim) => {
+      if (interim) setAiFillText(interim);
+    },
+  });
 
   const submitQuickProperty = async (
     activeUser?: { name?: string; mobile?: string; email?: string } | null
@@ -771,8 +797,7 @@ export const PostPropertyWizard: React.FC<{
     }
   };
 
-  const handleSendGuestOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const sendGuestOtpRequest = async () => {
     setError(null);
     setSubmitting(true);
     try {
@@ -789,11 +814,17 @@ export const PostPropertyWizard: React.FC<{
       const data = await res.json();
       setDevOtpHint(data.dev_otp || null);
       setOtpSent(true);
+      setOtpResendIn(30);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Unable to send OTP.');
+      setError(err instanceof Error ? err.message : 'Unable to send OTP. Please try again.');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSendGuestOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await sendGuestOtpRequest();
   };
 
   const handleVerifyGuestOtp = async (e: React.FormEvent) => {
@@ -1218,36 +1249,68 @@ export const PostPropertyWizard: React.FC<{
               </p>
             </div>
 
-            {/* AI Auto-Fill Bar */}
+            {/* AI Auto-Fill Bar (Row 18 / T8: English label + Mic with EN/HI toggle + Sq.Yd/Gaj support) */}
             <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#D7191F]/5 via-amber-50/60 to-white border border-[#D7191F]/20 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#D7191F]">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>AI Auto-Fill (1 line likhein, form khud bhar jayega)</span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#D7191F]">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>AI Auto-Fill (describe your property or tap the mic)</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAiMicLang((l) => (l === 'en-IN' ? 'hi-IN' : 'en-IN'))}
+                  title="Switch voice language (English / Hindi)"
+                  className="px-2 py-0.5 rounded-md border border-slate-200 bg-white text-[10px] font-extrabold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  {aiMicLang === 'en-IN' ? 'EN' : 'HI'}
+                </button>
               </div>
               <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  value={aiFillText}
-                  onChange={(e) => setAiFillText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      void handleAiAutoFill();
+                <div className="flex-1 flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 focus-within:border-[#D7191F]">
+                  <input
+                    type="text"
+                    value={aiFillText}
+                    onChange={(e) => setAiFillText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleAiAutoFill();
+                      }
+                    }}
+                    placeholder={
+                      aiMicListening
+                        ? 'Listening... speak your property details'
+                        : 'e.g. "200 square yards plot Tijara Road Alwar 45 lakh"'
                     }
-                  }}
-                  placeholder='e.g. "150 gaj residential plot Tijara Road Alwar 45 lakh 30 ft road boundary wall"'
-                  className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#D7191F]"
-                />
+                    className="flex-1 py-2 text-xs bg-transparent focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={toggleAiMic}
+                    aria-label={aiMicListening ? 'Stop voice input' : 'Speak property details'}
+                    title={aiMicListening ? 'Stop voice input' : 'Speak property details'}
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition ${
+                      aiMicListening
+                        ? 'bg-[#D7191F] text-white animate-pulse'
+                        : 'text-slate-500 hover:bg-slate-100 hover:text-[#D7191F]'
+                    }`}
+                  >
+                    {aiMicListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  </button>
+                </div>
                 <button
                   type="button"
                   disabled={aiFillBusy || aiFillText.trim().length < 3}
-                  onClick={handleAiAutoFill}
+                  onClick={() => void handleAiAutoFill()}
                   className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   {aiFillBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-amber-300" />}
                   <span>{aiFillBusy ? 'Filling...' : 'AI Fill'}</span>
                 </button>
               </div>
+              {aiMicError && (
+                <p className="text-[11px] font-semibold text-[#D7191F]">{aiMicError}</p>
+              )}
               {aiFillMsg && (
                 <p className="text-[11px] font-semibold text-emerald-700">{aiFillMsg}</p>
               )}
@@ -1601,7 +1664,11 @@ export const PostPropertyWizard: React.FC<{
                   className="w-full px-4 py-3 text-center text-base font-extrabold tracking-[0.35em] border border-slate-200 rounded-xl"
                 />
               </div>
-              {error && <p className="text-xs text-[#D7191F] font-semibold">{error}</p>}
+              {error && (
+                <p role="alert" className="text-xs text-[#D7191F] font-semibold bg-red-50 border border-red-200 rounded-xl p-2.5">
+                  {error}
+                </p>
+              )}
               <button
                 type="submit"
                 disabled={submitting}
@@ -1613,6 +1680,27 @@ export const PostPropertyWizard: React.FC<{
                     ? 'Verify & Submit Property'
                     : 'Verify & Continue to Step 2'}
               </button>
+              <div className="flex items-center justify-between pt-1 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOtpSent(false);
+                    setOtpCode('');
+                    setError(null);
+                  }}
+                  className="text-slate-500 hover:text-slate-800 underline cursor-pointer"
+                >
+                  Change number
+                </button>
+                <button
+                  type="button"
+                  disabled={otpResendIn > 0 || submitting}
+                  onClick={sendGuestOtpRequest}
+                  className="text-[#D7191F] hover:underline disabled:text-slate-400 disabled:no-underline cursor-pointer"
+                >
+                  {otpResendIn > 0 ? `Resend OTP in ${otpResendIn}s` : 'Resend OTP'}
+                </button>
+              </div>
             </form>
           )}
         </div>

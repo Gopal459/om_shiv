@@ -4,23 +4,23 @@ import { Clock, FileCheck2, ShieldCheck, UserCheck } from 'lucide-react';
 const TRUST_ITEMS = [
   {
     icon: ShieldCheck,
-    title: 'On-Site Verified',
+    title: 'On-Site Checked',
     desc: 'Alwar team physically checks property & location',
   },
   {
     icon: UserCheck,
-    title: 'Direct Owner Connect',
-    desc: 'Talk directly to verified owners & builders',
+    title: 'Direct Connect',
+    desc: 'Connect smoothly with property owners & builders',
   },
   {
     icon: FileCheck2,
-    title: 'Registry & Patta Checked',
-    desc: 'UIT, RIICO, Society Patta & Registry verified',
+    title: 'Registry & Patta Support',
+    desc: 'Guidance for UIT, RIICO, Society Patta & Registry',
   },
   {
     icon: Clock,
     title: '24-Hour Review',
-    desc: 'Listings verified and published within 24 hours',
+    desc: 'Listings reviewed and published within 24 hours',
   },
 ];
 

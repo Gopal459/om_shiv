@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { BookOpen, FileText, Mic, MicOff, RotateCcw, Send, Square, Volume2, VolumeX, X } from 'lucide-react';
+import { BookOpen, FileText, MessageSquare, Mic, MicOff, PhoneCall, RotateCcw, Send, Square, Volume2, VolumeX, X } from 'lucide-react';
 import { askDocumentAI, type AIDocsSource } from '@/lib/api';
 import { useAdvisorVoice } from '@/hooks/useAdvisorVoice';
 
@@ -17,18 +17,19 @@ interface AIDocumentAdvisorProps {
   onClose?: () => void;
 }
 
+const SUPPORT_CALL = (process.env.NEXT_PUBLIC_CONTACT_PHONE || '+919829012345').replace(/\s+/g, '');
+const SUPPORT_WA = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '919829012345').replace(/\D/g, '');
+
 export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
   const [messages, setMessages] = useState<DocsMessage[]>([
     {
       id: 'welcome',
       role: 'assistant',
-      content:
-        "Hi! 👋 I'm the Propira Docs & RERA AI Assistant. Ask me anything from our uploaded RERA rules, brochures, and policy documents (English, Hindi or Hinglish).",
+      content: 'How may I help you?',
       suggestions: [
-        'RERA registration rules in Rajasthan',
-        'Carpet area definition',
-        'Penalty or refund rules for delay',
-        'Documents needed for property registration',
+        'RERA rules in Rajasthan',
+        'Documents for property registry',
+        'Help me find a property in Alwar',
       ],
     },
   ]);
@@ -121,12 +122,11 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
       {
         id: 'welcome',
         role: 'assistant',
-        content:
-          "Hi! 👋 I'm the Propira Docs & RERA AI Assistant. Ask me anything from our uploaded RERA rules, brochures, and policy documents.",
+        content: 'How may I help you?',
         suggestions: [
-          'RERA registration rules in Rajasthan',
-          'Carpet area definition',
-          'Penalty or refund rules for delay',
+          'RERA rules in Rajasthan',
+          'Documents for property registry',
+          'Help me find a property in Alwar',
         ],
       },
     ]);
@@ -137,12 +137,15 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
       {/* Header matching Propira AI Advisor Live style */}
       <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#D7191F]/10 text-[#D7191F]">
+          <div className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-[#D7191F]/10 text-[#D7191F]">
             <BookOpen className="h-4 w-4" />
+            <span
+              title="Online"
+              className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white"
+            />
           </div>
           <div>
-            <span className="text-sm font-bold text-slate-900">Propira Property &amp; RERA Guide</span>
-            <p className="text-[11px] text-slate-400">Instant answers from verified RERA &amp; property guides</p>
+            <span className="text-sm font-bold text-slate-900">Propira Property Guide</span>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -150,7 +153,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
             type="button"
             onClick={() => setVoiceLang((l) => (l === 'en-IN' ? 'hi-IN' : 'en-IN'))}
             title="Switch voice recognition language (English / Hindi)"
-            className="hidden sm:inline-flex items-center rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 cursor-pointer"
+            className="inline-flex items-center rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 cursor-pointer"
           >
             {voiceLang === 'en-IN' ? 'EN' : 'HI'}
           </button>
@@ -170,10 +173,6 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
             {voiceReplyEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
             <span className="hidden sm:inline">{voiceReplyEnabled ? 'Voice On' : 'Voice Off'}</span>
           </button>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            Live
-          </span>
           <button
             type="button"
             onClick={handleReset}
@@ -236,6 +235,27 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
                   )}
                 </button>
               </div>
+
+              {msg.id !== 'welcome' && (!msg.sources || msg.sources.length === 0) && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <a
+                    href={`tel:${SUPPORT_CALL}`}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800 transition"
+                  >
+                    <PhoneCall className="h-3.5 w-3.5" />
+                    <span>Call Propira Team</span>
+                  </a>
+                  <a
+                    href={`https://wa.me/${SUPPORT_WA}?text=${encodeURIComponent('Hi Propira! I need help with a property question.')}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#128C4A] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#0f743d] transition"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    <span>WhatsApp Team</span>
+                  </a>
+                </div>
+              )}
 
               {msg.sources && msg.sources.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">

@@ -493,28 +493,10 @@ export function AIConversationalSearch({
         </div>
       </div>
 
-      {/* Understood requirements summary pills */}
-      {understoodPills.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 bg-slate-50/70 px-5 py-2">
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 mr-1">
-            <Sparkles className="h-3 w-3 text-[#D7191F]" />
-            Understood:
-          </span>
-          {understoodPills.map((pill) => (
-            <span
-              key={pill}
-              className="rounded-full border border-[#D7191F]/25 bg-white px-2.5 py-0.5 text-xs font-medium text-[#D7191F]"
-            >
-              {pill}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* Message Thread */}
+      {/* Message Thread (compact on mobile so listings start right below AI box — T7) */}
       <div
         ref={scrollRef}
-        className="max-h-[360px] space-y-4 overflow-y-auto px-5 py-4 text-sm"
+        className="max-h-[220px] sm:max-h-[280px] space-y-3 overflow-y-auto px-4 py-3 text-sm"
       >
         {messages.map((msg, idx) => {
           const isLastAssistant =

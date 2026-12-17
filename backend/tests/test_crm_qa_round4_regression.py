@@ -795,7 +795,7 @@ async def test_sync003_intake_dedup_across_mobile_formats_and_sec004_prod_otp(db
                 "/v1/public/auth/whatsapp-otp/send",
                 json={"mobile": "9812345602", "mode": "login"},
             )
-            assert otp_res.status_code == 200
+            assert otp_res.status_code == 503
             assert "dev_otp" not in otp_res.json()
     finally:
         app.dependency_overrides.clear()
@@ -1114,5 +1114,147 @@ async def test_rent_callback_creates_rent_lead_and_matches_kanban_counter(db_ses
             names = {c["contact_name"] for c in rent_cards_filtered}
             assert "TEST R8 Tenant" in names
             assert "Legacy Tenant" in names
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_problem_report_not_lead_and_auto_assigned_row12(db_session: AsyncSession):
+    """Row 12: PROBLEM_REPORT stays status='NEW', is_converted=False, and auto-assigns to Verifier/Manager."""
+    from app.models.inquiries import WebsiteInquiry
+    from app.models.leads import Lead
+
+    await seed_departments_and_roles(db_session)
+    ver_emp, _ = await _create_staff_with_role(
+        db_session,
+        employee_id="EMP-VER-PRB",
+        name="Verifier PRB",
+        mobile="9000004411",
+        role_code="VERIFICATION_OFFICER",
+    )
+
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            r = await client.post(
+                "/v1/intake/inquiry",
+                json={
+                    "inquiry_type": "PROBLEM_REPORT",
+                    "full_name": "TEST R8 Report",
+                    "mobile": "9876500112",
+                    "details": {"property_code": "OP-2026-1001", "issue": "Wrong price shown"},
+                },
+            )
+            assert r.status_code in (200, 201), r.text
+            inq = (
+                await db_session.execute(
+                    select(WebsiteInquiry).where(WebsiteInquiry.full_name == "TEST R8 Report")
+                )
+            ).scalar_one()
+            assert inq.is_converted is False
+            assert inq.status == "NEW"
+            assert inq.assigned_to == ver_emp.employee_id
+
+            # Ensure NO lead was created for the problem report
+            lead_row = (
+                await db_session.execute(select(Lead).where(Lead.full_name == "TEST R8 Report"))
+            ).scalar_one_or_none()
+            assert lead_row is None
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_ai_parse_square_yards_row18():
+    """Row 18: AI Auto-fill maps '200 square yards' to area='200' and area_unit=2 (Gaj/Sq.Yd)."""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        r = await client.post(
+            "/v1/public/properties/ai-parse",
+            json={"text": "200 square yards residential plot in Scheme No. 3 Alwar for 55 lakh"},
+        )
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert d["area"] == "200"
+        assert d["area_unit"] == 2
+        assert d["expected_price"] == 5500000
+
+
+@pytest.mark.asyncio
+async def test_compare_ai_summary_en_and_hi_t5_r13(db_session: AsyncSession):
+    """T5/R13: POST /v1/public/compare-summary returns neutral pros/cons & spoken_text in EN and HI."""
+    from app.models.properties import TblProperty
+    from app.core.redis_client import cache_delete_prefix
+
+    p1 = TblProperty(
+        propertyid_no="OP-2026-CMP1",
+        slug="tijara-flat-op-2026-cmp1",
+        project_name="Tijara Road 2 BHK",
+        sublocality_address="Tijara Road",
+        location="Tijara Road, Alwar",
+        property_type=2,
+        looking_type=1,
+        looking_subcat_type=1,
+        noof_bhk=2,
+        area="1100",
+        area_unit=1,
+        expected_price=3800000,
+        is_active=1,
+        verified_status=1,
+        sold_status=0,
+        recyclebin_status=0,
+    )
+    p2 = TblProperty(
+        propertyid_no="OP-2026-CMP2",
+        slug="scheme3-flat-op-2026-cmp2",
+        project_name="Scheme 3 3 BHK",
+        sublocality_address="Scheme No. 3",
+        location="Scheme No. 3, Alwar",
+        property_type=2,
+        looking_type=1,
+        looking_subcat_type=1,
+        noof_bhk=3,
+        area="1450",
+        area_unit=1,
+        expected_price=5800000,
+        is_active=1,
+        verified_status=1,
+        sold_status=0,
+        recyclebin_status=0,
+    )
+    db_session.add_all([p1, p2])
+    await db_session.commit()
+    await db_session.refresh(p1)
+    await db_session.refresh(p2)
+    await cache_delete_prefix("pub:compare_ai:")
+
+    async def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            r_en = await client.post(
+                "/v1/public/compare-summary",
+                json={"property_ids": [p1.property_id, p2.property_id], "language": "en"},
+            )
+            assert r_en.status_code == 200, r_en.text
+            d_en = r_en.json()
+            assert d_en["language"] == "en"
+            assert len(d_en["items"]) == 2
+            assert d_en["disclaimer"]
+            assert d_en["spoken_text"]
+
+            r_hi = await client.post(
+                "/v1/public/compare-summary",
+                json={"property_ids": [p1.property_id, p2.property_id], "language": "hi"},
+            )
+            assert r_hi.status_code == 200, r_hi.text
+            d_hi = r_hi.json()
+            assert d_hi["language"] == "hi"
+            assert len(d_hi["items"]) == 2
+            assert any("\u0900" <= ch <= "\u097f" for ch in d_hi["spoken_text"])
     finally:
         app.dependency_overrides.clear()

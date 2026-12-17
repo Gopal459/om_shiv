@@ -9,22 +9,28 @@ import { suggestLocalitiesAndProjects } from '@/lib/alwarLocalities';
 
 const SEARCH_TABS = [
   { key: 'buy', label: 'Buy' },
-  { key: 'rent', label: 'Rent' },
-  { key: 'pg', label: 'PG / Co-Living' },
+  { key: 'rent', label: 'Rent / PG' },
   { key: 'projects', label: 'Projects' },
 ] as const;
 
-const POPULAR_SEARCHES = [
-  'Tapukara',
-  'RIICO',
-  'Neemrana',
-  'Matsya Industrial Area',
-  'Bhiwadi',
-];
+export type HeroSearchTab = 'buy' | 'rent' | 'pg' | 'projects';
 
-export const HeroSearch: React.FC = () => {
+interface HeroSearchProps {
+  activeTab?: HeroSearchTab;
+  onTabChange?: (tab: HeroSearchTab) => void;
+}
+
+export const HeroSearch: React.FC<HeroSearchProps> = ({
+  activeTab: controlledTab,
+  onTabChange,
+}) => {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'buy' | 'rent' | 'pg' | 'projects'>('buy');
+  const [internalTab, setInternalTab] = useState<HeroSearchTab>('buy');
+  const activeTab = controlledTab ?? internalTab;
+  const setActiveTab = (next: HeroSearchTab) => {
+    setInternalTab(next);
+    onTabChange?.(next);
+  };
   const [query, setQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
@@ -153,10 +159,10 @@ export const HeroSearch: React.FC = () => {
                 <div className="h-full w-1/2 bg-[#D7191F] animate-pulse" />
               </div>
             )}
-            {/* One Tab Row */}
+            {/* One Tab Row: Buy | Rent/PG | Projects + small Sell tab (T6) */}
             <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide whitespace-nowrap mb-2.5">
               {SEARCH_TABS.map((t) => {
-                const isActive = activeTab === t.key;
+                const isActive = activeTab === t.key || (t.key === 'rent' && activeTab === 'pg');
                 return (
                   <button
                     key={t.key}
@@ -172,6 +178,13 @@ export const HeroSearch: React.FC = () => {
                   </button>
                 );
               })}
+              <button
+                type="button"
+                onClick={() => triggerNavigation('/list-property')}
+                className="shrink-0 px-3 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-all cursor-pointer"
+              >
+                Sell
+              </button>
             </div>
 
             {/* 48px Search Input + Primary Button */}
@@ -191,7 +204,7 @@ export const HeroSearch: React.FC = () => {
                     placeholder={
                       isListening
                         ? 'Listening... speak now'
-                        : 'Locality, project or 2 BHK'
+                        : 'Locality or 2 BHK'
                     }
                     className="w-full text-base text-slate-800 placeholder:text-slate-400 focus:outline-none"
                   />
@@ -309,29 +322,7 @@ export const HeroSearch: React.FC = () => {
               </div>
             )}
 
-            {/* Popular Searches (from live colonies when loaded) */}
-            <div className="mt-3 flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-hide whitespace-nowrap pb-0.5">
-              <span className="shrink-0 text-xs font-semibold text-slate-700">Popular:</span>
-              {(liveLocalities.length > 0 ? liveLocalities.slice(0, 5) : POPULAR_SEARCHES).map((loc) => (
-                <button
-                  key={loc}
-                  type="button"
-                  onClick={() => {
-                    const slug = loc
-                      .toLowerCase()
-                      .trim()
-                      .replace(/&/g, 'and')
-                      .replace(/[^a-z0-9]+/g, '-')
-                      .replace(/^-+|-+$/g, '');
-                    setQuery(loc);
-                    triggerNavigation(`/properties/location/${slug}`);
-                  }}
-                  className="shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-[#D7191F] text-xs font-semibold text-slate-800 hover:text-white transition-colors cursor-pointer"
-                >
-                  {loc}
-                </button>
-              ))}
-            </div>
+            {/* T1: Popular chips removed for a cleaner, uncluttered search box */}
           </div>
         </div>
 

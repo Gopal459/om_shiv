@@ -294,7 +294,7 @@ export const PG_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
 export const BUY_NAV_LINKS = [
   { label: 'All Residential', href: BUY_CATEGORY_PRESETS.residential.basePath },
   { label: 'Flats & Apartments', href: BUY_CATEGORY_PRESETS['flats-apartments'].basePath },
-  { label: 'Houses & Villas', href: BUY_CATEGORY_PRESETS['independent-villas'].basePath },
+  { label: 'Residential House', href: BUY_CATEGORY_PRESETS['independent-villas'].basePath },
   { label: 'Plots & Land', href: BUY_CATEGORY_PRESETS['residential-plots'].basePath },
   { label: 'Commercial Spaces', href: BUY_CATEGORY_PRESETS['commercial-spaces'].basePath },
   { label: 'Shops & Showrooms', href: BUY_CATEGORY_PRESETS['shops-showrooms'].basePath },
@@ -304,10 +304,10 @@ export const BUY_NAV_LINKS = [
 
 export const RENT_NAV_LINKS = [
   { label: 'Flats & Apartments', href: RENT_CATEGORY_PRESETS['flats-apartments'].basePath },
-  { label: 'Houses & Villas', href: RENT_CATEGORY_PRESETS['independent-houses'].basePath },
+  { label: 'Houses & Rooms', href: RENT_CATEGORY_PRESETS['independent-houses'].basePath },
   { label: 'Shops & Offices', href: RENT_CATEGORY_PRESETS['shops-offices'].basePath },
-  { label: 'Industrial Warehouses', href: RENT_CATEGORY_PRESETS['industrial-warehouses'].basePath },
-  { label: 'PG / Co-Living', href: '/pg' },
+  { label: 'PG — Boys & Girls', href: PG_CATEGORY_PRESETS['boys-girls'].basePath },
+  { label: 'PG — Working Professionals', href: PG_CATEGORY_PRESETS['working-professionals'].basePath },
 ];
 
 export const PG_NAV_LINKS = [
@@ -320,7 +320,7 @@ export const HOMEPAGE_CATEGORY_TILES = [
   { label: 'Commercial', href: BUY_CATEGORY_PRESETS['commercial-spaces'].basePath, iconKey: 'commercial' as const },
   { label: 'Plots & Land', href: BUY_CATEGORY_PRESETS['residential-plots'].basePath, iconKey: 'plots' as const },
   { label: 'Projects', href: '/projects', iconKey: 'projects' as const },
-  { label: 'PG / Co-Live', href: '/pg', iconKey: 'pg' as const },
+  { label: 'PG', href: '/pg', iconKey: 'pg' as const },
   { label: 'Shops', href: BUY_CATEGORY_PRESETS['shops-showrooms'].basePath, iconKey: 'shops' as const },
   { label: 'Industrial', href: BUY_CATEGORY_PRESETS.industrial.basePath, iconKey: 'industrial' as const },
   { label: 'Agri / Farm', href: BUY_CATEGORY_PRESETS['agricultural-land'].basePath, iconKey: 'agri' as const },

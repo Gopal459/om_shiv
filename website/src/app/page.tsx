@@ -2,10 +2,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
-import { HeroSearch } from '@/components/HeroSearch';
-import { CategoryGrid } from '@/components/CategoryGrid';
-import { TrendingProjectsCarousel } from '@/components/TrendingProjectsCarousel';
-import { PropertyCarouselSection } from '@/components/PropertyCarouselSection';
+import { HomeInteractiveFeed } from '@/components/HomeInteractiveFeed';
 import { TrustStrip } from '@/components/TrustStrip';
 import { FacilitiesSection } from '@/components/FacilitiesSection';
 import { CtaBanner } from '@/components/CtaBanner';
@@ -22,14 +19,26 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const [projects, featuredProps, latestProps] = await Promise.all([
+  const [projects, buyFeaturedRaw, buyLatestRaw, rentLatestRaw, pgLatestRaw] = await Promise.all([
     fetchPublicProjects(),
-    fetchPublicProperties({ featured: true, sort: 'newest', limit: 15 }),
-    fetchPublicProperties({ sort: 'newest', limit: 15 }),
+    fetchPublicProperties({ property_type: 2, featured: true, sort: 'newest', limit: 8 }),
+    fetchPublicProperties({ property_type: 2, sort: 'newest', limit: 16 }),
+    fetchPublicProperties({ property_type: 1, sort: 'newest', limit: 10 }),
+    fetchPublicProperties({ property_type: 3, sort: 'newest', limit: 10 }),
   ]);
 
-  const featuredList = featuredProps.length > 0 ? featuredProps : DUMMY_FEATURED_PROPERTIES;
-  const newInAlwarList = latestProps.length > 0 ? latestProps : DUMMY_LATEST_PROPERTIES;
+  const buyFeatured =
+    buyFeaturedRaw.length > 0 ? buyFeaturedRaw : DUMMY_FEATURED_PROPERTIES;
+  const featuredIds = new Set(buyFeatured.map((p) => p.property_id));
+  const buyLatestDeduped = buyLatestRaw
+    .filter((p) => !featuredIds.has(p.property_id))
+    .slice(0, 10);
+  const buyLatest =
+    buyLatestDeduped.length > 0
+      ? buyLatestDeduped
+      : buyLatestRaw.length > 0
+        ? buyLatestRaw.slice(0, 10)
+        : DUMMY_LATEST_PROPERTIES;
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -54,32 +63,14 @@ export default async function HomePage() {
       />
       <Navbar />
       <main className="flex-1 bg-white">
-        {/* 1. Hero with search */}
-        <HeroSearch />
-
-        {/* 2. 8 category tiles */}
-        <CategoryGrid />
-
-        {/* 3. New in Alwar */}
-        <PropertyCarouselSection
-          titlePrefix="New in"
-          titleHighlight="Alwar"
-          viewAllLabel="View All"
-          viewAllHref="/properties?sort=newest"
-          properties={newInAlwarList}
+        {/* 1–4. Hero Search + Category Tiles + Tab-Aware Purpose-Separated Carousels & Projects */}
+        <HomeInteractiveFeed
+          buyFeatured={buyFeatured}
+          buyLatest={buyLatest}
+          rentLatest={rentLatestRaw}
+          pgLatest={pgLatestRaw}
+          projects={projects}
         />
-
-        {/* 4. Featured Properties */}
-        <PropertyCarouselSection
-          titlePrefix="Featured"
-          titleHighlight="Properties"
-          viewAllLabel="View All"
-          viewAllHref="/properties/featured"
-          properties={featuredList}
-        />
-
-        {/* 4. Projects */}
-        <TrendingProjectsCarousel projects={projects} />
 
         {/* 5. Trust strip */}
         <TrustStrip />

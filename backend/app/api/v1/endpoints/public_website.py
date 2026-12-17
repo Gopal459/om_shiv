@@ -492,7 +492,8 @@ async def public_ai_docs_chat(
     )
     answer_text = result.get("answer") or ""
     if answer_text:
-        asyncio.create_task(_prewarm_tts_task(answer_text, "en-IN", "male"))
+        tts_lang = "hi-IN" if any("\u0900" <= ch <= "\u097f" for ch in answer_text) else "en-IN"
+        asyncio.create_task(_prewarm_tts_task(answer_text, tts_lang, "male"))
     return result
 
 
@@ -828,16 +829,27 @@ async def send_whatsapp_otp(payload: WhatsAppOtpSendRequest) -> Dict[str, Any]:
             )
             with urllib.request.urlopen(req, timeout=5):
                 channel = "whatsapp_cloud"
-        except Exception:
+        except Exception as exc:
+            logger.error("WhatsApp OTP delivery failed for %s: %s", mobile, exc)
             channel = "whatsapp_dev_preview"
+
+    is_dev_env = (settings.ENVIRONMENT or "development").strip().lower() in ("development", "dev", "local", "test")
+    if channel != "whatsapp_cloud" and not is_dev_env:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not deliver WhatsApp OTP right now. Please tap Resend in a moment or contact support.",
+        )
 
     resp: Dict[str, Any] = {
         "sent": True,
         "mobile": mobile,
         "channel": channel,
-        "message": f"OTP sent to +91 {mobile} on WhatsApp.",
+        "message": (
+            f"OTP sent to +91 {mobile} on WhatsApp."
+            if channel == "whatsapp_cloud"
+            else f"Dev preview OTP ready for +91 {mobile}."
+        ),
     }
-    is_dev_env = (settings.ENVIRONMENT or "development").strip().lower() in ("development", "dev", "local", "test")
     if channel != "whatsapp_cloud" and is_dev_env:
         resp["dev_otp"] = otp_code
     return resp
@@ -2486,19 +2498,19 @@ async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[
     area = ""
     area_unit = 1
     area_m = re.search(
-        r"(\d+(?:\.\d+)?)\s*(gaj|sq\.?\s*yd|sqyd|yard|bigha|acre|acres|sq\.?\s*m|sqm|sq\.?\s*meter|sq\.?\s*ft|sqft)\b",
+        r"(\d+(?:\.\d+)?)\s*(square\s*yards?|sq\.?\s*yards?|sq\.?\s*yds?|sqyd|yards?|varg\s*gaj|gaj|gaz|bighas?|acres?|square\s*meters?|sq\.?\s*meters?|sqm|sq\.?\s*m|square\s*feet|square\s*foot|sq\.?\s*feet|sq\.?\s*ft|sqft)\b",
         lower,
     )
     if area_m:
         area = area_m.group(1)
         u_tok = area_m.group(2).replace(".", "").replace(" ", "")
-        if u_tok in ("gaj", "sqyd", "yard"):
+        if u_tok in ("gaj", "gaz", "varghaj", "varghaz", "varaggaj", "varggaj", "sqyd", "sqyds", "yard", "yards", "sqyard", "sqyards", "squareyard", "squareyards"):
             area_unit = 2
-        elif u_tok == "bigha":
+        elif u_tok in ("bigha", "bighas"):
             area_unit = 6
         elif u_tok in ("acre", "acres"):
             area_unit = 5
-        elif u_tok in ("sqm", "sqmeter"):
+        elif u_tok in ("sqm", "sqmeter", "sqmeters", "squaremeter", "squaremeters"):
             area_unit = 4
         else:
             area_unit = 1
@@ -2824,3 +2836,244 @@ async def list_public_live_localities(
     }
     await cache_set_json(cache_key, payload, ttl_seconds=300)
     return payload
+
+
+class CompareSummaryRequest(BaseModel):
+    property_ids: List[int] = Field(..., min_length=2, max_length=4)
+    language: str = Field(default="en", description="'en' or 'hi'")
+
+
+def _build_deterministic_compare_summary(
+    props: List[Dict[str, Any]], lang: str
+) -> Dict[str, Any]:
+    """Neutral, factual, information-only pros & cons comparison (no advice or purchase push)."""
+    is_hi = lang == "hi"
+    prices = [float(p.get("expected_price") or 0) for p in props if float(p.get("expected_price") or 0) > 0]
+    min_price = min(prices) if prices else 0.0
+    max_price = max(prices) if prices else 0.0
+
+    def _fmt_price(v: float) -> str:
+        if v <= 0:
+            return "कीमत अनुरोध पर" if is_hi else "Price on request"
+        if v >= 10_000_000:
+            cr = round(v / 10_000_000, 2)
+            cr_s = f"{cr:g}"
+            return f"₹{cr_s} करोड़" if is_hi else f"₹{cr_s} Cr"
+        if v >= 100_000:
+            lakh = round(v / 100_000, 2)
+            l_s = f"{lakh:g}"
+            return f"₹{l_s} लाख" if is_hi else f"₹{l_s} L"
+        return f"₹{int(round(v)):,}"
+
+    comp_items: List[Dict[str, Any]] = []
+    spoken_parts: List[str] = []
+
+    for p in props:
+        title = str(p.get("project_name") or p.get("title") or "Property").strip()
+        loc = str(p.get("location") or "Alwar").strip()
+        price = float(p.get("expected_price") or 0)
+        area_s = f"{p.get('area') or ''} {p.get('area_unit_label') or ''}".strip()
+        bhk = int(p.get("noof_bhk") or 0)
+        furn = str(p.get("furnished_type") or "").strip()
+
+        pros: List[str] = []
+        cons: List[str] = []
+
+        if price > 0 and min_price > 0 and price == min_price and max_price > min_price:
+            pros.append(
+                f"तुलना में सबसे कम सूचीबद्ध कीमत ({_fmt_price(price)})"
+                if is_hi
+                else f"Lowest listed price in this comparison ({_fmt_price(price)})"
+            )
+        elif price > 0 and max_price > 0 and price == max_price and max_price > min_price:
+            cons.append(
+                f"तुलना में सबसे अधिक सूचीबद्ध कीमत ({_fmt_price(price)})"
+                if is_hi
+                else f"Highest listed price among the compared options ({_fmt_price(price)})"
+            )
+
+        if loc:
+            pros.append(
+                f"{loc} क्षेत्र में स्थित"
+                if is_hi
+                else f"Located in {loc}"
+            )
+        if area_s and not area_s.startswith("0"):
+            pros.append(
+                f"सूचीबद्ध क्षेत्रफल: {area_s}"
+                if is_hi
+                else f"Listed area: {area_s}"
+            )
+        else:
+            cons.append(
+                "क्षेत्रफल विवरण सूची में उपलब्ध नहीं है"
+                if is_hi
+                else "Area details are not listed"
+            )
+
+        if bhk > 0:
+            pros.append(f"{bhk} BHK लेआउट" if is_hi else f"{bhk} BHK configuration")
+        if furn and furn != "0":
+            pros.append(f"फर्निशिंग: {furn}" if is_hi else f"Furnishing: {furn}")
+        elif int(p.get("property_type") or 2) == 1:
+            cons.append(
+                "फर्निशिंग स्थिति स्पष्ट नहीं है"
+                if is_hi
+                else "Furnishing status not specified"
+            )
+
+        if not cons:
+            cons.append(
+                "विस्तृत दस्तावेज़ और मौके की जांच स्वयं करें"
+                if is_hi
+                else "Check site access and documents directly during visit"
+            )
+
+        comp_items.append(
+            {
+                "property_id": p["property_id"],
+                "title": title,
+                "location": loc,
+                "pros": pros[:3],
+                "cons": cons[:2],
+            }
+        )
+        if is_hi:
+            spoken_parts.append(f"{title}, {loc}: मुख्य बातें — {', '.join(pros[:2])}. ध्यान देने योग्य — {cons[0]}.")
+        else:
+            spoken_parts.append(f"{title} in {loc}: Key points — {', '.join(pros[:2])}. Note — {cons[0]}.")
+
+    loc_names = " vs ".join([str(p.get("location") or "Alwar").split(",")[0].strip() for p in props])
+    if is_hi:
+        overview = f"{len(props)} प्रॉपर्टीज ({loc_names}) के सूचीबद्ध विवरणों का तथ्यात्मक तुलना सारांश नीचे दिया गया है।"
+        disclaimer = "केवल जानकारी के लिए — यह सारांश सूचीबद्ध विवरणों पर आधारित है, कोई खरीद सलाह या गारंटी नहीं है।"
+    else:
+        overview = f"Neutral factual summary comparing {len(props)} listed properties ({loc_names}) based on their published details."
+        disclaimer = "Information only — based on listed details; not buying, financial, or legal advice."
+
+    return {
+        "language": "hi" if is_hi else "en",
+        "overview": overview,
+        "disclaimer": disclaimer,
+        "items": comp_items,
+        "spoken_text": f"{overview} {' '.join(spoken_parts)}",
+    }
+
+
+@router.post("/compare-summary", status_code=status.HTTP_200_OK)
+async def get_public_compare_ai_summary(
+    payload: CompareSummaryRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """T5/R13: Short neutral AI pros & cons summary for 2-4 compared properties (EN or HI)."""
+    clean_ids = [int(i) for i in dict.fromkeys(payload.property_ids) if int(i) > 0][:4]
+    if len(clean_ids) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Select at least 2 properties to compare.",
+        )
+
+    lang = "hi" if (payload.language or "en").strip().lower().startswith("hi") else "en"
+    cache_key = f"pub:compare_ai:v1:{','.join(str(x) for x in sorted(clean_ids))}:{lang}"
+    cached = await cache_get_json(cache_key)
+    if cached is not None:
+        return cached
+
+    rows = list(
+        (
+            await db.execute(
+                select(TblProperty).where(
+                    TblProperty.property_id.in_(clean_ids),
+                    TblProperty.deleted_at.is_(None),
+                    TblProperty.recyclebin_status == 0,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if len(rows) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="At least 2 matching properties are required for comparison.",
+        )
+
+    by_id = {r.property_id: _serialize_public_property(r, include_description=False) for r in rows}
+    ordered_props = [by_id[pid] for pid in clean_ids if pid in by_id]
+
+    fallback = _build_deterministic_compare_summary(ordered_props, lang)
+
+    # Attempt optional LLM enhancement with strict neutrality & information-only guardrails
+    try:
+        from app.services.ai.llm_client import AIClientService
+
+        ai_client = AIClientService()
+        lang_instruction = (
+            "Write ALL text in clear, natural Hindi (Devanagari script)."
+            if lang == "hi"
+            else "Write ALL text in clear, concise English."
+        )
+        system_prompt = (
+            "You summarize real estate listings in Alwar for side-by-side comparison. "
+            f"{lang_instruction} "
+            "STRICT RULES: Information only — NO buying advice, NO recommendations, NO promises, "
+            "NO legal guarantees, and NOTHING that pushes a purchase. "
+            "For each property, give 2 short factual pros and 1-2 short factual cons/considerations "
+            "about the property specs and its Alwar location. "
+            "Respond strictly in JSON: "
+            "{\"overview\": \"1-2 neutral sentences\", "
+            "\"items\": [{\"property_id\": 123, \"pros\": [\"...\"], \"cons\": [\"...\"]}], "
+            "\"spoken_text\": \"short 3-4 sentence neutral audio summary\"}."
+        )
+        compact_props = [
+            {
+                "property_id": p["property_id"],
+                "title": p.get("project_name") or p.get("title"),
+                "location": p.get("location"),
+                "purpose": "Rent" if p.get("property_type") == 1 else ("PG" if p.get("property_type") == 3 else "Sale"),
+                "category": p.get("subcat_label"),
+                "price": p.get("expected_price"),
+                "area": f"{p.get('area') or ''} {p.get('area_unit_label') or ''}".strip(),
+                "bhk": p.get("noof_bhk"),
+                "furnishing": p.get("furnished_type"),
+            }
+            for p in ordered_props
+        ]
+        llm_out = await asyncio.wait_for(
+            ai_client.chat_completion_json(
+                system_prompt=system_prompt,
+                user_prompt=json.dumps(compact_props, ensure_ascii=False),
+                fallback_data={},
+            ),
+            timeout=8.0,
+        )
+        if isinstance(llm_out, dict) and llm_out.get("overview") and isinstance(llm_out.get("items"), list):
+            llm_by_id = {
+                int(it["property_id"]): it
+                for it in llm_out["items"]
+                if isinstance(it, dict) and it.get("property_id") is not None
+            }
+            merged_items = []
+            for fb_item in fallback["items"]:
+                ai_it = llm_by_id.get(int(fb_item["property_id"]))
+                if ai_it and ai_it.get("pros"):
+                    merged_items.append(
+                        {
+                            "property_id": fb_item["property_id"],
+                            "title": fb_item["title"],
+                            "location": fb_item["location"],
+                            "pros": [str(x).strip() for x in ai_it.get("pros", []) if str(x).strip()][:3],
+                            "cons": [str(x).strip() for x in ai_it.get("cons", []) if str(x).strip()][:2] or fb_item["cons"],
+                        }
+                    )
+                else:
+                    merged_items.append(fb_item)
+            fallback["overview"] = str(llm_out["overview"]).strip()
+            fallback["items"] = merged_items
+            if llm_out.get("spoken_text"):
+                fallback["spoken_text"] = str(llm_out["spoken_text"]).strip()
+    except Exception as exc:
+        logger.debug("Compare AI LLM fallback used: %s", exc)
+
+    await cache_set_json(cache_key, fallback, ttl_seconds=600)
+    return fallback

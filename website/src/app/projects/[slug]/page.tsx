@@ -25,7 +25,7 @@ import { ProjectEnquiryForm } from '@/components/ProjectEnquiryForm';
 import { ProjectFloorPlansTabs } from '@/components/ProjectFloorPlansTabs';
 import { ProjectNeighbourhoodMap } from '@/components/ProjectNeighbourhoodMap';
 import { ProjectImageSlider } from '@/components/ProjectImageSlider';
-import { fetchPublicProjectBySlug } from '@/lib/api';
+import { fetchPublicProjectBySlug, formatPossessionDate } from '@/lib/api';
 
 export const dynamic = 'force-dynamic';
 
@@ -165,7 +165,7 @@ export default async function ProjectDetailPage({
               <div className="rounded-xl bg-[#F7F7F8] border border-slate-200/70 px-3 py-2.5 text-center flex flex-col justify-center">
                 <div className="text-[11px] text-slate-500 font-semibold">Possession Date</div>
                 <div className="text-xs sm:text-sm font-extrabold text-slate-900 mt-0.5 leading-snug">
-                  {project.possession_date || project.statusText}
+                  {formatPossessionDate(project.possession_date) || project.statusText}
                 </div>
               </div>
               <div className="rounded-xl bg-[#F7F7F8] border border-slate-200/70 px-3 py-2.5 text-center flex flex-col justify-center">
@@ -249,7 +249,7 @@ export default async function ProjectDetailPage({
                     <Calendar className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
                     <div>
                       <div className="text-[11px] text-slate-400 font-semibold">Possession Date</div>
-                      <div className="text-xs font-extrabold text-slate-900">{project.possession_date || '—'}</div>
+                      <div className="text-xs font-extrabold text-slate-900">{formatPossessionDate(project.possession_date) || '—'}</div>
                     </div>
                   </div>
                   <div className="flex items-start gap-3">

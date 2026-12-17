@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useWishlist } from '@/context/WishlistContext';
 import { useAuth } from '@/context/AuthContext';
-import { BUY_NAV_LINKS, PG_NAV_LINKS, RENT_NAV_LINKS } from '@/lib/seoRoutes';
+import { BUY_NAV_LINKS, RENT_NAV_LINKS } from '@/lib/seoRoutes';
 
 const NAV_ITEMS = [
   {
@@ -24,14 +24,9 @@ const NAV_ITEMS = [
     children: BUY_NAV_LINKS,
   },
   {
-    label: 'Rent',
+    label: 'Rent / PG',
     href: '/rent',
     children: RENT_NAV_LINKS,
-  },
-  {
-    label: 'PG/Co-Living',
-    href: '/pg',
-    children: PG_NAV_LINKS,
   },
   { label: 'Projects', href: '/projects' },
   {
@@ -46,14 +41,17 @@ const NAV_ITEMS = [
   {
     label: 'Blog',
     href: '/blogs',
+  },
+  {
+    label: 'More',
+    href: '/about',
     children: [
-      { label: 'Blogs & Insights', href: '/blogs' },
       { label: 'Colony Rates', href: '/locality-rates' },
       { label: 'About Us', href: '/about' },
       { label: 'Franchisee Request', href: '/franchisee-request' },
       { label: 'Report A Problem', href: '/report-problem' },
       { label: 'Feedback', href: '/feedback' },
-      { label: 'Contact Us', href: '/contact' },
+      { label: 'Contact Us', href: '/contact#contact-form' },
     ],
   },
 ];
@@ -215,85 +213,121 @@ export const Navbar: React.FC = () => {
           </div>
         </div>
 
-        {/* Mobile Drawer */}
+        {/* Mobile Drawer with Dimmed Backdrop */}
         {mobileOpen && (
-          <div className="lg:hidden border-t border-slate-100 bg-white px-4 py-3 space-y-2 max-h-[75vh] overflow-y-auto">
-            <div className="space-y-1">
-              {NAV_ITEMS.map((item) => {
-                const hasChildren = Boolean(item.children && item.children.length > 0);
-                const isExpanded = openMobileSub === item.label;
-                return (
-                  <div key={item.label} className="rounded-lg">
-                    <div className="flex items-center justify-between">
-                      <Link
-                        href={item.href}
-                        onClick={() => setMobileOpen(false)}
-                        className="flex-1 px-3 py-2 rounded-lg text-sm font-semibold text-slate-800 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
-                      >
-                        {item.label}
-                      </Link>
-                      {hasChildren && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOpenMobileSub((cur) => (cur === item.label ? null : item.label))
-                          }
-                          aria-label={`Toggle ${item.label} submenu`}
-                          className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#D7191F] cursor-pointer"
+          <>
+            <div
+              onClick={() => setMobileOpen(false)}
+              className="lg:hidden fixed inset-0 top-14 sm:top-20 bg-slate-900/45 backdrop-blur-[1px] z-30"
+              aria-hidden="true"
+            />
+            <div className="lg:hidden relative z-40 border-t border-slate-100 bg-white px-4 py-3 space-y-2 max-h-[78vh] overflow-y-auto shadow-2xl">
+              <div className="space-y-1">
+                {NAV_ITEMS.map((item) => {
+                  const hasChildren = Boolean(item.children && item.children.length > 0);
+                  const isExpanded = openMobileSub === item.label;
+                  return (
+                    <div key={item.label} className="rounded-lg">
+                      <div className="flex items-center justify-between">
+                        <Link
+                          href={item.href}
+                          onClick={() => setMobileOpen(false)}
+                          className="flex-1 px-3 py-2 rounded-lg text-sm font-semibold text-slate-800 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
                         >
-                          <ChevronDown
-                            className={`w-4 h-4 transition-transform duration-200 ${
-                              isExpanded ? 'rotate-180 text-[#D7191F]' : ''
-                            }`}
-                          />
-                        </button>
+                          {item.label}
+                        </Link>
+                        {hasChildren && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenMobileSub((cur) => (cur === item.label ? null : item.label))
+                            }
+                            aria-label={`Toggle ${item.label} submenu`}
+                            className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#D7191F] cursor-pointer"
+                          >
+                            <ChevronDown
+                              className={`w-4 h-4 transition-transform duration-200 ${
+                                isExpanded ? 'rotate-180 text-[#D7191F]' : ''
+                              }`}
+                            />
+                          </button>
+                        )}
+                      </div>
+                      {hasChildren && isExpanded && (
+                        <div className="ml-3 pl-3 border-l-2 border-[#D7191F]/20 space-y-0.5 pb-1.5">
+                          {item.children!.map((sub) => (
+                            <Link
+                              key={sub.href}
+                              href={sub.href}
+                              onClick={() => setMobileOpen(false)}
+                              className="block px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
+                            >
+                              {sub.label}
+                            </Link>
+                          ))}
+                        </div>
                       )}
                     </div>
-                    {hasChildren && isExpanded && (
-                      <div className="ml-3 pl-3 border-l-2 border-[#D7191F]/20 space-y-0.5 pb-1.5">
-                        {item.children!.map((sub) => (
-                          <Link
-                            key={sub.href}
-                            href={sub.href}
-                            onClick={() => setMobileOpen(false)}
-                            className="block px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
-                          >
-                            {sub.label}
-                          </Link>
-                        ))}
-                      </div>
-                    )}
+                  );
+                })}
+                <Link
+                  href={user ? '/dashboard/shortlisted' : '/properties'}
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center justify-between px-3 py-2 rounded-lg text-sm font-semibold text-slate-800 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Heart className="w-4 h-4 text-[#D7191F]" />
+                    <span>Saved Properties</span>
+                  </span>
+                  {wishlistIds.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#D7191F]/10 text-[#D7191F] text-[11px] font-bold">
+                      {wishlistIds.length}
+                    </span>
+                  )}
+                </Link>
+              </div>
+              <div className="space-y-2 pt-3 border-t border-slate-100">
+                <Link
+                  href="/list-property"
+                  onClick={() => setMobileOpen(false)}
+                  className="block w-full text-center px-3 py-2.5 rounded-xl border border-[#D7191F] text-[#D7191F] text-xs font-bold whitespace-nowrap"
+                >
+                  Post Property Free
+                </Link>
+                {user ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link
+                      href="/dashboard"
+                      onClick={() => setMobileOpen(false)}
+                      className="text-center px-3 py-2.5 rounded-xl bg-[#D7191F] text-white text-xs font-bold whitespace-nowrap"
+                    >
+                      My Dashboard
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        logout();
+                        setMobileOpen(false);
+                        router.push('/');
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold whitespace-nowrap cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      Logout
+                    </button>
                   </div>
-                );
-              })}
+                ) : (
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileOpen(false)}
+                    className="block w-full text-center px-3 py-2.5 rounded-xl bg-[#D7191F] text-white text-xs font-semibold whitespace-nowrap"
+                  >
+                    Log in / Sign up
+                  </Link>
+                )}
+              </div>
             </div>
-            <div className="space-y-2 pt-3 border-t border-slate-100">
-              <Link
-                href="/list-property"
-                onClick={() => setMobileOpen(false)}
-                className="block w-full text-center px-3 py-2.5 rounded-xl border border-[#D7191F] text-[#D7191F] text-xs font-bold whitespace-nowrap"
-              >
-                List Your Property Free
-              </Link>
-              {user ? (
-                <Link
-                  href="/dashboard"
-                  onClick={() => setMobileOpen(false)}
-                  className="block w-full text-center px-3 py-2.5 rounded-xl bg-[#D7191F] text-white text-xs font-bold whitespace-nowrap"
-                >
-                  My Dashboard
-                </Link>
-              ) : (
-                <Link
-                  href="/login"
-                  onClick={() => setMobileOpen(false)}
-                  className="block w-full text-center px-3 py-2.5 rounded-xl bg-[#D7191F] text-white text-xs font-semibold whitespace-nowrap"
-                >
-                  Log in / Sign up
-                </Link>
-              )}
-            </div>
-          </div>
+          </>
         )}
       </header>
     </>

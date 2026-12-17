@@ -230,6 +230,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
 
   const [items, setItems] = useState<PublicProperty[]>(initialItems);
   const [total, setTotal] = useState<number>(initialTotal);
+  const [nearestItems, setNearestItems] = useState<PublicProperty[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -566,6 +567,28 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       cancelled = true;
     };
   }, [buildQuery]);
+
+  useEffect(() => {
+    if (loading || aiLoading || items.length > 0) {
+      if (items.length > 0 && nearestItems.length > 0) setNearestItems([]);
+      return;
+    }
+    let cancelled = false;
+    fetchPublicPropertiesPaged({
+      property_type: propertyType,
+      limit: 4,
+      offset: 0,
+    })
+      .then((res) => {
+        if (!cancelled) setNearestItems(res.items || []);
+      })
+      .catch(() => {
+        if (!cancelled) setNearestItems([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [items.length, loading, aiLoading, propertyType]);
 
   const hasMore = items.length < total;
   const loadMore = useCallback(async () => {
@@ -1341,51 +1364,25 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
             />
           )}
 
-          {/* AI Insight Banner */}
-          {aiState && (
-            <div className="bg-red-50 border border-red-200 rounded-2xl p-3.5 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#D7191F]">
-                  <Sparkles className="w-4 h-4 text-[#D7191F]" />
-                  <span>{aiState.response_text}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAiState(null);
-                    setAiQuery('');
-                    if (typeof window !== 'undefined') sessionStorage.removeItem('Propira_ai_search_ctx');
-                    handleResetFilters();
-                  }}
-                  className="text-[11px] font-bold text-slate-500 hover:text-slate-800 underline cursor-pointer"
-                >
-                  Clear AI Context
-                </button>
+          {/* Compact AI Context Bar (only when advisor panel is closed — avoids T7 duplicate text) */}
+          {aiState && !showAdvisor && (
+            <div className="bg-red-50 border border-red-200 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#D7191F]">
+                <Sparkles className="w-4 h-4 text-[#D7191F] shrink-0" />
+                <span>{aiState.response_text}</span>
               </div>
-              {aiState.clarification_needed && aiState.clarifying_question && (
-                <div className="pt-1 space-y-2">
-                  <p className="text-xs font-semibold text-slate-700">
-                    {aiState.clarifying_question}
-                  </p>
-                  {aiState.suggested_chips && aiState.suggested_chips.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {aiState.suggested_chips.map((chip) => (
-                        <button
-                          key={chip}
-                          type="button"
-                          onClick={() => {
-                            setAiQuery(chip);
-                            runAiSearch(chip, true);
-                          }}
-                          className="px-3 py-1 rounded-full bg-white border border-red-200 text-[11px] font-bold text-[#D7191F] hover:bg-[#D7191F] hover:text-white transition-colors cursor-pointer"
-                        >
-                          {chip}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setAiState(null);
+                  setAiQuery('');
+                  if (typeof window !== 'undefined') sessionStorage.removeItem('Propira_ai_search_ctx');
+                  handleResetFilters();
+                }}
+                className="text-[11px] font-bold text-slate-500 hover:text-slate-800 underline cursor-pointer shrink-0"
+              >
+                Clear AI
+              </button>
             </div>
           )}
 
@@ -1407,22 +1404,41 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
               ))}
             </div>
           ) : items.length === 0 ? (
-            <div className="animate-fade-up bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-sm">
-              <p className="text-base font-extrabold text-slate-900">
-                No results matching your search!
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                Try removing some of the filters to get matching property results.
-              </p>
-              <button
-                type="button"
-                aria-label="Reset all filters"
-                onClick={handleResetFilters}
-                className="inline-flex items-center gap-1.5 mt-4 px-5 py-2.5 rounded-lg bg-[#E51D24] hover:bg-[#c9161d] text-white text-xs font-extrabold cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Reset filters
-              </button>
+            <div className="space-y-5">
+              <div className="animate-fade-up bg-white rounded-2xl border border-slate-200 p-8 text-center shadow-sm">
+                <p className="text-base font-extrabold text-slate-900">
+                  {debouncedQuery
+                    ? `No exact matches in "${debouncedQuery}" right now`
+                    : 'No exact matches for these filters'}
+                </p>
+                <p className="text-xs text-slate-500 mt-1">
+                  {nearestItems.length > 0
+                    ? 'Here are the closest available properties in Alwar, or reset your filters to see all listings.'
+                    : 'Try removing some filters to see more matching properties.'}
+                </p>
+                <button
+                  type="button"
+                  aria-label="Reset all filters"
+                  onClick={handleResetFilters}
+                  className="inline-flex items-center gap-1.5 mt-4 px-5 py-2.5 rounded-lg bg-[#D7191F] hover:bg-[#b8141a] text-white text-xs font-extrabold cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Reset filters
+                </button>
+              </div>
+
+              {nearestItems.length > 0 && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-extrabold text-slate-900">
+                    Nearest Available Matches in Alwar
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {nearestItems.map((prop) => (
+                      <PropertyCard key={`near-${prop.property_id}`} property={prop} />
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <>

@@ -6,6 +6,7 @@ import { GitCompareArrows, MapPin, Plus, Trash2, X } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { RecentlyViewedSection } from '@/components/RecentlyViewedSection';
+import { CompareAiSummaryCard } from '@/components/CompareAiSummaryCard';
 import { usePropertyActivity } from '@/context/PropertyActivityContext';
 import { fetchPublicPropertiesByIds, formatInrPrice, resolveImageUrl } from '@/lib/api';
 import type { PublicProperty } from '@/types/website';
@@ -111,17 +112,6 @@ export default function ComparePropertiesPage() {
       render: (p) => (p.property_ownership ? OWNERSHIP_LABELS[Number(p.property_ownership)] || '—' : '—'),
     },
     {
-      label: 'Verified',
-      render: (p) =>
-        p.verified_status === 1 ? (
-          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">
-            Propira Verified
-          </span>
-        ) : (
-          <span className="text-slate-400">Standard</span>
-        ),
-    },
-    {
       label: 'Rent Terms',
       render: (p) =>
         p.property_type === 1
@@ -194,7 +184,11 @@ export default function ComparePropertiesPage() {
                 </Link>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+                {items.length >= 2 && (
+                  <CompareAiSummaryCard propertyIds={items.map((p) => p.property_id)} />
+                )}
+                <div className="overflow-x-auto">
                 <table className="w-full min-w-[640px] text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200">
@@ -260,6 +254,7 @@ export default function ComparePropertiesPage() {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </div>
         </div>

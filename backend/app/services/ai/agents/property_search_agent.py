@@ -889,7 +889,7 @@ class PropertySearchAgent:
                 "confidence_score": 1.0,
                 "clarification_needed": False,
                 "clarifying_question": None,
-                "assistant_message": f"Showing {len(rows)} verified properties.",
+                "assistant_message": f"There are {len(rows)} properties below — explore them, or tell me what you need.",
                 "missing_fields": [],
                 "next_question": None,
                 "suggestions": [],
@@ -899,7 +899,7 @@ class PropertySearchAgent:
                 "relaxation_reason": None,
                 "cache_hit": False,
                 "fast_path": True,
-                "response_text": f"Showing {len(rows)} verified properties.",
+                "response_text": f"There are {len(rows)} properties below — explore them, or tell me what you need.",
                 "rows": rows,
             }
 
@@ -1046,11 +1046,38 @@ class PropertySearchAgent:
 
         latency_ms = int((time.monotonic() - t0) * 1000)
         suggestions = list(extracted.get("suggestions") or [])
-        assistant_message = extracted.get("assistant_message") or f"Found {len(rows)} verified properties for '{clean_query}'."
+        has_devanagari = bool(re.search(r"[\u0900-\u097F]", clean_query))
+        has_hinglish = bool(
+            re.search(
+                r"\b(mujhe|chahiye|chhiye|kharidna|khareedna|kiraye|kiraya|ghar|makan|zameen|dikhao|batao)\b",
+                clean_query.lower(),
+            )
+        )
+        if ready_for_search and len(rows) > 0:
+            if has_devanagari:
+                natural_intro = f"नीचे {len(rows)} प्रॉपर्टीज उपलब्ध हैं — इन्हें देखें, या बताएं आपको क्या चाहिए।"
+            elif has_hinglish:
+                natural_intro = f"Neeche {len(rows)} properties dikh rahi hain — aap inhe explore karein, ya batayein aapko kya chahiye."
+            else:
+                natural_intro = (
+                    f"There is 1 property below — explore it, or tell me what you need."
+                    if len(rows) == 1
+                    else f"There are {len(rows)} properties below — explore them, or tell me what you need."
+                )
+            assistant_message = natural_intro
+        else:
+            assistant_message = extracted.get("assistant_message") or (
+                f"There are {len(rows)} properties below — explore them, or tell me what you need."
+            )
         if ready_for_search and len(rows) == 0:
-            assistant_message = (
-                f"{assistant_message}\n\nNo matching properties were found for these exact filters. Try increasing your budget or changing the location."
-            ).strip()
+            if has_devanagari:
+                assistant_message = "इन फ़िल्टर के लिए अभी कोई सटीक प्रॉपर्टी नहीं मिली। कृपया बजट या लोकेशन बदलकर देखें।"
+            elif has_hinglish:
+                assistant_message = "In exact filters par abhi koi property nahi mili. Budget thoda badhayein ya locality change karke dekhein."
+            else:
+                assistant_message = (
+                    f"{assistant_message}\n\nNo matching properties were found for these exact filters. Try increasing your budget or changing the location."
+                ).strip()
             if not suggestions:
                 suggestions = ["Increase budget", "Change location", "Show all properties"]
 

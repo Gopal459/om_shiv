@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { Bath, BedDouble, GitCompareArrows, Heart, MapPin, Maximize2 } from 'lucide-react';
 import type { PublicProperty } from '@/types/website';
-import { formatInrPrice } from '@/lib/api';
+import { formatInrPrice, stripHtmlAndTruncate } from '@/lib/api';
 import { useWishlist } from '@/context/WishlistContext';
 import { usePropertyActivity } from '@/context/PropertyActivityContext';
 import { PropertyImageSlider } from '@/components/PropertyImageSlider';
@@ -117,6 +117,13 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
               <span className="text-[11px] font-semibold text-slate-600 shrink-0">
                 ₹{property.price_per_bigha.toLocaleString('en-IN')}/Bigha
               </span>
+            ) : ([3, 7, 11].includes(Number(property.looking_subcat_type)) ||
+                (property.area_unit_label || '').toLowerCase().includes('gaj')) &&
+              property.price_per_gaj &&
+              property.price_per_gaj > 0 ? (
+              <span className="text-[11px] font-semibold text-slate-600 shrink-0">
+                ₹{property.price_per_gaj.toLocaleString('en-IN')}/Gaj
+              </span>
             ) : property.price_per_sqft && property.price_per_sqft > 0 ? (
               <span className="text-[11px] font-semibold text-slate-600 shrink-0">
                 ₹{property.price_per_sqft.toLocaleString('en-IN')}/sq.ft.
@@ -125,7 +132,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
         </div>
 
         <h3 className="mt-1 text-base font-bold text-slate-900 group-hover:text-[#D7191F] truncate">
-          {property.project_name || property.title}
+          {stripHtmlAndTruncate(property.project_name || property.title, 80)}
         </h3>
 
         <p className="mt-1 text-sm text-slate-500 flex items-center gap-1 truncate">

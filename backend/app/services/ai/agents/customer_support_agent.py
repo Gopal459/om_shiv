@@ -368,8 +368,17 @@ class CustomerSupportAgent:
                 "latency_ms": int((time.monotonic() - t0) * 1000),
             }
 
-        raw_key = json.dumps({"q": low, "h": len(recent_history)}, sort_keys=True)
-        cache_key = f"ai:docs:v2:{hashlib.sha256(raw_key.encode('utf-8')).hexdigest()[:32]}"
+        has_devanagari = bool(re.search(r"[\u0900-\u097F]", clean_query))
+        has_hinglish = bool(
+            re.search(
+                r"\b(mujhe|chahiye|chhiye|kharidna|khareedna|bechna|kiraye|kiraya|ghar|makan|zameen|batao|bataiye|kaise|kya|kitna|kahan|chahie|leni|lena)\b",
+                low,
+            )
+        )
+        detected_lang = "Hindi (Devanagari)" if has_devanagari else ("Hinglish (conversational Hindi in Roman script)" if has_hinglish else "English")
+
+        raw_key = json.dumps({"q": low, "h": len(recent_history), "l": detected_lang}, sort_keys=True)
+        cache_key = f"ai:docs:v3:{hashlib.sha256(raw_key.encode('utf-8')).hexdigest()[:32]}"
         cached = await cache_get_json(cache_key)
         if cached is not None:
             cached["cache_hit"] = True
@@ -377,12 +386,19 @@ class CustomerSupportAgent:
 
         matches = await search_document_chunks(self.db, clean_query, top_k=top_k)
         if not matches:
+            if has_devanagari:
+                no_match_ans = "इस सवाल की पूरी जानकारी अभी हमारे गाइड में उपलब्ध नहीं है। हमारी अलवर टीम से सीधे कॉल या व्हाट्सएप पर बात करें, वे तुरंत आपकी मदद करेंगे।"
+            elif has_hinglish:
+                no_match_ans = "Is sawaal ki exact jankari abhi guide me nahi hai. Aap hamari Alwar team se seedha Call ya WhatsApp par baat kar sakte hain — hum turant madad karenge."
+            else:
+                no_match_ans = "I don't have the exact answer in our guide right now. You can call or WhatsApp our Alwar team directly and we'll help you right away."
             return {
                 "success": True,
                 "query": clean_query,
-                "answer": "No documents are currently indexed in the Knowledge Base. Please upload RERA or policy PDFs in the Admin Documents panel first.",
+                "answer": no_match_ans,
                 "sources": [],
                 "suggestions": [],
+                "fallback_contact": True,
                 "cache_hit": False,
                 "latency_ms": int((time.monotonic() - t0) * 1000),
             }
@@ -408,13 +424,14 @@ class CustomerSupportAgent:
                 )
 
         rag_system_prompt = (
-            "You are Propira Docs & RERA AI Assistant. Answer the user's question clearly and concisely "
-            "using ONLY the provided <document_context> excerpts from uploaded official PDFs/docs. "
-            "Support English, Hindi, or Hinglish matching the user's tone. Cite the document title when helpful. "
-            "If the context does not contain the answer, say so honestly without inventing facts. "
-            "NEVER direct users to other real estate websites, third-party property portals, competing platforms, "
-            "or generic local classifieds — always direct them to Propira.com listings or our Alwar advisory team. "
-            "Respond strictly in JSON: {\"answer\": \"string\", \"suggestions\": [\"up to 3 short follow-up questions\"]}."
+            "You are Propira's helpful Alwar property & RERA assistant. "
+            f"CRITICAL LANGUAGE RULE: The user wrote in {detected_lang}. You MUST reply in {detected_lang} ONLY. "
+            "Keep your reply short (2 to 4 natural, friendly sentences — never robotic or overly formal). "
+            "Understand what the user actually needs (buying, renting, RERA check, documents) and answer using <document_context>. "
+            "If the context does not answer their question, briefly say so and offer to connect them with Propira's Alwar team via Call or WhatsApp. "
+            "NEVER direct users to other real estate websites, third-party property portals, or local classifieds — "
+            "always point them to Propira.com or our Alwar advisory team. "
+            "Respond strictly in JSON: {\"answer\": \"string\", \"suggestions\": [\"up to 3 short follow-up questions in the same language\"]}."
         )
         user_prompt = (
             f"<conversation_history>{json.dumps(recent_history)}</conversation_history>\n"

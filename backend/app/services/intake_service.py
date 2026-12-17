@@ -479,9 +479,41 @@ class IntakeService:
         await db.commit()
         await db.refresh(inquiry)
 
-        # Auto-create CRM Lead for Contact, Services, Facilities, Newsletter, Owner Listing, etc.
         it_upper = (inquiry_type or "").strip().upper()
-        if it_upper != "FRANCHISEE_REQUEST":
+
+        # Problem reports are NEVER leads: keep status="NEW", is_converted=False,
+        # and auto-assign to an active Verification Officer (fallback Manager / Admin).
+        if it_upper == "PROBLEM_REPORT":
+            from app.models.identity import Employee, Role
+
+            assigned_emp_id: Optional[str] = None
+            for role_code in ("VERIFICATION_OFFICER", "SALES_MANAGER", "SUPER_ADMIN"):
+                emp_row = (
+                    await db.execute(
+                        select(Employee.employee_id)
+                        .join(Role, Employee.role_id == Role.id)
+                        .where(
+                            Role.code == role_code,
+                            Employee.is_active.is_(True),
+                            Employee.deleted_at.is_(None),
+                        )
+                        .order_by(Employee.id.asc())
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                if emp_row:
+                    assigned_emp_id = emp_row
+                    break
+            if assigned_emp_id:
+                inquiry.assigned_to = assigned_emp_id
+                inquiry.status = "NEW"
+                inquiry.is_converted = False
+                await db.commit()
+                await db.refresh(inquiry)
+            return inquiry
+
+        # Auto-create CRM Lead for Contact, Services, Facilities, Newsletter, Owner Listing, etc.
+        if it_upper not in ("FRANCHISEE_REQUEST", "PROBLEM_REPORT"):
             lead_type_map = {
                 "OWNER_LISTING": "SELLER",
                 "NEWSLETTER": "BUYER",

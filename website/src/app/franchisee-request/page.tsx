@@ -75,7 +75,7 @@ export default function FranchiseeRequestPage() {
         <PageHeroBanner
           breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Franchisee Request' }]}
           badge="Authorized Partner Program"
-          title="Become an"
+          title="Become a"
           highlight="Propira.com"
           titleSuffix="Franchisee"
           subtitle="Scale your real estate brokerage with verified Alwar & NCR inventory, enterprise CRM tools, and pre-qualified buyer leads."
