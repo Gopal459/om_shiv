@@ -490,7 +490,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                           </div>
                         )
                       )}
-                      {colonyRate && !isAgriLand && (
+                      {colonyRate && !isAgriLand && (colonyRate.listing_count ?? 0) >= 2 && (
                         <Link
                           href="/locality-rates"
                           className="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 hover:bg-[#D7191F]/10 text-xs font-semibold text-slate-700 hover:text-[#D7191F] transition-colors"

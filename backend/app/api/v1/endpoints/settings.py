@@ -4,10 +4,12 @@ from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, Query, Request, status, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import decode_access_token
+from app.models.identity import Employee
 from app.services.settings_service import settings_service
 
 router = APIRouter()
@@ -42,6 +44,7 @@ class AuditLogResponse(BaseModel):
     old_state: Optional[Dict[str, Any]] = None
     new_state: Optional[Dict[str, Any]] = None
     performed_by: str
+    performed_by_name: Optional[str] = None
     ip_address: Optional[str] = None
     timestamp: datetime
 
@@ -161,8 +164,34 @@ async def get_audit_logs(
         limit=limit,
         offset=offset,
     )
+    emp_rows = (await db.execute(select(Employee.id, Employee.employee_id, Employee.name))).all()
+    emp_name_map: Dict[str, str] = {"SYSTEM": "System", "ADMIN_SYSTEM": "System Admin"}
+    for int_id, eid, ename in emp_rows:
+        if ename:
+            if eid:
+                emp_name_map[str(eid).strip()] = ename
+            emp_name_map[str(int_id)] = ename
+
+    enriched = []
+    for row in items:
+        actor_key = str(getattr(row, "performed_by", "") or "").strip()
+        enriched.append(
+            AuditLogResponse(
+                id=str(row.id),
+                entity_name=row.entity_name,
+                entity_id=str(row.entity_id),
+                action=row.action,
+                old_state=row.old_state,
+                new_state=row.new_state,
+                performed_by=actor_key or "SYSTEM",
+                performed_by_name=emp_name_map.get(actor_key) or (actor_key or "System"),
+                ip_address=row.ip_address,
+                timestamp=row.timestamp,
+            )
+        )
+
     return AuditLogPageResponse(
-        items=items,
+        items=enriched,
         total=total,
         limit=limit,
         offset=offset,

@@ -108,9 +108,11 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
             <span className="text-[20px] leading-tight font-bold text-slate-900">
               {formatInrPrice(property.expected_price)}
             </span>
-            {property.priceSuffix && (
-              <span className="text-xs font-normal text-slate-500">{property.priceSuffix}</span>
-            )}
+            {property.property_type === 3 ? (
+              <span className="text-xs font-semibold text-slate-600">/bed/mo</span>
+            ) : property.priceSuffix ? (
+              <span className="text-xs font-medium text-slate-600">{property.priceSuffix}</span>
+            ) : null}
           </div>
           {property.property_type === 2 &&
             (property.looking_subcat_type === 8 && property.price_per_bigha && property.price_per_bigha > 0 ? (
@@ -160,6 +162,22 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
             </span>
           )}
         </div>
+
+        {property.property_type === 3 && (
+          <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap gap-1.5 text-[11px] leading-tight font-semibold">
+            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800">
+              Single / Double / Triple
+            </span>
+            <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-900">
+              Food Available
+            </span>
+            {property.security_deposit && (
+              <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-900">
+                Dep: {property.security_deposit}
+              </span>
+            )}
+          </div>
+        )}
 
         {property.property_type === 1 &&
           (property.security_deposit ||

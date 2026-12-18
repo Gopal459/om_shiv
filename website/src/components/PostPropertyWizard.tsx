@@ -2601,24 +2601,61 @@ export const PostPropertyWizard: React.FC<{
             />
           </div>
 
+          {/* T-16 / T-20: Review chosen settings summary before posting */}
+          <div className="p-4 rounded-2xl bg-[#F7F7F8] border border-slate-200/80 space-y-2">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+              Review Your Listing Settings
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+              <div>
+                <span className="text-slate-500">Purpose: </span>
+                <strong className="text-slate-900">
+                  {purpose === 1 ? 'Rent' : purpose === 3 ? 'PG / Co-Living' : 'Sell'}
+                </strong>
+              </div>
+              <div>
+                <span className="text-slate-500">Locality: </span>
+                <strong className="text-slate-900">{locality.trim() || 'Not set yet'}</strong>
+              </div>
+              <div>
+                <span className="text-slate-500">Price: </span>
+                <strong className="text-slate-900">
+                  {expectedPrice ? `₹${Number(expectedPrice).toLocaleString('en-IN')}` : 'Not set yet'}
+                </strong>
+              </div>
+              <div>
+                <span className="text-slate-500">Exclusive / Associate: </span>
+                <strong className="text-slate-900">{isExclusive ? 'Yes' : 'No'}</strong>
+              </div>
+              <div>
+                <span className="text-slate-500">Hide Phone: </span>
+                <strong className="text-slate-900">{hideOwnerPhone ? 'Yes' : 'No'}</strong>
+              </div>
+              <div>
+                <span className="text-slate-500">Contact: </span>
+                <strong className="text-slate-900">{user?.mobile || guestMobile || 'Verified Account'}</strong>
+              </div>
+            </div>
+          </div>
+
           {error && (
-            <p className="text-xs font-semibold text-[#D7191F] bg-red-50 p-3 rounded-xl">{error}</p>
+            <p role="alert" className="text-xs font-semibold text-[#D7191F] bg-red-50 p-3 rounded-xl">{error}</p>
           )}
 
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center justify-center gap-2 px-8 py-3 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-sm font-extrabold shadow-md cursor-pointer"
+              className="btn-primary px-8 shadow-md"
             >
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               {submitting
                 ? isEditMode
                   ? 'Saving Changes...'
-                  : 'Submitting to Verification Queue...'
+                  : 'Posting Property...'
                 : isEditMode
                   ? 'Save Changes'
-                  : 'Submit Property for Verification'}
+                  : 'Post Property'}
             </button>
             {isEditMode && onCancelEdit && (
               <button

@@ -209,7 +209,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
           </div>
         </div>
 
-        {reports?.today_focus && (
+        {hasSalesView && reports?.today_focus && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
             <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800">
               <div className="text-[11px] font-semibold text-slate-500">New Today</div>
@@ -227,6 +227,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">Site Visits</div>
               <div className="text-xl font-black text-emerald-800 dark:text-emerald-300">{reports.today_focus.site_visits}</div>
             </div>
+          </div>
+        )}
+        {!hasSalesView && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => navigate('/properties')}
+              className="text-left p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 cursor-pointer"
+            >
+              <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">Pending Verification</div>
+              <div className="text-xl font-black text-amber-800 dark:text-amber-300">{stats.verificationCount}</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/properties')}
+              className="text-left p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 cursor-pointer"
+            >
+              <div className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">Recycle Bin / Delete Requests</div>
+              <div className="text-xl font-black text-rose-700 dark:text-rose-300">{stats.recycleCount}</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/problems')}
+              className="text-left p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 cursor-pointer"
+            >
+              <div className="text-[11px] font-semibold text-slate-500">Problem Reports</div>
+              <div className="text-xl font-black text-slate-900 dark:text-white">{stats.totalProblems}</div>
+            </button>
           </div>
         )}
       </div>
@@ -399,7 +427,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
 
       {/* 5. LIVE REPORTS: TEAM PERFORMANCE, SOURCE ROI, LOST REASONS & COMMISSION SLABS */}
-      {reports && (
+      {hasSalesView && reports && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {Array.isArray(reports.team_performance) && reports.team_performance.length > 0 && (
             <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 shadow-sm space-y-3">

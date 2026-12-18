@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -55,6 +55,13 @@ export const FeedbackWizard: React.FC = () => {
   );
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const errorRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (errorMsg) {
+      errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [errorMsg]);
 
   const handleSelectRating = (val: RatingOption) => {
     setRating(val);
@@ -284,9 +291,9 @@ export const FeedbackWizard: React.FC = () => {
           </div>
 
           {errorMsg && (
-            <p role="alert" className="text-xs font-medium text-[#D7191F] bg-red-50 p-3 rounded-xl">
+            <div ref={errorRef} role="alert" className="text-xs font-medium text-[#D7191F] bg-red-50 p-3 rounded-xl">
               {errorMsg}
-            </p>
+            </div>
           )}
 
           <button

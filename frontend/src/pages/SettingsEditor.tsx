@@ -826,7 +826,7 @@ export const SettingsEditor: React.FC = () => {
                           {log.entity_id ? ` (${log.entity_id})` : ''}
                         </span>
                         <span className="text-[11px] font-medium text-slate-500">
-                          by {log.performed_by || 'System'}
+                          by {log.performed_by_name || log.performed_by || 'System'}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
