@@ -849,6 +849,48 @@ export interface CompareAiSummaryResponse {
   spoken_text: string;
 }
 
+export interface AddressAutocompleteSuggestion {
+  description: string;
+  main_text?: string;
+  secondary_text?: string;
+  place_id?: string;
+}
+
+export interface AddressAutocompleteResponse {
+  provider: 'google' | 'nominatim' | 'none';
+  suggestions: AddressAutocompleteSuggestion[];
+}
+
+export async function fetchAddressAutocomplete(
+  query: string,
+  city?: string,
+  signal?: AbortSignal
+): Promise<AddressAutocompleteResponse> {
+  const trimmed = query.trim();
+  if (trimmed.length < 2) {
+    return { provider: 'none', suggestions: [] };
+  }
+  try {
+    const qs = new URLSearchParams({ q: trimmed });
+    if (city && city.trim()) qs.set('city', city.trim());
+    const res = await fetch(
+      `${API_BASE}/v1/properties/geocode/autocomplete?${qs.toString()}`,
+      { cache: 'no-store', signal }
+    );
+    if (!res.ok) return { provider: 'none', suggestions: [] };
+    const data = await res.json();
+    return {
+      provider:
+        data?.provider === 'google' || data?.provider === 'nominatim'
+          ? data.provider
+          : 'none',
+      suggestions: Array.isArray(data?.suggestions) ? data.suggestions : [],
+    };
+  } catch {
+    return { provider: 'none', suggestions: [] };
+  }
+}
+
 export async function fetchCompareAiSummary(
   propertyIds: number[],
   language: 'en' | 'hi' = 'en'

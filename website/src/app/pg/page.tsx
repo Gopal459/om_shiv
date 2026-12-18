@@ -14,6 +14,7 @@ export default async function PgPropertiesPage({
 }: {
   searchParams: Promise<{
     search?: string;
+    city?: string;
     pg_gender?: string;
     gender?: string;
     pg_room?: string;
@@ -29,6 +30,7 @@ export default async function PgPropertiesPage({
   return (
     <PropertiesListingView
       propertyType={3}
+      city={sp.city}
       search={sp.search}
       pgGender={pgGender}
       pgRoomType={pgRoomType}

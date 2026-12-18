@@ -56,9 +56,16 @@ async def upload_property_image(
 @router.get("/properties/geocode/autocomplete", status_code=status.HTTP_200_OK)
 async def geocode_address_autocomplete(
     q: str = Query(..., min_length=2, description="Address or locality search query"),
+    city: Optional[str] = Query(None, description="Optional city bias (e.g. Alwar, Bhiwadi)"),
 ) -> Dict[str, Any]:
     """Autocomplete Indian addresses via Google Places API (with Nominatim fallback if key unset)."""
     query = q.strip()
+    city_clean = (city or "").strip()
+    search_input = (
+        f"{query}, {city_clean}"
+        if city_clean and city_clean.lower() not in query.lower()
+        else query
+    )
     api_key = (settings.GOOGLE_MAPS_API_KEY or "").strip()
     async with httpx.AsyncClient(timeout=6.0) as client:
         if api_key:
@@ -66,22 +73,30 @@ async def geocode_address_autocomplete(
                 res = await client.get(
                     "https://maps.googleapis.com/maps/api/place/autocomplete/json",
                     params={
-                        "input": query,
+                        "input": search_input,
                         "components": "country:in",
+                        "location": "27.5530,76.6346",
+                        "radius": "60000",
                         "key": api_key,
                     },
                 )
                 data = res.json()
                 if data.get("status") in ("OK", "ZERO_RESULTS"):
-                    return {
-                        "provider": "google",
-                        "suggestions": [
+                    suggestions = []
+                    for p in data.get("predictions", [])[:6]:
+                        sf = p.get("structured_formatting") or {}
+                        desc = p.get("description", "")
+                        suggestions.append(
                             {
-                                "description": p.get("description", ""),
+                                "description": desc,
+                                "main_text": sf.get("main_text") or desc.split(",")[0].strip(),
+                                "secondary_text": sf.get("secondary_text") or "",
                                 "place_id": p.get("place_id", ""),
                             }
-                            for p in data.get("predictions", [])[:6]
-                        ],
+                        )
+                    return {
+                        "provider": "google",
+                        "suggestions": suggestions,
                     }
             except Exception:
                 pass
@@ -91,7 +106,7 @@ async def geocode_address_autocomplete(
             res = await client.get(
                 "https://nominatim.openstreetmap.org/search",
                 params={
-                    "q": query,
+                    "q": search_input,
                     "format": "json",
                     "addressdetails": 1,
                     "countrycodes": "in",
@@ -105,6 +120,12 @@ async def geocode_address_autocomplete(
                 "suggestions": [
                     {
                         "description": it.get("display_name", ""),
+                        "main_text": (it.get("display_name", "").split(",")[0] or "").strip(),
+                        "secondary_text": ", ".join(
+                            part.strip()
+                            for part in it.get("display_name", "").split(",")[1:4]
+                            if part.strip()
+                        ),
                         "place_id": "",
                         "lat": str(it.get("lat", "")),
                         "lng": str(it.get("lon", "")),

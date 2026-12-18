@@ -28,6 +28,7 @@ interface PropertiesExplorerClientProps {
   initialPropertyType?: number;
   initialLookingType?: number;
   initialSubcatType?: number;
+  initialCity?: string;
   initialFeatured?: boolean;
   initialPgAudience?: string;
   initialPgGender?: number;
@@ -182,6 +183,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   initialPropertyType,
   initialLookingType,
   initialSubcatType,
+  initialCity = '',
   initialFeatured,
   initialPgAudience,
   initialPgGender,
@@ -191,7 +193,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   initialSearch = '',
   heading = 'Properties in Alwar',
 }) => {
-  const [city, setCity] = useState('');
+  const [city, setCity] = useState(initialCity);
   const [locationQuery, setLocationQuery] = useState(initialSearch);
   const [showLocSuggest, setShowLocSuggest] = useState(false);
   const [liveLocalities, setLiveLocalities] = useState<string[]>([]);
@@ -354,7 +356,9 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   );
 
   useEffect(() => {
-    if (initialSearch && initialSearch.trim().length > 0) {
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('ai') === '1' && initialSearch && initialSearch.trim().length > 0) {
       runAiSearch(initialSearch, false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -377,15 +381,26 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       initialLookingType ? [initialLookingType] : m.lookingType ? [m.lookingType] : []
     );
     setSelectedSubcatKeys(m.keys);
+    setCity(initialCity);
     setFeaturedOnly(Boolean(initialFeatured));
     setSortBy(initialSort || 'featured');
     setLocationQuery(initialSearch);
     setDebouncedQuery(initialSearch);
-  }, [initialPropertyType, initialLookingType, initialSubcatType, initialFeatured, initialSort, initialSearch]);
+  }, [initialPropertyType, initialLookingType, initialSubcatType, initialCity, initialFeatured, initialSort, initialSearch]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
+    const cityParam = sp.get('city');
+    if (cityParam) setCity(cityParam);
+    const categoryParam = Number(sp.get('category'));
+    if (categoryParam > 0) setLookingTypes([categoryParam]);
+    const subcatParam = Number(sp.get('subcat'));
+    if (subcatParam > 0) {
+      const m = findInitialSubcatKeys(subcatParam);
+      if (m.lookingType && !categoryParam) setLookingTypes([m.lookingType]);
+      if (m.keys.length > 0) setSelectedSubcatKeys(m.keys);
+    }
     const bhkParam = Number(sp.get('bhk'));
     if (bhkParam > 0) setBhk(bhkParam);
     const budgetParam = sp.get('budget');
@@ -537,6 +552,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       else if (propertyType === 1) qs.set('type', 'rent');
       else if (propertyType === 3) qs.set('type', 'pg');
       if (lookingTypes.length === 1) qs.set('category', String(lookingTypes[0]));
+      if (city) qs.set('city', city);
       if (bhk) qs.set('bhk', String(bhk));
       if (budgetKey === 'custom') {
         if (Number(debouncedMinPrice) > 0) qs.set('min_price', debouncedMinPrice);

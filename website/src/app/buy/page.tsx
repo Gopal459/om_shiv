@@ -12,12 +12,22 @@ export const metadata: Metadata = {
 export default async function BuyPropertiesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ search?: string }>;
+  searchParams: Promise<{
+    search?: string;
+    city?: string;
+    category?: string;
+    subcat?: string;
+  }>;
 }) {
   const sp = await searchParams;
+  const lookingType = Number(sp.category) || undefined;
+  const lookingSubcatType = Number(sp.subcat) || undefined;
   return (
     <PropertiesListingView
       propertyType={2}
+      lookingType={lookingType}
+      lookingSubcatType={lookingSubcatType}
+      city={sp.city}
       search={sp.search}
       activeType="buy"
       badge="Buy Properties"

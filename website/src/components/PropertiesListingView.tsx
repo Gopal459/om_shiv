@@ -8,6 +8,7 @@ interface PropertiesListingViewProps {
   propertyType?: number;
   lookingType?: number;
   lookingSubcatType?: number;
+  city?: string;
   featured?: boolean;
   pgAudience?: string;
   pgGender?: number;
@@ -29,6 +30,7 @@ export async function PropertiesListingView({
   propertyType,
   lookingType,
   lookingSubcatType,
+  city,
   featured,
   pgAudience,
   pgGender,
@@ -43,6 +45,7 @@ export async function PropertiesListingView({
     property_type: propertyType,
     looking_type: lookingType,
     looking_subcat_type: lookingSubcatType,
+    city,
     featured,
     pg_audience: pgAudience,
     pg_gender: pgGender,
@@ -54,7 +57,8 @@ export async function PropertiesListingView({
     offset: 0,
   });
 
-  const heading = search ? `Results for “${search}” in ${highlight}` : `${title} ${highlight}`.trim();
+  const displayCity = city?.trim() || highlight;
+  const heading = search ? `Results for “${search}” in ${displayCity}` : `${title} ${displayCity}`.trim();
 
   return (
     <>
@@ -66,6 +70,7 @@ export async function PropertiesListingView({
           initialPropertyType={propertyType}
           initialLookingType={lookingType}
           initialSubcatType={lookingSubcatType}
+          initialCity={city || ''}
           initialFeatured={featured}
           initialPgAudience={pgAudience}
           initialPgGender={pgGender}
