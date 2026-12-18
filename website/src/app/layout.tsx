@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { WishlistProvider } from '@/context/WishlistContext';
 import { PropertyActivityProvider } from '@/context/PropertyActivityContext';
@@ -10,12 +9,6 @@ import { FloatingDocsAIButton } from '@/components/FloatingDocsAIButton';
 import { FloatingWhatsAppButton } from '@/components/FloatingWhatsAppButton';
 import { MobileStickyBar } from '@/components/MobileStickyBar';
 import { CookieConsentBanner } from '@/components/CookieConsentBanner';
-
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  variable: '--font-plus-jakarta',
-  weight: ['400', '600', '700'],
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://Propira.com'),
@@ -58,7 +51,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={plusJakarta.variable}>
+    <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap"
+        />
+      </head>
       <body className="antialiased min-h-screen flex flex-col bg-white text-slate-900 pb-12 md:pb-0">
         <AuthProvider>
           <WishlistProvider>

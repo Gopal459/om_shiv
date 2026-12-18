@@ -24,6 +24,7 @@
   --font-weight-bold: 700;
   --font-weight-extrabold: 700;
   --font-weight-black: 700;
+  --font-plus-jakarta: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 }
 
 html {
