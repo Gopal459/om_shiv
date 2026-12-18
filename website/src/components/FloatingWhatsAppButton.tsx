@@ -2,8 +2,9 @@
 
 import React from 'react';
 
-const DEFAULT_WHATSAPP_NUMBER =
-  (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '919829012345').replace(/\D/g, '');
+import { PROPIRA_WHATSAPP_DIGITS } from '@/lib/contactConfig';
+
+const DEFAULT_WHATSAPP_NUMBER = PROPIRA_WHATSAPP_DIGITS;
 
 export function FloatingWhatsAppButton() {
   const message = encodeURIComponent(

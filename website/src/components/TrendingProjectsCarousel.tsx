@@ -56,13 +56,13 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-7 sm:py-10">
-      <div className="flex items-center justify-between gap-2 mb-4 sm:mb-5">
-        <h2 className="text-base sm:text-2xl font-extrabold text-slate-900 leading-tight whitespace-nowrap">
-          Trending <span className="text-[#D7191F]">Projects</span>
+      <div className="flex items-center justify-between gap-3 mb-4 sm:mb-5">
+        <h2 className="text-lg sm:text-2xl font-bold text-slate-900 leading-tight whitespace-nowrap">
+          Top Projects
         </h2>
         <Link
           href="/projects"
-          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-[#D7191F] hover:text-[#B51419] transition-colors"
+          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 min-h-[36px] px-1 text-xs sm:text-sm font-semibold text-[#D7191F] hover:text-[#B51419] transition-colors"
         >
           <span>View All</span>
           <ArrowRight className="w-3.5 h-3.5 shrink-0" />
@@ -115,7 +115,7 @@ export const TrendingProjectsCarousel: React.FC<TrendingProjectsCarouselProps> =
                     type="button"
                     onClick={() => toggleWishlist(proj.id)}
                     aria-label="Save project"
-                    className="absolute top-3 right-3 w-7 h-7 rounded-full bg-white/95 hover:scale-110 flex items-center justify-center shadow-sm transition-transform cursor-pointer"
+                    className="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/95 hover:scale-110 flex items-center justify-center shadow-sm transition-transform cursor-pointer"
                   >
                     <Heart
                       className={`w-3.5 h-3.5 ${liked ? 'fill-[#D7191F] text-[#D7191F]' : 'text-slate-600'}`}

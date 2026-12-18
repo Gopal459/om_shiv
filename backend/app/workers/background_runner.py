@@ -15,6 +15,7 @@ from app.workers.ai_scheduler import (
     run_pii_retention_purge,
     run_property_alert_queue,
 )
+from app.workers.property_expiry_worker import process_property_expiries
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,7 @@ async def run_all_ai_cron_jobs_once(include_purge: bool = False) -> Dict[str, An
         ("nurturing_cycle", run_nurturing_cycle),
         ("property_alert_queue", run_property_alert_queue),
         ("call_retry_cycle", run_call_retry_cycle),
+        ("property_expiries", process_property_expiries),
     ]
     if include_purge:
         runners.append(("pii_retention_purge", run_pii_retention_purge))
@@ -50,6 +52,7 @@ async def _scheduler_loop() -> None:
     last_nurturing = 0.0
     last_alerts = 0.0
     last_calls = 0.0
+    last_expiries = 0.0
     last_purge = 0.0
 
     while True:
@@ -80,6 +83,14 @@ async def _scheduler_loop() -> None:
                         await run_call_retry_cycle(db)
             except Exception as exc:
                 logger.warning("[ai_background_scheduler] call retry error: %s", exc)
+
+        if now - last_expiries >= 900:  # every 15 minutes
+            last_expiries = now
+            try:
+                async with AsyncSessionLocal() as db:
+                    await process_property_expiries(db)
+            except Exception as exc:
+                logger.warning("[ai_background_scheduler] property expiry error: %s", exc)
 
         if now - last_purge >= 86400:  # every 24 hours
             last_purge = now

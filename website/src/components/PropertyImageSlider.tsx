@@ -180,7 +180,7 @@ export const PropertyImageSlider: React.FC<PropertyImageSliderProps> = ({
             className={`absolute left-2.5 top-1/2 -translate-y-1/2 z-10 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md flex items-center justify-center transition-all cursor-pointer ${
               variant === 'detail'
                 ? 'w-9 h-9 opacity-90 hover:scale-105'
-                : 'w-7 h-7 opacity-90 sm:opacity-0 sm:group-hover:opacity-100'
+                : 'w-8 h-8 opacity-90 sm:opacity-0 sm:group-hover:opacity-100'
             }`}
           >
             <ChevronLeft className={variant === 'detail' ? 'w-5 h-5' : 'w-4 h-4'} />
@@ -192,7 +192,7 @@ export const PropertyImageSlider: React.FC<PropertyImageSliderProps> = ({
             className={`absolute right-2.5 top-1/2 -translate-y-1/2 z-10 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md flex items-center justify-center transition-all cursor-pointer ${
               variant === 'detail'
                 ? 'w-9 h-9 opacity-90 hover:scale-105'
-                : 'w-7 h-7 opacity-90 sm:opacity-0 sm:group-hover:opacity-100'
+                : 'w-8 h-8 opacity-90 sm:opacity-0 sm:group-hover:opacity-100'
             }`}
           >
             <ChevronRight className={variant === 'detail' ? 'w-5 h-5' : 'w-4 h-4'} />
@@ -200,21 +200,25 @@ export const PropertyImageSlider: React.FC<PropertyImageSliderProps> = ({
         </>
       )}
 
-      {/* Dot indicators (cards only; detail uses 1/N counter) */}
+      {/* Dot indicators (cards only; detail uses 1/N counter; 32px accessible tap targets) */}
       {hasMultiple && variant !== 'detail' && (
-        <div className="absolute left-1/2 -translate-x-1/2 bottom-2.5 z-10 flex items-center gap-1.5 px-2 py-1 rounded-full bg-black/30 backdrop-blur-xs">
+        <div className="absolute left-1/2 -translate-x-1/2 bottom-1.5 z-10 flex items-center px-1 rounded-full bg-black/30 backdrop-blur-xs">
           {validImages.slice(0, 8).map((_, idx) => (
             <button
               key={idx}
               type="button"
               onClick={(e) => goTo(e, idx)}
               aria-label={`View photo ${idx + 1}`}
-              className={`rounded-full transition-all cursor-pointer ${
-                idx === currentIdx
-                  ? 'w-2.5 h-2.5 bg-[#D7191F] ring-1 ring-white'
-                  : 'w-1.5 h-1.5 bg-white/80 hover:bg-white'
-              }`}
-            />
+              className="min-w-[32px] min-h-[32px] flex items-center justify-center cursor-pointer"
+            >
+              <span
+                className={`block rounded-full transition-all ${
+                  idx === currentIdx
+                    ? 'w-2.5 h-2.5 bg-[#D7191F] ring-1 ring-white'
+                    : 'w-1.5 h-1.5 bg-white/80 hover:bg-white'
+                }`}
+              />
+            </button>
           ))}
         </div>
       )}

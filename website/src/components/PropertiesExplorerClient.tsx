@@ -30,6 +30,9 @@ interface PropertiesExplorerClientProps {
   initialSubcatType?: number;
   initialFeatured?: boolean;
   initialPgAudience?: string;
+  initialPgGender?: number;
+  initialPgRoomType?: number;
+  initialPgFoodOption?: number;
   initialSort?: 'featured' | 'newest' | 'price_asc' | 'price_desc';
   initialSearch?: string;
   heading?: string;
@@ -181,6 +184,9 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   initialSubcatType,
   initialFeatured,
   initialPgAudience,
+  initialPgGender,
+  initialPgRoomType,
+  initialPgFoodOption,
   initialSort,
   initialSearch = '',
   heading = 'Properties in Alwar',
@@ -205,9 +211,9 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   const [selectedSubcatKeys, setSelectedSubcatKeys] = useState<string[]>(initialSubcatMatch.keys);
   const [transactionType, setTransactionType] = useState<number | undefined>(undefined);
   const [furnishedType, setFurnishedType] = useState<string | undefined>(undefined);
-  const [pgGender, setPgGender] = useState<number | undefined>(undefined);
-  const [pgRoomType, setPgRoomType] = useState<number | undefined>(undefined);
-  const [pgFoodOption, setPgFoodOption] = useState<number | undefined>(undefined);
+  const [pgGender, setPgGender] = useState<number | undefined>(initialPgGender);
+  const [pgRoomType, setPgRoomType] = useState<number | undefined>(initialPgRoomType);
+  const [pgFoodOption, setPgFoodOption] = useState<number | undefined>(initialPgFoodOption);
   const [pgAudience, setPgAudience] = useState<string | undefined>(initialPgAudience);
   const [sourceType, setSourceType] = useState<number | undefined>(undefined);
   const [bhk, setBhk] = useState<number | undefined>(undefined);
@@ -403,11 +409,11 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
     if (txParam > 0) setTransactionType(txParam);
     const furnParam = sp.get('furnished');
     if (furnParam) setFurnishedType(furnParam);
-    const pgGenderParam = Number(sp.get('pg_gender'));
+    const pgGenderParam = Number(sp.get('pg_gender') || sp.get('gender'));
     if (pgGenderParam > 0) setPgGender(pgGenderParam);
-    const pgRoomParam = Number(sp.get('pg_room'));
+    const pgRoomParam = Number(sp.get('pg_room') || sp.get('room'));
     if (pgRoomParam > 0) setPgRoomType(pgRoomParam);
-    const pgFoodParam = Number(sp.get('pg_food'));
+    const pgFoodParam = Number(sp.get('pg_food') || sp.get('food'));
     if (pgFoodParam > 0) setPgFoodOption(pgFoodParam);
     const sortParam = sp.get('sort');
     if (sortParam === 'newest' || sortParam === 'price_asc' || sortParam === 'price_desc' || sortParam === 'featured') {
@@ -1294,7 +1300,7 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
           {/* Results Header + Sort */}
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h1 className="text-base sm:text-xl font-extrabold text-slate-900 leading-tight">
+              <h1 className="text-base sm:text-xl font-extrabold text-slate-900 leading-snug break-words">
                 {heading}
               </h1>
               <p className="text-[11px] sm:text-xs font-semibold text-slate-500 mt-0.5 flex items-center gap-1.5">

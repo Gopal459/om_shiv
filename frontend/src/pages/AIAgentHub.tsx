@@ -145,7 +145,7 @@ export const AIAgentHub: React.FC = () => {
       const updated = await res.json();
       setBanner({
         type: 'success',
-        text: `${updated.display_name} is now ${updated.is_active ? `ACTIVE (${updated.mode})` : 'INACTIVE (DISABLED)'}.`,
+        text: `${updated.display_name || updated.agent_name || agentName} is now ${updated.is_active ? `ACTIVE (${updated.mode})` : 'INACTIVE (DISABLED)'}.`,
       });
       await fetchAgents();
     } catch (err: any) {
@@ -224,7 +224,7 @@ export const AIAgentHub: React.FC = () => {
             <span>AI Agents Control Center</span>
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            View all {agents.length} AI agents, switch any agent Active / Inactive instantly, or choose between Safe Shadow Trial and Live execution.
+            View all {summary.total || agents.length} AI agents, switch any agent Active / Inactive instantly, or choose between Safe Shadow Trial and Live execution.
           </p>
         </div>
 

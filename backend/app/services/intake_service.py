@@ -4,7 +4,7 @@ import logging
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Dict, Any, List
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_, desc
+from sqlalchemy import select, and_, desc, text
 from fastapi import HTTPException, status
 
 from app.models.leads import AttributionEvent, Lead, LeadSequence, LeadActivity, TblLead
@@ -31,6 +31,21 @@ def normalize_phone(phone: Optional[str]) -> str:
     if len(digits) > 10 and digits.startswith("91"):
         return digits[:12]
     return digits
+
+
+async def acquire_mobile_dedup_lock(db: AsyncSession, normalized_mobile: str) -> None:
+    """Serialize concurrent lead/callback intake for the same mobile on PostgreSQL."""
+    if not normalized_mobile:
+        return
+    try:
+        bind = db.get_bind()
+        if bind is not None and bind.dialect.name == "postgresql":
+            await db.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
+                {"lock_key": f"lead_dedup:{normalized_mobile}"},
+            )
+    except Exception:
+        pass
 
 
 async def is_test_number(db: AsyncSession, normalized_mobile: str) -> bool:
@@ -145,6 +160,8 @@ class IntakeService:
                 }
 
         # 3. Configurable N-day Deduplication / Attribution Engine
+        await acquire_mobile_dedup_lock(db, normalized_mobile)
+
         dedup_setting = (
             await db.execute(
                 select(SystemSetting).where(SystemSetting.key == "lead_dedup_window_days")
@@ -161,7 +178,9 @@ class IntakeService:
 
         cutoff_time = datetime.now(timezone.utc) - timedelta(days=dedup_days)
         digits_10 = normalized_mobile[-10:] if len(normalized_mobile) >= 10 else normalized_mobile
-        mobile_variants = list({v for v in (normalized_mobile, f"+{normalized_mobile}", digits_10) if v})
+        mobile_variants = list(
+            {v for v in (normalized_mobile, f"+{normalized_mobile}", digits_10, f"0{digits_10}", f"+91{digits_10}") if v}
+        )
 
         if normalized_mobile == "919999999999" and email:
             stmt_dedup = (
@@ -248,9 +267,8 @@ class IntakeService:
                 existing_lead.preferred_city = preferred_city
             if preferred_locality:
                 existing_lead.preferred_locality = preferred_locality
-            # First-recorded wins: only set assigned_to if lead has no owner yet
-            if assigned_to and not existing_lead.assigned_to:
-                existing_lead.assigned_to = assigned_to
+            # First-recorded wins: NEVER overwrite full_name, assigned_to, partner_id, or source_owner_*
+            # on an existing lead (even if the existing lead is currently unassigned in the pool).
             existing_lead.updated_at = datetime.now(timezone.utc)
 
             property_label = incoming_property or "general requirement"
@@ -625,6 +643,79 @@ class IntakeService:
                         "or already converted."
                     ),
                 )
+
+        # First-recorded wins: check if an active lead already exists for this mobile before creating a second lead
+        norm_inq_mobile = normalize_phone(inquiry.mobile or "")
+        inq_digits_10 = norm_inq_mobile[-10:] if len(norm_inq_mobile) >= 10 else norm_inq_mobile
+        inq_mobile_variants = list(
+            {
+                v
+                for v in (
+                    norm_inq_mobile,
+                    f"+{norm_inq_mobile}",
+                    inq_digits_10,
+                    f"0{inq_digits_10}",
+                    f"+91{inq_digits_10}",
+                )
+                if v
+            }
+        )
+        existing_inq_lead = None
+        if inq_mobile_variants and norm_inq_mobile != "919999999999":
+            existing_inq_lead = (
+                await db.execute(
+                    select(Lead)
+                    .where(
+                        Lead.mobile.in_(inq_mobile_variants),
+                        Lead.deleted_at.is_(None),
+                    )
+                    .order_by(desc(Lead.created_at))
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+
+        if existing_inq_lead is not None:
+            # Preserve first-recorded name and owner; attach repeat inquiry activity only
+            if not existing_inq_lead.full_name and inquiry.full_name:
+                existing_inq_lead.full_name = inquiry.full_name.strip()[:255]
+            existing_inq_lead.updated_at = datetime.now(timezone.utc)
+            db.add(
+                LeadActivity(
+                    lead_id=existing_inq_lead.lead_id,
+                    action_type="REPEAT_INQUIRY",
+                    outcome="Existing Request Updated",
+                    note=(
+                        f"Website inquiry #{inquiry.id} linked to existing lead {existing_inq_lead.lead_id} "
+                        "(first-recorded name & owner preserved)"
+                    ),
+                    logged_by=converted_by_emp_id,
+                    performed_by=converted_by_emp_id,
+                )
+            )
+            inquiry.is_converted = True
+            inquiry.converted_lead_id = existing_inq_lead.lead_id
+            inquiry.converted_by_emp_id = converted_by_emp_id
+            inquiry.converted_at = datetime.now(timezone.utc)
+            for cb in paired_callbacks:
+                status_before = cb.lead_status
+                cb.lead_status = 5
+                cb.lead_converted = 1
+                cb.lead_open = 0
+                cb.converted_lead_id = existing_inq_lead.lead_id
+                db.add(
+                    CallbackActivity(
+                        callback_id=cb.callback_id,
+                        action_type="CONVERTED",
+                        title="Converted to Existing Lead",
+                        status_before=status_before,
+                        status_after=5,
+                        remark=f"Synced conversion from WebsiteInquiry #{inquiry.id} to existing Lead {existing_inq_lead.lead_id}",
+                        performed_by=converted_by_emp_id,
+                    )
+                )
+            await db.commit()
+            await db.refresh(existing_inq_lead)
+            return existing_inq_lead
 
         # Allocate new lead_id
         lead_id = await get_next_lead_id(db)

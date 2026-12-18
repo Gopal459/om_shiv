@@ -1131,12 +1131,22 @@ export const WebsiteFormsHub: React.FC = () => {
                           </div>
                         </div>
 
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${statusMeta.badgeClass}`}
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`} />
-                          {statusMeta.label}
-                        </span>
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${statusMeta.badgeClass}`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`} />
+                            {statusMeta.label}
+                          </span>
+                          {(item as any).is_repeat && (
+                            <span
+                              title="Multiple callback enquiries from this mobile number"
+                              className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                            >
+                              Repeat ×{(item as any).repeat_count || 2}
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">

@@ -29,19 +29,22 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
   const [fullName, setFullName] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
+  const [prefillTag, setPrefillTag] = useState<string | null>(null);
+  const hasAutoPrefilledUser = useRef(false);
 
   useEffect(() => {
-    if (!user) return;
-    if (!fullName && user.name && !user.name.startsWith('Propira User')) {
-      setFullName(user.name);
+    if (!user || hasAutoPrefilledUser.current) return;
+    hasAutoPrefilledUser.current = true;
+    if (user.name && !user.name.startsWith('Propira User')) {
+      setFullName((prev) => prev || user.name);
     }
-    if (!mobile && user.mobile) {
-      setMobile(user.mobile.replace(/\D/g, '').slice(-10));
+    if (user.mobile) {
+      setMobile((prev) => prev || user.mobile!.replace(/\D/g, '').slice(-10));
     }
-    if (!email && user.email) {
-      setEmail(user.email);
+    if (user.email) {
+      setEmail((prev) => prev || user.email!);
     }
-  }, [user, fullName, mobile, email]);
+  }, [user]);
   const [locality, setLocality] = useState('');
   const [propertyCategory, setPropertyCategory] = useState('Residential Villa / Flat');
   const [transactionType, setTransactionType] = useState('Sell');
@@ -59,6 +62,59 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
   const mobileInputRef = useRef<HTMLInputElement | null>(null);
   const termsContainerRef = useRef<HTMLDivElement | null>(null);
   const successRef = useRef<HTMLDivElement | null>(null);
+
+  // T-12: Auto-prefill inquiry message when triggered by Brochure / Floor Plan / Photo request links
+  useEffect(() => {
+    const applyPrefillFromKind = (rawKind: string | null) => {
+      if (!rawKind) return;
+      const kind = rawKind.toLowerCase();
+      const label = propertyTitle || propertyCode || 'this property';
+      const codeSuffix = propertyCode && propertyTitle ? ` (${propertyCode})` : '';
+      if (kind === 'brochure' || kind === 'floorplan') {
+        setMessage(`Please share the Floor Plan & Brochure for ${label}${codeSuffix}.`);
+        setPrefillTag('Floor Plan / Brochure Request');
+      } else if (kind === 'photos') {
+        setMessage(`Please share photos for ${label}${codeSuffix}.`);
+        setPrefillTag('Photo Request');
+      } else if (kind === 'contact') {
+        setMessage(`I am interested in ${label}${codeSuffix}. Please call me back with details.`);
+        setPrefillTag('Callback Request');
+      } else {
+        return;
+      }
+      setTimeout(() => {
+        const el = document.getElementById('inquiry-form');
+        el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        nameInputRef.current?.focus();
+      }, 60);
+    };
+
+    const syncFromLocation = () => {
+      if (typeof window === 'undefined') return;
+      const hash = window.location.hash || '';
+      const qIdx = hash.indexOf('?');
+      if (qIdx !== -1) {
+        const params = new URLSearchParams(hash.slice(qIdx + 1));
+        applyPrefillFromKind(params.get('request'));
+        return;
+      }
+      const searchParams = new URLSearchParams(window.location.search);
+      applyPrefillFromKind(searchParams.get('request'));
+    };
+
+    const onCustomPrefill = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ request?: string }>).detail;
+      applyPrefillFromKind(detail?.request || null);
+    };
+
+    syncFromLocation();
+    window.addEventListener('hashchange', syncFromLocation);
+    window.addEventListener('propira:prefill-inquiry', onCustomPrefill as EventListener);
+    return () => {
+      window.removeEventListener('hashchange', syncFromLocation);
+      window.removeEventListener('propira:prefill-inquiry', onCustomPrefill as EventListener);
+    };
+  }, [propertyTitle, propertyCode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,29 +162,28 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
             : null;
         const refCode = refMatch ? decodeURIComponent(refMatch[1]) : undefined;
 
-        await Promise.all([
-          submitLeadIntake({
-            source: refCode ? 'WEB_REF_LINK' : 'Propira_PROPERTY_DETAIL',
-            full_name: fullName.trim(),
-            mobile: mobile.trim(),
-            email: email.trim() || undefined,
-            lead_type: 'BUYER',
-            related_listing_id: propertyCode,
-            preferred_locality: locality.trim() || undefined,
-            referral_code: refCode,
-            terms_accepted: termsAccepted,
-            marketing_consent: marketingConsent,
-          }),
-          submitCallback({
-            name: fullName.trim(),
-            mobile_number: mobile.trim(),
-            property_id: propertyId,
-            property_code: propertyCode,
-            message: message.trim() || `Interested in ${propertyTitle || propertyCode || 'property'}`,
-            terms_accepted: termsAccepted,
-            marketing_consent: marketingConsent,
-          }),
-        ]);
+        // Submit sequentially so /intake/lead commits before /intake/callback links to the same lead (no duplicate leads)
+        await submitLeadIntake({
+          source: refCode ? 'WEB_REF_LINK' : 'Propira_PROPERTY_DETAIL',
+          full_name: fullName.trim(),
+          mobile: mobile.trim(),
+          email: email.trim() || undefined,
+          lead_type: 'BUYER',
+          related_listing_id: propertyCode,
+          preferred_locality: locality.trim() || undefined,
+          referral_code: refCode,
+          terms_accepted: termsAccepted,
+          marketing_consent: marketingConsent,
+        });
+        await submitCallback({
+          name: fullName.trim(),
+          mobile_number: mobile.trim(),
+          property_id: propertyId,
+          property_code: propertyCode,
+          message: message.trim() || `Interested in ${propertyTitle || propertyCode || 'property'}`,
+          terms_accepted: termsAccepted,
+          marketing_consent: marketingConsent,
+        });
         setSuccessMsg('Thank you! Our Propira property expert will call you shortly.');
       } else if (mode === 'list_property') {
         await submitWebsiteInquiry({
@@ -184,11 +239,34 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
       <h2 className="text-lg font-extrabold text-slate-900">{title}</h2>
-      {subtitle && <p className="mt-1 text-xs text-slate-500">{subtitle}</p>}
+      {subtitle && <p className="mt-1 text-[13px] text-slate-600">{subtitle}</p>}
+
+      {successMsg && (
+        <div
+          ref={successRef}
+          role="status"
+          aria-live="polite"
+          className="mt-4 p-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-sm font-semibold flex items-start gap-2.5 shadow-xs"
+        >
+          <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-600" />
+          <div>
+            <div>{successMsg}</div>
+            <p className="text-xs font-normal text-emerald-700 mt-0.5">
+              We have recorded your request and our Alwar advisor will reach out shortly.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {prefillTag && !successMsg && (
+        <div className="mt-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-[11px] font-bold text-[#D7191F]">
+          Prefilled: {prefillTag}
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-3.5">
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
+          <label className="block text-[13px] font-semibold text-slate-800 mb-1">Full Name *</label>
           <input
             ref={nameInputRef}
             type="text"
@@ -199,7 +277,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
             }}
             placeholder="e.g. Ramesh Sharma"
             aria-invalid={Boolean(nameError)}
-            className={`w-full px-3.5 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 ${
+            className={`w-full px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-500 border rounded-xl focus:outline-none focus:ring-2 ${
               nameError
                 ? 'border-[#D7191F] bg-red-50/40 focus:ring-[#D7191F]/30'
                 : 'border-slate-200 focus:ring-[#D7191F]/25'
@@ -214,7 +292,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Mobile Number *</label>
+            <label className="block text-[13px] font-semibold text-slate-800 mb-1">Mobile Number *</label>
             <input
               ref={mobileInputRef}
               type="tel"
@@ -226,7 +304,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
               }}
               placeholder="10-digit mobile"
               aria-invalid={Boolean(mobileError)}
-              className={`w-full px-3.5 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 ${
+              className={`w-full px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-500 border rounded-xl focus:outline-none focus:ring-2 ${
                 mobileError
                   ? 'border-[#D7191F] bg-red-50/40 focus:ring-[#D7191F]/30'
                   : 'border-slate-200 focus:ring-[#D7191F]/25'
@@ -245,7 +323,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
+              className="w-full px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-500 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
             />
           </div>
         </div>
@@ -288,7 +366,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
                   value={locality}
                   onChange={(e) => setLocality(e.target.value)}
                   placeholder="e.g. Scheme No. 3, Tapukara"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
+                  className="w-full px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-500 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
                 />
               </div>
               <div>
@@ -298,7 +376,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
                   value={expectedPrice}
                   onChange={(e) => setExpectedPrice(e.target.value)}
                   placeholder="e.g. 55 Lakh"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
+                  className="w-full px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-500 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
                 />
               </div>
             </div>
@@ -312,7 +390,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Share your preferred visit time, budget or property details..."
-            className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25 resize-none"
+            className="w-full px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-500 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25 resize-none"
           />
         </div>
 
@@ -336,17 +414,6 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
         {errorMsg && (
           <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-[#D7191F] text-xs font-medium">
             {errorMsg}
-          </div>
-        )}
-
-        {successMsg && (
-          <div
-            ref={successRef}
-            role="status"
-            className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-start gap-2"
-          >
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-            <span>{successMsg}</span>
           </div>
         )}
 

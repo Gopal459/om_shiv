@@ -269,6 +269,7 @@ class TblProperty(Base):
     document_submit: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     document_approve_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     is_exclusive: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    placement: Mapped[str] = mapped_column(String(20), default="NORMAL", nullable=False)  # ALWAYSTOP, TOP, NORMAL
     hide_owner_phone: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     hide_images: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_associate_listing: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

@@ -40,8 +40,8 @@ async def seed_blog_defaults():
         if not author_check.scalars().first():
             authors = [
                 TblBlogAuthor(
-                    author_name="Omshiv Editorial Desk",
-                    description="Official editorial and real estate research team at Omshiv Buildvision & Propira.",
+                    author_name="Propira Editorial Desk",
+                    description="Official editorial and real estate research team at Propira.com.",
                     image="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150",
                     status=1,
                 ),

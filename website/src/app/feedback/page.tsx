@@ -6,7 +6,7 @@ import { PageHeroBanner } from '@/components/PageHeroBanner';
 import { FeedbackWizard } from '@/components/FeedbackWizard';
 
 export const metadata: Metadata = {
-  title: 'Feedback — Share Your Experience on Propira.com',
+  title: 'Feedback — Share Your Experience',
   description:
     'Rate your experience on Propira.com and help us improve our property search and advisory services in Alwar.',
   alternates: { canonical: '/feedback' },

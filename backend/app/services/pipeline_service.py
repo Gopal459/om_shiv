@@ -44,6 +44,11 @@ STAGE_ALIASES = {
     "MEETING_PLANNED": "MEETING",
     "SITE_VISIT_PLANNED": "SITE_VISIT",
     "SITE_VISIT_DONE": "SITE_VISIT",
+    "VISITED": "SITE_VISIT",
+    "NOT_INTERESTED": "LOST",
+    "DEAL_CLOSED": "WON",
+    "PROPOSAL_SENT": "NEGOTIATION",
+    "NEGOTIATING": "NEGOTIATION",
 }
 
 # Stages that require mandatory temperature and follow_up_date
@@ -172,8 +177,8 @@ class PipelineService:
                     else follow_up_date.astimezone(timezone.utc)
                 )
 
-        # Compulsory validation for LOST
-        if target == "LOST":
+        # Compulsory validation for LOST (only when transitioning INTO LOST)
+        if target == "LOST" and curr != "LOST":
             if not lost_reason or not str(lost_reason).strip():
                 raise HTTPException(
                     status_code=HTTP_422,
@@ -201,8 +206,8 @@ class PipelineService:
         reset the untouched flag, and append a LeadActivity record.
         """
         now = datetime.now(timezone.utc)
-        current_stage = lead.stage
-        target_stage = stage or current_stage
+        current_stage = lead.stage or "NEW"
+        stage_change_requested = bool(stage and str(stage).strip())
 
         # Ensure lead.follow_up_date is timezone-aware before comparison
         existing_f_date = None
@@ -219,14 +224,29 @@ class PipelineService:
             else None
         )
 
-        validated_stage, valid_temp, valid_f_date = self.validate_stage_transition(
-            current_stage=current_stage,
-            target_stage=target_stage,
-            temperature=temperature or lead.temperature,
-            follow_up_date=effective_follow_up_date,
-            lost_reason=lost_reason or lead.lost_reason,
-            now=now,
-        )
+        if stage_change_requested:
+            validated_stage, valid_temp, valid_f_date = self.validate_stage_transition(
+                current_stage=current_stage,
+                target_stage=str(stage),
+                temperature=temperature or lead.temperature,
+                follow_up_date=effective_follow_up_date,
+                lost_reason=lost_reason or lead.lost_reason,
+                now=now,
+            )
+        else:
+            # R2-002 / R5-01: Logging a note/call/interaction without changing stage must NEVER 422
+            norm_curr = normalize_stage(current_stage)
+            validated_stage = norm_curr if norm_curr in VALID_STAGES else current_stage
+            valid_temp = None
+            if temperature and temperature.strip().upper() in VALID_TEMPERATURES:
+                valid_temp = temperature.strip().upper()
+            valid_f_date = None
+            if follow_up_date:
+                valid_f_date = (
+                    follow_up_date.replace(tzinfo=timezone.utc)
+                    if follow_up_date.tzinfo is None
+                    else follow_up_date.astimezone(timezone.utc)
+                )
 
         # Update Lead
         lead.stage = validated_stage

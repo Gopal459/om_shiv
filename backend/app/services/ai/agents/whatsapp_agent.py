@@ -1,7 +1,7 @@
 from __future__ import annotations
 import re
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any, List
 
 from sqlalchemy import select, func
@@ -104,7 +104,7 @@ class WhatsAppAgent:
 
         # 1. Instant Opt-Out Detection
         if _detect_opt_out(clean_text):
-            mode = await self.guardrails.get_agent_mode(self.agent_name)
+            mode = await self.guardrails.get_agent_mode(self.agent_name, mobile=clean_mobile)
             await self.guardrails.register_consent(
                 mobile=clean_mobile,
                 channel="WHATSAPP",
@@ -131,7 +131,7 @@ class WhatsAppAgent:
             }
 
         # 2. Feature Flag Check
-        mode = await self.guardrails.get_agent_mode(self.agent_name)
+        mode = await self.guardrails.get_agent_mode(self.agent_name, mobile=clean_mobile)
         if mode == "DISABLED":
             await self.guardrails.record_execution_log(
                 agent_name=self.agent_name,
@@ -151,6 +151,17 @@ class WhatsAppAgent:
                 "reply_text": None,
                 "error": "WhatsApp agent is disabled by configuration.",
             }
+
+        # 2b. Inbound 30-day Renewal Keyword Handling ("RENEW" or "RENEW OP-2026-XXXXX")
+        renew_match = re.match(r"^RENEW(?:\s+(OP-\d{4}-\d+))?\s*$", clean_text, re.IGNORECASE)
+        if renew_match:
+            requested_code = renew_match.group(1).upper() if renew_match.group(1) else None
+            return await self._handle_inbound_renewal_reply(
+                mobile=clean_mobile,
+                mode=mode,
+                requested_code=requested_code,
+                lead_id=lead_id,
+            )
 
         # 3. Consent Management (Prevent silent re-opt-in for previously opted-out users)
         phone_variants = [clean_mobile]
@@ -396,7 +407,7 @@ class WhatsAppAgent:
         clean_text = (text or "").strip()
 
         # 1. Feature Flag Check
-        mode = await self.guardrails.get_agent_mode(self.agent_name)
+        mode = await self.guardrails.get_agent_mode(self.agent_name, mobile=clean_mobile)
         if mode == "DISABLED":
             await self.guardrails.record_execution_log(
                 agent_name=self.agent_name,
@@ -496,4 +507,283 @@ class WhatsAppAgent:
             "mode": "LIVE",
             "dispatched_live": True,
             "text": clean_text,
+        }
+
+    async def _is_explicitly_opted_out(self, mobile: str) -> bool:
+        """Return True only if the recipient explicitly opted out of WhatsApp."""
+        digits = re.sub(r"\D", "", str(mobile or ""))
+        last10 = digits[-10:] if len(digits) >= 10 else digits
+        variants = list({str(mobile).strip(), digits, last10, f"91{last10}", f"+91{last10}"} - {""})
+        if not variants:
+            return False
+        stmt = (
+            select(CustomerConsent)
+            .where(
+                CustomerConsent.mobile.in_(variants),
+                func.upper(CustomerConsent.channel) == "WHATSAPP",
+            )
+            .order_by(CustomerConsent.updated_at.desc(), CustomerConsent.id.desc())
+            .limit(1)
+        )
+        consent = (await self.db.execute(stmt)).scalar_one_or_none()
+        return bool(consent is not None and consent.is_opted_in is False)
+
+    async def _dispatch_seller_lifecycle_message(
+        self,
+        *,
+        mobile: str,
+        text: str,
+        trigger_event: str,
+        property_code: str,
+        dedup_hours: int = 24,
+    ) -> Dict[str, Any]:
+        """Shared dispatcher for seller lifecycle WhatsApp flows (completion, live, 30-day renewal)."""
+        clean_mobile = str(mobile or "").strip()
+        clean_text = (text or "").strip()
+        if not clean_mobile:
+            return {"status": "SKIPPED", "dispatched_live": False, "reason": "No mobile number"}
+
+        mode = await self.guardrails.get_agent_mode(self.agent_name, mobile=clean_mobile)
+        if mode == "DISABLED":
+            await self.guardrails.record_execution_log(
+                agent_name=self.agent_name,
+                channel="WHATSAPP",
+                mode=mode,
+                trigger_event=trigger_event,
+                input_summary=f"{property_code} -> {clean_mobile}",
+                output_response="WhatsApp agent disabled.",
+                status="BLOCKED_FLAG",
+                error_message="whatsapp_agent is DISABLED",
+            )
+            return {"status": "BLOCKED_FLAG", "mode": "DISABLED", "dispatched_live": False}
+
+        if await self._is_explicitly_opted_out(clean_mobile):
+            await self.guardrails.record_execution_log(
+                agent_name=self.agent_name,
+                channel="WHATSAPP",
+                mode=mode,
+                trigger_event=trigger_event,
+                input_summary=f"{property_code} -> {clean_mobile}",
+                output_response="Blocked: Seller opted out of WhatsApp.",
+                status="BLOCKED_CONSENT",
+                error_message="Recipient explicitly opted out",
+            )
+            return {"status": "BLOCKED_CONSENT", "mode": mode, "dispatched_live": False}
+
+        if dedup_hours > 0:
+            cutoff = datetime.now(timezone.utc) - timedelta(hours=dedup_hours)
+            dup_stmt = (
+                select(AIAgentExecutionLog.id)
+                .where(
+                    AIAgentExecutionLog.agent_name == self.agent_name,
+                    AIAgentExecutionLog.trigger_event == trigger_event,
+                    AIAgentExecutionLog.input_summary.ilike(f"%{property_code}%"),
+                    AIAgentExecutionLog.created_at >= cutoff,
+                    AIAgentExecutionLog.status.in_(["SUCCESS", "SHADOW_LOGGED"]),
+                )
+                .limit(1)
+            )
+            if (await self.db.execute(dup_stmt)).scalar_one_or_none() is not None:
+                return {"status": "DEDUP_SKIPPED", "mode": mode, "dispatched_live": False}
+
+        if mode == "SHADOW":
+            await self.guardrails.record_execution_log(
+                agent_name=self.agent_name,
+                channel="WHATSAPP",
+                mode="SHADOW",
+                trigger_event=trigger_event,
+                input_summary=f"{property_code} -> {clean_mobile}",
+                output_response=clean_text,
+                status="SHADOW_LOGGED",
+            )
+            return {
+                "status": "SUCCESS",
+                "mode": "SHADOW",
+                "dispatched_live": False,
+                "trigger_event": trigger_event,
+                "text": clean_text,
+            }
+
+        gateway_success = await self.gateway.send_message(mobile=clean_mobile, text=clean_text)
+        await self.guardrails.record_execution_log(
+            agent_name=self.agent_name,
+            channel="WHATSAPP",
+            mode="LIVE",
+            trigger_event=trigger_event,
+            input_summary=f"{property_code} -> {clean_mobile}",
+            output_response=clean_text,
+            status="SUCCESS" if gateway_success else "DELIVERY_FAILED",
+        )
+        return {
+            "status": "SUCCESS" if gateway_success else "DELIVERY_FAILED",
+            "mode": "LIVE",
+            "dispatched_live": True,
+            "trigger_event": trigger_event,
+            "text": clean_text,
+        }
+
+    async def send_seller_completion_message(
+        self,
+        *,
+        mobile: str,
+        property_code: str,
+        title: str,
+        missing_fields: List[str],
+        completeness_score: int = 0,
+        dashboard_url: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Flow 1: Seller listing completion nudge with missing fields and dashboard link."""
+        from app.core.config import settings
+
+        base_url = (dashboard_url or f"{settings.PUBLIC_WEBSITE_URL.rstrip('/')}/dashboard?tab=my-properties").strip()
+        missing_text = ", ".join(missing_fields[:5]) if missing_fields else "additional details"
+        msg = (
+            f"Hi! Your Propira listing \"{title}\" ({property_code}) is {completeness_score}% complete. "
+            f"Add {missing_text} to get verified faster and attract more buyers/tenants: {base_url}\n"
+            f"Reply STOP to opt out."
+        )
+        return await self._dispatch_seller_lifecycle_message(
+            mobile=mobile,
+            text=msg,
+            trigger_event="SELLER_COMPLETION",
+            property_code=property_code,
+            dedup_hours=24,
+        )
+
+    async def send_listing_live_message(
+        self,
+        *,
+        mobile: str,
+        property_code: str,
+        title: str,
+        slug: str,
+        live_url: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Flow 2: 'Your listing is live' confirmation sent when a property goes Live."""
+        from app.core.config import settings
+
+        url = (live_url or f"{settings.PUBLIC_WEBSITE_URL.rstrip('/')}/properties/{slug}").strip()
+        msg = (
+            f"Great news! Your property listing \"{title}\" ({property_code}) is now LIVE on Propira "
+            f"for 30 days. View your listing here: {url}\n"
+            f"Reply STOP to opt out."
+        )
+        return await self._dispatch_seller_lifecycle_message(
+            mobile=mobile,
+            text=msg,
+            trigger_event="LISTING_LIVE",
+            property_code=property_code,
+            dedup_hours=12,
+        )
+
+    async def send_30day_renewal_message(
+        self,
+        *,
+        mobile: str,
+        property_code: str,
+        title: str,
+        days_remaining: int = 0,
+        is_expired: bool = False,
+        dashboard_url: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Flow 3: 30-day renewal reminder (expiring soon) or expired renewal prompt."""
+        from app.core.config import settings
+
+        base_url = (dashboard_url or f"{settings.PUBLIC_WEBSITE_URL.rstrip('/')}/dashboard?tab=my-properties").strip()
+        if is_expired:
+            msg = (
+                f"Your Propira listing \"{title}\" ({property_code}) has completed its 30-day validity "
+                f"and is now offline. Reply RENEW {property_code} to make it live for another 30 days, "
+                f"or renew from your dashboard: {base_url}"
+            )
+            event_name = "LISTING_EXPIRED_RENEWAL"
+        else:
+            day_word = "day" if days_remaining == 1 else "days"
+            msg = (
+                f"Reminder: Your Propira listing \"{title}\" ({property_code}) expires in {days_remaining} {day_word}. "
+                f"Reply RENEW {property_code} to extend validity by 30 days, or manage it here: {base_url}"
+            )
+            event_name = "LISTING_RENEWAL_REMINDER"
+
+        return await self._dispatch_seller_lifecycle_message(
+            mobile=mobile,
+            text=msg,
+            trigger_event=event_name,
+            property_code=property_code,
+            dedup_hours=24,
+        )
+
+    async def _handle_inbound_renewal_reply(
+        self,
+        *,
+        mobile: str,
+        mode: str,
+        requested_code: Optional[str] = None,
+        lead_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Handles seller replying 'RENEW' or 'RENEW OP-YYYY-NNNNN' on WhatsApp to extend 30-day validity."""
+        from app.models.properties import TblProperty
+
+        digits = re.sub(r"\D", "", str(mobile or ""))
+        last10 = digits[-10:] if len(digits) >= 10 else digits
+        variants = list({mobile, digits, last10, f"91{last10}", f"+91{last10}", f"0{last10}"} - {""})
+
+        stmt = select(TblProperty).where(
+            TblProperty.source_owner_mobile.in_(variants),
+            TblProperty.deleted_at.is_(None),
+            TblProperty.recyclebin_status == 0,
+            TblProperty.sold_status != 1,
+        )
+        if requested_code:
+            stmt = stmt.where(func.upper(TblProperty.propertyid_no) == requested_code)
+        stmt = stmt.order_by(TblProperty.property_id.desc()).limit(1)
+        prop = (await self.db.execute(stmt)).scalar_one_or_none()
+
+        if not prop:
+            reply_text = (
+                f"We couldn't find an eligible property{f' ({requested_code})' if requested_code else ''} "
+                "linked to your mobile number to renew."
+            )
+        else:
+            now = datetime.now(timezone.utc)
+            prop.expiarydate = now + timedelta(days=30)
+            prop.sold_status = 0
+            if prop.verified_status == 1:
+                prop.is_active = 1
+            prop.modified_date = now
+            await self.db.commit()
+            try:
+                from app.core.redis_client import cache_delete_prefix
+                await cache_delete_prefix("pub:")
+            except Exception:
+                pass
+            reply_text = (
+                f"Done! Your listing ({prop.propertyid_no}) has been renewed for 30 days"
+                f"{' and is now LIVE on Propira' if prop.is_active == 1 else ''}."
+            )
+
+        if mode == "LIVE":
+            gateway_success = await self.gateway.send_message(mobile=mobile, text=reply_text)
+            status_str = "SUCCESS" if gateway_success else "DELIVERY_FAILED"
+            dispatched = True
+        else:
+            status_str = "SHADOW_LOGGED"
+            dispatched = False
+
+        await self.guardrails.record_execution_log(
+            agent_name=self.agent_name,
+            lead_id=lead_id,
+            channel="WHATSAPP",
+            mode=mode,
+            trigger_event="LISTING_RENEWED_BY_SELLER",
+            input_summary=f"RENEW {requested_code or ''}".strip(),
+            output_response=reply_text,
+            status=status_str,
+        )
+        return {
+            "status": status_str,
+            "mode": mode,
+            "dispatched_live": dispatched,
+            "reply_text": reply_text,
+            "renewed_property_code": prop.propertyid_no if prop else None,
         }

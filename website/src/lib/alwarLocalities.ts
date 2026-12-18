@@ -117,13 +117,52 @@ function scoreMatches(normalizedQ: string, items: SearchSuggestion[]): SearchSug
   return scored.map((s) => s.item);
 }
 
+const HINDI_QUERY_MAP: [RegExp, string][] = [
+  [/[०]/g, '0'],
+  [/[१]/g, '1'],
+  [/[२]/g, '2'],
+  [/[३]/g, '3'],
+  [/[४]/g, '4'],
+  [/[५]/g, '5'],
+  [/[६]/g, '6'],
+  [/[७]/g, '7'],
+  [/[८]/g, '8'],
+  [/[९]/g, '9'],
+  [/बीएचके|बी\.एच\.के/g, 'bhk'],
+  [/अलवर/g, 'alwar'],
+  [/तिजारा\s*रोड|तिजारा/g, 'tijara road'],
+  [/नीमराना|नीमराणा/g, 'neemrana'],
+  [/भिवाड़ी|भिवाडी/g, 'bhiwadi'],
+  [/टपूकड़ा|टपूकड़ा/g, 'tapukara'],
+  [/शिवाजी\s*पार्क/g, 'shivaji park'],
+  [/काला\s*कुआं|काला\s*कुआँ/g, 'kala kuan'],
+  [/वैशाली\s*नगर/g, 'vaishali nagar'],
+  [/स्कीम/g, 'scheme'],
+  [/प्लॉट|प्लाट/g, 'plot'],
+  [/फ्लैट|फ्लाट/g, 'flat'],
+  [/मकान|घर/g, 'house'],
+  [/विला/g, 'villa'],
+  [/दुकान/g, 'shop'],
+  [/जमीन|खेत|कृषि/g, 'land'],
+  [/किराया|किराए|किराये/g, 'rent'],
+  [/पीजी|पी\.जी/g, 'pg'],
+];
+
+function normalizeHindiAndRaw(raw: string): string {
+  let out = raw.trim().toLowerCase();
+  for (const [pat, repl] of HINDI_QUERY_MAP) {
+    out = out.replace(pat, repl);
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
 export function suggestLocalitiesAndProjects(
   rawQuery: string,
   extraProjects: string[] = [],
   limit = 7,
   liveLocalities?: string[]
 ): SearchSuggestion[] {
-  const q = rawQuery.trim().toLowerCase();
+  const q = normalizeHindiAndRaw(rawQuery);
 
   // Only suggest colonies that have live listings when liveLocalities is loaded.
   const activeColonies =
@@ -148,9 +187,9 @@ export function suggestLocalitiesAndProjects(
     return localityItems.slice(0, limit);
   }
 
-  // Detect BHK + colony phrase (e.g. "2 bhk scheme 3", "3bhk in tijara", "2 bhk")
-  const bhkPhraseMatch = q.match(/^([1-4])\s*\+?\s*bhk(?:\s+(?:in\s+)?(.*))?$/i);
-  if (bhkPhraseMatch) {
+  // Detect full OR partial BHK + colony phrase (e.g. "2", "2 b", "2 bh", "2 bhk", "2 bhk scheme 3", "2 बीएचके")
+  const bhkPhraseMatch = q.match(/^([1-4])\s*\+?\s*(?:b(?:h(?:k)?)?)?(?:\s+(?:in\s+)?(.*))?$/i);
+  if (bhkPhraseMatch && (q.length <= 6 || /\bbhk\b/i.test(q) || /^[1-4]\s+/.test(q))) {
     const bhkNum = Number(bhkPhraseMatch[1]);
     const restRaw = (bhkPhraseMatch[2] || '').trim();
     const bhkLabel = `${bhkNum} BHK`;
@@ -177,7 +216,7 @@ export function suggestLocalitiesAndProjects(
       return phrases.slice(0, limit);
     }
 
-    // Just "2 bhk" -> suggest "2 BHK" + top live colonies combined
+    // Just "2" / "2 bh" / "2 bhk" -> suggest "2 BHK" + top live colonies combined
     const topPhrases: SearchSuggestion[] = [
       { label: bhkLabel, kind: 'Type', bhk: bhkNum },
       ...localityItems.slice(0, Math.max(1, limit - 1)).map((c) => ({

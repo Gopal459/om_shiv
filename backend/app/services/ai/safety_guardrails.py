@@ -83,10 +83,43 @@ class SafetyGuardrailsService:
 
         return text
 
-    async def get_agent_mode(self, agent_name: str) -> str:
+    async def _get_whatsapp_live_test_numbers(self) -> set[str]:
+        """Return normalized 12-digit allowlist of WhatsApp Live test numbers if configured."""
+        import os
+        from app.core.config import settings
+        from app.models.settings import SystemSetting
+
+        raw_env = os.environ.get("WHATSAPP_LIVE_TEST_NUMBERS")
+        raw_val = raw_env if raw_env is not None else getattr(settings, "WHATSAPP_LIVE_TEST_NUMBERS", "")
+        nums: set[str] = set()
+        for part in str(raw_val or "").split(","):
+            norm = _normalize_phone(part.strip())
+            if norm:
+                nums.add(norm)
+
+        if self.db is not None:
+            try:
+                res = await self.db.execute(
+                    select(SystemSetting).where(SystemSetting.key == "whatsapp_live_test_numbers")
+                )
+                setting = res.scalar_one_or_none()
+                if setting and setting.value:
+                    val = setting.value
+                    items = val if isinstance(val, list) else str(val).split(",")
+                    for part in items:
+                        norm = _normalize_phone(str(part).strip())
+                        if norm:
+                            nums.add(norm)
+            except Exception:
+                pass
+        return nums
+
+    async def get_agent_mode(self, agent_name: str, mobile: Optional[str] = None) -> str:
         """
         Checks operational mode for an agent (DISABLED, SHADOW, LIVE).
         Defaults to 'SHADOW' if not found or if the flag table is unseeded.
+        When WHATSAPP_LIVE_TEST_NUMBERS is configured for whatsapp_agent, only allowlisted
+        test numbers execute in LIVE mode while other numbers stay safely in SHADOW mode.
         """
         if self.db is None:
             return "SHADOW"
@@ -94,9 +127,14 @@ class SafetyGuardrailsService:
         stmt = select(AIAgentConfig).where(AIAgentConfig.agent_name == agent_name)
         res = await self.db.execute(stmt)
         config = res.scalar_one_or_none()
-        if not config or not config.mode:
-            return "SHADOW"
-        return config.mode.upper()
+        mode = (config.mode or "SHADOW").upper() if config else "SHADOW"
+
+        if agent_name == "whatsapp_agent" and mobile and mode != "DISABLED":
+            test_allowlist = await self._get_whatsapp_live_test_numbers()
+            if test_allowlist:
+                norm_mobile = _normalize_phone(mobile)
+                return "LIVE" if norm_mobile in test_allowlist else "SHADOW"
+        return mode
 
     async def set_agent_mode(self, agent_name: str, mode: str) -> AIAgentConfig:
         """

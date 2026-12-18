@@ -20,7 +20,7 @@ from app.models.identity import Employee, Role
 from app.models.inquiries import WebsiteInquiry
 from app.models.leads import Lead, LeadActivity, TblLead
 from app.models.properties import Property, TblProperty
-from app.services.intake_service import get_next_lead_id, normalize_phone
+from app.services.intake_service import acquire_mobile_dedup_lock, get_next_lead_id, normalize_phone
 
 IST = timezone(timedelta(hours=5, minutes=30))
 VIEW_ALL_ROLES = {"SUPER_ADMIN", "MD", "SALES_MANAGER"}
@@ -171,6 +171,7 @@ class CallbackService:
         *,
         assigned_user_name: Optional[str] = None,
         property_title: Optional[str] = None,
+        repeat_count: int = 1,
     ) -> Dict[str, Any]:
         return {
             "callback_id": cb.callback_id,
@@ -197,6 +198,8 @@ class CallbackService:
             "lead_converted": cb.lead_converted,
             "converted_lead_id": cb.converted_lead_id,
             "website_inquiry_id": cb.website_inquiry_id,
+            "repeat_count": repeat_count,
+            "is_repeat": repeat_count > 1,
             "created_date": _iso_utc(cb.created_date),
             "modified_date": _iso_utc(cb.modified_date),
         }
@@ -419,6 +422,7 @@ class CallbackService:
                     inferred_locality = (mod_prop.locality or "")[:100] or None
 
             norm_mobile = normalize_phone(clean_mobile)
+            await acquire_mobile_dedup_lock(db, norm_mobile)
             last10 = clean_mobile[-10:] if len(clean_mobile) >= 10 else clean_mobile
             mobile_variants = list({norm_mobile, clean_mobile, last10, f"91{last10}", f"+91{last10}", f"0{last10}"})
 
@@ -443,7 +447,7 @@ class CallbackService:
                         action_type="REPEAT_INQUIRY",
                         outcome="Website Property Enquiry",
                         note=f"Repeat {inferred_type} enquiry via {cb.lead_unique_id} for {linked_prop_code or 'property'}: {cb.message or ''}".strip(),
-                        performed_by=actor_emp_id or "SYSTEM",
+                        performed_by=actor_emp_id,
                     )
                 )
                 tbl_existing = (
@@ -512,13 +516,14 @@ class CallbackService:
                         create_by=actor_emp_id or "SYSTEM",
                     )
                 )
+                await db.flush()
                 db.add(
                     LeadActivity(
                         lead_id=new_lead_id,
                         action_type="WEBSITE_ENQUIRY",
                         outcome="Website Property Enquiry",
                         note=f"Auto-linked from {cb.lead_unique_id} ({inferred_type}) for {linked_prop_code or 'property'}: {cb.message or ''}".strip(),
-                        performed_by=actor_emp_id or "SYSTEM",
+                        performed_by=actor_emp_id,
                     )
                 )
                 cb.converted_lead_id = new_lead_id
@@ -598,8 +603,26 @@ class CallbackService:
         rows = list((await db.execute(rows_stmt)).scalars().all())
         name_map = await self._employee_name_map(db, [r.assigned_user_id for r in rows])
 
+        mobiles = list({r.mobile_number for r in rows if r.mobile_number})
+        mobile_counts: Dict[str, int] = {}
+        if mobiles:
+            cnt_stmt = (
+                select(TblCallback.mobile_number, func.count(TblCallback.callback_id))
+                .where(
+                    TblCallback.deleted_at.is_(None),
+                    TblCallback.mobile_number.in_(mobiles),
+                )
+                .group_by(TblCallback.mobile_number)
+            )
+            for mob, cnt in (await db.execute(cnt_stmt)).all():
+                mobile_counts[mob] = int(cnt or 1)
+
         items = [
-            self._serialize_callback(r, assigned_user_name=name_map.get(r.assigned_user_id or ""))
+            self._serialize_callback(
+                r,
+                assigned_user_name=name_map.get(r.assigned_user_id or ""),
+                repeat_count=mobile_counts.get(r.mobile_number, 1),
+            )
             for r in rows
         ]
         return total, items
@@ -986,22 +1009,37 @@ class CallbackService:
         clean_address = address.strip() if isinstance(address, str) and address.strip() else None
         clean_email = email.strip()[:255] if isinstance(email, str) and email.strip() else None
 
-        # Same customer + same property already exists: update that request and log an activity.
+        # First-recorded wins: match any active lead by mobile variants (never overwrite name or owner)
+        cb_digits_10 = norm_mobile[-10:] if len(norm_mobile) >= 10 else norm_mobile
+        cb_mobile_variants = list(
+            {
+                v
+                for v in (
+                    norm_mobile,
+                    f"+{norm_mobile}",
+                    cb_digits_10,
+                    f"0{cb_digits_10}",
+                    f"+91{cb_digits_10}",
+                )
+                if v
+            }
+        )
         existing_res = await db.execute(
             select(Lead)
             .where(
-                Lead.mobile == norm_mobile,
-                Lead.related_listing_id == cb.property_code,
+                Lead.mobile.in_(cb_mobile_variants),
                 Lead.deleted_at.is_(None),
             )
             .order_by(desc(Lead.created_at))
         )
         existing_lead = existing_res.scalars().first()
         if existing_lead:
-            existing_lead.full_name = clean_name
-            existing_lead.email = clean_email or existing_lead.email
-            existing_lead.assigned_to = final_assignee
-            if clean_address:
+            # Preserve first-recorded customer name & owner; only enrich missing contact fields.
+            if not existing_lead.full_name and clean_name:
+                existing_lead.full_name = clean_name
+            if not existing_lead.email and clean_email:
+                existing_lead.email = clean_email
+            if clean_address and not existing_lead.preferred_locality:
                 existing_lead.preferred_locality = clean_address[:100]
             existing_lead.updated_at = datetime.now(timezone.utc)
             db.add(
@@ -1011,7 +1049,8 @@ class CallbackService:
                     outcome="Existing Request Updated",
                     note=(
                         f"Repeat inquiry for {cb.property_code or 'general requirement'} "
-                        f"via callback {cb.lead_unique_id or cb.callback_id}; existing request updated"
+                        f"via callback {cb.lead_unique_id or cb.callback_id}; "
+                        f"linked to existing lead (first-recorded name & owner preserved)"
                     ),
                     logged_by=actor.employee_id,
                     performed_by=actor.employee_id,
@@ -1080,6 +1119,11 @@ class CallbackService:
             name_map = await self._employee_name_map(db, [cb.assigned_user_id])
             return {
                 "lead_id": existing_lead.lead_id,
+                "is_duplicate": True,
+                "warning": (
+                    f"Customer already exists as {existing_lead.lead_id}. "
+                    "First-recorded name and owner have been preserved."
+                ),
                 "tbl_lead_id": tbl_existing.leads_id if tbl_existing else None,
                 "callback": self._serialize_callback(
                     cb, assigned_user_name=name_map.get(cb.assigned_user_id or "")

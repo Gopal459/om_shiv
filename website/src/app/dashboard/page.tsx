@@ -5,7 +5,7 @@ import { Footer } from '@/components/Footer';
 import { UserDashboardClient } from '@/components/UserDashboardClient';
 
 export const metadata: Metadata = {
-  title: 'My Account Dashboard — Propira.com',
+  title: 'My Account Dashboard',
   description:
     'Manage your Propira.com profile, shortlisted properties, property listings, requirement alerts, and notifications.',
 };

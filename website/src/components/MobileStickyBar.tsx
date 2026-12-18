@@ -5,10 +5,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BookOpen, MessageSquare, PhoneCall, Send } from 'lucide-react';
 
-const WHATSAPP_NUMBER =
-  (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '919829012345').replace(/\D/g, '');
-const CALL_NUMBER =
-  (process.env.NEXT_PUBLIC_CONTACT_PHONE || '+919829012345').replace(/\s+/g, '');
+import { PROPIRA_PHONE_E164, PROPIRA_WHATSAPP_DIGITS } from '@/lib/contactConfig';
+
+const WHATSAPP_NUMBER = PROPIRA_WHATSAPP_DIGITS;
+const CALL_NUMBER = PROPIRA_PHONE_E164;
 
 export function MobileStickyBar() {
   const pathname = usePathname() || '/';

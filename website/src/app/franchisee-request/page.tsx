@@ -17,7 +17,7 @@ import { PageHeroBanner } from '@/components/PageHeroBanner';
 import { FranchiseeRequestForm } from '@/components/FranchiseeRequestForm';
 
 export const metadata: Metadata = {
-  title: 'Franchisee Request — Partner with Propira.com',
+  title: 'Franchisee Request — Partner With Us',
   description:
     'Become an authorized Propira.com real estate franchisee partner in Alwar, Tapukara, RIICO, Neemrana, or Bhiwadi.',
   alternates: { canonical: '/franchisee-request' },

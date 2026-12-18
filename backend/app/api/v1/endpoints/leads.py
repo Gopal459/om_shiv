@@ -7,7 +7,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from sqlalchemy import select, and_, or_, desc, asc
+from sqlalchemy import select, and_, or_, desc, asc, text
 
 from app.core.database import get_db
 from app.core.rbac import (
@@ -707,10 +707,24 @@ async def create_manual_lead(
     norm_mobile = normalize_phone(payload.mobile)
     lead_type = (payload.lead_type or "BUY").upper()
 
+    digits_10 = norm_mobile[-10:] if len(norm_mobile) >= 10 else norm_mobile
+    mobile_variants = list(
+        {v for v in (norm_mobile, f"+{norm_mobile}", digits_10, f"0{digits_10}", f"+91{digits_10}") if v}
+    )
+
+    try:
+        if db.bind and db.bind.dialect.name == "postgresql" and digits_10.isdigit():
+            await db.execute(
+                text("SELECT pg_advisory_xact_lock(:k)"),
+                {"k": int(digits_10) % 2147483647},
+            )
+    except Exception:
+        pass
+
     existing_modern = (
         await db.execute(
             select(Lead)
-            .where(Lead.mobile == norm_mobile, Lead.deleted_at.is_(None))
+            .where(Lead.mobile.in_(mobile_variants), Lead.deleted_at.is_(None))
             .order_by(desc(Lead.created_at))
             .limit(1)
         )
@@ -718,7 +732,7 @@ async def create_manual_lead(
     existing_tbl = (
         await db.execute(
             select(TblLead)
-            .where(TblLead.mobile == norm_mobile, TblLead.deleted_at.is_(None))
+            .where(TblLead.mobile.in_(mobile_variants), TblLead.deleted_at.is_(None))
             .order_by(desc(TblLead.leads_id))
             .limit(1)
         )

@@ -90,23 +90,23 @@ export const HomeInteractiveFeed: React.FC<HomeInteractiveFeedProps> = ({
         </>
       ) : (
         <>
-          {/* Default Buy Tab: Featured (Sale) -> Projects -> New for Sale (deduped) -> Rent -> PG */}
+          {/* Default Homepage Order: Top Projects slider → Trending → Sale → Rent (→ PG) */}
+          <TrendingProjectsCarousel projects={projects} />
+
           {buyFeatured.length > 0 && (
             <PropertyCarouselSection
-              titlePrefix="Featured"
-              titleHighlight="For Sale"
+              titlePrefix="Trending"
+              titleHighlight="Properties"
               viewAllLabel="View All"
               viewAllHref="/buy?featured=1"
               properties={buyFeatured}
             />
           )}
 
-          <TrendingProjectsCarousel projects={projects} />
-
           {buyLatest.length > 0 && (
             <PropertyCarouselSection
-              titlePrefix="New for Sale in"
-              titleHighlight="Alwar"
+              titlePrefix="Properties for"
+              titleHighlight="Sale"
               viewAllLabel="View All Sale"
               viewAllHref="/buy?sort=newest"
               properties={buyLatest}

@@ -43,7 +43,7 @@ DEFAULT_ROLES: List[Dict[str, Any]] = [
             "website_forms": ["menu_callbacks", "menu_problems", "menu_inquiries", "view", "call_log", "reschedule", "transfer", "convert", "convert_inquiry"],
             "leads": ["view_all", "create", "call_log", "whatsapp", "follow_up", "edit_stage", "reassign", "link_property", "convert_inquiries"],
             "opportunities": ["menu_new", "menu_today", "menu_open", "menu_missing", "menu_in_progress", "menu_closed", "menu_all", "view_all", "create", "call_user", "reschedule", "edit", "transfer"],
-            "properties": ["view_all"],
+            "properties": ["view_all", "post_listing", "verify", "approve_reject"],
             "masters": ["view"],
             "staff": ["view_staff"],
         },
@@ -74,7 +74,7 @@ DEFAULT_ROLES: List[Dict[str, Any]] = [
         "dept": "SALES",
         "permissions": {
             "leads": ["view_assigned", "edit_stage"],
-            "properties": ["view_all"],
+            "properties": ["view_all", "post_listing", "verify", "approve_reject"],
         },
     },
     {

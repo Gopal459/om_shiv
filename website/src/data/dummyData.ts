@@ -415,7 +415,7 @@ export const DUMMY_TESTIMONIALS: PublicTestimonial[] = [
     id: 4,
     name: 'Sunita Gupta',
     role: 'Property Owner',
-    location: 'Vaishali Nagar, Alwar',
+    location: 'Scheme No. 2, Alwar',
     quote:
       'Listed my 3 BHK builder floor on Propira.com and received verified buyer inquiries within 48 hours. Transparent pricing and zero hassle.',
     rating: 5,

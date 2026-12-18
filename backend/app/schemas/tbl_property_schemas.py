@@ -132,26 +132,32 @@ class TblPropertyCreateRequest(BaseModel):
     images_order: Optional[str] = None
     video: Optional[str] = None
     hide_images: int = Field(default=0)
+    placement: str = Field(default="NORMAL", description="Listing placement: ALWAYSTOP, TOP, or NORMAL")
 
     # PG Details if PG
     pg_details: Optional[TblPayingGuestCreate] = None
 
     @model_validator(mode="after")
     def validate_conditional_rules(self) -> "TblPropertyCreateRequest":
+        p_norm = (self.placement or "NORMAL").strip().upper()
+        if p_norm not in ("ALWAYSTOP", "TOP", "NORMAL"):
+            raise ValueError("placement must be ALWAYSTOP, TOP, or NORMAL")
+        self.placement = p_norm
         # Rule 1: Sale validations (property_type == 2)
         if self.property_type == 2:
             if not self.transaction_type:
                 raise ValueError("transaction_type is required for Sale properties (1=Resale, 2=New)")
             
-            # Super area vs carpet area
-            try:
-                c_area = float(self.carpet_area) if self.carpet_area else 0.0
-                s_area = float(self.super_area) if self.super_area else 0.0
-                if c_area > 0 and s_area > 0 and c_area >= s_area:
-                    raise ValueError("carpet_area must be strictly less than super_area")
-            except (TypeError, ValueError) as e:
-                if "strictly less" in str(e):
-                    raise e
+            # Super area vs carpet area (not applicable to Plots / Land: 3, 7, 8, 11)
+            if self.looking_subcat_type not in (3, 7, 8, 11):
+                try:
+                    c_area = float(self.carpet_area) if self.carpet_area else 0.0
+                    s_area = float(self.super_area) if self.super_area else 0.0
+                    if c_area > 0 and s_area > 0 and c_area >= s_area:
+                        raise ValueError("carpet_area must be strictly less than super_area")
+                except (TypeError, ValueError) as e:
+                    if "strictly less" in str(e):
+                        raise e
 
         # Rule 2: Rent validations (property_type == 1)
         if self.property_type == 1:
@@ -227,6 +233,7 @@ class TblPropertyUpdateRequest(BaseModel):
     amenities: Optional[str] = None
     images: Optional[str] = None
     hide_images: Optional[int] = None
+    placement: Optional[str] = None
     pg_details: Optional[TblPayingGuestCreate] = None
 
 
@@ -241,6 +248,7 @@ class TblPropertyStatusUpdateRequest(BaseModel):
     recyclebin_reason: Optional[str] = None
     live_request_sent: Optional[int] = None
     hide_images: Optional[int] = None
+    placement: Optional[str] = None        # ALWAYSTOP | TOP | NORMAL
     document_submit: Optional[int] = None
     verification_description: Optional[str] = None
 

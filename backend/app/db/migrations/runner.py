@@ -44,6 +44,10 @@ MIGRATION_STEPS = [
     "app.db.migrations.0033_add_missing_roles",
     "app.db.migrations.0035_sync_sale_role_permissions",
     "app.db.migrations.0036_site_visits_table",
+    "app.db.migrations.0043_sync_sales_property_permissions",
+    "app.db.migrations.0044_property_placement_and_expiry",
+    "app.db.migrations.0045_clean_slugs_and_whatsapp_live_test",
+    "app.db.migrations.0046_owner_settings_branding_and_roles",
 ]
 
 

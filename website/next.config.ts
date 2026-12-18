@@ -3,6 +3,18 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname),
+  async redirects() {
+    return [
+      { source: '/properties/residential', destination: '/buy/residential', permanent: true },
+      { source: '/properties/commercial', destination: '/buy/commercial-spaces', permanent: true },
+      { source: '/properties/shops-showrooms', destination: '/buy/shops-showrooms', permanent: true },
+      { source: '/properties/plots-land', destination: '/buy/residential-plots', permanent: true },
+      { source: '/properties/industrial', destination: '/buy/industrial', permanent: true },
+      { source: '/properties/agricultural-land', destination: '/buy/agricultural-land', permanent: true },
+      { source: '/properties/featured', destination: '/buy?featured=1', permanent: true },
+      { source: '/rent/industrial-warehouse', destination: '/rent/industrial-warehouses', permanent: true },
+    ];
+  },
   async rewrites() {
     const backend = (
       process.env.BACKEND_URL ||

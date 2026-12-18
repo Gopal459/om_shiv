@@ -33,13 +33,13 @@ export const PropertyCarouselSection: React.FC<PropertyCarouselSectionProps> = (
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-      <div className="flex flex-wrap sm:flex-nowrap items-baseline justify-between gap-2 mb-4 sm:mb-5">
-        <h2 className="text-xl sm:text-2xl font-bold text-slate-900 leading-tight">
-          {titlePrefix} <span className="text-[#D7191F]">{titleHighlight}</span>
+      <div className="flex items-center justify-between gap-3 mb-4 sm:mb-5">
+        <h2 className="text-lg sm:text-2xl font-bold text-slate-900 leading-tight truncate">
+          {titlePrefix} {titleHighlight}
         </h2>
         <Link
           href={viewAllHref}
-          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 min-h-[36px] text-xs sm:text-sm font-semibold text-[#D7191F] hover:text-[#B51419] transition-colors"
+          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 min-h-[36px] px-1 text-xs sm:text-sm font-semibold text-[#D7191F] hover:text-[#B51419] transition-colors"
         >
           <span>See all</span>
           <ArrowRight className="w-3.5 h-3.5 shrink-0" />

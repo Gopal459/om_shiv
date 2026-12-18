@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -150,9 +150,10 @@ async def create_tbl_property(
 
     prop_id_code = await generate_property_id(db)
     
-    # Generate slug from owner name and property id
-    clean_name = re.sub(r'[^a-zA-Z0-9]+', '-', payload.source_owner_name.strip().lower())
-    slug = f"{clean_name}-{prop_id_code.lower()}"
+    # Generate non-PII public slug from property title/locality + property code (never seller name)
+    slug_source = (payload.project_name or payload.sublocality_address or "property").strip().lower()
+    clean_slug = re.sub(r"[^a-z0-9]+", "-", slug_source).strip("-") or "property"
+    slug = f"{clean_slug}-{prop_id_code.lower()}"
 
     tbl_prop = TblProperty(
         propertyid_no=prop_id_code,
@@ -253,6 +254,8 @@ async def create_tbl_property(
         sold_status=0,
         recyclebin_status=0,
         live_request_sent=0,
+        placement=(getattr(payload, "placement", "NORMAL") or "NORMAL").strip().upper(),
+        expiarydate=datetime.now(timezone.utc) + timedelta(days=30),
     )
     db.add(tbl_prop)
     await db.flush()
@@ -296,11 +299,18 @@ async def get_tbl_properties_hub(
     can_view_owner_phone: bool = False,
     scoped_cp_id: Optional[int] = None,
     scoped_emp_int_id: Optional[int] = None,
+    viewer_emp_int_id: Optional[int] = None,
+    unmask_assigned_owner_phone: bool = False,
 ) -> dict:
     """Fetches paginated tbl_property listings mapped to the 7 sidebar queues."""
     from app.models.properties import TblProperty
     from app.core.rbac import mask_phone
-    from sqlalchemy import or_, desc, func
+    from app.workers.property_expiry_worker import expire_overdue_tbl_properties
+    from sqlalchemy import and_, or_, desc, func
+
+    # Ensure overdue 30-day listings are moved offline & into Expired immediately
+    await expire_overdue_tbl_properties(db, commit=True)
+    now_utc = datetime.now(timezone.utc)
 
     stmt = select(TblProperty)
     if scoped_cp_id is not None or scoped_emp_int_id is not None:
@@ -325,6 +335,7 @@ async def get_tbl_properties_hub(
             TblProperty.is_active == 1,
             TblProperty.recyclebin_status == 0,
             TblProperty.sold_status == 0,
+            or_(TblProperty.expiarydate.is_(None), TblProperty.expiarydate >= now_utc),
         )
     elif tab == "verification_done":
         stmt = stmt.where(
@@ -371,6 +382,13 @@ async def get_tbl_properties_hub(
         ]
         if can_view_owner_phone:
             search_conds.append(TblProperty.source_owner_mobile.ilike(term))
+        elif unmask_assigned_owner_phone and viewer_emp_int_id is not None:
+            search_conds.append(
+                and_(
+                    TblProperty.assigned_user_id == viewer_emp_int_id,
+                    TblProperty.source_owner_mobile.ilike(term),
+                )
+            )
         stmt = stmt.where(or_(*search_conds))
 
     # Total count
@@ -387,6 +405,11 @@ async def get_tbl_properties_hub(
     for r in rows:
         type_str = "Rent" if r.property_type == 1 else ("Sale" if r.property_type == 2 else "PG")
         title = r.project_name or r.sublocality_address or f"{type_str} Property in Alwar"
+        show_row_phone = can_view_owner_phone or (
+            unmask_assigned_owner_phone
+            and viewer_emp_int_id is not None
+            and r.assigned_user_id == viewer_emp_int_id
+        )
         items.append({
             "property_id": r.property_id,
             "propertyid_no": r.propertyid_no,
@@ -399,8 +422,8 @@ async def get_tbl_properties_hub(
             "sublocality_address": r.sublocality_address,
             "location": r.location,
             "source_owner_name": r.source_owner_name,
-            "source_owner_mobile": r.source_owner_mobile if can_view_owner_phone else mask_phone(r.source_owner_mobile),
-            "owner_mobile_masked": not can_view_owner_phone,
+            "source_owner_mobile": r.source_owner_mobile if show_row_phone else mask_phone(r.source_owner_mobile),
+            "owner_mobile_masked": not show_row_phone,
             "verified_status": r.verified_status,
             "is_active": r.is_active,
             "sold_status": r.sold_status,
@@ -410,6 +433,8 @@ async def get_tbl_properties_hub(
             "delete_request_sent": r.delete_request_sent,
             "sold_request_sent": r.sold_request_sent,
             "created_date": r.created_date.isoformat() if r.created_date else None,
+            "expiarydate": r.expiarydate.isoformat() if r.expiarydate else None,
+            "placement": getattr(r, "placement", "NORMAL") or "NORMAL",
             "images": r.images,
             "hide_images": getattr(r, "hide_images", 0),
         })
@@ -427,6 +452,8 @@ async def get_tbl_property_by_id(
     property_id: int,
     db: AsyncSession,
     can_view_owner_phone: bool = False,
+    viewer_emp_int_id: Optional[int] = None,
+    unmask_assigned_owner_phone: bool = False,
 ) -> Optional[dict]:
     """Retrieves full 124-column details + PG details for a property."""
     from app.models.properties import TblProperty, TblPayingGuest
@@ -459,7 +486,12 @@ async def get_tbl_property_by_id(
     else:
         data["pg_details"] = None
 
-    if not can_view_owner_phone:
+    show_phone = can_view_owner_phone or (
+        unmask_assigned_owner_phone
+        and viewer_emp_int_id is not None
+        and prop.assigned_user_id == viewer_emp_int_id
+    )
+    if not show_phone:
         if data.get("source_owner_mobile"):
             data["source_owner_mobile"] = mask_phone(data["source_owner_mobile"])
         if data.get("owner_mobile"):
@@ -484,6 +516,14 @@ async def update_tbl_property(
         return None
 
     update_dict = payload.model_dump(exclude_unset=True, exclude={"pg_details"})
+    if "placement" in update_dict and update_dict["placement"] is not None:
+        p_norm = str(update_dict["placement"]).strip().upper()
+        if p_norm not in ("ALWAYSTOP", "TOP", "NORMAL"):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="placement must be ALWAYSTOP, TOP, or NORMAL",
+            )
+        update_dict["placement"] = p_norm
     for k, v in update_dict.items():
         if hasattr(prop, k):
             setattr(prop, k, v)
@@ -571,8 +611,24 @@ async def update_tbl_property_status(
         prop.verification_description = status_dict["verification_description"]
     if "is_active" in status_dict:
         prop.is_active = status_dict["is_active"]
+        if status_dict["is_active"] == 1:
+            # 30-day listing validity window starts/renews whenever made Live
+            prop.expiarydate = datetime.now(timezone.utc) + timedelta(days=30)
+            if "sold_status" not in status_dict:
+                prop.sold_status = 0
     if "sold_status" in status_dict:
         prop.sold_status = status_dict["sold_status"]
+        if status_dict["sold_status"] in (1, 2):
+            # Sold or Expired listings must immediately go offline
+            prop.is_active = 0
+    if "placement" in status_dict and status_dict["placement"] is not None:
+        p_norm = str(status_dict["placement"]).strip().upper()
+        if p_norm not in ("ALWAYSTOP", "TOP", "NORMAL"):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="placement must be ALWAYSTOP, TOP, or NORMAL",
+            )
+        prop.placement = p_norm
     if "sold_request_sent" in status_dict:
         prop.sold_request_sent = status_dict["sold_request_sent"]
     if "delete_request_sent" in status_dict:
@@ -598,6 +654,23 @@ async def update_tbl_property_status(
             await notify_matching_website_alerts(prop, db)
         except Exception:
             pass
+        # Flow 2: Notify seller on WhatsApp when their listing goes Live
+        if status_dict.get("is_active") == 1 and prop.source_owner_mobile:
+            try:
+                from app.api.v1.endpoints.public_website import _sanitize_public_slug
+                from app.services.ai.agents.whatsapp_agent import WhatsAppAgent
+
+                prop_title = prop.project_name or prop.sublocality_address or f"Property {prop.propertyid_no}"
+                safe_slug = _sanitize_public_slug(prop, prop_title)
+                wa_agent = WhatsAppAgent(db)
+                await wa_agent.send_listing_live_message(
+                    mobile=prop.source_owner_mobile,
+                    property_code=prop.propertyid_no,
+                    title=prop_title,
+                    slug=safe_slug,
+                )
+            except Exception as exc:
+                logger.warning("WhatsApp listing-live notification failed for %s: %s", prop.propertyid_no, exc)
     try:
         from app.core.redis_client import cache_delete_prefix
         await cache_delete_prefix("pub:")

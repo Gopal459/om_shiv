@@ -54,7 +54,7 @@ export default function DealVerificationPage() {
         <>
       <div className="rounded-2xl border border-[#D7191F]/25 bg-[#FFF5F5] p-5 flex items-start gap-3.5">
         <ShieldAlert className="w-5 h-5 text-[#D7191F] shrink-0 mt-0.5" />
-        <div className="text-sm text-slate-800">
+        <div className="text-sm text-slate-800 max-w-[68ch]">
           <strong>Pre-Token Policy:</strong> We advise buyers and tenants not to pay any token
           amount or sign any agreement before physical verification and the independent
           advocate&apos;s legal opinion are complete.
@@ -106,7 +106,7 @@ export default function DealVerificationPage() {
               <span className="w-6 h-6 rounded-full bg-[#D7191F] text-white text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
                 {index + 1}
               </span>
-              <span className="text-sm text-slate-700 leading-relaxed">{clause}</span>
+              <span className="text-sm text-slate-700 leading-relaxed max-w-[68ch]">{clause}</span>
             </li>
           ))}
         </ol>

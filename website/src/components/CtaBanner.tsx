@@ -21,7 +21,7 @@ export const CtaBanner: React.FC = () => {
           <h2 className="text-xl sm:text-2xl font-extrabold">
             List Your Property on Propira.com
           </h2>
-          <p className="mt-1 text-xs sm:text-sm text-slate-200">
+          <p className="mt-1 text-xs sm:text-sm text-slate-200 max-w-[65ch]">
             Reach serious buyers and tenants in Alwar.
           </p>
         </div>

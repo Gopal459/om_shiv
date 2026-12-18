@@ -5,7 +5,7 @@ import { Footer } from '@/components/Footer';
 import { AuthCard } from '@/components/AuthCard';
 
 export const metadata: Metadata = {
-  title: 'Log in or sign up — Propira.com',
+  title: 'Log in or Sign up',
   description:
     'Log in or sign up on Propira.com using WhatsApp OTP or Google to manage your listings, shortlist, and alerts.',
   alternates: { canonical: '/login' },

@@ -68,12 +68,17 @@ const SUBCATEGORIES_BY_PROP_TYPE: Record<string, string[]> = {
     'Penthouse',
     'Builder Floor',
   ],
-  res_house: ['Independent House', 'Villa'],
-  res_plot: ['Plot', 'Land'],
-  com_shop: ['Shop', 'Showroom'],
-  com_office: ['Office', 'Space'],
-  com_plot: ['Plot', 'Land'],
-  ind_plot: ['Plot', 'Land'],
+  res_house: ['Independent House', 'Villa', 'Kothi / Bungalow', 'Duplex'],
+  res_plot: ['Plot', 'Land', 'UIT Approved Plot', 'Gated Colony Plot', 'Corner Plot'],
+  com_shop: ['Shop', 'Showroom', 'Highway Commercial / Dhaba', 'Petrol Pump Site'],
+  com_office: ['Office', 'Space', 'Hotel / Resort / Marriage Garden', 'School / Hospital / Institutional'],
+  com_plot: ['Plot', 'Land', 'Highway Commercial Plot', 'Institutional Land'],
+  agr_land: ['Agricultural / Kheti Land', 'Orchard / Nursery', 'Highway Farm Land'],
+  agr_farm: ['Farmhouse', 'Weekend Retreat / Resort'],
+  ind_plot: ['Industrial Plot', 'RIICO Plot', 'Logistics / Transport Plot'],
+  ind_wh: ['Warehouse', 'Godown / Logistics Park', 'RIICO Industrial Shed'],
+  ind_cold: ['Cold Storage', 'Agro Processing Unit'],
+  ind_fact: ['Factory', 'RIICO Manufacturing Unit'],
 };
 
 const FACING_OPTIONS = [
@@ -283,13 +288,15 @@ export const PostPropertyWizard: React.FC<{
   const [expectedPrice, setExpectedPrice] = useState(
     editProperty?.expected_price ? String(editProperty.expected_price) : ''
   );
-  const [bhk, setBhk] = useState(editProperty?.noof_bhk ? String(editProperty.noof_bhk) : '2');
-  const [rooms, setRooms] = useState(editProperty?.room ? String(editProperty.room) : '3');
-  const [kitchen, setKitchen] = useState(editProperty?.kitchen ? String(editProperty.kitchen) : '1');
-  const [bathrooms, setBathrooms] = useState(editProperty?.baathroom ? String(editProperty.baathroom) : '2');
-  const [balconies, setBalconies] = useState(editProperty?.balcony ? String(editProperty.balcony) : '1');
-  const [totalFloors, setTotalFloors] = useState(editProperty?.noof_floors ? String(editProperty.noof_floors) : '4');
-  const [floorNo, setFloorNo] = useState(editProperty?.property_which_floors || '1');
+  const [priceMode, setPriceMode] = useState<'total' | 'per_gaj' | 'per_sqft' | 'per_bigha'>('total');
+  const [ratePerUnit, setRatePerUnit] = useState('');
+  const [bhk, setBhk] = useState(editProperty?.noof_bhk ? String(editProperty.noof_bhk) : '');
+  const [rooms, setRooms] = useState(editProperty?.room ? String(editProperty.room) : '');
+  const [kitchen, setKitchen] = useState(editProperty?.kitchen ? String(editProperty.kitchen) : '');
+  const [bathrooms, setBathrooms] = useState(editProperty?.baathroom ? String(editProperty.baathroom) : '');
+  const [balconies, setBalconies] = useState(editProperty?.balcony ? String(editProperty.balcony) : '');
+  const [totalFloors, setTotalFloors] = useState(editProperty?.noof_floors ? String(editProperty.noof_floors) : '');
+  const [floorNo, setFloorNo] = useState(editProperty?.property_which_floors || '');
   const [superArea, setSuperArea] = useState(editProperty?.area && editProperty.area !== '0' ? String(editProperty.area) : '');
   const [carpetArea, setCarpetArea] = useState(
     editProperty?.carpet_area && editProperty.carpet_area !== '0' ? String(editProperty.carpet_area) : ''
@@ -508,6 +515,7 @@ export const PostPropertyWizard: React.FC<{
     const list = PROPERTY_TYPES_BY_CATEGORY[nextCat] || [];
     if (list[0]) {
       setPropTypeId(list[0].id);
+      setAreaUnit(defaultAreaUnitForProp(list[0].id));
       const subList = SUBCATEGORIES_BY_PROP_TYPE[list[0].id];
       if (subList?.[0]) setSubCategory(subList[0]);
     }
@@ -516,6 +524,7 @@ export const PostPropertyWizard: React.FC<{
 
   const handlePropTypeChange = (nextPropTypeId: string) => {
     setPropTypeId(nextPropTypeId);
+    setAreaUnit(defaultAreaUnitForProp(nextPropTypeId));
     const subList = SUBCATEGORIES_BY_PROP_TYPE[nextPropTypeId];
     if (subList?.[0]) setSubCategory(subList[0]);
     setSelectedAmenities([]);
@@ -1242,7 +1251,7 @@ export const PostPropertyWizard: React.FC<{
           <div className="lg:col-span-8 space-y-5">
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
-                Post Your Property <span className="text-[#D7191F]">Here</span>
+                Post Your Property
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Step 1 of 3 — Basic purpose and property category (or use AI Fill)
@@ -1335,6 +1344,22 @@ export const PostPropertyWizard: React.FC<{
                 ))}
               </div>
             </div>
+
+            {purpose === 3 && (
+              <div className="p-4 rounded-2xl border border-[#D7191F]/25 bg-rose-50/40 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#D7191F]">
+                    Dedicated PG / Co-Living Listing Form
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-600">
+                    Tailored for Boys, Girls &amp; Working Professionals PGs
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600">
+                  Enter your PG locality, monthly rent per bed, and continue to configure room sharing, meal plans, and house rules.
+                </p>
+              </div>
+            )}
 
             {purpose !== 3 && (
               <>
@@ -1521,15 +1546,81 @@ export const PostPropertyWizard: React.FC<{
                   </div>
                 </div>
                 <div>
-                  <Label text="Expected Price (₹)" />
-                  <input
-                    type="number"
-                    min={0}
-                    value={expectedPrice}
-                    onChange={(e) => setExpectedPrice(e.target.value)}
-                    placeholder="e.g. 4500000"
-                    className={inputCls}
-                  />
+                  <Label text={purpose === 3 ? 'Monthly Rent / Bed (₹)' : 'Expected Price (₹)'} />
+                  {purpose === 2 && (
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {(
+                        [
+                          { id: 'total', label: 'Total Price' },
+                          { id: 'per_gaj', label: '₹ / Gaj' },
+                          { id: 'per_sqft', label: '₹ / Sq.Ft.' },
+                          { id: 'per_bigha', label: '₹ / Bigha' },
+                        ] as const
+                      ).map((pm) => (
+                        <button
+                          key={pm.id}
+                          type="button"
+                          onClick={() => {
+                            setPriceMode(pm.id);
+                            if (pm.id !== 'total' && ratePerUnit && superArea) {
+                              const areaVal = parseFloat(superArea) || 0;
+                              const rateVal = parseFloat(ratePerUnit) || 0;
+                              const unitToSqft: Record<string, number> = { '1': 1, '2': 9, '3': 9, '4': 10.7639, '5': 43560, '6': 27225 };
+                              const sqft = areaVal * (unitToSqft[areaUnit] || 1);
+                              if (sqft > 0 && rateVal > 0) {
+                                const units = pm.id === 'per_gaj' ? sqft / 9 : pm.id === 'per_bigha' ? sqft / 27225 : sqft;
+                                setExpectedPrice(String(Math.round(units * rateVal)));
+                              }
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+                            priceMode === pm.id
+                              ? 'bg-[#D7191F] text-white'
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          }`}
+                        >
+                          {pm.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {purpose === 2 && priceMode !== 'total' ? (
+                    <div className="space-y-1.5">
+                      <input
+                        type="number"
+                        min={0}
+                        value={ratePerUnit}
+                        onChange={(e) => {
+                          const nextRate = e.target.value;
+                          setRatePerUnit(nextRate);
+                          const areaVal = parseFloat(superArea) || 0;
+                          const rateVal = parseFloat(nextRate) || 0;
+                          const unitToSqft: Record<string, number> = { '1': 1, '2': 9, '3': 9, '4': 10.7639, '5': 43560, '6': 27225 };
+                          const sqft = areaVal * (unitToSqft[areaUnit] || 1);
+                          if (sqft > 0 && rateVal > 0) {
+                            const units = priceMode === 'per_gaj' ? sqft / 9 : priceMode === 'per_bigha' ? sqft / 27225 : sqft;
+                            setExpectedPrice(String(Math.round(units * rateVal)));
+                          }
+                        }}
+                        placeholder={priceMode === 'per_gaj' ? 'e.g. 50000 per Gaj' : priceMode === 'per_bigha' ? 'e.g. 8000000 per Bigha' : 'e.g. 5500 per Sq.Ft.'}
+                        className={inputCls}
+                      />
+                      {expectedPrice && Number(expectedPrice) > 0 && (
+                        <p className="text-[11px] font-bold text-emerald-700">
+                          Calculated Total: {formatInrPrice(Number(expectedPrice))}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <input
+                      type="number"
+                      min={0}
+                      value={expectedPrice}
+                      onChange={(e) => setExpectedPrice(e.target.value)}
+                      placeholder={purpose === 3 ? 'e.g. 6500' : 'e.g. 4500000'}
+                      className={inputCls}
+                    />
+                  )}
                 </div>
               </div>
             </div>
@@ -1544,8 +1635,16 @@ export const PostPropertyWizard: React.FC<{
               <button
                 type="button"
                 disabled={submitting}
-                onClick={handleStep1QuickSubmit}
+                onClick={handleStep1Continue}
                 className="btn-primary w-full shadow-sm whitespace-nowrap"
+              >
+                Continue →
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleStep1QuickSubmit}
+                className="btn-secondary w-full whitespace-nowrap"
               >
                 {submitting ? (
                   <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -1553,14 +1652,6 @@ export const PostPropertyWizard: React.FC<{
                   <Send className="w-4 h-4 shrink-0" />
                 )}
                 <span>{submitting ? 'Submitting...' : 'Quick post'}</span>
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleStep1Continue}
-                className="btn-secondary w-full whitespace-nowrap"
-              >
-                Continue →
               </button>
             </div>
           </div>
@@ -1856,6 +1947,7 @@ export const PostPropertyWizard: React.FC<{
                 <div>
                   <Label text="BHK Configuration" required />
                   <select value={bhk} onChange={(e) => setBhk(e.target.value)} className={inputCls}>
+                    <option value="">Select BHK</option>
                     <option value="1">1 BHK</option>
                     <option value="2">2 BHK</option>
                     <option value="3">3 BHK</option>
@@ -2165,6 +2257,22 @@ export const PostPropertyWizard: React.FC<{
                 />
               </div>
             </div>
+
+            {purpose === 3 && (
+              <div className="p-4 rounded-2xl border border-[#D7191F]/25 bg-rose-50/40 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#D7191F]">
+                    Dedicated PG / Co-Living Listing Form
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-600">
+                    Tailored for Boys, Girls &amp; Working Professionals PGs
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600">
+                  Enter your PG locality, monthly rent per bed, and continue to configure room sharing, meal plans, and house rules.
+                </p>
+              </div>
+            )}
 
             {purpose !== 3 && (
               <>

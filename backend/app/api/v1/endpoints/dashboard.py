@@ -14,13 +14,72 @@ from app.models.callbacks import TblCallback
 from app.models.franchise import ChannelPartner
 from app.models.identity import Employee, Team
 from app.models.inquiries import WebsiteInquiry
-from app.models.leads import Lead, LeadActivity
+from app.models.leads import Lead, LeadActivity, TblLead
 from app.models.opportunities import TblOpportunity
 from app.models.properties import TblProperty
 from app.models.settings import SystemSetting
 from app.services.problem_service import problem_service
 
 router = APIRouter(prefix="/v1/admin/dashboard", tags=["admin-dashboard"])
+
+_DASHBOARD_SOURCE_LABELS: Dict[str, str] = {
+    "SOURCE_1": "Website Inbound Inquiry",
+    "SOURCE_2": "Builder Project Landing",
+    "SOURCE_3": "Franchisee / Agent Direct",
+    "SOURCE_4": "Request a Callback Form",
+    "SOURCE_5": "Report a Problem Form",
+    "SOURCE_6": "Bulk CSV Import",
+    "SOURCE_7": "WhatsApp Lead",
+    "SOURCE_8": "Meta / Facebook Ads",
+    "SOURCE_9": "Instagram Lead",
+    "SOURCE_10": "Google Search / PPC",
+    "SOURCE_11": "Walk-In / Office Visit",
+    "SOURCE_12": "Phone Call Direct",
+    "WEBSITE": "Website Enquiry",
+    "WEBSITE_CONTACT_US": "Website Contact Form",
+    "WEBSITE_CALLBACK": "Website Callback",
+    "PROPIRA_PROPERTY_DETAIL": "Website Property Detail",
+    "WEB_REF_LINK": "Partner Referral Link",
+    "CP_PORTAL": "Channel Partner Portal",
+    "BULK_IMPORT": "Bulk CSV Import",
+    "UNKNOWN": "Direct / Unspecified",
+}
+
+
+def _humanize_source(raw: str | None) -> str:
+    clean = (raw or "UNKNOWN").strip()
+    upper = clean.upper()
+    if upper in _DASHBOARD_SOURCE_LABELS:
+        return _DASHBOARD_SOURCE_LABELS[upper]
+    if upper.startswith("SOURCE_"):
+        return f"CRM Source #{upper.split('_', 1)[1]}"
+    return clean.replace("_", " ").title() if "_" in clean and clean.isupper() else clean
+
+
+async def _get_scoped_leads_for_actor(db: AsyncSession, actor: Employee, view_all: bool) -> List[Lead]:
+    """Return active non-test leads scoped to actor (matching both Lead.assigned_to and TblLead assignment)."""
+    lead_stmt = select(Lead).where(Lead.deleted_at.is_(None), Lead.is_test.is_(False))
+    if not view_all:
+        tbl_uids = (
+            await db.execute(
+                select(TblLead.lead_unique_id).where(
+                    TblLead.deleted_at.is_(None),
+                    TblLead.lead_unique_id.is_not(None),
+                    or_(
+                        TblLead.assign_franchstaff_id == actor.id,
+                        TblLead.create_by == actor.employee_id,
+                    ),
+                )
+            )
+        ).scalars().all()
+        conds = [
+            Lead.assigned_to == actor.employee_id,
+            Lead.assigned_to == str(actor.id),
+        ]
+        if tbl_uids:
+            conds.append(Lead.lead_id.in_(list(set(tbl_uids))))
+        lead_stmt = lead_stmt.where(or_(*conds))
+    return list((await db.execute(lead_stmt)).scalars().all())
 
 
 @router.get("/stats", status_code=status.HTTP_200_OK)
@@ -60,10 +119,7 @@ async def get_live_dashboard_stats(
     leads_by_stage = {"new": 0, "in_progress": 0, "site_visit": 0, "qualified": 0, "converted": 0, "disqualified": 0}
     total_leads = 0
     if can_leads:
-        lead_stmt = select(Lead).where(Lead.deleted_at.is_(None), Lead.is_test.is_(False))
-        if not view_all_leads:
-            lead_stmt = lead_stmt.where(Lead.assigned_to == actor.employee_id)
-        leads_rows = (await db.execute(lead_stmt)).scalars().all()
+        leads_rows = await _get_scoped_leads_for_actor(db, actor, view_all_leads)
         total_leads = len(leads_rows)
         for l in leads_rows:
             if l.is_untouched:
@@ -140,23 +196,34 @@ async def get_live_dashboard_stats(
             "sold": sold_props,
         }
 
-    # Opportunities Donut (live)
+    # Opportunities Donut (live — mutually exclusive slices so New and Missing never overlap, CRM-006)
     opp_stmt = select(TblOpportunity).where(TblOpportunity.deleted_at.is_(None))
     if not view_all_leads and not has_permission(actor, "opportunities", "view_all"):
         opp_stmt = opp_stmt.where(TblOpportunity.assigned_to == actor.employee_id)
     opps = (await db.execute(opp_stmt)).scalars().all()
     now = datetime.now(timezone.utc)
-    opp_new = sum(1 for o in opps if o.lead_status == 0 and o.lead_open == 1)
-    opp_open = sum(1 for o in opps if o.lead_open == 1)
-    opp_qualified = sum(1 for o in opps if o.lead_status in (4, 5))
-    opp_missing = sum(
-        1
-        for o in opps
-        if getattr(o, "followup_datetime", None)
-        and o.followup_datetime.replace(tzinfo=timezone.utc) < now
-        and o.lead_open == 1
-    )
-    opp_all = len(opps)
+    opp_new = 0
+    opp_in_progress = 0
+    opp_qualified = 0
+    opp_missing = 0
+    for o in opps:
+        if o.lead_status in (4, 5):
+            opp_qualified += 1
+        elif (
+            o.lead_open == 1
+            and getattr(o, "followup_datetime", None)
+            and (
+                o.followup_datetime
+                if o.followup_datetime.tzinfo
+                else o.followup_datetime.replace(tzinfo=timezone.utc)
+            )
+            < now
+        ):
+            opp_missing += 1
+        elif o.lead_status == 0 and o.lead_open == 1:
+            opp_new += 1
+        elif o.lead_open == 1:
+            opp_in_progress += 1
 
     # Website Forms / Call Performance (live)
     cb_total = (await db.execute(select(func.count(TblCallback.callback_id)).where(TblCallback.deleted_at.is_(None)))).scalar_one()
@@ -184,8 +251,7 @@ async def get_live_dashboard_stats(
         "property_summary": property_summary,
         "opportunity_breakdown": [
             {"name": "New", "value": opp_new, "color": "#10b981"},
-            {"name": "Open", "value": opp_open, "color": "#6366f1"},
-            {"name": "All", "value": opp_all, "color": "#38bdf8"},
+            {"name": "In Progress", "value": opp_in_progress, "color": "#6366f1"},
             {"name": "Missing", "value": opp_missing, "color": "#f97316"},
             {"name": "Qualified", "value": opp_qualified, "color": "#d946ef"},
         ],
@@ -256,10 +322,7 @@ async def get_crm_reports_and_today_focus(
     three_hours_ago = now - timedelta(hours=3)
     view_all = can_view_all_leads(actor)
 
-    lead_stmt = select(Lead).where(Lead.deleted_at.is_(None), Lead.is_test.is_(False))
-    if not view_all:
-        lead_stmt = lead_stmt.where(Lead.assigned_to == actor.employee_id)
-    leads = (await db.execute(lead_stmt)).scalars().all()
+    leads = await _get_scoped_leads_for_actor(db, actor, view_all)
 
     def _aware(dt: datetime | None) -> datetime | None:
         if not dt:
@@ -292,13 +355,13 @@ async def get_crm_reports_and_today_focus(
             reason = (l.lost_reason or "Unspecified").strip()
             lost_map[reason] = lost_map.get(reason, 0) + 1
 
-        src = (l.source or "UNKNOWN").strip()
+        src = _humanize_source(l.source)
         s_bucket = source_map.setdefault(src, {"total": 0, "won": 0})
         s_bucket["total"] += 1
         if stg in ("WON", "CONVERTED"):
             s_bucket["won"] += 1
 
-        emp_key = l.assigned_to or "UNASSIGNED"
+        emp_key = (l.assigned_to or "").strip() or "UNASSIGNED"
         a_bucket = agent_map.setdefault(emp_key, {"new": 0, "called": 0, "visits": 0, "won": 0, "untouched": 0})
         if stg == "NEW":
             a_bucket["new"] += 1
@@ -311,14 +374,15 @@ async def get_crm_reports_and_today_focus(
         if stg in ("WON", "CONVERTED"):
             a_bucket["won"] += 1
 
-    emp_names = {
-        eid: ename
-        for eid, ename in (
-            await db.execute(select(Employee.employee_id, Employee.name).where(Employee.deleted_at.is_(None)))
-        ).all()
-    }
+    emp_rows = (await db.execute(select(Employee.id, Employee.employee_id, Employee.name))).all()
+    emp_names: Dict[str, str] = {"UNASSIGNED": "Unassigned"}
+    for int_id, eid, ename in emp_rows:
+        if ename:
+            if eid:
+                emp_names[str(eid).strip()] = ename
+            emp_names[str(int_id)] = ename
     team_performance = [
-        {"employee_id": eid, "name": emp_names.get(eid, eid), **counts}
+        {"employee_id": eid, "name": emp_names.get(eid, f"Advisor ({eid})"), **counts}
         for eid, counts in agent_map.items()
     ]
 

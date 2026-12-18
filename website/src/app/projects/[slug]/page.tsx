@@ -386,17 +386,39 @@ export default async function ProjectDetailPage({
                       Download Brochure
                     </a>
                   ) : (
-                    <div className="space-y-2.5">
-                      <p className="text-xs text-slate-600">
-                        Official brochure PDF is shared directly by the developer desk on request.
+                    <div className="space-y-3">
+                      <p className="text-xs text-slate-600 max-w-[60ch]">
+                        Download the quick project fact sheet below, or request the full developer PDF brochure directly via WhatsApp / Advisor.
                       </p>
-                      <a
-                        href="#contact-seller"
-                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold shadow-sm"
-                      >
-                        <FileDown className="w-4 h-4" />
-                        Request Official Brochure
-                      </a>
+                      <div className="flex flex-wrap items-center justify-center gap-2.5">
+                        <a
+                          href={`data:text/plain;charset=utf-8,${encodeURIComponent(
+                            [
+                              `${project.name} — Propira Project Fact Sheet`,
+                              `Location: ${project.locality || 'Alwar, Rajasthan'}`,
+                              `Starting Price: ${project.startingPrice || 'On Request'}`,
+                              `Configurations: ${project.config || 'Available on request'}`,
+                              project.rera_number ? `RERA: ${project.rera_number}` : '',
+                              project.builder_name ? `Developer: ${project.builder_name}` : '',
+                              '',
+                              'Verified by Propira.com | support@propira.com',
+                            ]
+                              .filter(Boolean)
+                              .join('\n')
+                          )}`}
+                          download={`${project.slug || 'project'}-brochure.txt`}
+                          className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[40px] rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold shadow-sm"
+                        >
+                          <FileDown className="w-4 h-4" />
+                          Download Fact Sheet
+                        </a>
+                        <a
+                          href="#contact-seller?request=brochure"
+                          className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[40px] rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-extrabold"
+                        >
+                          Request Full Developer PDF
+                        </a>
+                      </div>
                     </div>
                   )}
                 </div>

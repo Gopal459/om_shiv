@@ -51,34 +51,32 @@ export const ProjectForm: React.FC = () => {
   const [builderName, setBuilderName] = useState('');
   const [builderMobile, setBuilderMobile] = useState('');
   const [builderEstYear, setBuilderEstYear] = useState('');
-  const [builderTotalProjects, setBuilderTotalProjects] = useState<number>(1);
+  const [builderTotalProjects, setBuilderTotalProjects] = useState<number>(0);
   const [aboutBuilder, setAboutBuilder] = useState('');
 
-  const [city, setCity] = useState('Alwar');
+  const [city, setCity] = useState('');
   const [location, setLocation] = useState('');
   const [sublocality, setSublocality] = useState('');
-  const [lat, setLat] = useState('27.5530');
-  const [lng, setLng] = useState('76.6346');
+  const [lat, setLat] = useState('');
+  const [lng, setLng] = useState('');
   const [category, setCategory] = useState('Residential');
   const [propertyType, setPropertyType] = useState('Apartment / Flat');
-  const [subCategory, setSubCategory] = useState('Flat');
+  const [subCategory, setSubCategory] = useState('');
 
-  const [priceFrom, setPriceFrom] = useState('3500000');
-  const [priceTo, setPriceTo] = useState('6500000');
+  const [priceFrom, setPriceFrom] = useState('');
+  const [priceTo, setPriceTo] = useState('');
   const [totalArea, setTotalArea] = useState('');
-  const [totalUnits, setTotalUnits] = useState<number>(50);
+  const [totalUnits, setTotalUnits] = useState<number>(0);
   const [minSize, setMinSize] = useState('');
   const [maxSize, setMaxSize] = useState('');
-  const [noOfBhk, setNoOfBhk] = useState<number>(1);
-  const [floorPlans, setFloorPlans] = useState<FloorPlan[]>([
-    { name: '2 BHK Classic', size: '1150', unit: 'Sq.Ft', price: '3500000', image: '' },
-  ]);
+  const [noOfBhk, setNoOfBhk] = useState<number>(0);
+  const [floorPlans, setFloorPlans] = useState<FloorPlan[]>([]);
 
-  const [flooring, setFlooring] = useState('Vitrified Tiles');
-  const [fittings, setFittings] = useState('Branded Sanitary & CP');
-  const [walls, setWalls] = useState('Acrylic Emulsion');
-  const [furnishedType, setFurnishedType] = useState('Semi-Furnished');
-  const [nearbyFacilities, setNearbyFacilities] = useState<string[]>(['Park', 'School', 'Hospital']);
+  const [flooring, setFlooring] = useState('');
+  const [fittings, setFittings] = useState('');
+  const [walls, setWalls] = useState('');
+  const [furnishedType, setFurnishedType] = useState('');
+  const [nearbyFacilities, setNearbyFacilities] = useState<string[]>([]);
 
   const [referenceImages, setReferenceImages] = useState<string[]>([]);
   const [documentImage, setDocumentImage] = useState('');
@@ -123,21 +121,21 @@ export const ProjectForm: React.FC = () => {
         setBuilderEstYear(p.builder_est_year || '');
         setBuilderTotalProjects(p.builder_total_projects || 0);
         setAboutBuilder(p.about_builder || '');
-        setCity(p.city || 'Alwar');
+        setCity(p.city || '');
         setLocation(p.location || '');
         setSublocality(p.sublocality || '');
-        setLat(p.location_lat || '27.5530');
-        setLng(p.location_long || '76.6346');
+        setLat(p.location_lat || '');
+        setLng(p.location_long || '');
         setCategory(p.category || 'Residential');
         setPropertyType(p.property_type || 'Apartment / Flat');
         setSubCategory(p.sub_category || '');
-        setPriceFrom(String(p.price_from || 0));
-        setPriceTo(String(p.price_to || 0));
+        setPriceFrom(p.price_from ? String(p.price_from) : '');
+        setPriceTo(p.price_to ? String(p.price_to) : '');
         setTotalArea(p.total_area || '');
         setTotalUnits(p.total_units || 0);
         setMinSize(p.min_size || '');
         setMaxSize(p.max_size || '');
-        setNoOfBhk(p.no_of_bhk || 1);
+        setNoOfBhk(p.no_of_bhk || 0);
         if (Array.isArray(p.flors_data) && p.flors_data.length > 0) setFloorPlans(p.flors_data);
         if (p.specifications) {
           setFlooring(p.specifications.flooring || '');

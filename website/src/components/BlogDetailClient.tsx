@@ -161,15 +161,25 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
     setCommentSubmitting(true);
     setCommentSuccess(null);
     try {
-      await fetch(`${API_BASE}/v1/blogs/${blog.blog_id}/comments`, {
+      const res = await fetch(`${API_BASE}/v1/blogs/${blog.blog_id}/comments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          author_name: commentName.trim(),
-          author_email: commentEmail.trim() || undefined,
-          content: commentText.trim(),
+          name: commentName.trim(),
+          email: commentEmail.trim() || '',
+          comment: commentText.trim(),
         }),
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        setCommentSuccess(
+          errData?.detail
+            ? `Could not submit comment: ${typeof errData.detail === 'string' ? errData.detail : 'Please check your input.'}`
+            : 'Could not submit comment right now. Please try again.'
+        );
+        setCommentSubmitting(false);
+        return;
+      }
     } catch {
       // gracefully show local comment preview even when backend blog is dummy
     } finally {

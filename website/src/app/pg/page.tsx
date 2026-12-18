@@ -12,13 +12,27 @@ export const metadata: Metadata = {
 export default async function PgPropertiesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ search?: string }>;
+  searchParams: Promise<{
+    search?: string;
+    pg_gender?: string;
+    gender?: string;
+    pg_room?: string;
+    room?: string;
+    pg_food?: string;
+    food?: string;
+  }>;
 }) {
   const sp = await searchParams;
+  const pgGender = Number(sp.pg_gender || sp.gender) || undefined;
+  const pgRoomType = Number(sp.pg_room || sp.room) || undefined;
+  const pgFoodOption = Number(sp.pg_food || sp.food) || undefined;
   return (
     <PropertiesListingView
       propertyType={3}
       search={sp.search}
+      pgGender={pgGender}
+      pgRoomType={pgRoomType}
+      pgFoodOption={pgFoodOption}
       activeType="pg"
       badge="PG & Co-Living"
       title="PG & Co-Living Spaces in"

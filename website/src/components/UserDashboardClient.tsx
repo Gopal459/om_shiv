@@ -50,7 +50,7 @@ const SIDEBAR_ITEMS: {
 }[] = [
   { key: 'profile', label: 'My Profile', icon: User },
   { key: 'post-property', label: 'Post Your Property', icon: PenSquare },
-  { key: 'shortlisted', label: 'Shortlisted Properties', icon: Heart },
+  { key: 'shortlisted', label: 'Saved Properties', icon: Heart },
   { key: 'my-properties', label: 'My Properties', icon: Building2 },
   { key: 'enquiries', label: 'Enquiries Received', icon: MessageCircle },
   { key: 'requirement', label: 'Enter your requirement', icon: Bell },
@@ -454,11 +454,78 @@ export const UserDashboardClient: React.FC = () => {
     setReqStatus('Alert saved! We will notify you on WhatsApp & Dashboard when matching properties go live.');
   };
 
+  const orderedSidebarItems = isSellerRole
+    ? [
+        ...SIDEBAR_ITEMS.filter((i) =>
+          ['my-properties', 'post-property', 'profile', 'notifications'].includes(i.key)
+        ),
+        ...SIDEBAR_ITEMS.filter(
+          (i) =>
+            !['my-properties', 'post-property', 'profile', 'notifications'].includes(i.key)
+        ),
+      ]
+    : [
+        ...SIDEBAR_ITEMS.filter((i) =>
+          ['profile', 'shortlist', 'requirement', 'notifications'].includes(i.key)
+        ),
+        ...SIDEBAR_ITEMS.filter(
+          (i) =>
+            !['profile', 'shortlist', 'requirement', 'notifications'].includes(i.key)
+        ),
+      ];
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-8">
+      {/* Compact Mobile Tab Strip (replaces full-screen dark sidebar card on mobile — DS-27) */}
+      <nav
+        aria-label="Dashboard sections"
+        className="lg:hidden mb-4 -mx-4 px-4 flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1"
+      >
+        {orderedSidebarItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => handleSelectTab(item.key)}
+              className={`shrink-0 inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                isActive
+                  ? 'bg-[#D7191F] text-white shadow-sm'
+                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span>{item.label}</span>
+              {item.key === 'enquiries' && sellerEnquiries.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px]">
+                  {sellerEnquiries.length}
+                </span>
+              )}
+              {item.key === 'notifications' && unreadCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-slate-900 text-white text-[10px]">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => {
+            logout();
+            router.push('/');
+          }}
+          className="shrink-0 inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap cursor-pointer"
+        >
+          <LogOut className="w-3.5 h-3.5 shrink-0" />
+          Logout
+        </button>
+      </nav>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Dark Indigo Skyline Sidebar */}
-        <aside className="order-2 lg:order-1 lg:col-span-3 rounded-3xl overflow-hidden shadow-xl bg-[#1E1E1E] text-white relative animate-fade-up">
+        {/* Left Dark Indigo Skyline Sidebar (Desktop only — mobile uses compact tab strip above) */}
+        <aside className="hidden lg:block lg:col-span-3 rounded-3xl overflow-hidden shadow-xl bg-[#1E1E1E] text-white relative animate-fade-up">
           <img
             src="/images/hero-alwar-palace.webp"
             alt="Alwar Skyline"
@@ -598,15 +665,181 @@ export const UserDashboardClient: React.FC = () => {
         </aside>
 
         {/* Right Main Content */}
-        <div className="order-1 lg:order-2 lg:col-span-9 space-y-6">
+        <div className="lg:col-span-9 space-y-5">
           {activeTab === 'profile' && (
             <>
+              {/* Screen 1 Priority: Hi Name + Status Cards (Live / Pending / Enquiries) + My Listings Status */}
+              {(() => {
+                const nameParts = (user.name || 'User').trim().split(/\s+/);
+                const firstName =
+                  nameParts[0]?.toUpperCase() === 'TEST' && nameParts[1]
+                    ? nameParts[1]
+                    : nameParts[0] || 'User';
+                const profileFields = [
+                  Boolean(user.name && !user.name.startsWith('Propira User')),
+                  Boolean(user.mobile && user.mobile.length >= 10),
+                  Boolean(user.email),
+                  Boolean(user.city),
+                  Boolean(user.gender && user.gender !== 'Not Specified'),
+                  Boolean(user.user_role),
+                ];
+                const profilePct = Math.round(
+                  (profileFields.filter(Boolean).length / profileFields.length) * 100
+                );
+                const liveCount = serverListings.filter(
+                  (p) => p.verification_status === 'Live / Active'
+                ).length;
+                const pendingCount = serverListings.filter(
+                  (p) => p.verification_status !== 'Live / Active'
+                ).length;
+
+                return (
+                  <>
+                    <div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-sm space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+                            Hi {firstName}
+                          </h1>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Profile completeness: <strong className="text-slate-800">{profilePct}%</strong>
+                            {profilePct < 100 && (
+                              <>
+                                {' '}•{' '}
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingProfile(true)}
+                                  className="text-[#D7191F] font-semibold hover:underline cursor-pointer"
+                                >
+                                  Complete profile
+                                </button>
+                              </>
+                            )}
+                          </p>
+                          <div className="mt-2 w-48 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full bg-[#D7191F] rounded-full transition-all"
+                              style={{ width: `${profilePct}%` }}
+                            />
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTab('post-property')}
+                          className="btn-primary shrink-0"
+                        >
+                          <PenSquare className="w-4 h-4" />
+                          Post property
+                        </button>
+                      </div>
+
+                      {/* Status Cards: Live · Pending · Enquiries */}
+                      <div className="grid grid-cols-3 gap-3">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTab('my-properties')}
+                          className="p-3.5 sm:p-4 rounded-2xl bg-[#F7F7F8] hover:bg-red-50 transition-colors text-left cursor-pointer"
+                        >
+                          <div className="text-xs font-semibold text-slate-600">Live</div>
+                          <div className="mt-1 text-xl sm:text-2xl font-bold text-[#128C4A]">
+                            {liveCount}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTab('my-properties')}
+                          className="p-3.5 sm:p-4 rounded-2xl bg-[#F7F7F8] hover:bg-red-50 transition-colors text-left cursor-pointer"
+                        >
+                          <div className="text-xs font-semibold text-slate-600">Pending</div>
+                          <div className="mt-1 text-xl sm:text-2xl font-bold text-amber-600">
+                            {pendingCount}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTab('enquiries')}
+                          className="p-3.5 sm:p-4 rounded-2xl bg-[#F7F7F8] hover:bg-red-50 transition-colors text-left cursor-pointer"
+                        >
+                          <div className="text-xs font-semibold text-slate-600">Enquiries</div>
+                          <div className="mt-1 text-xl sm:text-2xl font-bold text-[#D7191F]">
+                            {sellerEnquiries.length}
+                          </div>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* My Listings (with status chips & Edit) — visible on Dashboard Home */}
+                    <div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-sm space-y-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-base font-bold text-slate-900">
+                          My Listings ({serverListings.length})
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectTab('my-properties')}
+                          className="inline-flex items-center min-h-[36px] text-xs font-semibold text-[#D7191F] hover:underline cursor-pointer"
+                        >
+                          See all →
+                        </button>
+                      </div>
+                      {serverListings.length === 0 ? (
+                        <div className="p-5 rounded-2xl bg-[#F7F7F8] text-center text-xs text-slate-600">
+                          No properties posted yet. Click &ldquo;Post property&rdquo; above to get started.
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {serverListings.slice(0, 3).map((item) => {
+                            const isLive = item.verification_status === 'Live / Active';
+                            return (
+                              <div
+                                key={item.property_id}
+                                className="p-3.5 rounded-2xl bg-[#F7F7F8] border border-slate-200/60 flex items-center justify-between gap-3"
+                              >
+                                <div className="min-w-0 space-y-1">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                        isLive
+                                          ? 'bg-emerald-100 text-emerald-800'
+                                          : 'bg-amber-100 text-amber-800'
+                                      }`}
+                                    >
+                                      {item.verification_status || 'Pending'}
+                                    </span>
+                                    <span className="text-sm font-bold text-slate-900 truncate">
+                                      {item.project_name || item.title}
+                                    </span>
+                                  </div>
+                                  <div className="text-xs text-slate-600 truncate">
+                                    {formatInrPrice(item.expected_price)} • {item.location || 'Alwar'}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingListing(item);
+                                    handleSelectTab('my-properties');
+                                  }}
+                                  className="min-h-[36px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 shrink-0 cursor-pointer"
+                                >
+                                  Edit
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
+
               {/* Profile Header Card */}
               <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
                 <div className="bg-gradient-to-r from-[#1E1E1E] via-[#3A3A3A] to-[#D7191F] px-6 py-4 flex items-center justify-between text-white">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4" />
-                    <h1 className="text-base font-extrabold">Profile</h1>
+                    <h2 className="text-base font-extrabold">Profile Details</h2>
                   </div>
                   <button
                     type="button"
@@ -812,229 +1045,65 @@ export const UserDashboardClient: React.FC = () => {
                 )}
               </div>
 
-              {/* Hi Name + Profile Completeness + Live/Pending/Enquiries Status Cards + Post Property */}
-              {(() => {
-                const nameParts = (user.name || 'User').trim().split(/\s+/);
-  const firstName =
-    nameParts[0]?.toUpperCase() === 'TEST' && nameParts[1] ? nameParts[1] : nameParts[0] || 'User';
-                const profileFields = [
-                  Boolean(user.name && !user.name.startsWith('Propira User')),
-                  Boolean(user.mobile && user.mobile.length >= 10),
-                  Boolean(user.email),
-                  Boolean(user.city),
-                  Boolean(user.gender && user.gender !== 'Not Specified'),
-                  Boolean(user.user_role),
-                ];
-                const profilePct = Math.round(
-                  (profileFields.filter(Boolean).length / profileFields.length) * 100
-                );
-                const liveCount = serverListings.filter(
-                  (p) => p.verification_status === 'Live / Active'
-                ).length;
-                const pendingCount = serverListings.filter(
-                  (p) => p.verification_status !== 'Live / Active'
-                ).length;
-
-                return (
-                  <>
-                    <div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-sm space-y-5">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div>
-                          <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
-                            Hi {firstName}
-                          </h2>
-                          <p className="text-xs text-slate-500 mt-0.5">
-                            Profile completeness: <strong className="text-slate-800">{profilePct}%</strong>
-                            {profilePct < 100 && (
-                              <>
-                                {' '}•{' '}
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingProfile(true)}
-                                  className="text-[#D7191F] font-semibold hover:underline cursor-pointer"
-                                >
-                                  Complete profile
-                                </button>
-                              </>
-                            )}
-                          </p>
-                          <div className="mt-2 w-48 h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                            <div
-                              className="h-full bg-[#D7191F] rounded-full transition-all"
-                              style={{ width: `${profilePct}%` }}
-                            />
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectTab('post-property')}
-                          className="btn-primary shrink-0"
-                        >
-                          <PenSquare className="w-4 h-4" />
-                          Post property
-                        </button>
-                      </div>
-
-                      {/* Status Cards: Live · Pending · Enquiries */}
-                      <div className="grid grid-cols-3 gap-3">
-                        <button
-                          type="button"
-                          onClick={() => handleSelectTab('my-properties')}
-                          className="p-3.5 sm:p-4 rounded-2xl bg-[#F7F7F8] hover:bg-red-50 transition-colors text-left cursor-pointer"
-                        >
-                          <div className="text-xs font-semibold text-slate-600">Live</div>
-                          <div className="mt-1 text-xl sm:text-2xl font-bold text-[#128C4A]">
-                            {liveCount}
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectTab('my-properties')}
-                          className="p-3.5 sm:p-4 rounded-2xl bg-[#F7F7F8] hover:bg-red-50 transition-colors text-left cursor-pointer"
-                        >
-                          <div className="text-xs font-semibold text-slate-600">Pending</div>
-                          <div className="mt-1 text-xl sm:text-2xl font-bold text-amber-600">
-                            {pendingCount}
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectTab('enquiries')}
-                          className="p-3.5 sm:p-4 rounded-2xl bg-[#F7F7F8] hover:bg-red-50 transition-colors text-left cursor-pointer"
-                        >
-                          <div className="text-xs font-semibold text-slate-600">Enquiries</div>
-                          <div className="mt-1 text-xl sm:text-2xl font-bold text-[#D7191F]">
-                            {sellerEnquiries.length}
-                          </div>
-                        </button>
-                      </div>
+              {/* Saved & Alerts Summary */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('shortlisted')}
+                  className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between gap-3 hover:border-[#D7191F]/40 transition-colors text-left cursor-pointer"
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-slate-500">Saved Properties</div>
+                    <div className="text-xl font-bold text-slate-900 mt-0.5">
+                      {wishlistIds.length} Saved
                     </div>
+                  </div>
+                  <Heart className="w-6 h-6 text-[#D7191F] shrink-0" />
+                </button>
 
-                    {/* My Listings (with status chips & Edit) */}
-                    <div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-sm space-y-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-base font-bold text-slate-900">
-                          My Listings ({serverListings.length})
-                        </h3>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectTab('my-properties')}
-                          className="text-xs font-semibold text-[#D7191F] hover:underline cursor-pointer"
-                        >
-                          See all →
-                        </button>
-                      </div>
-                      {serverListings.length === 0 ? (
-                        <div className="p-5 rounded-2xl bg-[#F7F7F8] text-center text-xs text-slate-600">
-                          No properties posted yet. Click &ldquo;Post property&rdquo; above to get started.
-                        </div>
-                      ) : (
-                        <div className="space-y-2.5">
-                          {serverListings.slice(0, 3).map((item) => {
-                            const isLive = item.verification_status === 'Live / Active';
-                            return (
-                              <div
-                                key={item.property_id}
-                                className="p-3.5 rounded-2xl bg-[#F7F7F8] border border-slate-200/60 flex items-center justify-between gap-3"
-                              >
-                                <div className="min-w-0 space-y-1">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span
-                                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                                        isLive
-                                          ? 'bg-emerald-100 text-emerald-800'
-                                          : 'bg-amber-100 text-amber-800'
-                                      }`}
-                                    >
-                                      {item.verification_status || 'Pending'}
-                                    </span>
-                                    <span className="text-sm font-bold text-slate-900 truncate">
-                                      {item.project_name || item.title}
-                                    </span>
-                                  </div>
-                                  <div className="text-xs text-slate-600 truncate">
-                                    {formatInrPrice(item.expected_price)} • {item.location || 'Alwar'}
-                                  </div>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingListing(item);
-                                    handleSelectTab('my-properties');
-                                  }}
-                                  className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 shrink-0 cursor-pointer"
-                                >
-                                  Edit
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('requirement')}
+                  className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between gap-3 hover:border-[#D7191F]/40 transition-colors text-left cursor-pointer"
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-slate-500">Property Alerts</div>
+                    <div className="text-xl font-bold text-slate-900 mt-0.5">
+                      {myAlerts.length} Active
                     </div>
+                  </div>
+                  <Bell className="w-6 h-6 text-[#D7191F] shrink-0" />
+                </button>
+              </div>
 
-                    {/* Saved & Alerts Summary */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectTab('shortlisted')}
-                        className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between gap-3 hover:border-[#D7191F]/40 transition-colors text-left cursor-pointer"
-                      >
-                        <div>
-                          <div className="text-xs font-semibold text-slate-500">Saved Properties</div>
-                          <div className="text-xl font-bold text-slate-900 mt-0.5">
-                            {wishlistIds.length} Saved
-                          </div>
-                        </div>
-                        <Heart className="w-6 h-6 text-[#D7191F] shrink-0" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleSelectTab('requirement')}
-                        className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm flex items-center justify-between gap-3 hover:border-[#D7191F]/40 transition-colors text-left cursor-pointer"
-                      >
-                        <div>
-                          <div className="text-xs font-semibold text-slate-500">Property Alerts</div>
-                          <div className="text-xl font-bold text-slate-900 mt-0.5">
-                            {myAlerts.length} Active
-                          </div>
-                        </div>
-                        <Bell className="w-6 h-6 text-[#D7191F] shrink-0" />
-                      </button>
-                    </div>
-
-                    {/* Settings List */}
-                    <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm divide-y divide-slate-100 overflow-hidden">
-                      <div className="px-5 py-3.5 text-sm font-bold text-slate-900">Settings</div>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectTab('notifications')}
-                        className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        <span>Notification Settings (WhatsApp, Email &amp; In-App)</span>
-                        <span className="text-[#D7191F]">Manage →</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => router.push('/compare')}
-                        className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        <span>Compare Properties ({compareIds.length}/4)</span>
-                        <span className="text-[#D7191F]">Open →</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('password')}
-                        className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        <span>Change Password</span>
-                        <span className="text-[#D7191F]">Update →</span>
-                      </button>
-                    </div>
-                  </>
-                );
-              })()}
+              {/* Settings List */}
+              <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm divide-y divide-slate-100 overflow-hidden">
+                <div className="px-5 py-3.5 text-sm font-bold text-slate-900">Settings</div>
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('notifications')}
+                  className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  <span>Notification Settings (WhatsApp, Email &amp; In-App)</span>
+                  <span className="text-[#D7191F]">Manage →</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.push('/compare')}
+                  className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  <span>Compare Properties ({compareIds.length}/4)</span>
+                  <span className="text-[#D7191F]">Open →</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('password')}
+                  className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  <span>Change Password</span>
+                  <span className="text-[#D7191F]">Update →</span>
+                </button>
+              </div>
             </>
           )}
 
@@ -1070,7 +1139,7 @@ export const UserDashboardClient: React.FC = () => {
           {activeTab === 'shortlisted' && (
             <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
               <h2 className="text-lg font-extrabold text-slate-900 mb-4">
-                Shortlisted Properties ({shortlistedProps.length})
+                Saved Properties ({shortlistedProps.length})
               </h2>
               {loadingShortlisted ? (
                 <div className="p-8 text-center text-xs text-slate-500 bg-[#F7F7F8] rounded-2xl">

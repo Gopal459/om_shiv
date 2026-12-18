@@ -78,8 +78,8 @@ export const WhyChooseSection: React.FC = () => {
 
         {/* Right Trust Pillars & Stats */}
         <div className="lg:col-span-8">
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-            Why Choose <span className="text-[#D7191F]">Propira.com?</span>
+          <h2 className="text-xl sm:text-3xl font-bold text-slate-900">
+            Why Choose Propira.com?
           </h2>
           <p className="mt-1.5 text-sm text-slate-600">
             Verified listings in Alwar, direct from owners — simple, transparent, and backed by local expertise.

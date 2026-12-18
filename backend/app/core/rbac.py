@@ -141,15 +141,46 @@ def mask_phone(mobile: Optional[str]) -> Optional[str]:
     return f"{digits[:2]}{'X' * max(4, len(digits) - 4)}{digits[-2:]}"
 
 
-def can_view_unmasked_owner_phone(employee: Optional[Employee]) -> bool:
-    """SuperAdmin, Sales Manager, and Verifier roles (properties.verify / approve_reject) see unmasked owner phones."""
+SALES_ASSIGNED_PHONE_ROLES = {
+    "SALE",
+    "SALES",
+    "SALES_EXECUTIVE",
+    "SALES_AGENT",
+    "FIELD_EXECUTIVE",
+}
+
+
+def is_sales_assigned_phone_role(employee: Optional[Employee]) -> bool:
+    """True for Sales roles that see unmasked owner phones only on properties assigned to them."""
+    if not employee or not employee.role or is_super_admin(employee):
+        return False
+    role_code = (employee.role.code or "").strip().upper()
+    return role_code in SALES_ASSIGNED_PHONE_ROLES
+
+
+def can_view_unmasked_owner_phone(
+    employee: Optional[Employee],
+    *,
+    assigned_user_id: Optional[int] = None,
+) -> bool:
+    """
+    SuperAdmin, Sales Manager, and Verifier roles see unmasked owner phones on all properties.
+    Sales roles (SALE/SALES/SALES_EXECUTIVE/SALES_AGENT/FIELD_EXECUTIVE) see unmasked owner
+    phones only for properties assigned to them (`assigned_user_id == employee.id`).
+    """
     if not employee:
         return False
     if is_super_admin(employee):
         return True
-    role_code = (employee.role.code if employee.role else "").upper()
+    role_code = (employee.role.code if employee.role else "").strip().upper()
     if role_code == "SALES_MANAGER":
         return True
+    if role_code in SALES_ASSIGNED_PHONE_ROLES:
+        return bool(
+            assigned_user_id is not None
+            and assigned_user_id != 0
+            and employee.id == assigned_user_id
+        )
     return has_permission(employee, "properties", "verify") or has_permission(
         employee, "properties", "approve_reject"
     )

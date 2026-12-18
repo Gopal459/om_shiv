@@ -13,9 +13,10 @@ import {
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { InquiryForm } from '@/components/InquiryForm';
+import { PROPIRA_PHONE_DISPLAY, PROPIRA_PHONE_E164 } from '@/lib/contactConfig';
 
 export const metadata: Metadata = {
-  title: 'Contact Propira.com — Talk to Our Alwar Property Advisors',
+  title: 'Contact Us — Talk to Our Alwar Property Advisors',
   description:
     'Get in touch with Propira.com for property buying, selling, renting, site visits, home loans, or project inquiries in Alwar, Rajasthan.',
   alternates: { canonical: '/contact' },
@@ -24,9 +25,9 @@ export const metadata: Metadata = {
 const CONTACT_CARDS = [
   {
     title: 'Call Helpline',
-    value: '+91 98290 12345',
+    value: PROPIRA_PHONE_DISPLAY,
     sub: 'Mon – Sun, 9:30 AM – 7:30 PM',
-    href: 'tel:+919829012345',
+    href: `tel:${PROPIRA_PHONE_E164}`,
     icon: Phone,
     accent: 'bg-[#D7191F]/10 text-[#D7191F]',
   },

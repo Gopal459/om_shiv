@@ -26,15 +26,15 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
   const textSize = compact ? 'text-[11px]' : 'text-xs';
 
   return (
-    <div className="space-y-2 pt-0.5">
-      <label className={`flex items-start gap-2 ${textSize} text-slate-600 cursor-pointer select-none`}>
+    <div className="space-y-1.5 pt-0.5">
+      <label className={`flex items-start gap-2.5 min-h-[36px] py-1 ${textSize} text-slate-600 cursor-pointer select-none`}>
         <input
           type="checkbox"
           checked={termsAccepted}
           onChange={(e) => onTermsChange(e.target.checked)}
-          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#D7191F] focus:ring-[#D7191F] shrink-0"
+          className="mt-0.5 h-5 w-5 rounded border-slate-300 text-[#D7191F] focus:ring-[#D7191F] shrink-0 cursor-pointer"
         />
-        <span>
+        <span className="leading-snug">
           I agree to the{' '}
           <Link
             href="/terms-of-use"
@@ -59,14 +59,14 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
         </span>
       </label>
 
-      <label className={`flex items-start gap-2 ${textSize} text-slate-600 cursor-pointer select-none`}>
+      <label className={`flex items-start gap-2.5 min-h-[36px] py-1 ${textSize} text-slate-600 cursor-pointer select-none`}>
         <input
           type="checkbox"
           checked={marketingConsent}
           onChange={(e) => onMarketingChange(e.target.checked)}
-          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#D7191F] focus:ring-[#D7191F] shrink-0"
+          className="mt-0.5 h-5 w-5 rounded border-slate-300 text-[#D7191F] focus:ring-[#D7191F] shrink-0 cursor-pointer"
         />
-        <span>
+        <span className="leading-snug">
           Send me property updates and offers{' '}
           <span className="text-slate-400">(Optional)</span>
         </span>

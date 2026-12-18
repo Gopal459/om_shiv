@@ -1,7 +1,7 @@
 import re
 from typing import Optional, List, Literal, Any
 from datetime import datetime
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import AliasChoices, BaseModel, Field, ConfigDict, field_validator
 
 
 def generate_slug(text: str) -> str:
@@ -184,9 +184,22 @@ class BlogListResponse(BaseModel):
 
 # --- Comment Schemas ---
 class BlogCommentCreate(BaseModel):
-    name: str = Field(..., min_length=2, max_length=264)
-    email: str = Field(..., min_length=5, max_length=264)
-    comment: str = Field(..., min_length=3)
+    name: str = Field(
+        ...,
+        min_length=2,
+        max_length=264,
+        validation_alias=AliasChoices("name", "author_name"),
+    )
+    email: str = Field(
+        default="",
+        max_length=264,
+        validation_alias=AliasChoices("email", "author_email"),
+    )
+    comment: str = Field(
+        ...,
+        min_length=2,
+        validation_alias=AliasChoices("comment", "content"),
+    )
     comment_id: int = Field(default=0, description="0 for top-level, or parent comment id for reply")
     comment_by: str = Field(default="user", description="'user' or 'admin'")
 

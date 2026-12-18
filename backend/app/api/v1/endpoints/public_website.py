@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Res
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -187,6 +187,29 @@ def _live_filters(now_utc: datetime):
     ]
 
 
+def _sanitize_public_slug(prop: TblProperty, title: str) -> str:
+    """Return a clean public URL slug that never exposes the seller/owner name."""
+    import re as _slug_re
+
+    code_slug = (prop.propertyid_no or f"prop-{prop.property_id}").strip().lower()
+    raw_slug = (prop.slug or "").strip().lower()
+    owner_name = (getattr(prop, "source_owner_name", None) or "").strip().lower()
+    owner_slug = _slug_re.sub(r"[^a-z0-9]+", "-", owner_name).strip("-") if owner_name else ""
+    owner_tokens = [tok for tok in owner_slug.split("-") if len(tok) >= 3]
+
+    slug_leaks_owner = False
+    if raw_slug and owner_slug:
+        if owner_slug in raw_slug or (owner_tokens and all(tok in raw_slug.split("-") for tok in owner_tokens)):
+            slug_leaks_owner = True
+
+    if raw_slug and not slug_leaks_owner:
+        return raw_slug
+
+    base_source = (title or prop.sublocality_address or "property").strip().lower()
+    clean_base = _slug_re.sub(r"[^a-z0-9]+", "-", base_source).strip("-") or "property"
+    return f"{clean_base}-{code_slug}"
+
+
 def _serialize_public_property(prop: TblProperty, include_description: bool = False) -> Dict[str, Any]:
     """Serialize a verified property for public website consumption without exposing PII."""
     is_pg = prop.property_type == 3
@@ -194,7 +217,7 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
     is_plot_or_land = prop.looking_subcat_type in (3, 7, 8, 11)
     bhk_prefix = f"{prop.noof_bhk} BHK " if not is_plot_or_land and not is_pg and prop.noof_bhk and prop.noof_bhk > 0 else ""
     title = prop.project_name or f"{bhk_prefix}{subcat_name}".strip()
-    slug = prop.slug or f"{prop.propertyid_no.lower()}-{prop.property_id}"
+    slug = _sanitize_public_slug(prop, title)
 
     hide_images = bool(getattr(prop, "hide_images", 0))
     looking_type_labels = {
@@ -233,13 +256,13 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
         "price_negociable": prop.price_negociable,
         "possession_status": prop.possession_status,
         "is_exclusive": prop.is_exclusive,
+        "placement": getattr(prop, "placement", "NORMAL") or "NORMAL",
         "hide_owner_phone": bool(getattr(prop, "hide_owner_phone", 0)),
         "hide_images": hide_images,
         "is_associate_listing": bool(getattr(prop, "is_associate_listing", 0)),
         "verified_status": int(getattr(prop, "verified_status", 0) or 0),
         "document_submit": int(getattr(prop, "document_submit", 0) or 0),
         "document_approve_date": prop.document_approve_date.isoformat() if getattr(prop, "document_approve_date", None) else None,
-        "verification_description": getattr(prop, "verification_description", None),
         "images": None if hide_images else prop.images,
         "amenities": prop.amenities,
         "rentalallow_forid": prop.rentalallow_forid,
@@ -252,13 +275,13 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
             unit_to_sqft = {0: 1.0, 1: 1.0, 2: 9.0, 3: 9.0, 4: 10.7639, 5: 43560.0, 6: 27225.0}
             sqft = area_num * unit_to_sqft.get(int(prop.area_unit or 1), 1.0)
             if sqft > 0:
-                ppsqft = round(float(prop.expected_price) / sqft)
-                data["price_per_sqft"] = ppsqft
+                exact_ppsqft = float(prop.expected_price) / sqft
+                data["price_per_sqft"] = round(exact_ppsqft)
                 if prop.looking_subcat_type == 8:
-                    data["price_per_bigha"] = round(ppsqft * 27225)
+                    data["price_per_bigha"] = round(exact_ppsqft * 27225)
                     data["price_per_gaj"] = None
                 else:
-                    data["price_per_gaj"] = round(ppsqft * 9)
+                    data["price_per_gaj"] = round(exact_ppsqft * 9)
         except (ValueError, TypeError):
             pass
     if prop.property_type in (1, 3):
@@ -272,6 +295,15 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
         data["available_from"] = _extract_meta(r"Available From")
         data["pets_allowed"] = _extract_meta(r"Pets Allowed")
         data["non_veg_allowed"] = _extract_meta(r"Non-Veg Allowed")
+        raw_allow = str(prop.rentalallow_forid or "").strip()
+        allow_map = {
+            "1": "Family",
+            "2": "Bachelors",
+            "3": "Family / Bachelors",
+            "4": "Girls / Boys",
+        }
+        if raw_allow in allow_map:
+            data["rentalallow_forid"] = allow_map[raw_allow]
     if include_description:
         data["description"] = prop.description
         data["facing"] = prop.facing
@@ -491,6 +523,51 @@ async def public_ai_docs_chat(
         top_k=payload.top_k,
     )
     answer_text = result.get("answer") or ""
+    # R2-014: Attach relevant live Propira listings so users can directly explore matching Alwar properties
+    try:
+        q_lower = (payload.query or "").lower()
+        prop_stmt = (
+            select(TblProperty)
+            .where(
+                TblProperty.is_active == 1,
+                TblProperty.verified_status == 1,
+                TblProperty.sold_status == 0,
+                TblProperty.recyclebin_status == 0,
+                TblProperty.deleted_at.is_(None),
+            )
+            .order_by(TblProperty.property_id.desc())
+            .limit(30)
+        )
+        live_props = (await db.execute(prop_stmt)).scalars().all()
+        matched_props = []
+        for p in live_props:
+            hay = f"{p.project_name or ''} {p.location or ''} {p.sublocality_address or ''}".lower()
+            if any(tok in hay for tok in q_lower.split() if len(tok) >= 3):
+                matched_props.append(p)
+            if len(matched_props) >= 3:
+                break
+        if not matched_props:
+            matched_props = live_props[:3]
+        if matched_props:
+            rec_list = []
+            link_lines = []
+            for p in matched_props:
+                ser = _serialize_public_property(p, include_description=False)
+                slug = ser.get("slug")
+                title = ser.get("title") or "Verified Alwar Property"
+                loc = ser.get("location") or "Alwar"
+                url = f"/properties/{slug}"
+                rec_list.append({"title": title, "location": loc, "url": url, "slug": slug})
+                link_lines.append(f"- {title} ({loc}): https://propira.com{url}")
+            result["recommended_listings"] = rec_list
+            if "propira.com/properties/" not in answer_text:
+                answer_text = (
+                    f"{answer_text}\n\nExplore verified Propira listings in Alwar:\n"
+                    + "\n".join(link_lines)
+                ).strip()
+                result["answer"] = answer_text
+    except Exception:
+        pass
     if answer_text:
         tts_lang = "hi-IN" if any("\u0900" <= ch <= "\u097f" for ch in answer_text) else "en-IN"
         asyncio.create_task(_prewarm_tts_task(answer_text, tts_lang, "male"))
@@ -679,7 +756,12 @@ async def list_public_properties(
             )
         )
     if featured is True:
-        conditions.append(TblProperty.is_exclusive == 1)
+        conditions.append(
+            or_(
+                TblProperty.placement.in_(["ALWAYSTOP", "TOP"]),
+                TblProperty.is_exclusive == 1,
+            )
+        )
     if search and search.strip():
         import re as _re
         raw_q = search.strip()
@@ -723,13 +805,18 @@ async def list_public_properties(
     total_stmt = select(func.count(TblProperty.property_id)).where(*conditions)
     total = (await db.execute(total_stmt)).scalar_one() or 0
 
-    order_clauses = [TblProperty.is_exclusive.desc(), TblProperty.property_id.desc()]
+    placement_rank = case(
+        (TblProperty.placement == "ALWAYSTOP", 0),
+        (TblProperty.placement == "TOP", 1),
+        else_=2,
+    )
+    order_clauses = [placement_rank.asc(), TblProperty.property_id.desc()]
     if sort == "newest":
-        order_clauses = [TblProperty.property_id.desc()]
+        order_clauses = [placement_rank.asc(), TblProperty.property_id.desc()]
     elif sort == "price_asc":
-        order_clauses = [TblProperty.expected_price.asc(), TblProperty.property_id.desc()]
+        order_clauses = [TblProperty.expected_price.asc(), placement_rank.asc(), TblProperty.property_id.desc()]
     elif sort == "price_desc":
-        order_clauses = [TblProperty.expected_price.desc(), TblProperty.property_id.desc()]
+        order_clauses = [TblProperty.expected_price.desc(), placement_rank.asc(), TblProperty.property_id.desc()]
 
     stmt = (
         select(TblProperty)
@@ -769,6 +856,10 @@ async def get_public_property_detail(
         TblProperty.slug == id_or_slug,
         TblProperty.propertyid_no == id_or_slug,
     ]
+    import re as _code_re
+    code_match = _code_re.search(r"(op-\d{4}-\d+)", id_or_slug, _code_re.IGNORECASE)
+    if code_match:
+        match_clauses.append(func.upper(TblProperty.propertyid_no) == code_match.group(1).upper())
     if id_or_slug.isdigit():
         match_clauses.append(TblProperty.property_id == int(id_or_slug))
 
@@ -1685,8 +1776,9 @@ def _compute_listing_completeness(r: TblProperty, ser_images: Any = None) -> tup
     # 7. Specifications (10)
     has_specs = bool(
         (r.noof_bhk or 0) > 0
-        or (r.furnishing or "").strip()
-        or (r.road_width or "").strip()
+        or (r.feature_furnished or 0) > 0
+        or (str(r.furnished_type or "").strip() not in ("", "0"))
+        or (str(r.width_facing_road or "").strip() not in ("", "0"))
         or (r.boundary or 0) > 0
         or (r.corner or 0) > 0
         or (r.facing or 0) > 0
@@ -2232,12 +2324,12 @@ async def get_public_locality_rates(
     for bucket in grouped.values():
         rates = bucket["sqft_rates"]
         prices = bucket["prices"]
-        avg_sqft = round(sum(rates) / len(rates))
+        exact_avg_sqft = sum(rates) / len(rates)
         items.append(
             {
                 "locality": bucket["locality"],
-                "avg_per_sqft": avg_sqft,
-                "avg_per_gaj": round(avg_sqft * 9),
+                "avg_per_sqft": round(exact_avg_sqft),
+                "avg_per_gaj": round(exact_avg_sqft * 9),
                 "min_price": round(min(prices)),
                 "max_price": round(max(prices)),
                 "listing_count": len(rates),
@@ -2828,6 +2920,25 @@ async def save_user_property_draft(
 
     await db.commit()
     await db.refresh(prop)
+
+    # Flow 1: Trigger WhatsApp Seller Completion nudge if draft has missing fields
+    if prop.source_owner_mobile:
+        try:
+            score, missing = _compute_listing_completeness(prop)
+            if missing:
+                from app.services.ai.agents.whatsapp_agent import WhatsAppAgent
+
+                wa_agent = WhatsAppAgent(db)
+                await wa_agent.send_seller_completion_message(
+                    mobile=prop.source_owner_mobile,
+                    property_code=prop.propertyid_no,
+                    title=prop.project_name or prop.sublocality_address or "Your Property",
+                    missing_fields=missing,
+                    completeness_score=score,
+                )
+        except Exception:
+            pass
+
     return {
         "status": "draft",
         "property_id": prop.property_id,

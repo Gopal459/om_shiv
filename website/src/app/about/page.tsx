@@ -87,7 +87,7 @@ const COMPANY_INFO = [
 
 const LOCALITIES = [
   'Scheme No. 3',
-  'Vaishali Nagar (Alwar)',
+  'Scheme No. 2',
   'Mannaka',
   'RIICO Industrial Area',
   'Tapukara',
@@ -177,8 +177,8 @@ export default async function AboutPage() {
 
         {/* Live Admin-Edited About Content (if available) or Default Sections */}
         {liveAbout?.content_html ? (
-          <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
-            <div className="bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-10 shadow-sm legal-prose overflow-hidden">
+          <section className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+            <div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-10 shadow-sm legal-prose readable-measure overflow-hidden">
               <div dangerouslySetInnerHTML={{ __html: liveAbout.content_html }} />
             </div>
           </section>

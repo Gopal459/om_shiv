@@ -210,8 +210,8 @@ export const FacilitiesSection: React.FC = () => {
     <>
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
         <div className="mb-5">
-          <h2 className="text-2xl font-extrabold text-slate-900">
-            Facilities for <span className="text-[#D7191F]">Property</span>
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+            Facilities for Property
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Trusted home, legal, and construction professionals in Alwar
@@ -297,8 +297,9 @@ export const FacilitiesSection: React.FC = () => {
               <h3 className="text-base font-bold">Book {selected.label}</h3>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setSelected(null)}
-                className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
+                className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -316,7 +317,7 @@ export const FacilitiesSection: React.FC = () => {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Amit Sharma"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
+                  className="w-full px-3.5 py-2.5 text-base border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
                 />
               </div>
               <div>
@@ -327,7 +328,7 @@ export const FacilitiesSection: React.FC = () => {
                   value={mobile}
                   onChange={(e) => setMobile(e.target.value)}
                   placeholder="10-digit mobile"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
+                  className="w-full px-3.5 py-2.5 text-base border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
                 />
               </div>
               <div>
@@ -337,7 +338,7 @@ export const FacilitiesSection: React.FC = () => {
                   value={locality}
                   onChange={(e) => setLocality(e.target.value)}
                   placeholder="e.g. Scheme No. 8, Kala Kuan, Alwar"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
+                  className="w-full px-3.5 py-2.5 text-base border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/25"
                 />
               </div>
               {errorMsg && (

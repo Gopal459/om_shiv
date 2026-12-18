@@ -174,6 +174,7 @@ export const FloatingCallbackWidget: React.FC = () => {
 
             <form onSubmit={handleSubmit} noValidate className="space-y-3">
               <div>
+                <label className="block text-xs font-semibold text-slate-800 mb-1">Full Name *</label>
                 <input
                   ref={nameInputRef}
                   type="text"
@@ -184,7 +185,7 @@ export const FloatingCallbackWidget: React.FC = () => {
                   }}
                   placeholder="Full Name"
                   aria-invalid={Boolean(nameError)}
-                  className={`w-full px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 border rounded-xl focus:outline-none focus:ring-2 ${
+                  className={`w-full px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-500 border rounded-xl focus:outline-none focus:ring-2 ${
                     nameError
                       ? 'border-[#D7191F] bg-red-50/40 focus:ring-[#D7191F]/30'
                       : 'border-slate-200 focus:ring-[#D7191F]/20 focus:border-[#D7191F]'
@@ -198,6 +199,7 @@ export const FloatingCallbackWidget: React.FC = () => {
               </div>
 
               <div>
+                <label className="block text-xs font-semibold text-slate-800 mb-1">Mobile Number *</label>
                 <div
                   className={`flex items-stretch border rounded-xl overflow-hidden focus-within:ring-2 ${
                     mobileError
@@ -219,7 +221,7 @@ export const FloatingCallbackWidget: React.FC = () => {
                     }}
                     placeholder="Enter Mobile Number"
                     aria-invalid={Boolean(mobileError)}
-                    className="w-full px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none bg-transparent"
+                    className="w-full px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-500 focus:outline-none bg-transparent"
                   />
                 </div>
                 {mobileError && (
@@ -229,15 +231,18 @@ export const FloatingCallbackWidget: React.FC = () => {
                 )}
               </div>
 
-              <div className="relative">
-                <input
-                  type="text"
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Type your message (Optional)"
-                  className="w-full pl-3.5 pr-9 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/20 focus:border-[#D7191F]"
-                />
-                <Pencil className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-3.5 pointer-events-none" />
+              <div>
+                <label className="block text-xs font-semibold text-slate-800 mb-1">Message (Optional)</label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    placeholder="Type your message (Optional)"
+                    className="w-full pl-3.5 pr-9 py-2.5 text-base text-slate-900 placeholder:text-slate-500 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D7191F]/20 focus:border-[#D7191F]"
+                  />
+                  <Pencil className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-3.5 pointer-events-none" />
+                </div>
               </div>
 
               {/* Our Promise */}

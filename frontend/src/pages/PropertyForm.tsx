@@ -280,25 +280,25 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
 
   // Property Details
   const [unitStreet, setUnitStreet] = useState('');
-  const [area, setArea] = useState('1200');
+  const [area, setArea] = useState('');
   const [areaUnit, setAreaUnit] = useState('Sq.Ft');
-  const [boundary, setBoundary] = useState(true);
-  const [noofBhk, setNoofBhk] = useState(2);
-  const [superArea, setSuperArea] = useState('1200');
-  const [carpetArea, setCarpetArea] = useState('950');
-  const [constructedFloors, setConstructedFloors] = useState(1);
-  const [whichFloor, setWhichFloor] = useState('2');
-  const [totalFloors, setTotalFloors] = useState(4);
-  const [bathrooms, setBathrooms] = useState(2);
-  const [balconies, setBalconies] = useState(1);
+  const [boundary, setBoundary] = useState(false);
+  const [noofBhk, setNoofBhk] = useState(0);
+  const [superArea, setSuperArea] = useState('');
+  const [carpetArea, setCarpetArea] = useState('');
+  const [constructedFloors, setConstructedFloors] = useState(0);
+  const [whichFloor, setWhichFloor] = useState('');
+  const [totalFloors, setTotalFloors] = useState(0);
+  const [bathrooms, setBathrooms] = useState(0);
+  const [balconies, setBalconies] = useState(0);
   const [projectName, setProjectName] = useState('');
   const [transactionType, setTransactionType] = useState(1); // 1=Resale, 2=New
   const [propertyOwnership, setPropertyOwnership] = useState(2); // 1=Leasehold, 2=Freehold
   const [possessionStatus, setPossessionStatus] = useState(1); // 1=Ready, 2=Under construction
-  const [constructionAge, setConstructionAge] = useState('0-1 Year');
+  const [constructionAge, setConstructionAge] = useState('');
 
   // Rent Specific
-  const [rentalAllowFor, setRentalAllowFor] = useState('Family');
+  const [rentalAllowFor, setRentalAllowFor] = useState('');
   const [whichPartToRent, setWhichPartToRent] = useState(1); // 1=Complete, 2=Part
   const [floorToRent, setFloorToRent] = useState(0); // -1=Basement, 0=Ground, 1=1st, etc.
 
@@ -309,31 +309,23 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
   const [pgRoomType, setPgRoomType] = useState(1); // 1=Private, 2=Sharing, 3=Both
   const [pgFoodOption, setPgFoodOption] = useState(2); // 1=With Food, 2=Without Food
   const [pgFoodType, setPgFoodType] = useState(1); // 1=Veg, 2=Non-Veg, 3=Both
-  const [pgMeals, setPgMeals] = useState<string[]>(['Breakfast', 'Dinner']);
+  const [pgMeals, setPgMeals] = useState<string[]>([]);
   const [pgSmoking, setPgSmoking] = useState(false);
   const [pgAlcohol, setPgAlcohol] = useState(false);
 
   // Price
   const [priceFormat, setPriceFormat] = useState('Total Price');
-  const [pricePerUnit, setPricePerUnit] = useState('0');
-  const [expectedPrice, setExpectedPrice] = useState<string>('4500000');
-  const [priceNegotiable, setPriceNegotiable] = useState(true);
+  const [pricePerUnit, setPricePerUnit] = useState('');
+  const [expectedPrice, setExpectedPrice] = useState<string>('');
+  const [priceNegotiable, setPriceNegotiable] = useState(false);
   const [extraCharge, setExtraCharge] = useState(false);
 
   // Features & DYNAMIC AMENITIES
-  const [roadWidth, setRoadWidth] = useState('40');
-  const [facing, setFacing] = useState(1); // 1=East, 2=West, 3=North, 4=South, etc.
+  const [roadWidth, setRoadWidth] = useState('');
+  const [facing, setFacing] = useState(0); // 1=East, 2=West, 3=North, 4=South, etc.
   const [isCorner, setIsCorner] = useState(false);
   const [dynamicAmenitiesList, setDynamicAmenitiesList] = useState<DynamicMasterOption[]>([]);
-  const [selectedAmenities, setSelectedAmenities] = useState<string[]>([
-    'WATER_SUPPLY',
-    'ELECTRICITY',
-    'POWER_BACKUP',
-    'PARK',
-    'OWN_PARKING',
-    'SECURITY',
-    'GATED_COMMUNITY',
-  ]);
+  const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
   const [loadingSchema, setLoadingSchema] = useState(false);
 
   // Uploads & REAL FILE UPLOAD STATE
@@ -343,6 +335,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
   const [aiFillBusy, setAiFillBusy] = useState(false);
   const [aiFillMsg, setAiFillMsg] = useState<string | null>(null);
   const [hideImages, setHideImages] = useState(false);
+  const [placement, setPlacement] = useState<'NORMAL' | 'TOP' | 'ALWAYSTOP'>('NORMAL');
   const [newImageUrl, setNewImageUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -430,6 +423,39 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
     const val = parseFloat(expectedPrice) || 0;
     return numberToIndianWords(val);
   }, [expectedPrice]);
+
+  // Auto-select sensible default area unit in create mode when switching property category/sub-type
+  useEffect(() => {
+    if (propertyId) return;
+    if (subcatType === 8) {
+      setAreaUnit('Bigha');
+    } else if ([3, 7, 9, 11].includes(subcatType)) {
+      setAreaUnit('Sq.Yd');
+    } else {
+      setAreaUnit('Sq.Ft');
+    }
+  }, [subcatType, lookingType, propertyId]);
+
+  // Auto-calculate Expected Price when Per-Gaj / Per-Sq.Ft / Per-Sq.Meter / Per-Bigha rate is entered
+  useEffect(() => {
+    if (priceFormat === 'Total Price') return;
+    const rate = parseFloat(pricePerUnit) || 0;
+    const areaVal = parseFloat(area || superArea) || 0;
+    if (rate <= 0 || areaVal <= 0) return;
+    const unitToSqft: Record<string, number> = {
+      'Sq.Ft': 1,
+      'Sq.Yd': 9,
+      'Ares': 10.7639,
+      'Acre': 43560,
+      'Bigha': 27225,
+    };
+    const sqft = areaVal * (unitToSqft[areaUnit] || 1);
+    const divisor = unitToSqft[priceFormat] || 1;
+    const computed = Math.round((sqft / divisor) * rate);
+    if (computed > 0) {
+      setExpectedPrice(String(computed));
+    }
+  }, [priceFormat, pricePerUnit, area, superArea, areaUnit]);
 
   // Carpet area to Super area ratio
   const areaRatio = useMemo(() => {
@@ -529,9 +555,20 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
           setLocationResolved(true);
         }
         setUnitStreet(data.street_no || '');
+        const loadedLooking = data.looking_type != null ? Number(data.looking_type) : 1;
+        const loadedSubcat = data.looking_subcat_type != null ? Number(data.looking_subcat_type) : 1;
+        const isLoadedPlotOrAgri = [3, 7, 8, 11].includes(loadedSubcat) || loadedLooking === 3;
         const rawArea = data.area && data.area !== '0' ? String(data.area) : '';
-        const rawSuperArea = data.super_area && data.super_area !== '0' ? String(data.super_area) : rawArea;
-        const rawCarpetArea = data.carpet_area && data.carpet_area !== '0' ? String(data.carpet_area) : '';
+        const rawSuperArea = isLoadedPlotOrAgri
+          ? ''
+          : data.super_area && data.super_area !== '0'
+            ? String(data.super_area)
+            : rawArea;
+        const rawCarpetArea = isLoadedPlotOrAgri
+          ? ''
+          : data.carpet_area && data.carpet_area !== '0'
+            ? String(data.carpet_area)
+            : '';
         setArea(rawArea || rawSuperArea || '');
         setSuperArea(rawSuperArea || '');
         setCarpetArea(rawCarpetArea || '');
@@ -569,6 +606,10 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         setFloorToRent(data.floor_torent != null ? Number(data.floor_torent) : 0);
         setDescription(data.description || '');
         setHideImages(Number(data.hide_images) === 1);
+        const loadedPlacement = String(data.placement || 'NORMAL').toUpperCase();
+        setPlacement(
+          loadedPlacement === 'ALWAYSTOP' || loadedPlacement === 'TOP' ? loadedPlacement : 'NORMAL'
+        );
 
         if (data.images) {
           let parsedImages: string[] = [];
@@ -613,23 +654,29 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
           );
         }
 
-        // Parse amenities from saved flags and amenities JSON or comma-separated labels
+        // Parse amenities: if explicit `data.amenities` is saved, use it as exact source of truth;
+        // only fall back to legacy `feature_*` flags when `data.amenities` is absent.
         const selected = new Set<string>();
-        if (Number(data.feature_watersupply) === 1) selected.add('WATER_SUPPLY');
-        if (Number(data.feature_electricityconnection) === 1) selected.add('ELECTRICITY');
-        if (Number(data.featurepowerbackup) === 1) selected.add('POWER_BACKUP');
-        if (Number(data.feature_lift) === 1) selected.add('LIFT');
-        if (Number(data.feature_park) === 1) selected.add('PARK');
-        if (Number(data.feature_ownparking) === 1) selected.add('OWN_PARKING');
-        if (Number(data.feature_visitparking) === 1) selected.add('VISITOR_PARKING');
-        if (Number(data.feature_intercomfac) === 1) selected.add('INTERCOM');
-        if (Number(data.feature_clubhosue) === 1) selected.add('CLUB_HOUSE');
-        if (Number(data.feature_swimming) === 1) selected.add('SWIMMING_POOL');
-        if (Number(data.feature_fitness) === 1) selected.add('GYM');
-        if (Number(data.feature_gatedcomm) === 1) selected.add('GATED_COMMUNITY');
-        if (Number(data.feature_security) === 1) selected.add('SECURITY');
+        const hasExplicitAmenities =
+          data.amenities !== null &&
+          data.amenities !== undefined &&
+          String(data.amenities).trim() !== '';
 
-        if (data.amenities) {
+        if (!hasExplicitAmenities) {
+          if (Number(data.feature_watersupply) === 1) selected.add('WATER_SUPPLY');
+          if (Number(data.feature_electricityconnection) === 1) selected.add('ELECTRICITY');
+          if (Number(data.featurepowerbackup) === 1) selected.add('POWER_BACKUP');
+          if (Number(data.feature_lift) === 1) selected.add('LIFT');
+          if (Number(data.feature_park) === 1) selected.add('PARK');
+          if (Number(data.feature_ownparking) === 1) selected.add('OWN_PARKING');
+          if (Number(data.feature_visitparking) === 1) selected.add('VISITOR_PARKING');
+          if (Number(data.feature_intercomfac) === 1) selected.add('INTERCOM');
+          if (Number(data.feature_clubhosue) === 1) selected.add('CLUB_HOUSE');
+          if (Number(data.feature_swimming) === 1) selected.add('SWIMMING_POOL');
+          if (Number(data.feature_fitness) === 1) selected.add('GYM');
+          if (Number(data.feature_gatedcomm) === 1) selected.add('GATED_COMMUNITY');
+          if (Number(data.feature_security) === 1) selected.add('SECURITY');
+        } else {
           let rawAmenities: string[] = [];
           if (Array.isArray(data.amenities)) {
             rawAmenities = data.amenities;
@@ -894,13 +941,16 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
       return;
     }
 
+    const isPlotSubcat = [3, 7, 8, 11].includes(subcatType);
     if (propertyType === 2) {
-      const c = parseFloat(carpetArea) || 0;
-      const s = parseFloat(superArea) || 0;
-      if (c > 0 && s > 0 && c >= s) {
-        setError('Carpet area must be strictly less than super area.');
-        setActiveSection('specs');
-        return;
+      if (!isPlotSubcat) {
+        const c = parseFloat(carpetArea) || 0;
+        const s = parseFloat(superArea) || 0;
+        if (c > 0 && s > 0 && c >= s) {
+          setError('Carpet area must be strictly less than super area.');
+          setActiveSection('specs');
+          return;
+        }
       }
       if (!transactionType) {
         setError('Transaction Type is required for Sale property.');
@@ -936,10 +986,10 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
       source_owner_mobile: ownerMobile.trim(),
       state_id: 1,
       city_id: 1,
-      sublocality_address: sublocality.trim() || unitStreet.trim() || 'Alwar',
-      location: locationText.trim() || 'Alwar Bypass',
+      sublocality_address: sublocality.trim() || unitStreet.trim() || '',
+      location: locationText.trim() || sublocality.trim() || '',
       nearby_area: nearbyArea.trim() || null,
-      pincode: pincode.trim() || '301001',
+      pincode: pincode.trim() || '0',
       street_no: unitStreet.trim() || null,
       location_lat: lat,
       location_long: long,
@@ -951,9 +1001,9 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
       property_ownership: propertyOwnership,
       possession_status: possessionStatus,
       construction_age: constructionAge,
-      super_area: superArea,
-      carpet_area: carpetArea,
-      area: area || superArea || '0',
+      super_area: isPlotSubcat ? '0' : (superArea || '0'),
+      carpet_area: isPlotSubcat ? '0' : (carpetArea || '0'),
+      area: area || (isPlotSubcat ? '0' : superArea) || '0',
       area_unit:
         areaUnit === 'Sq.Yd'
           ? 2
@@ -977,8 +1027,8 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
       width_facing_road: roadWidth,
       facing: facing,
       corner: isCorner ? 1 : 0,
-      // 12 specific column flags
-      feature_watersupply: hasAmenity('WATER_SUPPLY') || hasAmenity('WATER_STORAGE') ? 1 : 0,
+      // 13 specific column flags (exact 1:1 match with ticked amenities)
+      feature_watersupply: hasAmenity('WATER_SUPPLY') ? 1 : 0,
       feature_electricityconnection: hasAmenity('ELECTRICITY') ? 1 : 0,
       featurepowerbackup: hasAmenity('POWER_BACKUP') ? 1 : 0,
       feature_lift: hasAmenity('LIFT') ? 1 : 0,
@@ -996,6 +1046,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
       description: description.trim() || null,
       images: images.length > 0 ? JSON.stringify(images) : null,
       hide_images: hideImages ? 1 : 0,
+      placement,
     };
 
     if (propertyType === 3) {
@@ -1752,31 +1803,35 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Super Area (Sq.Ft)</label>
-                  <input
-                    type="number"
-                    value={superArea}
-                    onChange={(e) => setSuperArea(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white"
-                  />
-                </div>
+                {!([3, 7, 8, 11].includes(subcatType) || lookingType === 3) && (
+                  <>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Super Area (Sq.Ft)</label>
+                      <input
+                        type="number"
+                        value={superArea}
+                        onChange={(e) => setSuperArea(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white"
+                      />
+                    </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Carpet Area (Sq.Ft)
-                  </label>
-                  <input
-                    type="number"
-                    value={carpetArea}
-                    onChange={(e) => setCarpetArea(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white"
-                  />
-                </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                        Carpet Area (Sq.Ft)
+                      </label>
+                      <input
+                        type="number"
+                        value={carpetArea}
+                        onChange={(e) => setCarpetArea(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white"
+                      />
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Area Ratio Gauge */}
-              {areaRatio !== null && (
+              {!([3, 7, 8, 11].includes(subcatType) || lookingType === 3) && areaRatio !== null && (
                 <div className="flex items-center justify-between p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Carpet Efficiency:</span>
@@ -2002,7 +2057,8 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               >
                 <option value="Total Price">Total Expected Lump-Sum</option>
                 <option value="Sq.Ft">Per Square Foot</option>
-                <option value="Ares">Per Ares</option>
+                <option value="Sq.Yd">Per Gaj (Sq.Yd.)</option>
+                <option value="Ares">Per Sq.Meter</option>
                 <option value="Bigha">Per Bigha</option>
               </select>
             </div>
@@ -2313,6 +2369,26 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               />
               <div className="w-11 h-6 bg-slate-300 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#CE0000]"></div>
             </label>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+            <div>
+              <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                Listing Placement Priority
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                Controls display order on website: Always Top &rarr; Top &rarr; Normal (then newest).
+              </p>
+            </div>
+            <select
+              value={placement}
+              onChange={(e) => setPlacement(e.target.value as 'NORMAL' | 'TOP' | 'ALWAYSTOP')}
+              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500"
+            >
+              <option value="NORMAL">Normal</option>
+              <option value="TOP">Top</option>
+              <option value="ALWAYSTOP">Always Top</option>
+            </select>
           </div>
 
           <div>

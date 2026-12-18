@@ -17,8 +17,10 @@ interface AIDocumentAdvisorProps {
   onClose?: () => void;
 }
 
-const SUPPORT_CALL = (process.env.NEXT_PUBLIC_CONTACT_PHONE || '+919829012345').replace(/\s+/g, '');
-const SUPPORT_WA = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '919829012345').replace(/\D/g, '');
+import { PROPIRA_PHONE_E164, PROPIRA_WHATSAPP_DIGITS } from '@/lib/contactConfig';
+
+const SUPPORT_CALL = PROPIRA_PHONE_E164;
+const SUPPORT_WA = PROPIRA_WHATSAPP_DIGITS;
 
 export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
   const [messages, setMessages] = useState<DocsMessage[]>([

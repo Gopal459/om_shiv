@@ -10,6 +10,9 @@ interface PropertiesListingViewProps {
   lookingSubcatType?: number;
   featured?: boolean;
   pgAudience?: string;
+  pgGender?: number;
+  pgRoomType?: number;
+  pgFoodOption?: number;
   sort?: 'featured' | 'newest' | 'price_asc' | 'price_desc';
   search?: string;
   activeType?: string;
@@ -28,6 +31,9 @@ export async function PropertiesListingView({
   lookingSubcatType,
   featured,
   pgAudience,
+  pgGender,
+  pgRoomType,
+  pgFoodOption,
   sort,
   search,
   title = 'Properties in',
@@ -39,6 +45,9 @@ export async function PropertiesListingView({
     looking_subcat_type: lookingSubcatType,
     featured,
     pg_audience: pgAudience,
+    pg_gender: pgGender,
+    pg_room_type: pgRoomType,
+    pg_food_option: pgFoodOption,
     sort,
     search,
     limit: 12,
@@ -59,6 +68,9 @@ export async function PropertiesListingView({
           initialSubcatType={lookingSubcatType}
           initialFeatured={featured}
           initialPgAudience={pgAudience}
+          initialPgGender={pgGender}
+          initialPgRoomType={pgRoomType}
+          initialPgFoodOption={pgFoodOption}
           initialSort={sort}
           initialSearch={search || ''}
           heading={heading}

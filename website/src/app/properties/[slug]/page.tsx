@@ -23,6 +23,7 @@ import {
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { InquiryForm } from '@/components/InquiryForm';
+import { buildWhatsAppUrl } from '@/lib/contactConfig';
 import { PropertyCard } from '@/components/PropertyCard';
 import { PropertyImageSlider } from '@/components/PropertyImageSlider';
 import { PropertyPhotoActions } from '@/components/PropertyPhotoActions';
@@ -161,6 +162,63 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
       : `${prop.location || 'Alwar'}, Rajasthan, India`;
   const mapEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&z=14&output=embed`;
 
+  const CANONICAL_AMENITY_LABELS: Record<string, string> = {
+    water_supply: '24x7 Water Supply',
+    'water supply': '24x7 Water Supply',
+    '24x7 water supply': '24x7 Water Supply',
+    water_storage: 'Water Storage',
+    'water storage': 'Water Storage',
+    power_backup: 'Power Backup',
+    'power backup': 'Power Backup',
+    '100% power backup': 'Power Backup',
+    lift: 'Lift / Elevator',
+    'lift / elevator': 'Lift / Elevator',
+    'elevator / lift': 'Lift / Elevator',
+    elevator: 'Lift / Elevator',
+    park: 'Park / Garden',
+    'park / garden': 'Park / Garden',
+    'park / green zone': 'Park / Garden',
+    own_parking: 'Reserved Parking',
+    'own parking': 'Reserved Parking',
+    'reserved parking': 'Reserved Parking',
+    'covered car parking': 'Reserved Parking',
+    visitor_parking: 'Visitor Parking',
+    'visitor parking': 'Visitor Parking',
+    intercom: 'Intercom Facility',
+    'intercom facility': 'Intercom Facility',
+    club_house: 'Club House',
+    'club house': 'Club House',
+    'club house / hall': 'Club House',
+    swimming_pool: 'Swimming Pool',
+    'swimming pool': 'Swimming Pool',
+    gym: 'Gym / Fitness Center',
+    'gym / fitness center': 'Gym / Fitness Center',
+    'fitness gym center': 'Gym / Fitness Center',
+    gated_community: 'Gated Community',
+    'gated community': 'Gated Community',
+    'gated township': 'Gated Community',
+    security: '24x7 Security',
+    '24x7 security': '24x7 Security',
+    '24x7 security & cctv': '24x7 Security',
+    electricity: 'Electricity Connection',
+    'electricity connection': 'Electricity Connection',
+    'electricity con.': 'Electricity Connection',
+  };
+
+  const normalizeAmenityLabel = (rawLabel: string): string => {
+    const cleaned = rawLabel.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!cleaned) return '';
+    const key = cleaned.toLowerCase();
+    if (CANONICAL_AMENITY_LABELS[key]) return CANONICAL_AMENITY_LABELS[key];
+    // Title-case raw uppercase codes cleanly
+    if (cleaned === cleaned.toUpperCase()) {
+      return cleaned
+        .toLowerCase()
+        .replace(/\b\w/g, (ch) => ch.toUpperCase());
+    }
+    return cleaned;
+  };
+
   const parseAmenities = (raw?: string | null): string[] => {
     if (!raw) return [];
     const trimmed = raw.trim();
@@ -168,13 +226,13 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
       try {
         const parsed = JSON.parse(trimmed);
         if (Array.isArray(parsed)) {
-          return parsed.map((s) => String(s).replace(/_/g, ' ').trim()).filter(Boolean);
+          return parsed.map((s) => normalizeAmenityLabel(String(s))).filter(Boolean);
         }
       } catch {}
     }
     return trimmed
       .split(',')
-      .map((s) => s.replace(/_/g, ' ').trim())
+      .map((s) => normalizeAmenityLabel(s))
       .filter(Boolean);
   };
 
@@ -194,12 +252,21 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
     { label: 'Electricity Connection', enabled: Number(prop.feature_electricityconnection) === 1 },
   ];
 
-  const amenitiesList = Array.from(
-    new Set([
-      ...parseAmenities(prop.amenities),
-      ...featureFlags.filter((f) => f.enabled).map((f) => f.label),
-    ])
-  );
+  const parsedExplicitAmenities = parseAmenities(prop.amenities);
+  const rawAmenitiesMerged =
+    parsedExplicitAmenities.length > 0
+      ? parsedExplicitAmenities
+      : featureFlags.filter((f) => f.enabled).map((f) => f.label);
+
+  const seenAmenityKeys = new Set<string>();
+  const amenitiesList: string[] = [];
+  for (const label of rawAmenitiesMerged) {
+    const k = label.toLowerCase();
+    if (!seenAmenityKeys.has(k)) {
+      seenAmenityKeys.add(k);
+      amenitiesList.push(label);
+    }
+  }
 
   const nearbyList: string[] = [
     Number(prop.nearby_atm) === 1 ? 'ATM / Bank' : '',
@@ -210,8 +277,11 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
     Number(prop.nearby_departmental) === 1 ? 'Departmental Store' : '',
   ].filter(Boolean);
 
-  const isPlotOrLand = [3, 7, 8, 11].includes(prop.looking_subcat_type);
-  const isAgriLand = prop.looking_subcat_type === 8;
+  const isPlotOrLand =
+    [3, 7, 8, 11].includes(prop.looking_subcat_type) ||
+    prop.looking_type === 3 ||
+    /\b(plot|land|bigha|kheti|acre)\b/i.test(prop.subcat_label || '');
+  const isAgriLand = prop.looking_subcat_type === 8 || prop.looking_type === 3;
   const pricePerBigha =
     prop.price_per_bigha && prop.price_per_bigha > 0
       ? prop.price_per_bigha
@@ -219,48 +289,51 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
         ? Math.round(prop.price_per_sqft * 27225)
         : null;
 
+  const isPG = prop.property_type === 3;
   const specRows: { label: string; value: string }[] = [
     {
       label: 'Property Category',
-      value: [
-        prop.looking_type_label || LOOKING_TYPE_LABELS[prop.looking_type] || '',
-        prop.subcat_label || '',
-      ]
-        .filter(Boolean)
-        .join(' • '),
+      value: isPG
+        ? 'PG / Co-Living'
+        : [
+            prop.looking_type_label || LOOKING_TYPE_LABELS[prop.looking_type] || '',
+            prop.subcat_label || '',
+          ]
+            .filter(Boolean)
+            .join(' • '),
     },
     {
       label: 'Listing Type',
       value: prop.property_type === 1 ? 'For Rent' : prop.property_type === 3 ? 'PG / Co-Living' : 'For Sale',
     },
-    ...(prop.property_type === 2 && !isAgriLand && prop.transaction_type && TRANSACTION_LABELS[prop.transaction_type]
+    ...(prop.property_type === 2 && !isPlotOrLand && prop.transaction_type && TRANSACTION_LABELS[prop.transaction_type]
       ? [{ label: 'Transaction Type', value: TRANSACTION_LABELS[prop.transaction_type] }]
       : []),
-    ...(prop.possession_status && POSSESSION_LABELS[prop.possession_status]
+    ...(!isPG && prop.possession_status && POSSESSION_LABELS[prop.possession_status]
       ? [{ label: 'Possession Status', value: POSSESSION_LABELS[prop.possession_status] }]
       : []),
-    ...(prop.property_ownership && OWNERSHIP_LABELS[prop.property_ownership]
+    ...(!isPG && prop.property_ownership && OWNERSHIP_LABELS[prop.property_ownership]
       ? [{ label: 'Ownership', value: OWNERSHIP_LABELS[prop.property_ownership] }]
       : []),
     ...(!isPlotOrLand && prop.furnished_type && prop.furnished_type !== '0'
       ? [{ label: 'Furnishing', value: prop.furnished_type }]
       : []),
-    ...(prop.facing && FACING_LABELS[prop.facing]
+    ...(!isPG && prop.facing && FACING_LABELS[prop.facing]
       ? [{ label: 'Facing', value: FACING_LABELS[prop.facing] }]
       : []),
-    ...(prop.width_facing_road && prop.width_facing_road !== '0'
+    ...(!isPG && prop.width_facing_road && prop.width_facing_road !== '0'
       ? [{ label: 'Road Width', value: `${prop.width_facing_road} Ft.` }]
       : []),
-    ...(prop.super_area && prop.super_area !== '0'
-      ? [{ label: 'Super Area', value: `${prop.super_area} ${prop.area_unit_label}` }]
+    ...(!isPlotOrLand && !isPG && prop.super_area && prop.super_area !== '0'
+      ? [{ label: 'Super Area', value: `${prop.super_area} Sq.Ft.` }]
       : []),
-    ...(prop.carpet_area && prop.carpet_area !== '0'
-      ? [{ label: 'Carpet Area', value: `${prop.carpet_area} ${prop.area_unit_label}` }]
+    ...(!isPlotOrLand && !isPG && prop.carpet_area && prop.carpet_area !== '0'
+      ? [{ label: 'Carpet Area', value: `${prop.carpet_area} Sq.Ft.` }]
       : []),
-    ...(prop.constructed_area && prop.constructed_area !== '0'
-      ? [{ label: 'Constructed Area', value: `${prop.constructed_area} ${prop.area_unit_label}` }]
+    ...(!isPlotOrLand && !isPG && prop.constructed_area && prop.constructed_area !== '0'
+      ? [{ label: 'Constructed Area', value: `${prop.constructed_area} Sq.Ft.` }]
       : []),
-    ...(prop.priceper_unitvalue && prop.priceper_unitvalue > 0
+    ...(!isPG && prop.priceper_unitvalue && prop.priceper_unitvalue > 0
       ? [{ label: 'Rate per Unit', value: `${formatInrPrice(prop.priceper_unitvalue)} / ${prop.area_unit_label}` }]
       : []),
     ...(prop.price_negociable === 1
@@ -268,30 +341,30 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
       : prop.price_negociable === 2
         ? [{ label: 'Price Negotiable', value: 'Fixed Price' }]
         : []),
-    ...(!isPlotOrLand && prop.noof_floors && prop.noof_floors > 0
+    ...(!isPlotOrLand && !isPG && prop.noof_floors && prop.noof_floors > 0
       ? [{ label: 'Total Floors', value: String(prop.noof_floors) }]
       : []),
-    ...(!isPlotOrLand && prop.property_which_floors && prop.property_which_floors !== '0'
+    ...(!isPlotOrLand && !isPG && prop.property_which_floors && prop.property_which_floors !== '0'
       ? [{ label: 'Property Floor', value: prop.property_which_floors }]
       : []),
-    ...(!isPlotOrLand && prop.balcony && prop.balcony > 0
+    ...(!isPlotOrLand && !isPG && prop.balcony && prop.balcony > 0
       ? [{ label: 'Balconies', value: String(prop.balcony) }]
       : []),
-    ...(!isPlotOrLand && prop.construction_age && prop.construction_age !== '0'
+    ...(!isPlotOrLand && !isPG && prop.construction_age && prop.construction_age !== '0'
       ? [{ label: 'Age of Construction', value: prop.construction_age }]
       : []),
     ...(prop.garage_parking && prop.garage_parking !== '0'
       ? [{ label: 'Parking', value: prop.garage_parking }]
       : []),
-    ...(prop.corner === 1 ? [{ label: 'Corner Property', value: 'Yes' }] : []),
-    ...(prop.boundary === 1 ? [{ label: 'Boundary Wall', value: 'Yes' }] : []),
-    ...(prop.clu === 1 ? [{ label: 'CLU Approved', value: 'Yes' }] : []),
-    ...(prop.room && prop.room > 0 ? [{ label: 'Rooms', value: String(prop.room) }] : []),
-    ...(prop.kitchen && prop.kitchen > 0 ? [{ label: 'Kitchens', value: String(prop.kitchen) }] : []),
-    ...(prop.office && prop.office > 0 ? [{ label: 'Office Cabins', value: String(prop.office) }] : []),
-    ...(prop.toilet && prop.toilet > 0 ? [{ label: 'Washrooms', value: String(prop.toilet) }] : []),
-    ...(prop.shade ? [{ label: 'Industrial Shed', value: prop.shade }] : []),
-    ...(prop.machinery_plant ? [{ label: 'Machinery / Plant', value: prop.machinery_plant }] : []),
+    ...(!isPG && prop.corner === 1 ? [{ label: 'Corner Property', value: 'Yes' }] : []),
+    ...(!isPG && prop.boundary === 1 ? [{ label: 'Boundary Wall', value: 'Yes' }] : []),
+    ...(!isPG && prop.clu === 1 ? [{ label: 'CLU Approved', value: 'Yes' }] : []),
+    ...(!isPlotOrLand && !isPG && prop.room && prop.room > 0 ? [{ label: 'Rooms', value: String(prop.room) }] : []),
+    ...(!isPlotOrLand && !isPG && prop.kitchen && prop.kitchen > 0 ? [{ label: 'Kitchens', value: String(prop.kitchen) }] : []),
+    ...(!isPlotOrLand && !isPG && prop.office && prop.office > 0 ? [{ label: 'Office Cabins', value: String(prop.office) }] : []),
+    ...(!isPlotOrLand && !isPG && prop.toilet && prop.toilet > 0 ? [{ label: 'Washrooms', value: String(prop.toilet) }] : []),
+    ...(!isPG && prop.shade ? [{ label: 'Industrial Shed', value: prop.shade }] : []),
+    ...(!isPG && prop.machinery_plant ? [{ label: 'Machinery / Plant', value: prop.machinery_plant }] : []),
     ...((prop.property_type === 1 || prop.property_type === 3) && prop.rentalallow_forid && prop.rentalallow_forid !== '0'
       ? [{ label: 'Preferred Tenants', value: prop.rentalallow_forid }]
       : []),
@@ -370,7 +443,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                     }
                     alt={prop.title}
                     hideImages={Boolean(prop.hide_images)}
-                    requestPhotosHref="#inquiry-form"
+                    requestPhotosHref="#inquiry-form?request=photos"
                     variant="detail"
                     fallbackSrc="/images/prop-villa-scheme3.svg"
                   />
@@ -433,7 +506,6 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                             documentSubmit={prop.document_submit}
                             documentApproveDate={prop.document_approve_date}
                             modifiedDate={prop.modified_date}
-                            verificationDescription={prop.verification_description}
                           />
                         </div>
                       )}
@@ -518,20 +590,28 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                         <div className="text-xs font-bold text-slate-900 truncate">
                           {isAgriLand && pricePerBigha
                             ? `₹${pricePerBigha.toLocaleString('en-IN')}/Bigha`
-                            : prop.price_per_sqft && prop.price_per_sqft > 0
-                              ? `₹${prop.price_per_sqft.toLocaleString('en-IN')}/sq.ft.`
-                              : (prop.facing && FACING_LABELS[prop.facing]) ||
-                                (prop.possession_status && POSSESSION_LABELS[prop.possession_status]) ||
-                                'Available'}
+                            : (isPlotOrLand || (prop.area_unit_label || '').toLowerCase().includes('gaj')) &&
+                                prop.price_per_gaj &&
+                                prop.price_per_gaj > 0
+                              ? `₹${prop.price_per_gaj.toLocaleString('en-IN')}/Gaj`
+                              : prop.price_per_sqft && prop.price_per_sqft > 0
+                                ? `₹${prop.price_per_sqft.toLocaleString('en-IN')}/sq.ft.`
+                                : (prop.facing && FACING_LABELS[prop.facing]) ||
+                                  (prop.possession_status && POSSESSION_LABELS[prop.possession_status]) ||
+                                  'Available'}
                         </div>
                         <div className="text-xs text-slate-600 truncate">
                           {isAgriLand && pricePerBigha
                             ? 'Rate / Bigha'
-                            : prop.price_per_sqft && prop.price_per_sqft > 0
-                              ? 'Rate / Sq.Ft.'
-                              : prop.facing && FACING_LABELS[prop.facing]
-                                ? 'Facing'
-                                : 'Status'}
+                            : (isPlotOrLand || (prop.area_unit_label || '').toLowerCase().includes('gaj')) &&
+                                prop.price_per_gaj &&
+                                prop.price_per_gaj > 0
+                              ? 'Rate / Gaj'
+                              : prop.price_per_sqft && prop.price_per_sqft > 0
+                                ? 'Rate / Sq.Ft.'
+                                : prop.facing && FACING_LABELS[prop.facing]
+                                  ? 'Facing'
+                                  : 'Status'}
                         </div>
                       </div>
                     </div>
@@ -546,7 +626,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-extrabold text-slate-900">
-                            {ownerRoleLabel}
+                            {isPlotOrLand && prop.source_type === 1 ? 'Propira Property Advisor' : ownerRoleLabel}
                           </span>
                           {prop.verified_status === 1 && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200">
@@ -564,22 +644,24 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                     </div>
                     <div className="flex items-center flex-wrap gap-2 shrink-0">
                       <a
-                        href="#inquiry-form"
+                        href="#inquiry-form?request=contact"
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold shadow-sm transition-colors"
                       >
                         <Phone className="w-3.5 h-3.5" />
-                        Contact {ownerRoleLabel.split(' ')[0]}
+                        Contact {isPlotOrLand && prop.source_type === 1 ? 'Advisor' : ownerRoleLabel.split(' ')[0]}
                       </a>
+                      {!isPlotOrLand && (
+                        <a
+                          href="#inquiry-form?request=brochure"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-xs transition-colors"
+                        >
+                          Request Floor Plan / Brochure
+                        </a>
+                      )}
                       <a
-                        href="#inquiry-form"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-xs transition-colors"
-                      >
-                        Request Floor Plan / Brochure
-                      </a>
-                      <a
-                        href={`https://wa.me/${(process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '919829012345').replace(/\D/g, '')}?text=${encodeURIComponent(
+                        href={buildWhatsAppUrl(
                           `Hi, I am interested in ${prop.project_name || prop.title} (${prop.propertyid_no}) on Propira.`
-                        )}`}
+                        )}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#128C4A] hover:bg-[#0E703B] text-white text-xs font-extrabold shadow-sm transition-colors"
@@ -589,6 +671,43 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                       </a>
                     </div>
                   </div>
+
+                  {/* 3.5 Rental Terms Summary (WEB-008: always show deposit/maintenance/available-from on rent pages) */}
+                  {prop.property_type === 1 && (
+                    <div className="mt-5 p-4 rounded-2xl bg-[#F7F7F8] border border-slate-200/80">
+                      <h2 className="text-sm font-extrabold text-slate-900 mb-3">
+                        Rental Terms &amp; Availability
+                      </h2>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                        <div className="bg-white rounded-xl p-3 border border-slate-200/70">
+                          <div className="text-slate-600 font-medium">Security Deposit</div>
+                          <div className="mt-0.5 font-bold text-slate-900">
+                            {prop.security_deposit || 'On Request'}
+                          </div>
+                        </div>
+                        <div className="bg-white rounded-xl p-3 border border-slate-200/70">
+                          <div className="text-slate-600 font-medium">Maintenance</div>
+                          <div className="mt-0.5 font-bold text-slate-900">
+                            {prop.maintenance_per_month || 'Included / On Request'}
+                          </div>
+                        </div>
+                        <div className="bg-white rounded-xl p-3 border border-slate-200/70">
+                          <div className="text-slate-600 font-medium">Available From</div>
+                          <div className="mt-0.5 font-bold text-slate-900">
+                            {prop.available_from || 'Immediate'}
+                          </div>
+                        </div>
+                        <div className="bg-white rounded-xl p-3 border border-slate-200/70">
+                          <div className="text-slate-600 font-medium">Preferred Tenants</div>
+                          <div className="mt-0.5 font-bold text-slate-900">
+                            {prop.rentalallow_forid && prop.rentalallow_forid !== '0'
+                              ? prop.rentalallow_forid
+                              : 'Family / Bachelors'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {/* 4. About */}
                   <div className="mt-6">

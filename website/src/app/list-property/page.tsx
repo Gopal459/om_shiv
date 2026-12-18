@@ -5,7 +5,7 @@ import { Footer } from '@/components/Footer';
 import { PostPropertyWizard } from '@/components/PostPropertyWizard';
 
 export const metadata: Metadata = {
-  title: 'List Your Property on Propira.com',
+  title: 'List Your Property Free in Alwar',
   description:
     'Sell or rent your flat, villa, plot, shop, warehouse, or PG in Alwar fast. Reach thousands of verified buyers and tenants.',
   alternates: { canonical: '/list-property' },

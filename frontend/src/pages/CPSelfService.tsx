@@ -97,14 +97,17 @@ export const CPSelfService: React.FC = () => {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
-          name: clientName,
-          phone: clientPhone,
-          requirement_note: clientNote || undefined,
+          full_name: clientName,
+          mobile: clientPhone,
+          requirement: clientNote || undefined,
+          consent_flag: true,
         }),
       });
       const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(body?.detail || `Failed to register client (HTTP ${res.status})`);
+      if (!res.ok || body?.already_registered || body?.registered === false) {
+        throw new Error(
+          body?.message || body?.detail || `Failed to register client (HTTP ${res.status})`
+        );
       }
       setSuccess(`Client registered (${body.lead_id || 'OK'})!`);
       setClientName('');

@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import asc, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.rbac import get_current_employee
 from app.db.session import get_db
 from app.models.testimonials import TblTestimonial
 from app.services.media_service import optimize_and_store_property_image
@@ -30,13 +31,22 @@ class TestimonialStatusPatch(BaseModel):
     is_active: int = Field(..., ge=0, le=1)
 
 
+def _clean_brand(text: Optional[str]) -> str:
+    if not text:
+        return ""
+    import re
+    cleaned = re.sub(r"alwarmap\.com", "Propira.com", text, flags=re.IGNORECASE)
+    cleaned = re.sub(r"alwarmap", "Propira", cleaned, flags=re.IGNORECASE)
+    return cleaned
+
+
 def _serialize(t: TblTestimonial) -> Dict[str, Any]:
     return {
         "id": t.id,
         "name": t.name,
-        "role": t.role,
+        "role": _clean_brand(t.role),
         "location": t.location,
-        "quote": t.quote,
+        "quote": _clean_brand(t.quote),
         "rating": t.rating,
         "avatar_url": t.avatar_url or "",
         "avatarUrl": t.avatar_url or "",
@@ -59,7 +69,7 @@ async def list_public_testimonials(db: AsyncSession = Depends(get_db)) -> Dict[s
     return {"total": len(rows), "items": [_serialize(r) for r in rows]}
 
 
-@router.get("/admin/testimonials", status_code=status.HTTP_200_OK)
+@router.get("/admin/testimonials", status_code=status.HTTP_200_OK, dependencies=[Depends(get_current_employee)])
 async def list_admin_testimonials(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
     """Returns all testimonials for Admin CRM management."""
     stmt = select(TblTestimonial).order_by(asc(TblTestimonial.sort_order), desc(TblTestimonial.id))
@@ -67,7 +77,7 @@ async def list_admin_testimonials(db: AsyncSession = Depends(get_db)) -> Dict[st
     return {"total": len(rows), "items": [_serialize(r) for r in rows]}
 
 
-@router.post("/admin/testimonials", status_code=status.HTTP_201_CREATED)
+@router.post("/admin/testimonials", status_code=status.HTTP_201_CREATED, dependencies=[Depends(get_current_employee)])
 async def create_testimonial(
     payload: TestimonialUpsertRequest, db: AsyncSession = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -87,7 +97,7 @@ async def create_testimonial(
     return _serialize(row)
 
 
-@router.put("/admin/testimonials/{testimonial_id}", status_code=status.HTTP_200_OK)
+@router.put("/admin/testimonials/{testimonial_id}", status_code=status.HTTP_200_OK, dependencies=[Depends(get_current_employee)])
 async def update_testimonial(
     testimonial_id: int, payload: TestimonialUpsertRequest, db: AsyncSession = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -111,7 +121,7 @@ async def update_testimonial(
     return _serialize(row)
 
 
-@router.patch("/admin/testimonials/{testimonial_id}/status", status_code=status.HTTP_200_OK)
+@router.patch("/admin/testimonials/{testimonial_id}/status", status_code=status.HTTP_200_OK, dependencies=[Depends(get_current_employee)])
 async def toggle_testimonial_status(
     testimonial_id: int, payload: TestimonialStatusPatch, db: AsyncSession = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -126,7 +136,7 @@ async def toggle_testimonial_status(
     return {"id": row.id, "is_active": row.is_active}
 
 
-@router.delete("/admin/testimonials/{testimonial_id}", status_code=status.HTTP_200_OK)
+@router.delete("/admin/testimonials/{testimonial_id}", status_code=status.HTTP_200_OK, dependencies=[Depends(get_current_employee)])
 async def delete_testimonial(testimonial_id: int, db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
     row = (
         await db.execute(select(TblTestimonial).where(TblTestimonial.id == testimonial_id))

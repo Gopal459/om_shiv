@@ -230,10 +230,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       path: '/blogs',
       label: 'Blog',
       icon: Radio,
-      subItems: [
-        { label: 'All Articles', path: '/blogs' },
-        { label: 'Market Insights', path: '/blogs?cat=reports' },
-      ],
     },
     {
       id: 'USERS',

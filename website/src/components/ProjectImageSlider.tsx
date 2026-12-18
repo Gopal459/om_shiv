@@ -77,17 +77,21 @@ export const ProjectImageSlider: React.FC<{
             </span>
 
             {safeImages.length > 1 && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/60 backdrop-blur-xs">
+              <div className="flex items-center px-1.5 rounded-full bg-slate-900/60 backdrop-blur-xs">
                 {safeImages.map((_, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => setCurrentIdx(idx)}
                     aria-label={`Go to slide ${idx + 1}`}
-                    className={`h-2 rounded-full transition-all cursor-pointer ${
-                      idx === currentIdx ? 'w-5 bg-[#D7191F]' : 'w-2 bg-white/60 hover:bg-white'
-                    }`}
-                  />
+                    className="min-w-[32px] min-h-[32px] flex items-center justify-center cursor-pointer"
+                  >
+                    <span
+                      className={`block h-2 rounded-full transition-all ${
+                        idx === currentIdx ? 'w-5 bg-[#D7191F]' : 'w-2 bg-white/60 hover:bg-white'
+                      }`}
+                    />
+                  </button>
                 ))}
               </div>
             )}

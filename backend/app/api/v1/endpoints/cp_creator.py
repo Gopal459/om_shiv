@@ -337,12 +337,23 @@ async def cp_register_client(
         consent_flag=True,
     )
     if res.get("status") == "duplicate":
-        return {
-            "registered": False,
-            "already_registered": True,
-            "already_registered_date": res.get("already_registered_date"),
-            "message": f"Already registered on {res.get('already_registered_date')}",
-        }
+        from fastapi.responses import JSONResponse
+        msg = (
+            f"Already registered on {res.get('already_registered_date') or 'an earlier date'} "
+            f"(Lead {res.get('lead_id')}). First-recorded owner is locked."
+        )
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "registered": False,
+                "is_duplicate": True,
+                "already_registered": True,
+                "existing_lead_id": res.get("lead_id"),
+                "already_registered_date": res.get("already_registered_date"),
+                "detail": msg,
+                "message": msg,
+            },
+        )
 
     validity_days = await _get_setting_int(db, "partner_lead_protection_days", 90)
     lead = (await db.execute(select(Lead).where(Lead.lead_id == res["lead_id"]))).scalar_one()

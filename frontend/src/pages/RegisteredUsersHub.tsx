@@ -57,13 +57,19 @@ interface UserActivityData {
   }[];
 }
 
+const SELLER_ROLES = new Set(['OWNER', 'AGENT', 'BUILDER']);
+const isSellerUser = (u: RegisteredWebsiteUser) =>
+  SELLER_ROLES.has((u.user_role || '').toUpperCase()) || u.property_count > 0;
+
 const ROLE_OPTIONS = [
   { id: '', label: 'All Roles' },
-  { id: 'BUYER', label: 'Buyers' },
-  { id: 'TENANT', label: 'Tenants' },
-  { id: 'OWNER', label: 'Owners' },
-  { id: 'AGENT', label: 'Agents' },
-  { id: 'BUILDER', label: 'Builders' },
+  { id: 'SELLER_GROUP', label: 'Sellers' },
+  { id: 'BUYER_GROUP', label: 'Buyers' },
+  { id: 'BUYER', label: 'Buyer' },
+  { id: 'TENANT', label: 'Tenant' },
+  { id: 'OWNER', label: 'Owner' },
+  { id: 'AGENT', label: 'Agent' },
+  { id: 'BUILDER', label: 'Builder' },
 ];
 
 export const RegisteredUsersHub: React.FC = () => {
@@ -103,14 +109,22 @@ export const RegisteredUsersHub: React.FC = () => {
     setError(null);
     try {
       const qs = new URLSearchParams();
-      if (roleFilter) qs.set('role', roleFilter);
+      if (roleFilter && roleFilter !== 'SELLER_GROUP' && roleFilter !== 'BUYER_GROUP') {
+        qs.set('role', roleFilter);
+      }
       if (search.trim()) qs.set('search', search.trim());
       const res = await fetch(`/v1/admin/website-users?${qs.toString()}`, {
         headers: authHeaders(),
       });
       if (!res.ok) throw new Error(`Failed to load registered users (HTTP ${res.status})`);
       const data = await res.json();
-      setItems(Array.isArray(data?.items) ? data.items : []);
+      let fetched: RegisteredWebsiteUser[] = Array.isArray(data?.items) ? data.items : [];
+      if (roleFilter === 'SELLER_GROUP') {
+        fetched = fetched.filter(isSellerUser);
+      } else if (roleFilter === 'BUYER_GROUP') {
+        fetched = fetched.filter((u) => !isSellerUser(u));
+      }
+      setItems(fetched);
       setTotal(Number(data?.total || 0));
       setRoleCounts(data?.role_counts || {});
     } catch (err: any) {
@@ -348,6 +362,15 @@ export const RegisteredUsersHub: React.FC = () => {
                     <td className="py-3 px-4">
                       <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-extrabold">
                         {u.user_role}
+                      </span>
+                      <span
+                        className={`ml-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          isSellerUser(u)
+                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        }`}
+                      >
+                        {isSellerUser(u) ? 'Seller' : 'Buyer'}
                       </span>
                     </td>
                     <td className="py-3 px-4">

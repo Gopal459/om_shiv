@@ -107,6 +107,8 @@ async def get_super_admin_governance_summary(db: AsyncSession) -> Dict[str, Any]
             await db.execute(
                 select(func.count(Lead.id)).where(
                     Lead.deleted_at.is_(None),
+                    Lead.is_duplicate.is_(False),
+                    Lead.locked.is_(True),
                     (Lead.assigned_to.is_not(None)) | (Lead.partner_id.is_not(None)),
                 )
             )

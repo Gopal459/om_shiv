@@ -6,7 +6,7 @@ import { PageHeroBanner } from '@/components/PageHeroBanner';
 import { ReportProblemForm } from '@/components/ReportProblemForm';
 
 export const metadata: Metadata = {
-  title: 'Report A Problem — Propira.com',
+  title: 'Report A Problem',
   description:
     'Report any listing inaccuracy, sold property, pricing mismatch, or website issue to Propira.com.',
   alternates: { canonical: '/report-problem' },

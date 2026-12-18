@@ -112,8 +112,8 @@ export const Navbar: React.FC = () => {
           {/* Right Actions */}
           <div className="hidden md:flex items-center gap-3">
             <Link
-              href={user ? '/dashboard/shortlisted' : '/properties'}
-              aria-label="Saved properties"
+              href="/dashboard/shortlisted"
+              aria-label="Saved Properties"
               className="relative p-2 rounded-full text-slate-600 hover:text-[#D7191F] hover:bg-slate-50 transition-colors"
               title="Saved Properties"
             >
@@ -271,7 +271,7 @@ export const Navbar: React.FC = () => {
                   );
                 })}
                 <Link
-                  href={user ? '/dashboard/shortlisted' : '/properties'}
+                  href="/dashboard/shortlisted"
                   onClick={() => setMobileOpen(false)}
                   className="flex items-center justify-between px-3 py-2 rounded-lg text-sm font-semibold text-slate-800 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
                 >

@@ -6,7 +6,8 @@ import { HomeInteractiveFeed } from '@/components/HomeInteractiveFeed';
 import { TrustStrip } from '@/components/TrustStrip';
 import { FacilitiesSection } from '@/components/FacilitiesSection';
 import { CtaBanner } from '@/components/CtaBanner';
-import { fetchPublicProjects, fetchPublicProperties } from '@/lib/api';
+import { HomeBlogsSection } from '@/components/HomeBlogsSection';
+import { fetchPublicBlogs, fetchPublicProjects, fetchPublicProperties } from '@/lib/api';
 import { DUMMY_FEATURED_PROPERTIES, DUMMY_LATEST_PROPERTIES } from '@/data/dummyData';
 
 export const dynamic = 'force-dynamic';
@@ -19,12 +20,13 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const [projects, buyFeaturedRaw, buyLatestRaw, rentLatestRaw, pgLatestRaw] = await Promise.all([
+  const [projects, buyFeaturedRaw, buyLatestRaw, rentLatestRaw, pgLatestRaw, latestBlogs] = await Promise.all([
     fetchPublicProjects(),
-    fetchPublicProperties({ property_type: 2, featured: true, sort: 'newest', limit: 8 }),
+    fetchPublicProperties({ featured: true, sort: 'newest', limit: 8 }),
     fetchPublicProperties({ property_type: 2, sort: 'newest', limit: 16 }),
     fetchPublicProperties({ property_type: 1, sort: 'newest', limit: 10 }),
     fetchPublicProperties({ property_type: 3, sort: 'newest', limit: 10 }),
+    fetchPublicBlogs(3),
   ]);
 
   const buyFeatured =
@@ -80,6 +82,9 @@ export default async function HomePage() {
 
         {/* 7. Facilities for Property */}
         <FacilitiesSection />
+
+        {/* 8. Latest Blogs & Insights */}
+        <HomeBlogsSection blogs={latestBlogs} />
       </main>
       <Footer />
     </>

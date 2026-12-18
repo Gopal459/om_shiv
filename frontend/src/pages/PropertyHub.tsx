@@ -37,11 +37,11 @@ interface StaffMember {
 
 interface ConfirmActionState {
   property: PropertyItem;
-  actionType: 'LIVE' | 'OFFLINE' | 'DELETE' | 'RESTORE';
+  actionType: 'LIVE' | 'OFFLINE' | 'SOLD' | 'DELETE' | 'RESTORE';
   title: string;
   description: string;
   confirmLabel: string;
-  payload: Record<string, number>;
+  payload: Record<string, number | string>;
   successMsg: string;
 }
 
@@ -67,6 +67,8 @@ interface PropertyItem {
   delete_request_sent: number;
   sold_request_sent: number;
   created_date?: string;
+  expiarydate?: string | null;
+  placement?: 'ALWAYSTOP' | 'TOP' | 'NORMAL' | string;
   images?: string;
   hide_images?: number;
 }
@@ -533,7 +535,41 @@ export const PropertyHub: React.FC = () => {
                                 Sold
                               </span>
                             )}
+                            {prop.sold_status === 2 && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 border border-rose-500/20">
+                                Expired
+                              </span>
+                            )}
+                            {(canApproveProperty || canVerifyProperty || canPostProperty) ? (
+                              <select
+                                value={(prop.placement || 'NORMAL').toUpperCase()}
+                                onChange={(e) => {
+                                  const nextPlacement = e.target.value;
+                                  handleQuickStatusChange(
+                                    prop.property_id,
+                                    { placement: nextPlacement },
+                                    `Placement set to ${nextPlacement === 'ALWAYSTOP' ? 'Always Top' : nextPlacement === 'TOP' ? 'Top' : 'Normal'} for ${prop.propertyid_no}.`
+                                  );
+                                }}
+                                title="Listing Placement Priority (Always Top > Top > Normal)"
+                                className="px-1.5 py-0.5 rounded text-[10px] font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                              >
+                                <option value="NORMAL">Normal</option>
+                                <option value="TOP">Top</option>
+                                <option value="ALWAYSTOP">Always Top</option>
+                              </select>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-700 border border-amber-500/20">
+                                {prop.placement === 'ALWAYSTOP' ? 'Always Top' : prop.placement === 'TOP' ? 'Top' : 'Normal'}
+                              </span>
+                            )}
                           </div>
+                          {prop.expiarydate && (
+                            <div className="text-[10px] text-slate-400 flex items-center gap-1">
+                              <Clock className="w-3 h-3 text-slate-400" />
+                              Valid till {new Date(prop.expiarydate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                            </div>
+                          )}
                           <div className="text-[11px] text-slate-400 flex items-center gap-1">
                             <UserCheck className="w-3 h-3 text-slate-400" />
                             {prop.assigned_user_id > 0
@@ -635,6 +671,28 @@ export const PropertyHub: React.FC = () => {
                               <X className="w-3.5 h-3.5" />
                             </button>
                           ))}
+
+                          {/* Mark as Sold */}
+                          {(canApproveProperty || canVerifyProperty) && prop.sold_status !== 1 && prop.recyclebin_status !== 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmAction({
+                                  property: prop,
+                                  actionType: 'SOLD',
+                                  title: 'Mark Property as Sold?',
+                                  description: `Mark ${prop.propertyid_no} (${prop.title}) as Sold? It will immediately go offline from the portal and move to Sold Properties.`,
+                                  confirmLabel: 'Yes, Mark as Sold',
+                                  payload: { sold_status: 1, is_active: 0 },
+                                  successMsg: `Property ${prop.propertyid_no} marked as Sold and taken offline.`,
+                                })
+                              }
+                              className="p-1.5 rounded-lg bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-600 dark:text-purple-400 hover:bg-purple-100"
+                              title="Mark as Sold"
+                            >
+                              <Tag className="w-3.5 h-3.5" />
+                            </button>
+                          )}
 
                           {/* Toggle Hide Images on Website */}
                           {canApproveProperty && (

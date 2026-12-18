@@ -13,6 +13,7 @@ from app.core.rbac import (
     get_current_employee,
     get_optional_employee,
     has_permission,
+    is_sales_assigned_phone_role,
     mask_phone,
     require_permission,
 )
@@ -274,6 +275,8 @@ async def get_properties_hub(
         can_view_owner_phone=can_view_unmasked_owner_phone(actor),
         scoped_cp_id=scoped_cp_id,
         scoped_emp_int_id=scoped_emp_int_id,
+        viewer_emp_int_id=actor.id,
+        unmask_assigned_owner_phone=is_sales_assigned_phone_role(actor),
     )
 
 
@@ -284,8 +287,10 @@ async def post_tbl_property(
     actor: Employee = Depends(require_permission("properties", "post_listing")),
 ) -> Dict[str, Any]:
     """Creates a validated property in tbl_property and optional tbl_payingguest."""
+    if not payload.assigned_user_id and is_sales_assigned_phone_role(actor):
+        payload = payload.model_copy(update={"assigned_user_id": actor.id})
     prop = await create_tbl_property(payload, db=db)
-    show_phone = can_view_unmasked_owner_phone(actor)
+    show_phone = can_view_unmasked_owner_phone(actor, assigned_user_id=prop.assigned_user_id)
     return {
         "property_id": prop.property_id,
         "propertyid_no": prop.propertyid_no,
@@ -313,6 +318,8 @@ async def get_tbl_property(
         id,
         db=db,
         can_view_owner_phone=can_view_unmasked_owner_phone(actor),
+        viewer_emp_int_id=actor.id,
+        unmask_assigned_owner_phone=is_sales_assigned_phone_role(actor),
     )
     if not prop:
         raise HTTPException(
@@ -382,6 +389,17 @@ async def patch_tbl_property_status(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Permission denied: requires properties.verify, properties.approve_reject, or properties.recycle_bin",
+        )
+    actor_role_code = (actor.role.code if actor and actor.role else "").strip().upper()
+    if payload.is_active == 0 and actor_role_code not in {"SUPER_ADMIN", "ADMIN", "MD", "SALES_MANAGER"} and not has_permission(actor, "properties", "recycle_bin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: unpublishing a property requires manager or admin privileges",
+        )
+    if payload.recyclebin_status == 1 and not has_permission(actor, "properties", "recycle_bin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: moving a property to recycle bin requires properties.recycle_bin",
         )
     prop = await update_tbl_property_status(id, payload, db=db)
     if not prop:
@@ -466,7 +484,7 @@ async def get_property(
         "city": prop.city,
         "locality": prop.locality,
         "expected_price": float(prop.expected_price),
-        "owner_name": prop.owner_name,
+        "owner_name": prop.owner_name if actor else None,
         "owner_mobile": prop.owner_mobile if show_phone else mask_phone(prop.owner_mobile),
         "owner_mobile_masked": not show_phone,
         "verified_status": prop.verified_status,

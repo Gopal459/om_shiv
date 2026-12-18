@@ -75,7 +75,7 @@ export const LegalDocumentLayout: React.FC<LegalDocumentLayoutProps> = ({
               {highlight && <span className="text-[#D7191F]">{highlight}</span>}
             </h1>
 
-            <p className="mt-3 text-sm sm:text-base text-slate-200 max-w-3xl leading-relaxed">
+            <p className="mt-3 text-sm sm:text-base text-slate-200 max-w-[65ch] leading-relaxed">
               {subtitle}
             </p>
 
@@ -164,7 +164,7 @@ export const LegalDocumentLayout: React.FC<LegalDocumentLayoutProps> = ({
             </aside>
 
             {/* Main Content */}
-            <article className="lg:col-span-8 xl:col-span-9 bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-10 shadow-sm space-y-8 text-sm text-slate-700 leading-relaxed">
+            <article className="lg:col-span-8 xl:col-span-9 bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-10 shadow-sm space-y-8 text-sm text-slate-700 leading-relaxed readable-measure">
               {children}
             </article>
           </div>

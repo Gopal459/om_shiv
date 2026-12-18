@@ -145,7 +145,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
         <div className="max-w-2xl">
           {/* Single-line H1 26px/700 */}
           <h1 className="text-[26px] leading-tight font-bold text-slate-900 tracking-tight">
-            Find property in <span className="text-[#D7191F]">Alwar</span>
+            Find property in Alwar
           </h1>
 
           {/* Search Widget */}
@@ -168,7 +168,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                     key={t.key}
                     type="button"
                     onClick={() => setActiveTab(t.key)}
-                    className={`shrink-0 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    className={`shrink-0 inline-flex items-center min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                       isActive
                         ? 'bg-[#D7191F] text-white shadow-sm'
                         : 'bg-[#F7F7F8] text-slate-700 hover:bg-slate-200/70'
@@ -181,7 +181,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
               <button
                 type="button"
                 onClick={() => triggerNavigation('/list-property')}
-                className="shrink-0 px-3 py-1 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-all cursor-pointer"
+                className="shrink-0 inline-flex items-center min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-all cursor-pointer"
               >
                 Sell
               </button>
@@ -203,19 +203,19 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                     }}
                     placeholder={
                       isListening
-                        ? 'Listening... speak now'
-                        : 'Locality or 2 BHK'
+                        ? 'Listening...'
+                        : 'Alwar, Scheme 2 or 2 BHK'
                     }
-                    className="w-full text-base text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                    className="w-full text-sm sm:text-base text-slate-900 placeholder:text-slate-500 focus:outline-none"
                   />
                   {query && (
                     <button
                       type="button"
                       aria-label="Clear search"
                       onClick={() => setQuery('')}
-                      className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
+                      className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-4 h-4" />
                     </button>
                   )}
                   <button
@@ -224,7 +224,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                     disabled={isSearching}
                     title={isListening ? 'Stop voice search' : 'Search by voice'}
                     aria-label={isListening ? 'Stop voice search' : 'Search by voice'}
-                    className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer ${
+                    className={`shrink-0 w-9 h-9 rounded-lg flex items-center justify-center transition cursor-pointer ${
                       isListening
                         ? 'bg-[#D7191F] text-white animate-pulse ring-2 ring-[#D7191F]/25'
                         : 'text-slate-500 hover:bg-slate-100 hover:text-[#D7191F]'

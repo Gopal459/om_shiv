@@ -364,67 +364,72 @@ export const ZillowSplitMap: React.FC<ZillowSplitMapProps> = ({
       });
 
       const addZoneLayers = () => {
+        if (!map.isStyleLoaded()) return;
         if (map.getSource('zone-boundaries')) return;
-        map.addSource('zone-boundaries', {
-          type: 'geojson',
-          data: buildZonesGeoJson(),
-        });
-        map.addLayer({
-          id: 'zone-fill',
-          type: 'fill',
-          source: 'zone-boundaries',
-          paint: {
-            'fill-color': [
-              'case',
-              ['==', ['get', 'selected'], 1],
-              '#00ff66',
-              '#f59e0b',
-            ],
-            'fill-opacity': [
-              'case',
-              ['==', ['get', 'selected'], 1],
-              0.35,
-              0.05,
-            ],
-          },
-        });
-        map.addLayer({
-          id: 'zone-line',
-          type: 'line',
-          source: 'zone-boundaries',
-          paint: {
-            'line-color': [
-              'case',
-              ['==', ['get', 'selected'], 1],
-              '#00ff66',
-              '#eab308',
-            ],
-            'line-width': [
-              'case',
-              ['==', ['get', 'selected'], 1],
-              3.5,
-              1,
-            ],
-            'line-opacity': [
-              'case',
-              ['==', ['get', 'selected'], 1],
-              1,
-              0.4,
-            ],
-          },
-        });
+        try {
+          map.addSource('zone-boundaries', {
+            type: 'geojson',
+            data: buildZonesGeoJson(),
+          });
+          map.addLayer({
+            id: 'zone-fill',
+            type: 'fill',
+            source: 'zone-boundaries',
+            paint: {
+              'fill-color': [
+                'case',
+                ['==', ['get', 'selected'], 1],
+                '#00ff66',
+                '#f59e0b',
+              ],
+              'fill-opacity': [
+                'case',
+                ['==', ['get', 'selected'], 1],
+                0.35,
+                0.05,
+              ],
+            },
+          });
+          map.addLayer({
+            id: 'zone-line',
+            type: 'line',
+            source: 'zone-boundaries',
+            paint: {
+              'line-color': [
+                'case',
+                ['==', ['get', 'selected'], 1],
+                '#00ff66',
+                '#eab308',
+              ],
+              'line-width': [
+                'case',
+                ['==', ['get', 'selected'], 1],
+                3.5,
+                1,
+              ],
+              'line-opacity': [
+                'case',
+                ['==', ['get', 'selected'], 1],
+                1,
+                0.4,
+              ],
+            },
+          });
 
-        map.on('mouseenter', 'zone-fill', () => {
-          map.getCanvas().style.cursor = 'pointer';
-        });
-        map.on('mouseleave', 'zone-fill', () => {
-          map.getCanvas().style.cursor = '';
-        });
+          map.on('mouseenter', 'zone-fill', () => {
+            map.getCanvas().style.cursor = 'pointer';
+          });
+          map.on('mouseleave', 'zone-fill', () => {
+            map.getCanvas().style.cursor = '';
+          });
+        } catch {
+          // Style may still be transitioning during rapid route switches; retry on next load/styledata event
+        }
       };
 
       map.on('click', async (e) => {
         if (Date.now() - lastPinClickRef.current < 250) return;
-        if (map.getLayer('zone-fill')) {
+        if (map.isStyleLoaded() && map.getLayer('zone-fill')) {
           const zoneHits = map.queryRenderedFeatures(e.point, { layers: ['zone-fill'] });
           if (zoneHits.length > 0) {
             const query = zoneHits[0]?.properties?.query as string | undefined;
@@ -477,19 +482,25 @@ export const ZillowSplitMap: React.FC<ZillowSplitMapProps> = ({
         }
       });
 
-      map.on('load', () => {
-        if (!cancelled) {
+      const markReadyIfStyled = () => {
+        if (cancelled) return;
+        if (map.isStyleLoaded()) {
           addZoneLayers();
           map.resize();
           setMapReady(true);
         }
-      });
+      };
+
+      map.on('load', markReadyIfStyled);
+      map.on('styledata', markReadyIfStyled);
 
       resizeTimer = window.setTimeout(() => {
         if (!cancelled) {
-          if (map.isStyleLoaded()) addZoneLayers();
           map.resize();
-          setMapReady(true);
+          if (map.isStyleLoaded()) {
+            addZoneLayers();
+            setMapReady(true);
+          }
         }
       }, 280);
 
@@ -535,36 +546,58 @@ export const ZillowSplitMap: React.FC<ZillowSplitMapProps> = ({
       setCustomZone(null);
     }
 
-    // Ensure zone-boundaries source/layers exist even if style loaded late
-    if (!map.getSource('zone-boundaries')) {
-      map.addSource('zone-boundaries', {
-        type: 'geojson',
-        data: buildZonesGeoJson(),
-      });
-      map.addLayer({
-        id: 'zone-fill',
-        type: 'fill',
-        source: 'zone-boundaries',
-        paint: {
-          'fill-color': ['case', ['==', ['get', 'selected'], 1], '#00ff66', '#f59e0b'],
-          'fill-opacity': ['case', ['==', ['get', 'selected'], 1], 0.32, 0.05],
-        },
-      });
-      map.addLayer({
-        id: 'zone-line',
-        type: 'line',
-        source: 'zone-boundaries',
-        paint: {
-          'line-color': ['case', ['==', ['get', 'selected'], 1], '#00ff66', '#eab308'],
-          'line-width': ['case', ['==', ['get', 'selected'], 1], 3, 1],
-          'line-opacity': ['case', ['==', ['get', 'selected'], 1], 1, 0.4],
-        },
-      });
-    }
+    const syncZoneOverlay = (): boolean => {
+      if (!map.isStyleLoaded()) return false;
+      try {
+        // Ensure zone-boundaries source/layers exist even if style loaded late
+        if (!map.getSource('zone-boundaries')) {
+          map.addSource('zone-boundaries', {
+            type: 'geojson',
+            data: buildZonesGeoJson(),
+          });
+          map.addLayer({
+            id: 'zone-fill',
+            type: 'fill',
+            source: 'zone-boundaries',
+            paint: {
+              'fill-color': ['case', ['==', ['get', 'selected'], 1], '#00ff66', '#f59e0b'],
+              'fill-opacity': ['case', ['==', ['get', 'selected'], 1], 0.32, 0.05],
+            },
+          });
+          map.addLayer({
+            id: 'zone-line',
+            type: 'line',
+            source: 'zone-boundaries',
+            paint: {
+              'line-color': ['case', ['==', ['get', 'selected'], 1], '#00ff66', '#eab308'],
+              'line-width': ['case', ['==', ['get', 'selected'], 1], 3, 1],
+              'line-opacity': ['case', ['==', ['get', 'selected'], 1], 1, 0.4],
+            },
+          });
+        }
 
-    const src = map.getSource('zone-boundaries') as MapLibreGL.GeoJSONSource | undefined;
-    if (src) {
-      src.setData(buildZonesGeoJson(activeZone?.id, activeZone ? null : customZone));
+        const src = map.getSource('zone-boundaries') as MapLibreGL.GeoJSONSource | undefined;
+        if (src) {
+          src.setData(buildZonesGeoJson(activeZone?.id, activeZone ? null : customZone));
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    let pendingStyleSync = false;
+    const onStyleReady = () => {
+      if (syncZoneOverlay() && pendingStyleSync) {
+        pendingStyleSync = false;
+        map.off('load', onStyleReady);
+        map.off('styledata', onStyleReady);
+      }
+    };
+    if (!syncZoneOverlay()) {
+      pendingStyleSync = true;
+      map.on('load', onStyleReady);
+      map.on('styledata', onStyleReady);
     }
 
     const targetPoly = activeZone?.polygon || (selectedArea ? customZone?.polygon : undefined);
@@ -585,6 +618,13 @@ export const ZillowSplitMap: React.FC<ZillowSplitMapProps> = ({
         duration: 550,
       });
     }
+
+    return () => {
+      if (pendingStyleSync) {
+        map.off('load', onStyleReady);
+        map.off('styledata', onStyleReady);
+      }
+    };
   }, [activeZone, customZone, selectedArea, mapReady, is3D]);
 
   // Project active zone polygon to SVG screen coordinates on every map move/zoom/pitch

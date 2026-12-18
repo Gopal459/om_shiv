@@ -16,6 +16,8 @@ export const ProjectEnquiryForm: React.FC<{
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
+  const [requestNote, setRequestNote] = useState('');
+  const [prefillTag, setPrefillTag] = useState<string | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -40,6 +42,27 @@ export const ProjectEnquiryForm: React.FC<{
       setEmail(user.email);
     }
   }, [user, name, mobile, email]);
+
+  useEffect(() => {
+    const syncFromHash = () => {
+      if (typeof window === 'undefined') return;
+      const hash = window.location.hash || '';
+      const qIdx = hash.indexOf('?');
+      if (qIdx === -1) return;
+      const req = new URLSearchParams(hash.slice(qIdx + 1)).get('request')?.toLowerCase();
+      if (req === 'brochure' || req === 'floorplan') {
+        setRequestNote(`Please share the full developer PDF brochure & floor plan for ${projectName}.`);
+        setPrefillTag('Brochure / Floor Plan Request');
+        setTimeout(() => {
+          document.getElementById('contact-seller')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          nameInputRef.current?.focus();
+        }, 60);
+      }
+    };
+    syncFromHash();
+    window.addEventListener('hashchange', syncFromHash);
+    return () => window.removeEventListener('hashchange', syncFromHash);
+  }, [projectName]);
 
   const contactLabel = builderMobile
     ? `+91 ${builderMobile}`
@@ -128,6 +151,13 @@ export const ProjectEnquiryForm: React.FC<{
 
         <p className="text-xs font-bold text-slate-700">Please share your contact</p>
 
+        {prefillTag && !successMsg && (
+          <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-[#D7191F] space-y-0.5">
+            <div className="font-bold">Prefilled: {prefillTag}</div>
+            {requestNote && <div className="text-[11px] text-slate-700">{requestNote}</div>}
+          </div>
+        )}
+
         {successMsg && (
           <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-start gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
@@ -147,7 +177,7 @@ export const ProjectEnquiryForm: React.FC<{
               }}
               placeholder="Enter Your Name *"
               aria-invalid={Boolean(nameError)}
-              className={`w-full px-3.5 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 ${
+              className={`w-full px-3.5 py-2.5 text-base border rounded-xl focus:outline-none focus:ring-2 ${
                 nameError
                   ? 'border-[#D7191F] bg-red-50/40 focus:ring-[#D7191F]/30'
                   : 'border-slate-200 focus:ring-[#D7191F]/20 focus:border-[#D7191F]'
