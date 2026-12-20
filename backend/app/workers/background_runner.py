@@ -5,7 +5,10 @@ import asyncio
 import logging
 import os
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
+
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
 
 from app.core.config import settings
 from app.db.session import AsyncSessionLocal
@@ -54,6 +57,7 @@ async def _scheduler_loop() -> None:
     last_calls = 0.0
     last_expiries = 0.0
     last_purge = 0.0
+    last_guide_crawl_date: Optional[str] = None
 
     while True:
         now = time.monotonic()
@@ -100,6 +104,29 @@ async def _scheduler_loop() -> None:
                         await run_pii_retention_purge(db, retention_days=90)
             except Exception as exc:
                 logger.warning("[ai_background_scheduler] pii purge error: %s", exc)
+
+        # Propira Guide Collector Agent #16: Auto-runs every night at 01:00 AM IST + generates Morning Summary
+        now_ist = datetime.now(IST_TZ)
+        today_ist_str = now_ist.strftime("%Y-%m-%d")
+        if now_ist.hour == 1 and last_guide_crawl_date != today_ist_str:
+            last_guide_crawl_date = today_ist_str
+            try:
+                from app.services.ai.agents.propira_guide_crawler import (
+                    PropiraGuideCrawlerAgent,
+                    generate_morning_digest,
+                )
+
+                async with AsyncSessionLocal() as db:
+                    async with db.begin():
+                        agent = PropiraGuideCrawlerAgent(db=db)
+                        crawl_res = await agent.run_monitor_cycle(force=False, run_type="SCHEDULED")
+                        await generate_morning_digest(db)
+                        logger.info(
+                            "[ai_background_scheduler] 1 AM IST Propira Guide crawl completed: %s",
+                            crawl_res,
+                        )
+            except Exception as exc:
+                logger.warning("[ai_background_scheduler] 1 AM IST guide crawl error: %s", exc)
 
         await asyncio.sleep(60)
 

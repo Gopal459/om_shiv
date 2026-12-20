@@ -117,20 +117,49 @@ def _cosine_similarity(a: Sequence[float], b: Sequence[float]) -> float:
 async def search_document_chunks(
     db: AsyncSession, query: str, top_k: int = 5
 ) -> List[Dict[str, Any]]:
-    """Semantic cosine-similarity search across indexed vector chunks."""
+    """Hybrid semantic + keyword search strictly across ACTIVE (चालू) indexed vector chunks."""
     q_vecs, _ = await embed_texts([query])
     if not q_vecs:
         return []
     q_vec = q_vecs[0]
 
     stmt = (
-        select(AIDocumentChunk, AIDocument.title, AIDocument.category, AIDocument.filename)
+        select(
+            AIDocumentChunk,
+            AIDocument.title,
+            AIDocument.category,
+            AIDocument.filename,
+            AIDocument.department,
+            AIDocument.subject,
+            AIDocument.issue_date,
+            AIDocument.effective_date,
+            AIDocument.source_url,
+            AIDocument.rule_status,
+        )
         .join(AIDocument, AIDocument.id == AIDocumentChunk.document_id)
+        .where(AIDocument.rule_status == "ACTIVE")
     )
     rows = (await db.execute(stmt)).all()
 
+    query_tokens = [
+        tok
+        for tok in re.findall(r"[a-z0-9\u0900-\u097F\-]+", (query or "").lower())
+        if len(tok) >= 2
+    ]
+
     scored: List[Tuple[float, Dict[str, Any]]] = []
-    for chunk, title, category, filename in rows:
+    for (
+        chunk,
+        title,
+        category,
+        filename,
+        department,
+        subject,
+        issue_date,
+        effective_date,
+        source_url,
+        rule_status,
+    ) in rows:
         t_low = (title or "").strip().lower()
         f_low = (filename or "").strip().lower()
         if (
@@ -140,18 +169,34 @@ async def search_document_chunks(
             or f_low in ("test.txt", "test.pdf", "test.md")
         ):
             continue
-        score = _cosine_similarity(q_vec, chunk.embedding or [])
+
+        vec_score = _cosine_similarity(q_vec, chunk.embedding or [])
+        haystack = f"{title or ''} {department or ''} {subject or ''} {chunk.content or ''}".lower()
+        kw_hits = sum(1 for tok in query_tokens if tok in haystack)
+        kw_ratio = (kw_hits / len(query_tokens)) if query_tokens else 0.0
+        combined_score = (0.65 * vec_score) + (0.35 * kw_ratio)
+
+        # Require minimal relevance so unrelated queries don't hallucinate
+        if combined_score < 0.08 and kw_hits == 0:
+            continue
+
         scored.append(
             (
-                score,
+                combined_score,
                 {
                     "chunk_id": chunk.id,
                     "document_id": chunk.document_id,
                     "document_title": title,
                     "filename": filename,
                     "category": category,
+                    "department": department or category,
+                    "subject": subject or title,
+                    "issue_date": issue_date.isoformat() if issue_date else None,
+                    "effective_date": effective_date.isoformat() if effective_date else None,
+                    "source_url": source_url,
+                    "rule_status": rule_status or "ACTIVE",
                     "chunk_index": chunk.chunk_index,
-                    "score": round(score, 4),
+                    "score": round(combined_score, 4),
                     "content": chunk.content,
                 },
             )

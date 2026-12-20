@@ -32,6 +32,7 @@ from app.api.v1.endpoints import (
     ai_webhooks,
     ai_cron,
     ai_admin,
+    guide_admin,
     franchise,
     callbacks,
     problems,
@@ -137,6 +138,7 @@ app.include_router(blogs.router, prefix="/v1/blogs", tags=["blogs"])
 app.include_router(ai_webhooks.router, prefix="/v1/ai/webhooks", tags=["ai-webhooks"])
 app.include_router(ai_cron.router)  # prefix="/v1/ai/cron" defined in the router itself
 app.include_router(ai_admin.router, dependencies=_crm_auth)  # prefix="/v1/ai" defined in the router itself
+app.include_router(guide_admin.router, dependencies=_crm_auth)  # prefix="/v1/admin/guide"
 app.include_router(franchise.router, dependencies=_crm_auth)  # prefix="/v1/franchise" defined in the router itself
 app.include_router(callbacks.router)  # prefix="/v1/callbacks" defined in the router itself
 app.include_router(problems.router)  # prefix="/v1/problems" defined in the router itself

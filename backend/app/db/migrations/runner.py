@@ -48,6 +48,8 @@ MIGRATION_STEPS = [
     "app.db.migrations.0044_property_placement_and_expiry",
     "app.db.migrations.0045_clean_slugs_and_whatsapp_live_test",
     "app.db.migrations.0046_owner_settings_branding_and_roles",
+    "app.db.migrations.0047_website_user_avatar_url",
+    "app.db.migrations.0048_propira_guide_agent_schema",
 ]
 
 

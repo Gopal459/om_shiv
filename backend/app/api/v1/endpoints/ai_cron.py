@@ -241,3 +241,32 @@ async def quarterly_cp_exit_cron(db: AsyncSession = Depends(get_db)):
 async def monthly_statements_cron(db: AsyncSession = Depends(get_db)):
     result = await run_monthly_partner_statements_cycle(db)
     return {"status": "ok", "detail": result}
+
+
+@router.post(
+    "/guide-source-monitor",
+    summary="Run Propira Guide Collector Agent #16 across due government portals",
+    response_model=None,
+    dependencies=[Depends(verify_cron_secret)],
+)
+async def guide_source_monitor_cron(db: AsyncSession = Depends(get_db)):
+    from app.services.ai.agents.propira_guide_crawler import PropiraGuideCrawlerAgent
+
+    async with db.begin():
+        agent = PropiraGuideCrawlerAgent(db=db)
+        result = await agent.run_monitor_cycle(force=False, run_type="SCHEDULED")
+    return {"status": "ok", "detail": result}
+
+
+@router.post(
+    "/guide-morning-digest",
+    summary="Generate the daily morning Propira Property Guide summary",
+    response_model=None,
+    dependencies=[Depends(verify_cron_secret)],
+)
+async def guide_morning_digest_cron(db: AsyncSession = Depends(get_db)):
+    from app.services.ai.agents.propira_guide_crawler import generate_morning_digest
+
+    async with db.begin():
+        result = await generate_morning_digest(db)
+    return {"status": "ok", "detail": result}

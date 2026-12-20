@@ -164,6 +164,23 @@ export const FacilitiesSection: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const closeModal = () => {
+    if (closeTimerRef.current) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setSelected(null);
+    setStatusMsg(null);
+    setErrorMsg(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   const scrollByAmount = (dir: -1 | 1) => {
     const el = scrollRef.current;
@@ -194,11 +211,13 @@ export const FacilitiesSection: React.FC = () => {
         },
       });
       setStatusMsg(`Request booked for ${selected.label}! Our verified Alwar partner will call you shortly.`);
-      setName('');
-      setMobile('');
       setLocality('');
       setTermsAccepted(false);
       setMarketingConsent(false);
+      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = window.setTimeout(() => {
+        closeModal();
+      }, 2200);
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to submit request.');
     } finally {
@@ -289,7 +308,7 @@ export const FacilitiesSection: React.FC = () => {
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setSelected(null);
+            if (e.target === e.currentTarget) closeModal();
           }}
         >
           <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden animate-fade-up">
@@ -298,12 +317,30 @@ export const FacilitiesSection: React.FC = () => {
               <button
                 type="button"
                 aria-label="Close modal"
-                onClick={() => setSelected(null)}
+                onClick={closeModal}
                 className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+            {statusMsg ? (
+              <div className="p-6 text-center space-y-4">
+                <div className="w-14 h-14 mx-auto rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+                  <CheckCircle2 className="w-7 h-7 text-emerald-600" />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="text-base font-extrabold text-slate-900">Request Submitted!</h4>
+                  <p className="text-xs text-slate-600 leading-relaxed">{statusMsg}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  className="w-full py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-sm font-bold transition-colors cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
             <form onSubmit={handleBookFacility} className="p-6 space-y-4">
               <p className="text-xs text-slate-600">
                 Need a verified <strong>{selected.label}</strong> in Alwar? Share your details for a
@@ -346,12 +383,6 @@ export const FacilitiesSection: React.FC = () => {
                   {errorMsg}
                 </div>
               )}
-              {statusMsg && (
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-                  <span>{statusMsg}</span>
-                </div>
-              )}
               <ConsentCheckboxes
                 termsAccepted={termsAccepted}
                 onTermsChange={setTermsAccepted}
@@ -367,6 +398,7 @@ export const FacilitiesSection: React.FC = () => {
                 {submitting ? 'Submitting...' : `Request ${selected.label}`}
               </button>
             </form>
+            )}
           </div>
         </div>
       )}

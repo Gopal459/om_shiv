@@ -282,8 +282,23 @@ export interface AIDocsSource {
   document_title: string;
   filename: string;
   category: string;
+  department?: string | null;
+  subject?: string | null;
+  issue_date?: string | null;
+  effective_date?: string | null;
+  source_url?: string | null;
+  rule_status?: string;
   score: number;
   snippet: string;
+}
+
+export interface GuidePortalLink {
+  code: string;
+  name: string;
+  department: string;
+  url: string;
+  mode: 'LIVE_LINK_C' | 'MANUAL_D' | string;
+  description: string;
 }
 
 export interface AIDocsChatResponse {
@@ -291,6 +306,10 @@ export interface AIDocsChatResponse {
   query: string;
   answer: string;
   sources: AIDocsSource[];
+  official_live_links?: GuidePortalLink[];
+  manual_team_links?: GuidePortalLink[];
+  verified_match?: boolean;
+  unanswered_query_id?: number | null;
   suggestions: string[];
   cache_hit: boolean;
   latency_ms: number;
@@ -311,6 +330,24 @@ export async function askDocumentAI(payload: {
     return await res.json();
   } catch {
     return null;
+  }
+}
+
+export async function escalateGuideQueryToTeam(payload: {
+  query: string;
+  unanswered_query_id?: number | null;
+  user_name?: string;
+  user_phone?: string;
+}): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/v1/public/guide-escalate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 

@@ -31,6 +31,7 @@ import FacilitiesManager from './pages/FacilitiesManager';
 import WebsitePagesManager from './pages/WebsitePagesManager';
 import SiteVisitsPage from './pages/SiteVisitsPage';
 import DocumentsManager from './pages/DocumentsManager';
+import PropiraGuideManager from './pages/PropiraGuideManager';
 import RegisteredUsersHub from './pages/RegisteredUsersHub';
 import CPSelfService from './pages/CPSelfService';
 import { ThemeProvider } from './context/ThemeContext';
@@ -232,6 +233,7 @@ const AppContent: React.FC = () => {
         <Route path="/documents" element={<DocumentsManager />} />
         <Route path="/ai-agents" element={<AIAgentHub />} />
         <Route path="/ai-approvals" element={<AIApprovalsQueue />} />
+        <Route path="/ai-guide" element={<PropiraGuideManager />} />
         <Route path="/site-visits" element={<SiteVisitsPage />} />
 
         {/* 11 Enterprise Module Hub Routes */}

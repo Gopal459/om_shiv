@@ -22,6 +22,51 @@ from app.services.ai.vector_store import search_document_chunks
 logger = logging.getLogger(__name__)
 
 
+_PROPERTY_DOMAIN_KEYWORDS = re.compile(
+    r"\b("
+    r"property|properties|real\s*estate|realty|buy|buying|sell|selling|rent|renting|lease|pg|hostel|"
+    r"flat|flats|apartment|villa|villas|house|home|plot|plots|land|zameen|jamin|makan|ghar|dukan|shop|office|warehouse|factory|farmhouse|agricultural|"
+    r"bhk|sq\.?\s*ft|sqft|gaj|bigha|acre|hectare|carpet\s*area|built[\s-]*up|super\s*built|far|fsi|setback|byelaw|bye[\s-]*law|"
+    r"rera|90[\s-]*a|conversion|registry|registration|stamp\s*duty|dlc|circle\s*rate|sale\s*deed|gift\s*deed|agreement|allotment|possession|"
+    r"patta|abadi|khata|apna\s*khata|jamabandi|khasra|nakal|bhu[\s-]*naksha|bhunaksha|mutation|namantaran|encumbrance|cersai|title|noc|oran|"
+    r"udh|uit|jda|rhb|riico|housing\s*board|master\s*plan|township|colony|sector|scheme|builder|developer|broker|agent|commission|brokerage|"
+    r"home\s*loan|mortgage|emi|ltv|tds|194[\s-]*ia|capital\s*gain|gst\s*on\s*flat|vastu|alwar|bhiwadi|neemrana|tapukara|tijara|khairthal|sariska|aravalli|propira|"
+    r"kharid|khareed|bech|kiray|kiraya|zamin|makaan|ploat|pata|naksha|regis"
+    r")\b|"
+    r"(प्रॉपर्टी|ज़मीन|जमीन|मकान|घर|फ्लैट|प्लॉट|दुकान|खरीद|बेच|किराया|रजिस्ट्री|स्टाम्प|डीएलसी|रेरा|पट्टा|जमाबंदी|खसरा|भू-नक्शा|नामांतरण|ओरण|कार्पेट\s*एरिया|लोन|बिल्डर)",
+    re.IGNORECASE,
+)
+
+_CLEAR_OFF_TOPIC_KEYWORDS = re.compile(
+    r"\b("
+    r"cricket|ipl|football|movie|bollywood|song|lyrics|recipe|cook|biryani|pasta|pizza|"
+    r"python|javascript|java\s+code|html\s+code|sql\s+query|coding|programming|algorithm|"
+    r"joke|poem|story|essay|horoscope|astrology|weather|stock\s*market|crypto|bitcoin|"
+    r"medicine|doctor|fever|headache|diet|gym|politics|election|prime\s*minister|president|"
+    r"quantum|mars|spaceship|alien|video\s*game|pubg|bgmi"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def _format_structured_llm_answer(llm_out: Any) -> tuple[Optional[str], List[str]]:
+    """Combine structured LLM JSON {summary, points, answer, suggestions} into clean multi-line markdown."""
+    if not isinstance(llm_out, dict):
+        return None, []
+    summary = str(llm_out.get("summary") or llm_out.get("answer") or "").strip()
+    raw_points = llm_out.get("points") or llm_out.get("bullets") or []
+    points = [re.sub(r"^[-•]\s+", "", str(p).strip()) for p in raw_points if str(p).strip()]
+    suggestions = [str(s).strip()[:60] for s in (llm_out.get("suggestions") or [])[:3] if str(s).strip()]
+    if not summary and not points:
+        return None, suggestions
+    parts: List[str] = []
+    if summary:
+        parts.append(summary)
+    if points:
+        parts.append("\n".join(f"- {p}" for p in points[:6]))
+    return "\n\n".join(parts).strip(), suggestions
+
+
 def _detect_escalation_triggers(text: str) -> tuple[bool, Optional[str]]:
     """Deterministic safety net detecting high-risk customer complaints or escalation triggers."""
     if not text:
@@ -378,37 +423,294 @@ class CustomerSupportAgent:
         detected_lang = "Hindi (Devanagari)" if has_devanagari else ("Hinglish (conversational Hindi in Roman script)" if has_hinglish else "English")
 
         raw_key = json.dumps({"q": low, "h": len(recent_history), "l": detected_lang}, sort_keys=True)
-        cache_key = f"ai:docs:v3:{hashlib.sha256(raw_key.encode('utf-8')).hexdigest()[:32]}"
+        cache_key = f"ai:docs:v11:{hashlib.sha256(raw_key.encode('utf-8')).hexdigest()[:32]}"
         cached = await cache_get_json(cache_key)
         if cached is not None:
             cached["cache_hit"] = True
             return cached
 
-        matches = await search_document_chunks(self.db, clean_query, top_k=top_k)
-        if not matches:
+        # Strict Domain Guardrail: Only property buying, selling, renting, RERA, registry & real-estate questions allowed
+        has_property_kw = bool(_PROPERTY_DOMAIN_KEYWORDS.search(clean_query))
+        has_off_topic_kw = bool(_CLEAR_OFF_TOPIC_KEYWORDS.search(clean_query))
+        is_off_topic = has_off_topic_kw and not has_property_kw
+        if not has_property_kw and not is_off_topic and len(clean_query.split()) >= 2:
+            # Ambiguous query — ask LLM quickly if it is related to real estate / property
+            try:
+                cls_out = await asyncio.wait_for(
+                    self.ai_client.chat_completion_json(
+                        system_prompt=(
+                            "Classify if the user's question is related to real estate, property buying/selling/renting, "
+                            "land, construction, architecture, home loans, RERA, registry, government land rules, or Propira. "
+                            "Respond strictly in JSON: {\"is_property_related\": true or false}."
+                        ),
+                        user_prompt=f"<user_query>{clean_query}</user_query>",
+                        fallback_data={"is_property_related": False},
+                    ),
+                    timeout=6.0,
+                )
+                if isinstance(cls_out, dict) and cls_out.get("is_property_related") is False:
+                    is_off_topic = True
+            except Exception:
+                pass
+
+        if is_off_topic:
             if has_devanagari:
-                no_match_ans = "इस सवाल की पूरी जानकारी अभी हमारे गाइड में उपलब्ध नहीं है। हमारी अलवर टीम से सीधे कॉल या व्हाट्सएप पर बात करें, वे तुरंत आपकी मदद करेंगे।"
+                guard_msg = "मैं केवल प्रॉपर्टी खरीदने, बेचने, किराए पर लेने, RERA, रजिस्ट्री, 90-A और रियल एस्टेट से जुड़े सवालों में ही मदद कर सकता हूँ। कृपया प्रॉपर्टी से जुड़ा कोई सवाल पूछें!"
             elif has_hinglish:
-                no_match_ans = "Is sawaal ki exact jankari abhi guide me nahi hai. Aap hamari Alwar team se seedha Call ya WhatsApp par baat kar sakte hain — hum turant madad karenge."
+                guard_msg = "Main sirf property kharidne, bechne, rent, RERA, registry, 90-A aur real estate se jude sawaalon mein hi madad kar sakta hoon. Kripya property se related koi sawaal poochein!"
             else:
-                no_match_ans = "I don't have the exact answer in our guide right now. You can call or WhatsApp our Alwar team directly and we'll help you right away."
+                guard_msg = "I can only assist with property buying, selling, renting, RERA, registry, land rules, and real-estate related questions. Please ask a property-related question!"
+            return {
+                "success": True,
+                "query": clean_query,
+                "answer": guard_msg,
+                "sources": [],
+                "official_live_links": [],
+                "manual_team_links": [],
+                "verified_match": False,
+                "off_topic": True,
+                "suggestions": [
+                    "Carpet area kya hai?",
+                    "RERA rules in Rajasthan",
+                    "Documents for property registry",
+                ],
+                "cache_hit": False,
+                "latency_ms": int((time.monotonic() - t0) * 1000),
+            }
+
+        # Match Type C (Official Live Links) and Type D (Manual/CAPTCHA Portals)
+        official_live_links: List[Dict[str, Any]] = []
+        manual_team_links: List[Dict[str, Any]] = []
+        try:
+            from app.models.guide_agent import GuideSource
+
+            src_rows = (
+                await self.db.execute(
+                    select(GuideSource).where(
+                        GuideSource.is_active.is_(True),
+                        GuideSource.mode.in_(["LIVE_LINK_C", "MANUAL_D"]),
+                    )
+                )
+            ).scalars().all()
+            for src in src_rows:
+                kws = [str(k).lower() for k in (src.keywords_filter or []) if k]
+                if any(kw in low for kw in kws):
+                    entry = {
+                        "code": src.code,
+                        "name": src.name,
+                        "department": src.department,
+                        "url": src.url,
+                        "mode": src.mode,
+                        "description": src.description_for_user or "",
+                    }
+                    if src.mode == "LIVE_LINK_C":
+                        official_live_links.append(entry)
+                    else:
+                        manual_team_links.append(entry)
+        except Exception as exc:
+            logger.debug("GuideSource live/manual link lookup skipped: %s", exc)
+
+        matches = await search_document_chunks(self.db, clean_query, top_k=top_k)
+
+        # Case A: No ACTIVE rule matched — handle Type C live links, Type D manual guidance, or strict No-Guess escalation
+        if not matches:
+            if official_live_links:
+                top_link = official_live_links[0]
+                portal_context = "\n".join(
+                    f"- {l['name']} ({l['department']}): {l['description']} | Official URL: {l['url']}"
+                    for l in official_live_links[:3]
+                )
+                live_system_prompt = (
+                    "You are Propira Property Guide, an expert Alwar & Rajasthan real-estate documentation guide. "
+                    f"CRITICAL LANGUAGE RULE: The user wrote in {detected_lang}. Reply in {detected_lang} ONLY. "
+                    "Provide a thorough, helpful, easy-to-understand explanation answering the user's question in detail. "
+                    "You MUST return 4 to 5 practical, informative points in the `points` array (each starting with a short **Bold Label:** followed by clear explanation of the rule, required documents, process, or how to verify on the official Rajasthan portal). "
+                    "Do NOT paste raw URLs in the text because clickable official source cards are displayed right below your answer. "
+                    "Mention that live rates/personal land records are checked directly on the official government portal (Propira does not store personal land data). "
+                    "NEVER invent fake fee numbers or specific circular dates not provided, and NEVER mention private property portals. "
+                    "Respond strictly in JSON: {\"summary\": \"1-2 sentence clear overview\", \"points\": [\"**Label:** detail 1\", \"**Label:** detail 2\", \"**Label:** detail 3\", \"**Label:** detail 4\"], \"suggestions\": [\"up to 3 short follow-up questions in the same language\"]}."
+                )
+                live_user_prompt = (
+                    f"<official_portals>\n{portal_context}\n</official_portals>\n"
+                    f"<user_query>{clean_query}</user_query>"
+                )
+                if has_devanagari:
+                    fallback_live_ans = (
+                        f"राजस्थान में इससे जुड़ी जानकारी और लाइव वेरिफिकेशन के लिए आप आधिकारिक **{top_link['name']}** ({top_link['department']}) पोर्टल का उपयोग कर सकते हैं।\n\n"
+                        f"- Propira किसी भी व्यक्ति का व्यक्तिगत ज़मीन रिकॉर्ड सेव नहीं करता।\n"
+                        f"- नीचे दिए गए आधिकारिक सरकारी लिंक पर जाकर आप ताज़ा विवरण और कैलकुलेटर सीधे चेक कर सकते हैं।"
+                    )
+                elif has_hinglish:
+                    fallback_live_ans = (
+                        f"Rajasthan mein is process aur live verification ke liye aap official **{top_link['name']}** ({top_link['department']}) portal use kar sakte hain:\n\n"
+                        f"- Propira personal land data store nahi karta — live rates aur records seedha sarkari portal par check hote hain.\n"
+                        f"- Neeche diye gaye official source link par click karke aap direct verify kar sakte hain."
+                    )
+                else:
+                    fallback_live_ans = (
+                        f"For official Rajasthan verification and live details related to your query, use **{top_link['name']}** ({top_link['department']}):\n\n"
+                        f"- Propira does not store personal land records — live rates and records are checked directly on the government portal.\n"
+                        f"- Open the official portal link shown below to check the latest details."
+                    )
+
+                link_ans = fallback_live_ans
+                live_suggestions = ["RERA rules in Rajasthan", "90-A land conversion rules", "Stamp duty & DLC rates"]
+                try:
+                    llm_out = await asyncio.wait_for(
+                        self.ai_client.chat_completion_json(
+                            system_prompt=live_system_prompt,
+                            user_prompt=live_user_prompt,
+                            fallback_data={},
+                        ),
+                        timeout=12.0,
+                    )
+                    parsed_ans, parsed_sugg = _format_structured_llm_answer(llm_out)
+                    if parsed_ans:
+                        link_ans = parsed_ans
+                        if parsed_sugg:
+                            live_suggestions = parsed_sugg
+                except Exception as exc:
+                    logger.warning("Live-link explanation LLM fallback triggered: %s", exc)
+
+                result = {
+                    "success": True,
+                    "query": clean_query,
+                    "answer": link_ans,
+                    "sources": [],
+                    "official_live_links": official_live_links,
+                    "manual_team_links": manual_team_links,
+                    "verified_match": True,
+                    "suggestions": live_suggestions,
+                    "cache_hit": False,
+                    "latency_ms": int((time.monotonic() - t0) * 1000),
+                }
+                await cache_set_json(cache_key, result, ttl_seconds=600)
+                return result
+
+            # Log unanswered / manual-check query for Deepak ji's team (Rule #5: zero guessing)
+            unanswered_id: Optional[int] = None
+            reason = "MANUAL_D_REQUIRED" if manual_team_links else "NO_VERIFIED_MATCH"
+            try:
+                from app.models.guide_agent import GuideUnansweredQuery
+
+                uq = GuideUnansweredQuery(
+                    query_text=clean_query,
+                    detected_language=detected_lang[:32],
+                    reason=reason,
+                    status="OPEN",
+                )
+                self.db.add(uq)
+                await self.db.flush()
+                unanswered_id = uq.id
+            except Exception as exc:
+                logger.debug("Could not log GuideUnansweredQuery: %s", exc)
+
+            if manual_team_links:
+                top_m = manual_team_links[0]
+                if has_devanagari:
+                    no_match_ans = (
+                        f"**{top_m['name']}** पोर्टल पर लॉगिन / OTP या CAPTCHA आवश्यक होता है। "
+                        f"आप नीचे दिए गए आधिकारिक लिंक से स्वयं जांच सकते हैं या हमारी Propira टीम को यह सवाल भेज सकते हैं।"
+                    )
+                elif has_hinglish:
+                    no_match_ans = (
+                        f"**{top_m['name']}** portal par login / OTP ya CAPTCHA hota hai, isliye bot se check nahi kiya jata. "
+                        f"Aap neeche official link use kar sakte hain ya hamari Propira team ko bhej kar verify karwa sakte hain."
+                    )
+                else:
+                    no_match_ans = (
+                        f"**{top_m['name']}** requires login, OTP, or CAPTCHA verification, so our AI does not scrape it. "
+                        f"You can open the official link below or send this request to the Propira team for assistance."
+                    )
+                return {
+                    "success": True,
+                    "query": clean_query,
+                    "answer": no_match_ans,
+                    "sources": [],
+                    "official_live_links": official_live_links,
+                    "manual_team_links": manual_team_links,
+                    "verified_match": False,
+                    "unanswered_query_id": unanswered_id,
+                    "suggestions": [],
+                    "fallback_contact": True,
+                    "cache_hit": False,
+                    "latency_ms": int((time.monotonic() - t0) * 1000),
+                }
+
+            # Valid property/real-estate question with no matched doc yet -> answer clearly via LLM real-estate knowledge!
+            general_prop_sys = (
+                "You are Propira Property Guide, an expert Indian & Rajasthan real-estate advisor for property buying, selling, renting, and documentation. "
+                f"CRITICAL LANGUAGE RULE: The user wrote in {detected_lang}. Reply in {detected_lang} ONLY. "
+                "The user asked a genuine property/real-estate question that does not have a specific uploaded government PDF yet. "
+                "Provide a clear, accurate, practical explanation with a 1-2 sentence `summary` AND 3 to 5 informative bullet points in `points` (each starting with **Bold Label:**). "
+                "Keep advice accurate for Indian / Rajasthan real estate (e.g., RERA carpet area definition, buying/selling rules, documentation, measurements). "
+                "Do NOT invent fake government circular numbers or fake dates, and NEVER mention private competitor portals (99acres, MagicBricks, Housing, OLX). "
+                "Respond strictly in JSON: {\"summary\": \"1-2 sentence overview\", \"points\": [\"**Label:** detail 1\", \"**Label:** detail 2\", \"**Label:** detail 3\"], \"suggestions\": [\"up to 3 short property follow-up questions in the same language\"]}."
+            )
+            gen_ans: Optional[str] = None
+            gen_sugg: List[str] = []
+            try:
+                gen_out = await asyncio.wait_for(
+                    self.ai_client.chat_completion_json(
+                        system_prompt=general_prop_sys,
+                        user_prompt=f"<conversation_history>{json.dumps(recent_history)}</conversation_history>\n<user_query>{clean_query}</user_query>",
+                        fallback_data={},
+                    ),
+                    timeout=14.0,
+                )
+                gen_ans, gen_sugg = _format_structured_llm_answer(gen_out)
+            except Exception as exc:
+                logger.warning("General property LLM fallback error: %s", exc)
+
+            if gen_ans:
+                result = {
+                    "success": True,
+                    "query": clean_query,
+                    "answer": gen_ans,
+                    "sources": [],
+                    "official_live_links": official_live_links,
+                    "manual_team_links": manual_team_links,
+                    "verified_match": True,
+                    "unanswered_query_id": unanswered_id,
+                    "suggestions": gen_sugg or ["RERA rules in Rajasthan", "Documents for property registry", "90-A land conversion rules"],
+                    "cache_hit": False,
+                    "latency_ms": int((time.monotonic() - t0) * 1000),
+                }
+                await cache_set_json(cache_key, result, ttl_seconds=600)
+                return result
+
+            if has_devanagari:
+                no_match_ans = "इस सवाल से जुड़ा कोई सत्यापित सरकारी नियम अभी हमारे गाइड में नहीं मिला। कृपया इसे हमारी Propira टीम को भेजें या कॉल/व्हाट्सएप करें।"
+            elif has_hinglish:
+                no_match_ans = "Is sawaal ki exact jankari abhi guide me nahi mili. Aap ise Propira team ko bhej sakte hain ya Call/WhatsApp par baat kar sakte hain."
+            else:
+                no_match_ans = "I don't have the exact details on file right now. You can send this question to our Propira team or Call/WhatsApp us."
+
             return {
                 "success": True,
                 "query": clean_query,
                 "answer": no_match_ans,
                 "sources": [],
+                "official_live_links": official_live_links,
+                "manual_team_links": manual_team_links,
+                "verified_match": False,
+                "unanswered_query_id": unanswered_id,
                 "suggestions": [],
                 "fallback_contact": True,
                 "cache_hit": False,
                 "latency_ms": int((time.monotonic() - t0) * 1000),
             }
 
-        # Deduplicate sources for clean citation pills
+        # Deduplicate sources for clean citation pills (Rule #5: Source + Department + Date + Link)
         seen_docs = set()
         sources: List[Dict[str, Any]] = []
         context_blocks: List[str] = []
         for idx, m in enumerate(matches, start=1):
-            context_blocks.append(f"[Source {idx}: {m['document_title']}]\n{m['content']}")
+            dept = m.get("department") or m.get("category") or "Propira Guide"
+            idate = m.get("issue_date") or "N/A"
+            context_blocks.append(
+                f"[Source {idx}: {m['document_title']} | Dept: {dept} | Issue Date: {idate}]\n{m['content']}"
+            )
             doc_id = m["document_id"]
             if doc_id not in seen_docs:
                 seen_docs.add(doc_id)
@@ -418,20 +720,30 @@ class CustomerSupportAgent:
                         "document_title": m["document_title"],
                         "filename": m["filename"],
                         "category": m["category"],
+                        "department": dept,
+                        "subject": m.get("subject") or m["document_title"],
+                        "issue_date": m.get("issue_date"),
+                        "effective_date": m.get("effective_date"),
+                        "source_url": m.get("source_url"),
+                        "rule_status": m.get("rule_status") or "ACTIVE",
                         "score": m["score"],
                         "snippet": m["content"][:180],
                     }
                 )
 
         rag_system_prompt = (
-            "You are Propira's helpful Alwar property & RERA assistant. "
+            "You are Propira's verified Alwar & Rajasthan Property Guide assistant. "
             f"CRITICAL LANGUAGE RULE: The user wrote in {detected_lang}. You MUST reply in {detected_lang} ONLY. "
-            "Keep your reply short (2 to 4 natural, friendly sentences — never robotic or overly formal). "
-            "Understand what the user actually needs (buying, renting, RERA check, documents) and answer using <document_context>. "
-            "If the context does not answer their question, briefly say so and offer to connect them with Propira's Alwar team via Call or WhatsApp. "
-            "NEVER direct users to other real estate websites, third-party property portals, or local classifieds — "
-            "always point them to Propira.com or our Alwar advisory team. "
-            "Respond strictly in JSON: {\"answer\": \"string\", \"suggestions\": [\"up to 3 short follow-up questions in the same language\"]}."
+            "Domain note: In Rajasthan, '90-A land conversion' refers to converting agricultural land for non-agricultural purposes "
+            "(Rajasthan Urban Areas — Use of Agricultural Land for Non-Agricultural Purposes and Allotment Rules). "
+            "Whenever <document_context> contains relevant Rajasthan government rules, orders, or policies for the user's topic, "
+            "explain the exact provisions thoroughly using a 1-2 sentence `summary` AND 3 to 5 detailed bullet points in `points` (each starting with **Bold Label:**) based STRICTLY on <document_context>. "
+            "Mention the relevant Department and Issue Date when available in <document_context>. "
+            "Do NOT paste raw URLs in the body because clickable source links are displayed right below your answer. "
+            "NEVER guess or invent rules, rates, or dates not present in <document_context>. "
+            "Only set `summary` to 'No verified rule is on file...' and `points` to [] if <document_context> is completely unrelated to the user's topic. "
+            "NEVER direct users to private real estate portals (99acres, MagicBricks, Housing, OLX). "
+            "Respond strictly in JSON: {\"summary\": \"1-2 sentence overview\", \"points\": [\"**Label:** detail 1\", \"**Label:** detail 2\", \"**Label:** detail 3\"], \"suggestions\": [\"up to 3 short follow-up questions in the same language\"]}."
         )
         user_prompt = (
             f"<conversation_history>{json.dumps(recent_history)}</conversation_history>\n"
@@ -448,18 +760,18 @@ class CustomerSupportAgent:
                     user_prompt=user_prompt,
                     fallback_data={},
                 ),
-                timeout=12.0,
+                timeout=14.0,
             )
-            if isinstance(llm_out, dict) and llm_out.get("answer"):
-                answer_text = str(llm_out["answer"]).strip()
-                suggestions = [str(s).strip()[:50] for s in (llm_out.get("suggestions") or [])[:3] if s]
+            answer_text, suggestions = _format_structured_llm_answer(llm_out)
         except Exception as exc:
             logger.warning("Docs RAG LLM fallback triggered: %s", exc)
 
         if not answer_text:
-            top_excerpt = matches[0]["content"][:420]
+            top_m = matches[0]
+            top_excerpt = top_m["content"][:420]
+            date_note = f" (Date: {top_m['issue_date']})" if top_m.get("issue_date") else ""
             answer_text = (
-                f"Based on **{matches[0]['document_title']}**:\n\n{top_excerpt}..."
+                f"Based on **{top_m['document_title']}** — {top_m.get('department') or top_m['category']}{date_note}:\n\n{top_excerpt}..."
             )
 
         external_site_pattern = re.compile(
@@ -473,14 +785,108 @@ class CustomerSupportAgent:
                 "please explore listings directly on Propira.com or request a callback from our advisory team."
             )
 
+        # If the LLM concluded that the retrieved docs don't actually cover the user's question,
+        # never attach irrelevant source pills — mark verified_match=False and log for the team.
+        no_rule_in_answer = bool(
+            re.search(
+                r"(no\s+verified\s+rule|not\s+on\s+file|koi\s+verified\s+sarkari\s+niyam|सत्यापित\s+सरकारी\s+नियम\s+.*नहीं)",
+                answer_text,
+                re.IGNORECASE,
+            )
+        )
+        verified_match = not no_rule_in_answer
+        unanswered_id_rag: Optional[int] = None
+        if no_rule_in_answer:
+            sources = []
+            # 1. If an Official Live Portal (Type C) matched (e.g., RERA Rajasthan, ePanjiyan, Apna Khata),
+            # provide a clear explanation + official portal link.
+            if official_live_links:
+                portal_context = "\n".join(
+                    f"- {l['name']} ({l['department']}): {l['description']} | Official URL: {l['url']}"
+                    for l in official_live_links[:3]
+                )
+                live_sys = (
+                    "You are Propira Property Guide, an expert Alwar & Rajasthan real-estate documentation guide. "
+                    f"CRITICAL LANGUAGE RULE: The user wrote in {detected_lang}. Reply in {detected_lang} ONLY. "
+                    "Give a clear, detailed, practical explanation of the user's topic in Rajasthan. "
+                    "You MUST include a 1-2 sentence `summary` AND 4 to 5 informative bullet points in `points` (each starting with **Bold Label:**) covering key rules, buyer protections, required documents/steps, and how to verify live details on the official government portal shown below. "
+                    "Do NOT paste raw URLs in the text because clickable official portal cards appear right below your answer. "
+                    "Respond strictly in JSON: {\"summary\": \"1-2 sentence overview\", \"points\": [\"**Label:** detail 1\", \"**Label:** detail 2\", \"**Label:** detail 3\", \"**Label:** detail 4\"], \"suggestions\": [\"up to 3 short follow-up questions in the same language\"]}."
+                )
+                try:
+                    live_out = await asyncio.wait_for(
+                        self.ai_client.chat_completion_json(
+                            system_prompt=live_sys,
+                            user_prompt=f"<official_portals>\n{portal_context}\n</official_portals>\n<user_query>{clean_query}</user_query>",
+                            fallback_data={},
+                        ),
+                        timeout=14.0,
+                    )
+                    parsed_live_ans, parsed_live_sugg = _format_structured_llm_answer(live_out)
+                    if parsed_live_ans:
+                        answer_text = parsed_live_ans
+                        if parsed_live_sugg:
+                            suggestions = parsed_live_sugg
+                        verified_match = True
+                except Exception:
+                    pass
+            # 2. Otherwise, since the query passed our real-estate domain guardrail (e.g., "carpet area kya hai?"),
+            # answer it clearly using LLM real-estate knowledge instead of showing a dead-end "No verified rule" message.
+            if not verified_match:
+                general_rag_sys = (
+                    "You are Propira Property Guide, an expert Indian & Rajasthan real-estate advisor for property buying, selling, renting, and documentation. "
+                    f"CRITICAL LANGUAGE RULE: The user wrote in {detected_lang}. Reply in {detected_lang} ONLY. "
+                    "Give a clear, accurate, easy-to-understand explanation for the user's real-estate question. "
+                    "You MUST return a 1-2 sentence `summary` AND 3 to 5 practical bullet points in `points` (each starting with **Bold Label:**). "
+                    "Do NOT invent fake circular numbers or dates, and NEVER mention competitor portals (99acres, MagicBricks, Housing, OLX). "
+                    "Respond strictly in JSON: {\"summary\": \"1-2 sentence overview\", \"points\": [\"**Label:** detail 1\", \"**Label:** detail 2\", \"**Label:** detail 3\"], \"suggestions\": [\"up to 3 short property follow-up questions in the same language\"]}."
+                )
+                try:
+                    gen_out = await asyncio.wait_for(
+                        self.ai_client.chat_completion_json(
+                            system_prompt=general_rag_sys,
+                            user_prompt=f"<user_query>{clean_query}</user_query>",
+                            fallback_data={},
+                        ),
+                        timeout=14.0,
+                    )
+                    parsed_gen_ans, parsed_gen_sugg = _format_structured_llm_answer(gen_out)
+                    if parsed_gen_ans:
+                        answer_text = parsed_gen_ans
+                        if parsed_gen_sugg:
+                            suggestions = parsed_gen_sugg
+                        verified_match = True
+                except Exception:
+                    pass
+            if not verified_match:
+                try:
+                    from app.models.guide_agent import GuideUnansweredQuery
+
+                    uq = GuideUnansweredQuery(
+                        query_text=clean_query,
+                        detected_language=detected_lang[:32],
+                        reason="NO_VERIFIED_MATCH",
+                        status="OPEN",
+                    )
+                    self.db.add(uq)
+                    await self.db.flush()
+                    unanswered_id_rag = uq.id
+                except Exception:
+                    pass
+
         result = {
             "success": True,
             "query": clean_query,
             "answer": answer_text,
             "sources": sources,
+            "official_live_links": official_live_links,
+            "manual_team_links": manual_team_links,
+            "verified_match": verified_match,
+            "unanswered_query_id": unanswered_id_rag,
             "suggestions": suggestions,
             "cache_hit": False,
             "latency_ms": int((time.monotonic() - t0) * 1000),
         }
-        await cache_set_json(cache_key, result, ttl_seconds=900)
+        if verified_match:
+            await cache_set_json(cache_key, result, ttl_seconds=900)
         return result

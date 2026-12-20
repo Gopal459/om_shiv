@@ -243,6 +243,19 @@ DEFAULT_AI_AGENTS: List[Dict[str, Any]] = [
             "description": "Orchestrates nurturing cycles, alert retries, daytime call retries, and 90-day DPDP PII log purging.",
         },
     },
+    {
+        "agent_name": "propira_guide_crawler",
+        "display_name": "Propira Guide Collector Agent (Govt & RERA)",
+        "mode": "SHADOW",
+        "rate_limit_per_hour": 30,
+        "requires_hitl": True,
+        "is_customer_facing": False,
+        "extra_config": {
+            "category": "Intelligence",
+            "channel": "Govt Portals (UDH / Revenue / ePanjiyan / RERA / Courts)",
+            "description": "Politely monitors Rajasthan govt portals for new orders & PDFs, runs Hindi+English OCR, stages files for team approval (HITL), and generates the daily morning summary.",
+        },
+    },
 ]
 
 

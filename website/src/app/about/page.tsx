@@ -18,7 +18,7 @@ import {
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { CtaBanner } from '@/components/CtaBanner';
-import { fetchPublicSitePage } from '@/lib/api';
+import { fetchPublicLiveLocalities, fetchPublicSitePage } from '@/lib/api';
 
 export const dynamic = 'force-dynamic';
 
@@ -85,23 +85,69 @@ const COMPANY_INFO = [
   { label: 'Grievance Officer', value: 'grievance@propira.com (www.propira.com/grievance)', href: '/grievance' },
 ];
 
-const LOCALITIES = [
-  'Scheme No. 3',
+const DEFAULT_LOCALITIES = [
+  'Scheme No. 1',
   'Scheme No. 2',
+  'Scheme No. 3',
+  'Scheme No. 4',
+  'Scheme No. 5',
+  'Scheme No. 6',
+  'Scheme No. 7',
+  'Scheme No. 8',
+  'Scheme No. 9',
+  'Scheme No. 10',
+  'Shivaji Park',
+  'Vaishali Nagar',
+  'Kala Kuan',
+  'Aravali Vihar',
+  'Malviya Nagar',
+  'Shastri Nagar',
+  'Lajpat Nagar',
+  'Surya Nagar',
+  'Budh Vihar',
+  'Hasan Khan Mewati Nagar',
+  'Motidungri',
   'Mannaka',
-  'RIICO Industrial Area',
-  'Tapukara',
-  'Neemrana',
-  'Bhiwadi',
-  'Matsya Industrial Area',
+  'Daudpur',
   'Tijara Road',
   'Alwar Bypass',
-  'Motidungri',
+  'Jaipur Road',
   'Road No. 2',
+  'Station Road',
+  'Bhagat Singh Circle',
+  'Nangli Circle',
+  'RIICO Industrial Area',
+  'Matsya Industrial Area',
+  'Tapukara',
+  'Bhiwadi',
+  'Neemrana',
+  'Behror',
+  'Tijara',
+  'Ramgarh',
+  'Rajgarh',
+  'Kishangarh Bas',
+  'Shahjahanpur',
 ];
 
 export default async function AboutPage() {
-  const liveAbout = await fetchPublicSitePage('about');
+  const [liveAbout, liveLocData] = await Promise.all([
+    fetchPublicSitePage('about'),
+    fetchPublicLiveLocalities(),
+  ]);
+
+  const seenLocs = new Set<string>();
+  const allLocalities: string[] = [];
+  for (const rawName of [
+    ...DEFAULT_LOCALITIES,
+    ...(liveLocData?.localities || []).map((l) => l.name),
+  ]) {
+    const clean = (rawName || '').trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seenLocs.has(key)) continue;
+    seenLocs.add(key);
+    allLocalities.push(clean);
+  }
   return (
     <>
       <Navbar />
@@ -376,13 +422,13 @@ export default async function AboutPage() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2.5">
-              {LOCALITIES.map((loc) => (
+              {allLocalities.map((loc) => (
                 <Link
                   key={loc}
                   href={`/properties/location/${loc.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F7F7F8] hover:bg-[#D7191F] text-xs font-bold text-slate-700 hover:text-white transition-colors"
+                  className="group inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F7F7F8] hover:bg-[#D7191F] text-xs font-bold text-slate-700 hover:text-white transition-colors"
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#D7191F]" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#D7191F] group-hover:text-white transition-colors" />
                   {loc}
                 </Link>
               ))}

@@ -580,7 +580,7 @@ export const PostPropertyWizard: React.FC<{
           locality: locality.trim(),
           location_lat: lat.trim() || null,
           location_long: lng.trim() || null,
-          noof_bhk: isPlotType || purpose === 3 || subCategory === 'Studio' ? 0 : Number(bhk) || 0,
+          noof_bhk: category !== 1 || isPlotType || purpose === 3 || subCategory === 'Studio' ? 0 : Number(bhk) || 0,
           baathroom: isPlotType || purpose === 3 || category === 2 ? 0 : Number(bathrooms) || 0,
           balcony: isPlotType || purpose === 3 || category === 2 ? 0 : Number(balconies) || 0,
           room: isHouseOrFarm || currentPropId === 'ind_fact' ? Number(rooms) || 0 : 0,
@@ -631,28 +631,61 @@ export const PostPropertyWizard: React.FC<{
       });
       if (!res.ok) throw new Error('AI Fill failed');
       const d = await res.json();
+      const filledSummary: string[] = [];
       if (d.property_type) setPurpose(Number(d.property_type));
       if (d.looking_type) {
         const lt = Number(d.looking_type);
         setCategory(lt);
         const resolved = resolveInitialPropType(lt, Number(d.looking_subcat_type) || 1);
         setPropTypeId(resolved.propTypeId);
-        setSubCategory(resolved.subCategory);
+        setSubCategory(d.sub_category_label || resolved.subCategory);
+        filledSummary.push(d.sub_category_label || resolved.subCategory);
       }
-      if (d.noof_bhk != null && Number(d.noof_bhk) > 0) setBhk(String(d.noof_bhk));
-      if (d.area) setSuperArea(String(d.area));
+      if (d.noof_bhk != null && Number(d.noof_bhk) > 0) {
+        setBhk(String(d.noof_bhk));
+        filledSummary.push(`${d.noof_bhk} BHK`);
+      }
+      if (d.room != null && Number(d.room) > 0) setRooms(String(d.room));
+      if (d.baathroom != null && Number(d.baathroom) > 0) setBathrooms(String(d.baathroom));
+      if (d.balcony != null && Number(d.balcony) > 0) setBalconies(String(d.balcony));
+      if (d.kitchen != null && Number(d.kitchen) > 0) setKitchen(String(d.kitchen));
+      if (d.total_floors != null && Number(d.total_floors) > 0) setTotalFloors(String(d.total_floors));
+      if (d.floor_no) setFloorNo(String(d.floor_no));
+      if (d.area) {
+        setSuperArea(String(d.area));
+        const unitLabels: Record<number, string> = { 1: 'Sq.Ft.', 2: 'Gaj', 4: 'Sq.M', 5: 'Acre', 6: 'Bigha' };
+        filledSummary.push(`${d.area} ${unitLabels[Number(d.area_unit) || 1] || 'Sq.Ft.'}`);
+      }
+      if (d.carpet_area) setCarpetArea(String(d.carpet_area));
       if (d.area_unit) setAreaUnit(String(d.area_unit));
       if (d.expected_price && Number(d.expected_price) > 0) {
-        setExpectedPrice(String(Math.round(Number(d.expected_price))));
+        const rounded = Math.round(Number(d.expected_price));
+        setExpectedPrice(String(rounded));
+        filledSummary.push(formatInrPrice(rounded));
       }
-      if (d.locality) setLocality(String(d.locality));
+      if (d.locality) {
+        setLocality(String(d.locality));
+        filledSummary.push(String(d.locality));
+      }
       if (d.city) setCity(String(d.city));
+      if (d.project_name) setProjectName(String(d.project_name));
       if (d.road_width) setRoadWidth(String(d.road_width));
-      if (d.boundary != null) setBoundary(String(d.boundary));
-      if (d.corner != null) setCorner(String(d.corner));
+      if (d.boundary != null && Number(d.boundary) > 0) setBoundary(String(d.boundary));
+      if (d.corner != null && Number(d.corner) > 0) setCorner(String(d.corner));
       if (d.furnishing) setFurnishing(String(d.furnishing));
+      if (d.facing != null && Number(d.facing) > 0) setFacing(String(d.facing));
+      if (d.ownership != null && Number(d.ownership) > 0) setOwnership(String(d.ownership));
+      if (d.transaction_type != null && Number(d.transaction_type) > 0) setTransactionType(String(d.transaction_type));
+      if (d.possession_status != null && Number(d.possession_status) > 0) setPossession(String(d.possession_status));
+      if (Array.isArray(d.amenities) && d.amenities.length > 0) {
+        setSelectedAmenities((prev) => Array.from(new Set([...prev, ...d.amenities.map(String)])));
+      }
       if (d.description) setDescription(String(d.description));
-      setAiFillMsg('AI pre-filled matching fields — please verify everything before submitting.');
+      setAiFillMsg(
+        filledSummary.length > 0
+          ? `AI pre-filled: ${filledSummary.join(' · ')} — please verify all fields.`
+          : 'AI pre-filled matching fields — please verify everything before submitting.'
+      );
     } catch {
       setAiFillMsg('Could not auto-fill right now. Please fill manually.');
     } finally {
@@ -727,7 +760,7 @@ export const PostPropertyWizard: React.FC<{
           draft_property_id: draftPropertyId,
           area: superArea || '0',
           area_unit: Number(areaUnit) || 1,
-          noof_bhk: isPlotType || purpose === 3 || subCategory === 'Studio' ? 0 : Number(bhk) || 0,
+          noof_bhk: category !== 1 || isPlotType || purpose === 3 || subCategory === 'Studio' ? 0 : Number(bhk) || 0,
           road_width: roadWidth || null,
           boundary: Number(boundary) || 0,
           corner: Number(corner) || 0,
@@ -947,6 +980,10 @@ export const PostPropertyWizard: React.FC<{
         return;
       }
     }
+    if (purpose !== 3 && (!superArea.trim() || parseFloat(superArea) <= 0)) {
+      setError('Please enter property Area before submitting.');
+      return;
+    }
     if (superArea.trim() && !areaUnit) {
       setError('Please select an area unit (Sq.Ft., Gaj, Bigha, etc.).');
       return;
@@ -1005,7 +1042,7 @@ export const PostPropertyWizard: React.FC<{
         locality: locality.trim(),
         location_lat: lat.trim() || null,
         location_long: lng.trim() || null,
-        noof_bhk: isPlotType || purpose === 3 || subCategory === 'Studio' ? 0 : Number(bhk) || 0,
+        noof_bhk: category !== 1 || isPlotType || purpose === 3 || subCategory === 'Studio' ? 0 : Number(bhk) || 0,
         baathroom: isPlotType || purpose === 3 || category === 2 ? 0 : Number(bathrooms) || 0,
         balcony: isPlotType || purpose === 3 || category === 2 ? 0 : Number(balconies) || 0,
         room: isHouseOrFarm || currentPropId === 'ind_fact' ? Number(rooms) || 0 : 0,
@@ -1135,6 +1172,14 @@ export const PostPropertyWizard: React.FC<{
     setError(null);
     if (!locality.trim()) {
       setError('Please enter property locality in Alwar.');
+      return;
+    }
+    if (purpose !== 3 && (!superArea.trim() || parseFloat(superArea) <= 0)) {
+      setError('Please enter property Area to continue.');
+      return;
+    }
+    if (superArea.trim() && !areaUnit) {
+      setError('Please select an area unit (Sq.Ft., Gaj, Bigha, etc.).');
       return;
     }
     const supVal = parseFloat(superArea || '0');
@@ -1631,27 +1676,14 @@ export const PostPropertyWizard: React.FC<{
               </p>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full">
+            <div className="w-full">
               <button
                 type="button"
                 disabled={submitting}
                 onClick={handleStep1Continue}
                 className="btn-primary w-full shadow-sm whitespace-nowrap"
               >
-                Continue →
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleStep1QuickSubmit}
-                className="btn-secondary w-full whitespace-nowrap"
-              >
-                {submitting ? (
-                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                ) : (
-                  <Send className="w-4 h-4 shrink-0" />
-                )}
-                <span>{submitting ? 'Submitting...' : 'Quick post'}</span>
+                Continue to Location &amp; Details →
               </button>
             </div>
           </div>

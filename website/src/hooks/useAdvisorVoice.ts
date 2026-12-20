@@ -32,7 +32,7 @@ export function useAdvisorVoice({
   onTranscriptReadyRef.current = onTranscriptReady;
   onInterimRef.current = onInterimTranscript;
 
-  const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true);
+  const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(false);
   const [voiceLang, setVoiceLang] = useState<'en-IN' | 'hi-IN'>('en-IN');
   const [isListening, setIsListening] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
@@ -101,67 +101,8 @@ export function useAdvisorVoice({
       setSpeakingMsgId(msgId);
       setVoiceError(null);
 
-      // Native Natural voice fast-path only for short replies (Chromium cuts off long utterances > ~220 chars)
-      if (cleaned.length <= 200 && 'speechSynthesis' in window) {
-        const voices = window.speechSynthesis.getVoices();
-        const hasHindi =
-          /[\u0900-\u097F]/.test(cleaned) ||
-          /\b(aap|mein|chahiye|ghar|kitne|kya|bata|sakte|hain|rupaye|kharidne)\b/i.test(cleaned);
-        const naturalMale = voices.find((v) => {
-          const n = v.name.toLowerCase();
-          if (hasHindi) {
-            return n.includes('madhur') && (n.includes('natural') || n.includes('online'));
-          }
-          return n.includes('prabhat') && (n.includes('natural') || n.includes('online'));
-        });
-        if (naturalMale) {
-          const utterance = new SpeechSynthesisUtterance(cleaned);
-          utterance.voice = naturalMale;
-          utterance.lang = naturalMale.lang;
-          utterance.rate = 1.06;
-          utterance.onend = () => setSpeakingMsgId((cur) => (cur === msgId ? null : cur));
-          utterance.onerror = () => setSpeakingMsgId((cur) => (cur === msgId ? null : cur));
-          window.speechSynthesis.speak(utterance);
-          return;
-        }
-      }
-
-      // Use GET streaming for short/medium replies, POST blob for long RERA answers
-      if (cleaned.length <= 450) {
-        const qs = new URLSearchParams({
-          text: cleaned,
-          lang: voiceLang,
-          gender: 'male',
-        });
-        const streamUrl = `${API_BASE}/v1/public/tts?${qs.toString()}`;
-        try {
-          const audio = new Audio(streamUrl);
-          audio.preload = 'auto';
-          audioRef.current = audio;
-
-          audio.onended = () => {
-            setSpeakingMsgId((cur) => (cur === msgId ? null : cur));
-            audioRef.current = null;
-          };
-          audio.onerror = () => {
-            audioRef.current = null;
-            speakWithBrowserFallback(cleaned, msgId);
-          };
-
-          await audio.play();
-          return;
-        } catch (err: any) {
-          audioRef.current = null;
-          if (err?.name === 'NotAllowedError') {
-            setSpeakingMsgId(null);
-            setVoiceError('Tap the speaker icon next to the answer to play audio.');
-            return;
-          }
-          speakWithBrowserFallback(cleaned, msgId);
-          return;
-        }
-      }
-
+      // Always fetch complete buffered Indian Neural Male MP3 via POST /v1/public/tts
+      // (avoids chunked streaming glitches and robotic Windows speechSynthesis fallback)
       const controller = new AbortController();
       ttsAbortRef.current = controller;
       try {

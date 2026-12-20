@@ -210,6 +210,36 @@ def _sanitize_public_slug(prop: TblProperty, title: str) -> str:
     return f"{clean_base}-{code_slug}"
 
 
+def _safe_float(val: Any, default: float = 0.0) -> float:
+    if val is None:
+        return default
+    try:
+        cleaned = str(val).replace(",", "").strip()
+        return float(cleaned) if cleaned else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_int(val: Any, default: int = 0) -> int:
+    if val is None:
+        return default
+    try:
+        return int(float(str(val).replace(",", "").strip()))
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_iso(val: Any) -> Optional[str]:
+    if val is None:
+        return None
+    if hasattr(val, "isoformat"):
+        try:
+            return val.isoformat()
+        except Exception:
+            return str(val)
+    return str(val) or None
+
+
 def _serialize_public_property(prop: TblProperty, include_description: bool = False) -> Dict[str, Any]:
     """Serialize a verified property for public website consumption without exposing PII."""
     is_pg = prop.property_type == 3
@@ -247,9 +277,9 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
         "baathroom": 0 if is_plot_or_land else prop.baathroom,
         "balcony": 0 if is_plot_or_land else prop.balcony,
         "area": prop.area,
-        "area_unit": int(prop.area_unit or 1),
-        "area_unit_label": AREA_UNIT_LABELS.get(prop.area_unit, "Sq.Ft."),
-        "expected_price": float(prop.expected_price or 0),
+        "area_unit": _safe_int(prop.area_unit, 1),
+        "area_unit_label": AREA_UNIT_LABELS.get(_safe_int(prop.area_unit, 1), "Sq.Ft."),
+        "expected_price": _safe_float(prop.expected_price, 0.0),
         "price_per_sqft": None,
         "price_per_gaj": None,
         "price_per_bigha": None,
@@ -260,16 +290,16 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
         "hide_owner_phone": bool(getattr(prop, "hide_owner_phone", 0)),
         "hide_images": hide_images,
         "is_associate_listing": bool(getattr(prop, "is_associate_listing", 0)),
-        "verified_status": int(getattr(prop, "verified_status", 0) or 0),
-        "document_submit": int(getattr(prop, "document_submit", 0) or 0),
-        "document_approve_date": prop.document_approve_date.isoformat() if getattr(prop, "document_approve_date", None) else None,
+        "verified_status": _safe_int(getattr(prop, "verified_status", 0), 0),
+        "document_submit": _safe_int(getattr(prop, "document_submit", 0), 0),
+        "document_approve_date": _safe_iso(getattr(prop, "document_approve_date", None)),
         "images": None if hide_images else prop.images,
         "amenities": prop.amenities,
         "rentalallow_forid": prop.rentalallow_forid,
-        "created_date": prop.created_date.isoformat() if prop.created_date else None,
-        "modified_date": prop.modified_date.isoformat() if prop.modified_date else None,
+        "created_date": _safe_iso(getattr(prop, "created_date", None)),
+        "modified_date": _safe_iso(getattr(prop, "modified_date", None)),
     }
-    if prop.property_type == 2 and float(prop.expected_price or 0) > 0:
+    if prop.property_type == 2 and _safe_float(prop.expected_price, 0.0) > 0:
         try:
             area_num = float(str(prop.area or "0").replace(",", "").strip())
             unit_to_sqft = {0: 1.0, 1: 1.0, 2: 9.0, 3: 9.0, 4: 10.7639, 5: 43560.0, 6: 27225.0}
@@ -330,7 +360,7 @@ def _serialize_public_property(prop: TblProperty, include_description: bool = Fa
         data["toilet"] = prop.toilet
         data["shade"] = prop.shade
         data["machinery_plant"] = prop.machinery_plant
-        data["priceper_unitvalue"] = float(prop.priceper_unitvalue or 0)
+        data["priceper_unitvalue"] = _safe_float(prop.priceper_unitvalue, 0.0)
         data["extra_charge_apply"] = prop.extra_charge_apply
         data["whichpart_torent"] = prop.whichpart_torent
         data["floor_torent"] = prop.floor_torent
@@ -404,14 +434,16 @@ class PublicTTSRequest(BaseModel):
 
 
 _HINGLISH_WORDS = {
-    "aap", "mein", "me", "chahiye", "ghar", "kitne", "kya", "bata", "sakte",
-    "hain", "hai", "ke", "liye", "rupaye", "rupees", "lakh", "crore", "kharidne",
-    "kiraye", "dikhao", "bataye", "bataiye", "kaunsa", "kahan", "mujhe", "hum",
+    "aap", "aapke", "mein", "me", "chahiye", "ghar", "kitne", "kya", "bata", "sakte",
+    "hain", "hai", "hota", "hoti", "hote", "ke", "liye", "rupaye", "rupees", "lakh",
+    "crore", "kharidne", "kiraye", "dikhao", "bataye", "bataiye", "kaunsa", "kahan",
+    "mujhe", "hum", "isme", "sirf", "nahi", "yani", "matlab", "se", "ko", "ki", "ka",
+    "zameen", "makan", "andar", "shamil", "pata", "chalta", "milega",
 }
 _TTS_MEMORY_CACHE: Dict[str, bytes] = {}
 
 
-def _prepare_tts_params(raw_text: str, lang: Optional[str], gender: Optional[str]) -> tuple[str, str]:
+def _prepare_tts_params(raw_text: str, lang: Optional[str], gender: Optional[str]) -> tuple[str, str, bool]:
     import re
 
     cleaned = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", "", raw_text)
@@ -423,7 +455,7 @@ def _prepare_tts_params(raw_text: str, lang: Optional[str], gender: Optional[str
 
     has_devanagari = bool(re.search(r"[\u0900-\u097F]", cleaned))
     words = set(re.findall(r"[a-z]+", cleaned.lower()))
-    is_hinglish = len(words & _HINGLISH_WORDS) >= 2
+    is_hinglish = (not has_devanagari) and (len(words & _HINGLISH_WORDS) >= 2)
     use_hindi = has_devanagari or is_hinglish or (lang or "").lower().startswith("hi")
     use_female = (gender or "male").lower() == "female"
 
@@ -431,55 +463,142 @@ def _prepare_tts_params(raw_text: str, lang: Optional[str], gender: Optional[str
         voice = "hi-IN-SwaraNeural" if use_female else "hi-IN-MadhurNeural"
     else:
         voice = "en-IN-NeerjaExpressiveNeural" if use_female else "en-IN-PrabhatNeural"
-    return cleaned, voice
+    return cleaned, voice, is_hinglish
 
 
-def _stream_tts_response(cleaned: str, voice: str) -> StreamingResponse | Response:
+async def _transliterate_hinglish_to_devanagari(text: str) -> str:
+    """Convert Roman-script Hinglish into natural Devanagari so hi-IN-MadhurNeural speaks with 100% Indian accent."""
+    from app.core.config import settings
+    from app.services.ai.llm_client import _get_http_client
+
+    api_key = (settings.OPENAI_API_KEY or "").strip()
+    if not api_key:
+        return text
+    base_url = (settings.OPENAI_BASE_URL or "https://api.openai.com/v1").rstrip("/")
+    try:
+        client = _get_http_client(8.0)
+        res = await client.post(
+            f"{base_url}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": getattr(settings, "OPENAI_MODEL", None) or "gpt-4o-mini",
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "Convert the following Roman-script Hinglish real-estate text into natural Devanagari script "
+                            "for Indian Hindi speech synthesis. Keep common English property terms written phonetically in Devanagari "
+                            "(e.g., Carpet area -> कार्पेट एरिया, RERA -> रेरा, Flat -> फ्लैट). Return ONLY the converted Devanagari text."
+                        ),
+                    },
+                    {"role": "user", "content": text},
+                ],
+                "temperature": 0.0,
+            },
+            timeout=8.0,
+        )
+        if res.status_code == 200:
+            out = res.json().get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+            if out:
+                return out
+    except Exception:
+        pass
+    return text
+
+
+async def _synthesize_openai_indian_fallback_tts(spoken_text: str, gender: str = "male") -> Optional[bytes]:
+    """Reliable backend fallback when Microsoft edge_tts drops websocket connections."""
+    from app.core.config import settings
+    from app.services.ai.llm_client import _get_http_client
+
+    api_key = (settings.OPENAI_API_KEY or "").strip()
+    if not api_key:
+        return None
+    base_url = (settings.OPENAI_BASE_URL or "https://api.openai.com/v1").rstrip("/")
+    use_female = (gender or "male").lower() == "female"
+    client = _get_http_client(25.0)
+    try:
+        res = await client.post(
+            f"{base_url}/audio/speech",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": "gpt-4o-mini-tts",
+                "voice": "coral" if use_female else "echo",
+                "input": spoken_text,
+                "response_format": "mp3",
+                "instructions": (
+                    "Speak with a natural, authentic Indian male accent (like a polite real-estate advisor from Delhi/Rajasthan, India). "
+                    "Do NOT use an American accent. Speak clearly at a calm, natural human pace."
+                ),
+            },
+            timeout=25.0,
+        )
+        if res.status_code == 200 and res.content:
+            return res.content
+    except Exception:
+        pass
+    return None
+
+
+async def _synthesize_indian_tts_bytes(
+    cleaned: str,
+    voice: str,
+    gender: str = "male",
+    is_hinglish: bool = False,
+) -> bytes:
+    """Synthesize clean, native-pitch Indian Neural TTS MP3 bytes with automatic fallback."""
     import edge_tts
 
-    cache_key = hashlib.sha256(f"{voice}:{cleaned}".encode("utf-8")).hexdigest()[:24]
+    cache_key = hashlib.sha256(f"in-clean-v4:{gender}:{voice}:{cleaned}".encode("utf-8")).hexdigest()[:24]
     cached_audio = _TTS_MEMORY_CACHE.get(cache_key)
     if cached_audio:
-        return Response(
-            content=cached_audio,
-            media_type="audio/mpeg",
-            headers={"Cache-Control": "public, max-age=3600"},
-        )
+        return cached_audio
 
-    async def audio_generator():
-        chunks: List[bytes] = []
-        communicate = edge_tts.Communicate(cleaned, voice, rate="+8%")
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                data = chunk["data"]
-                chunks.append(data)
-                yield data
-        if chunks and len(_TTS_MEMORY_CACHE) < 120:
-            _TTS_MEMORY_CACHE[cache_key] = b"".join(chunks)
+    spoken_text = cleaned
+    if is_hinglish and voice.startswith("hi-IN"):
+        spoken_text = await _transliterate_hinglish_to_devanagari(cleaned)
 
-    return StreamingResponse(
-        audio_generator(),
-        media_type="audio/mpeg",
-        headers={"Cache-Control": "no-store"},
-    )
+    # 1. Primary: Microsoft Edge Indian Male Neural voice (hi-IN-MadhurNeural / en-IN-PrabhatNeural)
+    # Use native pitch/speed (no artificial pitch shift) with 1 retry for transient socket closes
+    audio_bytes = b""
+    for _ in range(2):
+        try:
+            chunks: List[bytes] = []
+            communicate = edge_tts.Communicate(spoken_text, voice)
+            async for chunk in communicate.stream():
+                if chunk["type"] == "audio":
+                    chunks.append(chunk["data"])
+            if chunks:
+                audio_bytes = b"".join(chunks)
+                break
+        except Exception:
+            continue
+
+    # 2. Automatic resilient fallback if edge_tts websocket is rate-limited/closed
+    if not audio_bytes:
+        fallback_audio = await _synthesize_openai_indian_fallback_tts(spoken_text, gender=gender)
+        if fallback_audio:
+            audio_bytes = fallback_audio
+
+    if not audio_bytes:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="TTS service temporarily unavailable.")
+
+    if len(_TTS_MEMORY_CACHE) < 120:
+        _TTS_MEMORY_CACHE[cache_key] = audio_bytes
+    return audio_bytes
 
 
 async def _prewarm_tts_task(raw_text: str, lang: Optional[str], gender: Optional[str]) -> None:
     """Background task to pre-synthesize and cache TTS audio for faster playback."""
     try:
-        import edge_tts
-
-        cleaned, voice = _prepare_tts_params(raw_text[:1500], lang, gender)
-        cache_key = hashlib.sha256(f"{voice}:{cleaned}".encode("utf-8")).hexdigest()[:24]
-        if cache_key in _TTS_MEMORY_CACHE:
-            return
-        chunks: List[bytes] = []
-        communicate = edge_tts.Communicate(cleaned, voice, rate="+8%")
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                chunks.append(chunk["data"])
-        if chunks and len(_TTS_MEMORY_CACHE) < 120:
-            _TTS_MEMORY_CACHE[cache_key] = b"".join(chunks)
+        cleaned, voice, is_hinglish = _prepare_tts_params(raw_text[:1500], lang, gender)
+        await _synthesize_indian_tts_bytes(cleaned, voice, gender=gender or "male", is_hinglish=is_hinglish)
     except Exception:
         pass
 
@@ -490,16 +609,30 @@ async def public_text_to_speech_stream(
     lang: Optional[str] = Query("en-IN"),
     gender: Optional[str] = Query("male"),
 ):
-    """Stream natural human-like Indian male/female Neural TTS audio for progressive playback."""
-    cleaned, voice = _prepare_tts_params(text, lang, gender)
-    return _stream_tts_response(cleaned, voice)
+    """Return clean buffered Indian male/female Neural TTS MP3 with Content-Length."""
+    cleaned, voice, is_hinglish = _prepare_tts_params(text, lang, gender)
+    audio_bytes = await _synthesize_indian_tts_bytes(
+        cleaned, voice, gender=gender or "male", is_hinglish=is_hinglish
+    )
+    return Response(
+        content=audio_bytes,
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
 
 
 @router.post("/tts", status_code=status.HTTP_200_OK)
 async def public_text_to_speech(payload: PublicTTSRequest):
-    """Synthesize natural human-like Indian male/female Neural TTS audio."""
-    cleaned, voice = _prepare_tts_params(payload.text, payload.lang, payload.gender)
-    return _stream_tts_response(cleaned, voice)
+    """Return clean buffered Indian male/female Neural TTS MP3 with Content-Length."""
+    cleaned, voice, is_hinglish = _prepare_tts_params(payload.text, payload.lang, payload.gender)
+    audio_bytes = await _synthesize_indian_tts_bytes(
+        cleaned, voice, gender=payload.gender or "male", is_hinglish=is_hinglish
+    )
+    return Response(
+        content=audio_bytes,
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
 
 
 class PublicAIDocsRequest(BaseModel):
@@ -523,31 +656,43 @@ async def public_ai_docs_chat(
         top_k=payload.top_k,
     )
     answer_text = result.get("answer") or ""
-    # R2-014: Attach relevant live Propira listings so users can directly explore matching Alwar properties
+    # Only attach live Propira listings when the user is actually asking to buy/rent/find a property
+    # (never pollute RERA / registry / 90-A / land-law explanations with unrelated listings)
     try:
         q_lower = (payload.query or "").lower()
-        prop_stmt = (
-            select(TblProperty)
-            .where(
-                TblProperty.is_active == 1,
-                TblProperty.verified_status == 1,
-                TblProperty.sold_status == 0,
-                TblProperty.recyclebin_status == 0,
-                TblProperty.deleted_at.is_(None),
+        is_property_search_intent = bool(
+            re.search(
+                r"\b(buy|rent|lease|flat|flats|villa|villas|plot|plots|bhk|pg|hostel|shop|office|warehouse|"
+                r"find\s+(?:a\s+)?property|show\s+properties|kharidna|khareedna|kiraye|kiraya|makan|ghar\s+chahiye)\b",
+                q_lower,
             )
-            .order_by(TblProperty.property_id.desc())
-            .limit(30)
         )
-        live_props = (await db.execute(prop_stmt)).scalars().all()
-        matched_props = []
-        for p in live_props:
-            hay = f"{p.project_name or ''} {p.location or ''} {p.sublocality_address or ''}".lower()
-            if any(tok in hay for tok in q_lower.split() if len(tok) >= 3):
-                matched_props.append(p)
-            if len(matched_props) >= 3:
-                break
-        if not matched_props:
-            matched_props = live_props[:3]
+        if not is_property_search_intent:
+            matched_props = []
+            live_props = []
+        else:
+            prop_stmt = (
+                select(TblProperty)
+                .where(
+                    TblProperty.is_active == 1,
+                    TblProperty.verified_status == 1,
+                    TblProperty.sold_status == 0,
+                    TblProperty.recyclebin_status == 0,
+                    TblProperty.deleted_at.is_(None),
+                )
+                .order_by(TblProperty.property_id.desc())
+                .limit(30)
+            )
+            live_props = (await db.execute(prop_stmt)).scalars().all()
+            matched_props = []
+            for p in live_props:
+                hay = f"{p.project_name or ''} {p.location or ''} {p.sublocality_address or ''}".lower()
+                if any(tok in hay for tok in q_lower.split() if len(tok) >= 3):
+                    matched_props.append(p)
+                if len(matched_props) >= 3:
+                    break
+            if not matched_props:
+                matched_props = live_props[:3]
         if matched_props:
             rec_list = []
             link_lines = []
@@ -568,10 +713,57 @@ async def public_ai_docs_chat(
                 result["answer"] = answer_text
     except Exception:
         pass
-    if answer_text:
-        tts_lang = "hi-IN" if any("\u0900" <= ch <= "\u097f" for ch in answer_text) else "en-IN"
-        asyncio.create_task(_prewarm_tts_task(answer_text, tts_lang, "male"))
+    if result.get("unanswered_query_id"):
+        try:
+            await db.commit()
+        except Exception:
+            pass
     return result
+
+
+class PublicGuideEscalateRequest(BaseModel):
+    query: str = Field(..., min_length=2, max_length=1000)
+    unanswered_query_id: Optional[int] = None
+    user_name: Optional[str] = Field(default=None, max_length=120)
+    user_phone: Optional[str] = Field(default=None, max_length=32)
+
+
+@router.post("/guide-escalate", status_code=status.HTTP_201_CREATED)
+async def public_guide_escalate(
+    payload: PublicGuideEscalateRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Attach optional user contact info or log an unanswered Propira Property Guide question for the team."""
+    from app.models.guide_agent import GuideUnansweredQuery
+
+    if payload.unanswered_query_id:
+        existing = (
+            await db.execute(
+                select(GuideUnansweredQuery).where(
+                    GuideUnansweredQuery.id == payload.unanswered_query_id
+                )
+            )
+        ).scalar_one_or_none()
+        if existing:
+            if payload.user_name:
+                existing.user_name = payload.user_name.strip()[:120]
+            if payload.user_phone:
+                existing.user_phone = payload.user_phone.strip()[:32]
+            await db.commit()
+            return {"status": "submitted", "id": existing.id}
+
+    uq = GuideUnansweredQuery(
+        query_text=payload.query.strip()[:1000],
+        detected_language="hi" if any("\u0900" <= c <= "\u097f" for c in payload.query) else "en",
+        reason="USER_ESCALATED",
+        user_name=(payload.user_name or "").strip()[:120] or None,
+        user_phone=(payload.user_phone or "").strip()[:32] or None,
+        status="OPEN",
+    )
+    db.add(uq)
+    await db.commit()
+    await db.refresh(uq)
+    return {"status": "submitted", "id": uq.id}
 
 
 @router.get("/properties", status_code=status.HTTP_200_OK)
@@ -1504,13 +1696,29 @@ async def submit_public_property(
 
     _validate_expected_price_for_purpose(payload.expected_price, payload.property_type)
 
-    valid_images = [u.strip() for u in (payload.images or []) if u and u.strip()]
-    if not payload.quick_submit:
-        if len(valid_images) < 1:
+    if not (payload.locality or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Please enter property locality / address.",
+        )
+
+    if not payload.quick_submit and payload.property_type != 3:
+        try:
+            area_num = float(payload.area or 0)
+        except ValueError:
+            area_num = 0.0
+        if area_num <= 0:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Please upload at least 1 photo of your property.",
+                detail="Please enter property area (greater than 0).",
             )
+
+    valid_images = [u.strip() for u in (payload.images or []) if u and u.strip()]
+    if not payload.quick_submit and len(valid_images) < 1:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Please upload at least 1 photo of your property.",
+        )
 
     # Spec Section 11 validations
     try:
@@ -1756,7 +1964,7 @@ def _compute_listing_completeness(r: TblProperty, ser_images: Any = None) -> tup
         missing.append("Area")
 
     # 4. Expected Price (15)
-    if float(r.expected_price or 0) > 0:
+    if _safe_float(r.expected_price, 0.0) > 0:
         score += 15
     else:
         missing.append("Price")
@@ -1775,13 +1983,13 @@ def _compute_listing_completeness(r: TblProperty, ser_images: Any = None) -> tup
 
     # 7. Specifications (10)
     has_specs = bool(
-        (r.noof_bhk or 0) > 0
-        or (r.feature_furnished or 0) > 0
+        _safe_int(r.noof_bhk, 0) > 0
+        or _safe_int(r.feature_furnished, 0) > 0
         or (str(r.furnished_type or "").strip() not in ("", "0"))
         or (str(r.width_facing_road or "").strip() not in ("", "0"))
-        or (r.boundary or 0) > 0
-        or (r.corner or 0) > 0
-        or (r.facing or 0) > 0
+        or _safe_int(r.boundary, 0) > 0
+        or _safe_int(r.corner, 0) > 0
+        or _safe_int(r.facing, 0) > 0
         or (r.property_type == 3)
     )
     if has_specs:
@@ -1845,23 +2053,27 @@ async def list_owner_submitted_properties(
     rows = list((await db.execute(stmt)).scalars().all())
     items = []
     for r in rows:
-        item = _serialize_public_property(r, include_description=True)
-        item["locality"] = r.sublocality_address or ""
-        item["city"] = r.nearby_area or "Alwar"
-        item["source_type"] = r.source_type
-        item["hide_owner_phone"] = r.hide_owner_phone
-        item["is_exclusive"] = r.is_exclusive
-        item["verification_status"] = (
-            "Live / Active"
-            if (r.verified_status == 1 and r.is_active == 1)
-            else "Draft"
-            if (r.live_request_sent == 0 and r.verified_status == 0 and r.is_active == 0)
-            else "Pending Admin Verification"
-        )
-        score, missing = _compute_listing_completeness(r, item.get("images"))
-        item["completeness_score"] = score
-        item["missing_fields"] = missing
-        items.append(item)
+        try:
+            item = _serialize_public_property(r, include_description=True)
+            item["locality"] = r.sublocality_address or ""
+            item["city"] = r.nearby_area or "Alwar"
+            item["source_type"] = r.source_type
+            item["hide_owner_phone"] = r.hide_owner_phone
+            item["is_exclusive"] = r.is_exclusive
+            item["verification_status"] = (
+                "Live / Active"
+                if (r.verified_status == 1 and r.is_active == 1)
+                else "Draft"
+                if (r.live_request_sent == 0 and r.verified_status == 0 and r.is_active == 0)
+                else "Pending Admin Verification"
+            )
+            score, missing = _compute_listing_completeness(r, item.get("images"))
+            item["completeness_score"] = score
+            item["missing_fields"] = missing
+            items.append(item)
+        except Exception as row_err:
+            logger.warning("Skipping malformed property_id=%s in /my-properties: %s", getattr(r, "property_id", None), row_err)
+            continue
 
     return {"total": len(items), "items": items}
 
@@ -2406,6 +2618,7 @@ def _serialize_website_user(u: WebsiteUser) -> Dict[str, Any]:
         "email": u.email or "",
         "city": u.city or "Alwar, Rajasthan",
         "gender": u.gender or "Not Specified",
+        "avatarUrl": getattr(u, "avatar_url", None) or "",
         "user_role": getattr(u, "user_role", "BUYER") or "BUYER",
         "provider": u.provider or "whatsapp",
         "whatsapp_verified": bool(u.mobile),
@@ -2505,6 +2718,7 @@ class ProfilePatchRequest(BaseModel):
     gender: Optional[str] = Field(None, max_length=40)
     mobile: Optional[str] = Field(None, max_length=20)
     user_role: Optional[str] = Field(None, max_length=32)
+    avatar_url: Optional[str] = Field(None, max_length=500)
 
 
 @router.patch("/account/profile", status_code=status.HTTP_200_OK)
@@ -2540,6 +2754,8 @@ async def update_website_account_profile(
         u.mobile = normalized_mobile
     if payload.user_role is not None and payload.user_role.strip():
         u.user_role = _normalize_website_user_role(payload.user_role)
+    if payload.avatar_url is not None:
+        u.avatar_url = payload.avatar_url.strip()[:500] or None
     await db.commit()
     await db.refresh(u)
     return {"status": "success", "user": _serialize_website_user(u)}
@@ -2603,6 +2819,12 @@ class PublicPropertyAIParseRequest(BaseModel):
 
 
 _AI_LOCALITIES = [
+    "Shivaji Park",
+    "Hasan Khan Mewati Nagar",
+    "Matsya Industrial Area",
+    "RIICO Industrial Area",
+    "Bhagat Singh Circle",
+    "Kala Kuan Housing Board",
     "Tijara Road",
     "Alwar Bypass",
     "Scheme No. 1",
@@ -2610,21 +2832,48 @@ _AI_LOCALITIES = [
     "Scheme No. 3",
     "Scheme No. 4",
     "Scheme No. 5",
+    "Scheme No. 6",
+    "Scheme No. 7",
     "Scheme No. 8",
+    "Scheme No. 9",
     "Scheme No. 10",
     "Scheme 1",
     "Scheme 2",
     "Scheme 3",
+    "Scheme 4",
+    "Scheme 5",
+    "Scheme 6",
+    "Scheme 7",
+    "Scheme 8",
+    "Scheme 9",
     "Scheme 10",
     "Aravali Vihar",
     "Kala Kuan",
     "Vaishali Nagar",
+    "Malviya Nagar",
+    "Shastri Nagar",
+    "Lajpat Nagar",
+    "Surya Nagar",
+    "Budh Vihar",
+    "Motidungri",
+    "Moti Dungri",
+    "Mannaka",
+    "Daudpur",
+    "Station Road",
+    "Road No. 2",
+    "Nangli Circle",
+    "Hope Circus",
     "Bhagwanpura",
     "Tapukara",
     "Bhiwadi",
     "Neemrana",
     "Behror",
+    "Tijara",
     "Ramgarh",
+    "Rajgarh",
+    "Kishangarh Bas",
+    "Shahjahanpur",
+    "Kotputli",
     "MIA",
     "RIICO",
     "Jaipur Road",
@@ -2637,6 +2886,7 @@ _AI_LOCALITIES = [
 async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[str, Any]:
     """Parse a natural-language (English/Hinglish/Hindi) property description into structured fields."""
     import re
+    from app.services.ai.llm_client import AIClientService as LLMClient
 
     raw = payload.text.strip()
     lower = raw.lower()
@@ -2673,31 +2923,53 @@ async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[
         looking_type, looking_subcat_type, sub_label = 2, 5, "Office"
     elif re.search(r"\b(builder floor|independent floor)\b", lower):
         looking_type, looking_subcat_type, sub_label = 1, 4, "Builder Floor"
-    elif re.search(r"\b(villa|independent house|kothi|duplex|makan|ghar|house)\b", lower):
+    elif re.search(r"\b(villa|independent house|kothi|duplex|makan|ghar|house|bungalow)\b", lower):
         looking_type, looking_subcat_type, sub_label = 1, 2, "Independent House"
     elif re.search(r"\b(plot|land|zameen|jamin|bigha|gaj)\b", lower):
         looking_type, looking_subcat_type, sub_label = 1, 3, "Plot"
 
     is_plot = looking_subcat_type in (3, 7, 8, 11)
 
-    # 3. BHK
+    # 3. BHK, Rooms, Bathrooms, Balconies, Kitchen, Floors
     noof_bhk = 0
-    if not is_plot and property_type != 3:
+    if looking_type == 1 and not is_plot and property_type != 3:
         bhk_m = re.search(r"\b([1-9])\s*(?:bhk|bed|bedroom|rk)\b", lower)
         if bhk_m:
             noof_bhk = int(bhk_m.group(1))
+
+    room_m = re.search(r"\b(\d+)\s*(?:rooms?|kamre|kamra)\b", lower)
+    room_cnt = int(room_m.group(1)) if room_m else 0
+
+    bath_m = re.search(r"\b(\d+)\s*(?:bath(?:room)?s?|washroom|toilet)\b", lower)
+    bath_cnt = int(bath_m.group(1)) if bath_m else 0
+
+    balc_m = re.search(r"\b(\d+)\s*(?:balcon(?:y|ies))\b", lower)
+    balc_cnt = int(balc_m.group(1)) if balc_m else 0
+
+    kit_m = re.search(r"\b(\d+)\s*(?:kitchen|rasoi)\b", lower)
+    kit_cnt = int(kit_m.group(1)) if kit_m else (1 if re.search(r"\b(kitchen|modular kitchen)\b", lower) else 0)
+
+    total_floors = 0
+    floor_no = ""
+    tf_m = re.search(r"\b(\d+)\s*(?:floors?|manzil|storey|story)\b", lower)
+    if tf_m:
+        total_floors = int(tf_m.group(1))
+    fl_m = re.search(r"\b(ground|first|second|third|fourth|1st|2nd|3rd|4th|5th|\d+)(?:\s*floor)\b", lower)
+    if fl_m:
+        fl_map = {"ground": "0", "first": "1", "1st": "1", "second": "2", "2nd": "2", "third": "3", "3rd": "3", "fourth": "4", "4th": "4", "5th": "5"}
+        floor_no = fl_map.get(fl_m.group(1), fl_m.group(1))
 
     # 4. Area & Unit (1=Sq.Ft, 2=Gaj/Sq.Yd, 4=Sq.Meter, 5=Acre, 6=Bigha)
     area = ""
     area_unit = 1
     area_m = re.search(
-        r"(\d+(?:\.\d+)?)\s*(square\s*yards?|sq\.?\s*yards?|sq\.?\s*yds?|sqyd|yards?|varg\s*gaj|gaj|gaz|bighas?|acres?|square\s*meters?|sq\.?\s*meters?|sqm|sq\.?\s*m|square\s*feet|square\s*foot|sq\.?\s*feet|sq\.?\s*ft|sqft)\b",
+        r"(\d+(?:\.\d+)?)\s*(square\s*yards?|sq\.?\s*yards?|sq\.?\s*yds?|sqyd|yards?|varg\s*gaj|varg\s*gaz|gaj|gaz|bighas?|acres?|square\s*meters?|sq\.?\s*meters?|sqm|sq\.?\s*m|square\s*feet|square\s*foot|sq\.?\s*feet|sq\.?\s*ft|sqft)\b",
         lower,
     )
     if area_m:
         area = area_m.group(1)
         u_tok = area_m.group(2).replace(".", "").replace(" ", "")
-        if u_tok in ("gaj", "gaz", "varghaj", "varghaz", "varaggaj", "varggaj", "sqyd", "sqyds", "yard", "yards", "sqyard", "sqyards", "squareyard", "squareyards"):
+        if u_tok in ("gaj", "gaz", "varghaj", "varghaz", "varaggaj", "varggaj", "varggaz", "sqyd", "sqyds", "yard", "yards", "sqyard", "sqyards", "squareyard", "squareyards"):
             area_unit = 2
         elif u_tok in ("bigha", "bighas"):
             area_unit = 6
@@ -2712,7 +2984,7 @@ async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[
     expected_price = 0.0
     cr_m = re.search(r"(\d+(?:\.\d+)?)\s*(?:cr|crore|crores)\b", lower)
     lac_m = re.search(r"(\d+(?:\.\d+)?)\s*(?:lakh|lakhs|lac|lacs|l)\b", lower)
-    k_m = re.search(r"(\d+(?:\.\d+)?)\s*k\b", lower)
+    k_m = re.search(r"(\d+(?:\.\d+)?)\s*(?:k|hazar|hazaar|thousand)\b", lower)
     if cr_m:
         expected_price = round(float(cr_m.group(1)) * 10_000_000)
     elif lac_m:
@@ -2726,7 +2998,7 @@ async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[
             if str(int(val)) != area:
                 expected_price = val
 
-    # 6. Road Width, Boundary, Corner, Furnishing
+    # 6. Road Width, Boundary, Corner, Furnishing, Facing, Ownership, Transaction, Possession
     road_width = ""
     road_m = re.search(r"(\d+(?:\.\d+)?)\s*(?:ft|feet|foot)?\s*road\b", lower)
     if road_m:
@@ -2743,12 +3015,47 @@ async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[
     elif re.search(r"\bfurnished\b", lower):
         furnishing = "Furnished"
 
-    # 7. Locality & City
+    facing = 0
+    facing_patterns = [
+        (r"\bnorth[- ]?east\b", 5),
+        (r"\bnorth[- ]?west\b", 6),
+        (r"\bsouth[- ]?east\b", 7),
+        (r"\bsouth[- ]?west\b", 8),
+        (r"\beast\b", 1),
+        (r"\bwest\b", 2),
+        (r"\bnorth\b", 3),
+        (r"\bsouth\b", 4),
+    ]
+    for pat, fid in facing_patterns:
+        if re.search(pat, lower):
+            facing = fid
+            break
+
+    ownership = 0
+    if re.search(r"\buit\b", lower):
+        ownership = 5
+    elif re.search(r"\briico\b", lower):
+        ownership = 7
+    elif re.search(r"\bsociety\s*patta\b", lower):
+        ownership = 3
+    elif re.search(r"\bagri(?:culture)?\s*patta\b", lower):
+        ownership = 4
+    elif re.search(r"\brhb\b", lower):
+        ownership = 6
+    elif re.search(r"\bregistry\b", lower):
+        ownership = 2
+    elif re.search(r"\bagreement\b", lower):
+        ownership = 1
+
+    transaction_type = 1 if re.search(r"\bresale\b", lower) else (2 if re.search(r"\b(new|brand new)\b", lower) else 0)
+    possession_status = 2 if re.search(r"\bunder\s*construction\b", lower) else (1 if re.search(r"\bready\s*to\s*move\b", lower) else 0)
+
+    # 7. Locality & City (static list + Sector/Scheme pattern + Hinglish fallback)
     locality = ""
     city = "Alwar"
     for loc in _AI_LOCALITIES:
         if loc.lower() in lower:
-            if loc in ("Alwar", "Jaipur", "Bhiwadi", "Neemrana", "Behror"):
+            if loc in ("Alwar", "Jaipur", "Bhiwadi", "Neemrana", "Behror", "Tapukara", "Tijara"):
                 city = loc
                 if not locality:
                     locality = loc
@@ -2757,23 +3064,121 @@ async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[
             if locality and locality != city:
                 break
 
-    return {
+    if not locality or locality == city:
+        sec_m = re.search(r"\b(sector\s*\d+[a-z]?|scheme\s*(?:no\.?\s*)?\d+)\b", raw, re.I)
+        if sec_m:
+            locality = sec_m.group(1).strip().title()
+
+    regex_result: Dict[str, Any] = {
         "property_type": property_type,
         "looking_type": looking_type,
         "looking_subcat_type": looking_subcat_type,
         "sub_category_label": sub_label,
         "noof_bhk": noof_bhk,
+        "room": room_cnt,
+        "baathroom": bath_cnt,
+        "balcony": balc_cnt,
+        "kitchen": kit_cnt,
+        "total_floors": total_floors,
+        "floor_no": floor_no,
         "area": area,
+        "carpet_area": "",
         "area_unit": area_unit,
         "expected_price": expected_price,
         "locality": locality,
         "city": city,
+        "project_name": "",
         "road_width": road_width,
         "boundary": boundary,
         "corner": corner,
         "furnishing": furnishing,
+        "facing": facing,
+        "ownership": ownership,
+        "transaction_type": transaction_type,
+        "possession_status": possession_status,
+        "amenities": [],
         "description": raw,
     }
+
+    # 8. Hybrid OpenAI LLM enrichment (extracts any locality/address + detailed fields from Hindi/Hinglish/English)
+    try:
+        llm = LLMClient()
+        if llm.api_key and llm.api_key.strip():
+            system_prompt = (
+                "You extract structured Indian real-estate listing details from English, Hindi, or Hinglish text "
+                "(mostly Alwar / Bhiwadi / Neemrana / Tapukara / Rajasthan). "
+                "Return ONLY valid JSON with keys:\n"
+                "- property_type: int (1=Rent, 2=Sale, 3=PG)\n"
+                "- looking_type: int (1=Residential, 2=Commercial, 3=Agriculture, 4=Industrial)\n"
+                "- looking_subcat_type: int (1=Flat/Apartment, 2=Independent House/Villa/Makan, 3=Residential Plot, "
+                "4=Builder Floor, 5=Office, 6=Shop/Showroom, 7=Commercial Plot, 8=Agricultural Land, 9=Farmhouse, "
+                "10=Warehouse, 11=Industrial Plot, 12=Cold Storage, 13=Factory)\n"
+                "- sub_category_label: string\n"
+                "- noof_bhk: int (0 if not residential flat/house)\n"
+                "- room: int, baathroom: int, balcony: int, kitchen: int\n"
+                "- total_floors: int, floor_no: string (e.g. '0','1','2' or '')\n"
+                "- area: string (numeric only, e.g. '200'), carpet_area: string\n"
+                "- area_unit: int (1=Sq.Ft, 2=Gaj/Sq.Yd, 4=Sq.Meter, 5=Acre, 6=Bigha)\n"
+                "- expected_price: number in INR (e.g. 50 lakh -> 5000000, 1.2 cr -> 12000000, 15k -> 15000, 0 if not mentioned)\n"
+                "- locality: string (EXACT colony/sector/area/landmark mentioned, e.g. 'Shivaji Park', 'Scheme No. 2', 'Sector 7', '' if none)\n"
+                "- city: string (e.g. 'Alwar', 'Bhiwadi', 'Neemrana', 'Tapukara', default 'Alwar')\n"
+                "- project_name: string (society/project/building name if mentioned, else '')\n"
+                "- road_width: string (numeric feet if mentioned, else '')\n"
+                "- boundary: int (1 if mentioned else 0), corner: int (1 if corner else 0)\n"
+                "- furnishing: string ('Furnished', 'Semi-Furnished', 'Unfurnished', or '')\n"
+                "- facing: int (0=unknown, 1=East, 2=West, 3=North, 4=South, 5=North-East, 6=North-West, 7=South-East, 8=South-West)\n"
+                "- ownership: int (0=unknown, 1=Agreement, 2=Registry, 3=Society Patta, 4=Agriculture Patta, 5=UIT, 6=RHB, 7=RIICO)\n"
+                "- transaction_type: int (0=unknown, 1=Resale, 2=New)\n"
+                "- possession_status: int (0=unknown, 1=Ready to Move, 2=Under Construction)\n"
+                "- amenities: array of strings from ['Power Backup','Water Supply','Lift','Park','Own Parking','Parking','Security','Club House','Swimming Pool','Gym','Gated Society','Gated Colony','Electricity Connection']\n"
+                "Do not invent values not present in the text."
+            )
+            ai_data = await llm.chat_completion_json(
+                system_prompt=system_prompt,
+                user_prompt=f"Property description: {raw}",
+                fallback_data={},
+                temperature=0.0,
+                timeout=6.0,
+            )
+            if isinstance(ai_data, dict) and ai_data:
+                if ai_data.get("property_type") in (1, 2, 3):
+                    regex_result["property_type"] = int(ai_data["property_type"])
+                if ai_data.get("looking_type") in (1, 2, 3, 4):
+                    regex_result["looking_type"] = int(ai_data["looking_type"])
+                if ai_data.get("looking_subcat_type") in range(1, 14):
+                    regex_result["looking_subcat_type"] = int(ai_data["looking_subcat_type"])
+                if ai_data.get("sub_category_label"):
+                    regex_result["sub_category_label"] = str(ai_data["sub_category_label"]).strip()
+                for int_key in ("noof_bhk", "room", "baathroom", "balcony", "kitchen", "total_floors", "facing", "ownership", "transaction_type", "possession_status", "boundary", "corner"):
+                    v = ai_data.get(int_key)
+                    if isinstance(v, (int, float)) and int(v) > 0:
+                        regex_result[int_key] = int(v)
+                if ai_data.get("area") and str(ai_data["area"]).strip() not in ("", "0"):
+                    regex_result["area"] = str(ai_data["area"]).strip()
+                if ai_data.get("carpet_area") and str(ai_data["carpet_area"]).strip() not in ("", "0"):
+                    regex_result["carpet_area"] = str(ai_data["carpet_area"]).strip()
+                if ai_data.get("area_unit") in (1, 2, 3, 4, 5, 6):
+                    regex_result["area_unit"] = int(ai_data["area_unit"])
+                if isinstance(ai_data.get("expected_price"), (int, float)) and float(ai_data["expected_price"]) > 0:
+                    regex_result["expected_price"] = round(float(ai_data["expected_price"]))
+                if ai_data.get("locality") and str(ai_data["locality"]).strip():
+                    regex_result["locality"] = str(ai_data["locality"]).strip()
+                if ai_data.get("city") and str(ai_data["city"]).strip():
+                    regex_result["city"] = str(ai_data["city"]).strip()
+                if ai_data.get("project_name") and str(ai_data["project_name"]).strip():
+                    regex_result["project_name"] = str(ai_data["project_name"]).strip()
+                if ai_data.get("floor_no") and str(ai_data["floor_no"]).strip():
+                    regex_result["floor_no"] = str(ai_data["floor_no"]).strip()
+                if ai_data.get("road_width") and str(ai_data["road_width"]).strip():
+                    regex_result["road_width"] = str(ai_data["road_width"]).strip()
+                if ai_data.get("furnishing") in ("Furnished", "Semi-Furnished", "Unfurnished"):
+                    regex_result["furnishing"] = ai_data["furnishing"]
+                if isinstance(ai_data.get("amenities"), list) and ai_data["amenities"]:
+                    regex_result["amenities"] = [str(a).strip() for a in ai_data["amenities"] if str(a).strip()]
+    except Exception:
+        pass
+
+    return regex_result
 
 
 class PropertyDraftRequest(BaseModel):

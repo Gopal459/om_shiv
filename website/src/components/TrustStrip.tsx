@@ -1,26 +1,26 @@
 import React from 'react';
-import { Clock, FileCheck2, ShieldCheck, UserCheck } from 'lucide-react';
+import { BookMarked, Headphones, SquareCheckBig, ThumbsUp } from 'lucide-react';
 
 const TRUST_ITEMS = [
   {
-    icon: ShieldCheck,
-    title: 'On-Site Checked',
-    desc: 'Alwar team physically checks property & location',
+    icon: SquareCheckBig,
+    title: 'Free Assistance',
+    desc: 'We will help you to navigate through the tough terrains of legal and documentation.',
   },
   {
-    icon: UserCheck,
-    title: 'Direct Connect',
-    desc: 'Connect smoothly with property owners & builders',
+    icon: BookMarked,
+    title: 'Credibility Assurance',
+    desc: 'We work only with genuine prospects and regularly filter the solid ones from spam.',
   },
   {
-    icon: FileCheck2,
-    title: 'Registry & Patta Support',
-    desc: 'Guidance for UIT, RIICO, Society Patta & Registry',
+    icon: ThumbsUp,
+    title: 'Time-Saving',
+    desc: 'We remove the clutter and bring you to the ones who are genuinely interested to deal with you.',
   },
   {
-    icon: Clock,
-    title: '24-Hour Review',
-    desc: 'Listings reviewed and published within 24 hours',
+    icon: Headphones,
+    title: 'End-to-end Support',
+    desc: 'Anything suspicious or little out-of-the-place, don’t worry, Propira Hai Na!',
   },
 ];
 

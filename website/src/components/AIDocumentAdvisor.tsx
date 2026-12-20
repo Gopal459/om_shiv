@@ -1,15 +1,20 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { BookOpen, FileText, MessageSquare, Mic, MicOff, PhoneCall, RotateCcw, Send, Square, Volume2, VolumeX, X } from 'lucide-react';
-import { askDocumentAI, type AIDocsSource } from '@/lib/api';
+import { BookOpen, Calendar, CheckCircle2, ExternalLink, FileText, MessageSquare, Mic, MicOff, PhoneCall, RotateCcw, Send, ShieldCheck, Square, Volume2, VolumeX, X } from 'lucide-react';
+import { askDocumentAI, escalateGuideQueryToTeam, type AIDocsSource, type GuidePortalLink } from '@/lib/api';
 import { useAdvisorVoice } from '@/hooks/useAdvisorVoice';
 
 interface DocsMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  originalQuery?: string;
   sources?: AIDocsSource[];
+  officialLiveLinks?: GuidePortalLink[];
+  manualTeamLinks?: GuidePortalLink[];
+  verifiedMatch?: boolean;
+  unansweredQueryId?: number | null;
   suggestions?: string[];
 }
 
@@ -21,6 +26,42 @@ import { PROPIRA_PHONE_E164, PROPIRA_WHATSAPP_DIGITS } from '@/lib/contactConfig
 
 const SUPPORT_CALL = PROPIRA_PHONE_E164;
 const SUPPORT_WA = PROPIRA_WHATSAPP_DIGITS;
+
+function renderFormattedAnswer(text: string): React.ReactNode {
+  const renderInlineBold = (line: string, keyPrefix: string) => {
+    const parts = line.split(/(\*\*[^*]+\*\*)/g);
+    return parts.map((part, idx) => {
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        return (
+          <strong key={`${keyPrefix}-b-${idx}`} className="font-semibold text-slate-900">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      return <React.Fragment key={`${keyPrefix}-t-${idx}`}>{part}</React.Fragment>;
+    });
+  };
+
+  const lines = (text || '').split('\n');
+  return (
+    <div className="space-y-1.5">
+      {lines.map((rawLine, idx) => {
+        const trimmed = rawLine.trim();
+        if (!trimmed) return <div key={`sp-${idx}`} className="h-1" />;
+        const bulletMatch = trimmed.match(/^[-•*]\s+(.*)$/);
+        if (bulletMatch) {
+          return (
+            <div key={`li-${idx}`} className="flex items-start gap-2 pl-1">
+              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D7191F]" />
+              <span>{renderInlineBold(bulletMatch[1], `li-${idx}`)}</span>
+            </div>
+          );
+        }
+        return <p key={`p-${idx}`}>{renderInlineBold(trimmed, `p-${idx}`)}</p>;
+      })}
+    </div>
+  );
+}
 
 export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
   const [messages, setMessages] = useState<DocsMessage[]>([
@@ -37,6 +78,9 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
   ]);
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [escalatingMsgId, setEscalatingMsgId] = useState<string | null>(null);
+  const [escalatePhone, setEscalatePhone] = useState('');
+  const [escalatedIds, setEscalatedIds] = useState<Record<string, boolean>>({});
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const sendMessageRef = useRef<(text?: string) => Promise<void>>(async () => {});
 
@@ -104,7 +148,12 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
           id: replyId,
           role: 'assistant',
           content: res.answer,
+          originalQuery: text,
           sources: res.sources || [],
+          officialLiveLinks: res.official_live_links || [],
+          manualTeamLinks: res.manual_team_links || [],
+          verifiedMatch: res.verified_match,
+          unansweredQueryId: res.unanswered_query_id ?? null,
           suggestions: res.suggestions || [],
         },
       ]);
@@ -214,8 +263,8 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
           return (
             <div key={msg.id} className="space-y-2.5">
               <div className="flex items-start gap-2">
-                <div className="max-w-[92%] whitespace-pre-line leading-relaxed text-slate-700">
-                  {msg.content}
+                <div className="max-w-[92%] leading-relaxed text-slate-700">
+                  {renderFormattedAnswer(msg.content)}
                 </div>
                 <button
                   type="button"
@@ -238,7 +287,176 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
                 </button>
               </div>
 
-              {msg.id !== 'welcome' && (!msg.sources || msg.sources.length === 0) && (
+              {/* Official Live Government Portals (Type C — never scraped, direct official link) */}
+              {msg.officialLiveLinks && msg.officialLiveLinks.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>Official Live Government Portals:</span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5">
+                    {msg.officialLiveLinks.map((lnk) => (
+                      <a
+                        key={lnk.code}
+                        href={lnk.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs hover:bg-emerald-100/70 transition"
+                      >
+                        <div>
+                          <div className="font-bold text-emerald-900">{lnk.name}</div>
+                          {lnk.description && (
+                            <div className="text-[11px] text-emerald-800/80 mt-0.5">{lnk.description}</div>
+                          )}
+                        </div>
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Manual / CAPTCHA Portals (Type D) */}
+              {msg.manualTeamLinks && msg.manualTeamLinks.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="text-[11px] font-bold text-amber-800">
+                    Official Portals (Login / OTP / CAPTCHA Required):
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5">
+                    {msg.manualTeamLinks.map((lnk) => (
+                      <a
+                        key={lnk.code}
+                        href={lnk.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs hover:bg-amber-100/70 transition"
+                      >
+                        <div>
+                          <div className="font-bold text-amber-950">{lnk.name}</div>
+                          {lnk.description && (
+                            <div className="text-[11px] text-amber-900/80 mt-0.5">{lnk.description}</div>
+                          )}
+                        </div>
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Verified Source Citations with Department, Issue Date & Official Link */}
+              {msg.sources && msg.sources.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <span className="text-[11px] font-semibold text-slate-400">Verified Active Sources:</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {msg.sources.map((src) => {
+                      const label = (
+                        <>
+                          <FileText className="h-3 w-3 shrink-0" />
+                          <span>{src.document_title}</span>
+                          {src.department && (
+                            <span className="text-[10px] opacity-75">• {src.department}</span>
+                          )}
+                          {src.issue_date && (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] opacity-75">
+                              <Calendar className="h-2.5 w-2.5" />
+                              {src.issue_date}
+                            </span>
+                          )}
+                          {src.source_url && <ExternalLink className="h-2.5 w-2.5 shrink-0" />}
+                        </>
+                      );
+                      return src.source_url ? (
+                        <a
+                          key={src.document_id}
+                          href={src.source_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-full border border-[#D7191F]/25 bg-[#FFF5F5] px-2.5 py-0.5 text-[11px] font-medium text-[#D7191F] hover:bg-[#FEE2E2] transition"
+                        >
+                          {label}
+                        </a>
+                      ) : (
+                        <span
+                          key={src.document_id}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#D7191F]/25 bg-[#FFF5F5] px-2.5 py-0.5 text-[11px] font-medium text-[#D7191F]"
+                        >
+                          {label}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Escalation CTA when no verified rule matched */}
+              {msg.id !== 'welcome' && msg.verifiedMatch === false && (
+                <div className="space-y-2 pt-1">
+                  {escalatedIds[msg.id] ? (
+                    <div className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>Sent to Propira Team! We will verify and get back to you.</span>
+                    </div>
+                  ) : escalatingMsgId === msg.id ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="tel"
+                        value={escalatePhone}
+                        onChange={(e) => setEscalatePhone(e.target.value)}
+                        placeholder="Your phone / WhatsApp (optional)"
+                        className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#D7191F] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await escalateGuideQueryToTeam({
+                            query: msg.originalQuery || msg.content,
+                            unanswered_query_id: msg.unansweredQueryId,
+                            user_phone: escalatePhone.trim() || undefined,
+                          });
+                          if (ok) {
+                            setEscalatedIds((prev) => ({ ...prev, [msg.id]: true }));
+                            setEscalatingMsgId(null);
+                            setEscalatePhone('');
+                          }
+                        }}
+                        className="rounded-xl bg-[#D7191F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#b51419] transition cursor-pointer"
+                      >
+                        Send to Team
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEscalatingMsgId(msg.id)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#D7191F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#b51419] transition cursor-pointer"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        <span>Send Question to Propira Team</span>
+                      </button>
+                      <a
+                        href={`tel:${SUPPORT_CALL}`}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800 transition"
+                      >
+                        <PhoneCall className="h-3.5 w-3.5" />
+                        <span>Call Propira Team</span>
+                      </a>
+                      <a
+                        href={`https://wa.me/${SUPPORT_WA}?text=${encodeURIComponent(msg.originalQuery ? `Hi Propira! I need verified info on: ${msg.originalQuery}` : 'Hi Propira! I need help with a property question.')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#128C4A] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#0f743d] transition"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5" />
+                        <span>WhatsApp Team</span>
+                      </a>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {msg.id !== 'welcome' && msg.verifiedMatch !== false && (!msg.sources || msg.sources.length === 0) && (!msg.officialLiveLinks || msg.officialLiveLinks.length === 0) && (
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <a
                     href={`tel:${SUPPORT_CALL}`}
@@ -256,21 +474,6 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
                     <MessageSquare className="h-3.5 w-3.5" />
                     <span>WhatsApp Team</span>
                   </a>
-                </div>
-              )}
-
-              {msg.sources && msg.sources.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                  <span className="text-[11px] font-semibold text-slate-400">Sources:</span>
-                  {msg.sources.map((src) => (
-                    <span
-                      key={src.document_id}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#D7191F]/25 bg-[#FFF5F5] px-2.5 py-0.5 text-[11px] font-medium text-[#D7191F]"
-                    >
-                      <FileText className="h-3 w-3" />
-                      {src.document_title}
-                    </span>
-                  ))}
                 </div>
               )}
 

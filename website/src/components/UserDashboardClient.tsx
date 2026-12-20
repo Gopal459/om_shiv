@@ -30,7 +30,7 @@ import type { PublicProperty } from '@/types/website';
 import { PropertyCard } from '@/components/PropertyCard';
 import { AuthCard } from '@/components/AuthCard';
 import { PostPropertyWizard, type EditablePropertyData } from '@/components/PostPropertyWizard';
-import { API_BASE, fetchPublicPropertiesByIds, formatInrPrice, resolveImageUrl, submitLeadIntake } from '@/lib/api';
+import { API_BASE, fetchPublicPropertiesByIds, formatInrPrice, parseApiError, resolveImageUrl, submitLeadIntake } from '@/lib/api';
 
 type DashboardTab =
   | 'profile'
@@ -113,6 +113,8 @@ export const UserDashboardClient: React.FC = () => {
   const [editUserRole, setEditUserRole] = useState<NonNullable<WebsiteUser['user_role']>>('BUYER');
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSaving, setProfileSaving] = useState(false);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Requirement alert state
@@ -379,16 +381,41 @@ export const UserDashboardClient: React.FC = () => {
 
   const unreadCount = notifications.filter((n) => n.unread).length;
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        updateProfile({ avatarUrl: reader.result });
+    if (!file.type.startsWith('image/')) {
+      setPhotoError('Please select a valid image file (JPG, PNG, or WebP).');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setPhotoError('Photo size must be under 5 MB.');
+      return;
+    }
+    setPhotoError(null);
+    setPhotoUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch(`${API_BASE}/v1/public/properties/upload-image`, {
+        method: 'POST',
+        body: fd,
+      });
+      if (!res.ok) {
+        throw new Error(await parseApiError(res, 'Failed to upload profile photo.'));
       }
-    };
-    reader.readAsDataURL(file);
+      const data = await res.json();
+      if (!data?.url) throw new Error('Upload succeeded but no image URL was returned.');
+      const saved = await updateProfile({ avatarUrl: data.url });
+      if (!saved.ok) {
+        setPhotoError(saved.error || 'Could not save profile photo.');
+      }
+    } catch (err: unknown) {
+      setPhotoError(err instanceof Error ? err.message : 'Unable to upload photo. Please try again.');
+    } finally {
+      setPhotoUploading(false);
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -523,6 +550,13 @@ export const UserDashboardClient: React.FC = () => {
         </button>
       </nav>
 
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handlePhotoUpload}
+        className="hidden"
+      />
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Dark Indigo Skyline Sidebar (Desktop only — mobile uses compact tab strip above) */}
         <aside className="hidden lg:block lg:col-span-3 rounded-3xl overflow-hidden shadow-xl bg-[#1E1E1E] text-white relative animate-fade-up">
@@ -534,26 +568,20 @@ export const UserDashboardClient: React.FC = () => {
             className="absolute inset-0 w-full h-full object-cover opacity-15 pointer-events-none"
           />
           <div className="relative p-6 flex flex-col items-center text-center border-b border-white/10">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handlePhotoUpload}
-              className="hidden"
-            />
             <button
               type="button"
+              disabled={photoUploading}
               onClick={() => fileInputRef.current?.click()}
-              className="self-start inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white text-[#1E1E1E] text-[10px] font-bold shadow hover:bg-red-50 transition-colors cursor-pointer mb-3"
+              className="self-start inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white text-[#1E1E1E] text-[10px] font-bold shadow hover:bg-red-50 disabled:opacity-60 transition-colors cursor-pointer mb-3"
             >
               <Camera className="w-3 h-3" />
-              Upload Photo
+              {photoUploading ? 'Uploading...' : 'Upload Photo'}
             </button>
 
             <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#D7191F] to-[#D7191F] p-1 shadow-lg">
               {user.avatarUrl ? (
                 <img
-                  src={user.avatarUrl}
+                  src={resolveImageUrl(user.avatarUrl)}
                   alt={user.name}
                   className="w-full h-full rounded-full object-cover"
                 />
@@ -563,6 +591,9 @@ export const UserDashboardClient: React.FC = () => {
                 </div>
               )}
             </div>
+            {photoError && (
+              <p className="mt-2 text-[11px] font-semibold text-rose-300">{photoError}</p>
+            )}
 
             <h2 className="mt-3 text-base font-extrabold">{user.name}</h2>
             <span className="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-slate-200">
@@ -668,6 +699,40 @@ export const UserDashboardClient: React.FC = () => {
         <div className="lg:col-span-9 space-y-5">
           {activeTab === 'profile' && (
             <>
+              {/* Mobile Profile Avatar + Upload Photo Bar */}
+              <div className="lg:hidden bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-14 h-14 rounded-full bg-[#D7191F] p-0.5 shrink-0 shadow-sm">
+                    {user.avatarUrl ? (
+                      <img
+                        src={resolveImageUrl(user.avatarUrl)}
+                        alt={user.name}
+                        className="w-full h-full rounded-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full rounded-full bg-[#D7191F] flex items-center justify-center text-xl font-extrabold text-white">
+                        {user.name.charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-extrabold text-slate-900 truncate">{user.name}</div>
+                    <div className="text-[11px] text-slate-500 truncate">{user.mobile || user.email}</div>
+                    {photoError && (
+                      <p className="text-[11px] font-semibold text-[#D7191F] mt-0.5">{photoError}</p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={photoUploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>{photoUploading ? 'Uploading...' : 'Upload Photo'}</span>
+                </button>
+              </div>
               {/* Screen 1 Priority: Hi Name + Status Cards (Live / Pending / Enquiries) + My Listings Status */}
               {(() => {
                 const nameParts = (user.name || 'User').trim().split(/\s+/);

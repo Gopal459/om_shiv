@@ -218,6 +218,7 @@ class WebsiteUser(Base):
     email: Mapped[Optional[str]] = mapped_column(String(255), index=True, nullable=True)
     city: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     gender: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    avatar_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     wishlist_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     alerts_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     notification_prefs_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

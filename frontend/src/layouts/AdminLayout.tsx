@@ -269,11 +269,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       path: '/ai-agents',
       label: 'AI Agents',
       icon: Bot,
-      badge: '15 AI',
+      badge: '16 AI',
       badgeColor: 'bg-[#CE0000]/10 text-[#CE0000] dark:text-indigo-300 border border-[#CE0000]/25',
       subItems: [
         { label: 'Agent Overview', path: '/ai-agents' },
         { label: 'AI Approvals', path: '/ai-approvals' },
+        { label: 'Propira Guide', path: '/ai-guide' },
       ],
     },
     {

@@ -222,6 +222,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           gender: patch.gender,
           mobile: patch.mobile,
           user_role: patch.user_role,
+          avatar_url: patch.avatarUrl,
         }),
       });
       const res = await r.json().catch(() => null);
