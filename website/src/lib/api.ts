@@ -277,6 +277,79 @@ export async function aiSearchProperties(payload: {
   }
 }
 
+export async function aiSearchPropertiesStream(
+  payload: {
+    query: string;
+    tab?: string;
+    previous_filters?: Record<string, any> | null;
+    search_state?: AISearchUnderstoodState | null;
+    history?: { role: 'user' | 'assistant'; content: string }[];
+    language?: string;
+  },
+  callbacks: {
+    onMeta?: (meta: Partial<AISearchResponse>) => void;
+    onDelta?: (chunk: string) => void;
+    onDone?: (res: AISearchResponse | null) => void;
+  }
+): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/v1/public/ai-search/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok || !res.body) return false;
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split('\n\n');
+      buffer = parts.pop() || '';
+
+      for (const part of parts) {
+        const line = part
+          .split('\n')
+          .find((l) => l.startsWith('data:'));
+        if (!line) continue;
+        const jsonStr = line.slice(5).trim();
+        if (!jsonStr) continue;
+        try {
+          const evt = JSON.parse(jsonStr);
+          if (evt.type === 'meta') {
+            const rawItems: PublicProperty[] = Array.isArray(evt.items) ? evt.items : [];
+            callbacks.onMeta?.({
+              ...evt,
+              items: rawItems.map((it, idx) => enrichProperty(it, idx)),
+            });
+          } else if (evt.type === 'delta' && evt.content) {
+            callbacks.onDelta?.(String(evt.content));
+          } else if (evt.type === 'done') {
+            if (evt.result) {
+              const rawItems: PublicProperty[] = Array.isArray(evt.result.items) ? evt.result.items : [];
+              callbacks.onDone?.({
+                ...evt.result,
+                items: rawItems.map((it, idx) => enrichProperty(it, idx)),
+              });
+            } else {
+              callbacks.onDone?.(null);
+            }
+          }
+        } catch {
+          // Ignore malformed partial chunk
+        }
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export interface AIDocsSource {
   document_id: number;
   document_title: string;
@@ -330,6 +403,68 @@ export async function askDocumentAI(payload: {
     return await res.json();
   } catch {
     return null;
+  }
+}
+
+export async function askDocumentAIStream(
+  payload: {
+    query: string;
+    history?: { role: 'user' | 'assistant'; content: string }[];
+    top_k?: number;
+  },
+  callbacks: {
+    onMeta?: (meta: {
+      sources?: AIDocsSource[];
+      official_live_links?: GuidePortalLink[];
+      manual_team_links?: GuidePortalLink[];
+    }) => void;
+    onDelta?: (chunk: string) => void;
+    onDone?: (finalRes: Partial<AIDocsChatResponse>) => void;
+  }
+): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/v1/public/ai-docs-chat/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok || !res.body) return false;
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split('\n\n');
+      buffer = parts.pop() || '';
+
+      for (const part of parts) {
+        const line = part
+          .split('\n')
+          .find((l) => l.startsWith('data:'));
+        if (!line) continue;
+        const jsonStr = line.slice(5).trim();
+        if (!jsonStr) continue;
+        try {
+          const evt = JSON.parse(jsonStr);
+          if (evt.type === 'meta') {
+            callbacks.onMeta?.(evt);
+          } else if (evt.type === 'delta' && evt.content) {
+            callbacks.onDelta?.(String(evt.content));
+          } else if (evt.type === 'done') {
+            callbacks.onDone?.(evt);
+          }
+        } catch {
+          // Ignore partial/malformed SSE chunk
+        }
+      }
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 

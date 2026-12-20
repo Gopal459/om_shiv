@@ -427,6 +427,79 @@ async def public_ai_property_search(
     return result
 
 
+@router.post("/ai-search/stream", status_code=status.HTTP_200_OK)
+async def public_ai_property_search_stream(
+    payload: PublicAISearchRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Real-time SSE streaming version of AI conversational property search."""
+    from app.services.ai.agents.property_search_agent import PropertySearchAgent
+
+    client_ip = request.client.host if request.client else "anon"
+    agent = PropertySearchAgent(db=db)
+
+    async def event_stream():
+        try:
+            result = await agent.smart_search_tbl_properties(
+                query=payload.query,
+                tab=payload.tab,
+                previous_filters=payload.previous_filters,
+                client_key=client_ip,
+                language=payload.language,
+                history=payload.history,
+                search_state=payload.search_state,
+            )
+            rows = result.pop("rows", [])
+            items = [_serialize_public_property(r, include_description=False) for r in rows]
+            result["items"] = items
+            result["total_found"] = len(items)
+
+            # 1. Immediately emit structured metadata & property items so cards update right away
+            meta_evt = {
+                "type": "meta",
+                "understood": result.get("understood"),
+                "parsed_filters": result.get("parsed_filters"),
+                "items": items,
+                "total_found": len(items),
+                "ready_for_search": result.get("ready_for_search"),
+                "intent": result.get("intent"),
+                "redirect_url": result.get("redirect_url"),
+                "action_label": result.get("action_label"),
+            }
+            yield f"data: {json.dumps(meta_evt, ensure_ascii=False, default=str)}\n\n"
+
+            # 2. Stream assistant text smoothly word-by-word
+            full_text = str(result.get("assistant_message") or result.get("response_text") or "").strip()
+            if full_text:
+                tokens = re.findall(r"\S+\s*", full_text)
+                for idx in range(0, len(tokens), 2):
+                    chunk = "".join(tokens[idx : idx + 2])
+                    yield f"data: {json.dumps({'type': 'delta', 'content': chunk}, ensure_ascii=False)}\n\n"
+                    await asyncio.sleep(0.018)
+
+            # 3. Emit final complete payload
+            done_evt = {"type": "done", "result": result}
+            yield f"data: {json.dumps(done_evt, ensure_ascii=False, default=str)}\n\n"
+        except Exception as exc:
+            err_evt = {
+                "type": "done",
+                "error": str(exc)[:200],
+                "result": None,
+            }
+            yield f"data: {json.dumps(err_evt, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 class PublicTTSRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=1500)
     lang: Optional[str] = Field(default="en-IN")
@@ -719,6 +792,44 @@ async def public_ai_docs_chat(
         except Exception:
             pass
     return result
+
+
+@router.post("/ai-docs-chat/stream", status_code=status.HTTP_200_OK)
+async def public_ai_docs_chat_stream(
+    payload: PublicAIDocsRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Real-time SSE token-by-token streaming endpoint for Propira Property Guide."""
+    from app.services.ai.agents.customer_support_agent import CustomerSupportAgent
+
+    agent = CustomerSupportAgent(db=db)
+
+    async def event_stream():
+        try:
+            async for event in agent.stream_answer_from_knowledge_base(
+                query=payload.query,
+                history=payload.history,
+                top_k=payload.top_k,
+            ):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        except Exception as exc:
+            err_evt = {
+                "type": "done",
+                "success": False,
+                "answer": "Sorry, I could not reach Propira Property Guide right now. Please try again.",
+                "error": str(exc)[:200],
+            }
+            yield f"data: {json.dumps(err_evt, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 class PublicGuideEscalateRequest(BaseModel):

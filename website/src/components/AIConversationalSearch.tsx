@@ -6,6 +6,7 @@ import { Bot, Mic, MicOff, RotateCcw, Send, Sparkles, Square, Volume2, VolumeX, 
 import {
   API_BASE,
   aiSearchProperties,
+  aiSearchPropertiesStream,
   type AISearchResponse,
   type AISearchUnderstoodState,
 } from '@/lib/api';
@@ -14,6 +15,7 @@ export interface AdvisorMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  isStreaming?: boolean;
   suggestions?: string[];
   question?: string | null;
   totalFound?: number;
@@ -110,8 +112,8 @@ export function AIConversationalSearch({
   const audioUrlRef = useRef<string | null>(null);
   const ttsAbortRef = useRef<AbortController | null>(null);
 
-  // Voice Input & Voice Output State
-  const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true);
+  // Voice Input & Voice Output State (OFF by default; uses Indian Male Neural Voice hi-IN-MadhurNeural / en-IN-PrabhatNeural)
+  const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(false);
   const [voiceLang, setVoiceLang] = useState<'en-IN' | 'hi-IN'>('en-IN');
   const [isListening, setIsListening] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
@@ -151,10 +153,13 @@ export function AIConversationalSearch({
       utterance.rate = 1.0;
 
       const voices = window.speechSynthesis.getVoices();
+      const isMaleVoice = (v: SpeechSynthesisVoice) =>
+        /\b(madhur|prabhat|ravi|hemant|david|mark|daniel|male)\b/i.test(v.name);
       const preferredVoice =
-        voices.find((v) => v.name.includes('Natural') && v.lang.startsWith('en-IN')) ||
-        voices.find((v) => v.name.includes('Natural') && v.lang.startsWith('hi-IN')) ||
-        voices.find((v) => v.name.includes('Google') && v.lang.startsWith(targetLang.split('-')[0])) ||
+        voices.find((v) => isMaleVoice(v) && v.name.includes('Natural') && v.lang.startsWith(targetLang.split('-')[0])) ||
+        voices.find((v) => isMaleVoice(v) && v.lang.toLowerCase() === targetLang.toLowerCase()) ||
+        voices.find((v) => isMaleVoice(v) && v.lang.toLowerCase().startsWith(targetLang.split('-')[0])) ||
+        voices.find((v) => isMaleVoice(v)) ||
         voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
         voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.split('-')[0]));
       if (preferredVoice) {
@@ -172,27 +177,38 @@ export function AIConversationalSearch({
   const speakText = useCallback(
     async (text: string, msgId: string) => {
       if (typeof window === 'undefined') return;
-      const cleaned = cleanTextForSpeech(text);
+      const cleaned = cleanTextForSpeech(text).slice(0, 1200);
       if (!cleaned) return;
 
       stopSpeaking();
       setSpeakingMsgId(msgId);
+      setVoiceError(null);
 
-      // Use progressive GET streaming so audio starts playing immediately on the first chunk
-      const qs = new URLSearchParams({
-        text: cleaned.slice(0, 1200),
-        lang: voiceLang,
-        gender: 'male',
-      });
-      const streamUrl = `${API_BASE}/v1/public/tts?${qs.toString()}`;
-
+      // Fetch clean buffered Indian Male Neural MP3 (hi-IN-MadhurNeural / en-IN-PrabhatNeural) via POST /v1/public/tts
+      const controller = new AbortController();
+      ttsAbortRef.current = controller;
       try {
-        const audio = new Audio(streamUrl);
-        audio.preload = 'auto';
+        const res = await fetch(`${API_BASE}/v1/public/tts`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: cleaned, lang: voiceLang, gender: 'male' }),
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+        const blob = await res.blob();
+        if (controller.signal.aborted) return;
+
+        const objectUrl = URL.createObjectURL(blob);
+        audioUrlRef.current = objectUrl;
+        const audio = new Audio(objectUrl);
         audioRef.current = audio;
 
         audio.onended = () => {
           setSpeakingMsgId((cur) => (cur === msgId ? null : cur));
+          if (audioUrlRef.current === objectUrl) {
+            URL.revokeObjectURL(objectUrl);
+            audioUrlRef.current = null;
+          }
           audioRef.current = null;
         };
         audio.onerror = () => {
@@ -201,8 +217,14 @@ export function AIConversationalSearch({
         };
 
         await audio.play();
-      } catch {
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
         audioRef.current = null;
+        if (err?.name === 'NotAllowedError') {
+          setSpeakingMsgId(null);
+          setVoiceError('Tap the speaker icon next to the answer to play audio.');
+          return;
+        }
         speakWithBrowserFallback(cleaned, msgId);
       }
     },
@@ -274,54 +296,151 @@ export function AIConversationalSearch({
     if (!textOverride) setInput('');
     setIsSending(true);
 
+    const replyId = `a-${Date.now()}`;
+    let finalRes: AISearchResponse | null = null;
+    let streamedText = '';
+    let gotAnyEvent = false;
+
     try {
-      const res = await aiSearchProperties({
-        query: text,
-        tab: activeTab,
-        previous_filters: parsedFilters,
-        search_state: searchState,
-        history: nextHistory,
-      });
-
-      if (!res) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `a-err-${Date.now()}`,
-            role: 'assistant',
-            content: 'Sorry, I could not process that right now. Please try again or use the filters below.',
-          },
-        ]);
-        return;
-      }
-
-      if (res.understood) setSearchState(res.understood);
-      if (res.parsed_filters) setParsedFilters(res.parsed_filters);
-
-      const chips = res.suggestions?.length ? res.suggestions : res.suggested_chips || [];
-      const replyId = `a-${Date.now()}`;
-      const replyText = res.assistant_message || res.response_text;
       setMessages((prev) => [
         ...prev,
         {
           id: replyId,
           role: 'assistant',
-          content: replyText,
-          suggestions: chips,
-          question: res.clarifying_question,
-          totalFound: res.total_found,
-          readyForSearch: res.ready_for_search,
-          redirectUrl: res.redirect_url || (res.intent === 'list_property' ? '/list-property' : null),
-          actionLabel: res.action_label,
+          content: '',
+          isStreaming: true,
         },
       ]);
 
-      if (voiceReplyEnabled && replyText) {
-        speakText(replyText, replyId);
+      const streamOk = await aiSearchPropertiesStream(
+        {
+          query: text,
+          tab: activeTab,
+          previous_filters: parsedFilters,
+          search_state: searchState,
+          history: nextHistory,
+        },
+        {
+          onMeta: (meta) => {
+            gotAnyEvent = true;
+            if (meta.understood) setSearchState(meta.understood);
+            if (meta.parsed_filters) setParsedFilters(meta.parsed_filters);
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === replyId
+                  ? {
+                      ...m,
+                      totalFound: meta.total_found,
+                      readyForSearch: meta.ready_for_search,
+                      redirectUrl: meta.redirect_url || (meta.intent === 'list_property' ? '/list-property' : null),
+                      actionLabel: meta.action_label,
+                    }
+                  : m
+              )
+            );
+          },
+          onDelta: (chunk) => {
+            gotAnyEvent = true;
+            streamedText += chunk;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === replyId ? { ...m, content: m.content + chunk, isStreaming: true } : m
+              )
+            );
+          },
+          onDone: (res) => {
+            gotAnyEvent = true;
+            finalRes = res;
+            if (!res) return;
+            if (res.understood) setSearchState(res.understood);
+            if (res.parsed_filters) setParsedFilters(res.parsed_filters);
+            const chips = res.suggestions?.length ? res.suggestions : res.suggested_chips || [];
+            const replyText = res.assistant_message || res.response_text || streamedText;
+            streamedText = replyText;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === replyId
+                  ? {
+                      ...m,
+                      content: replyText,
+                      isStreaming: false,
+                      suggestions: chips,
+                      question: res.clarifying_question,
+                      totalFound: res.total_found,
+                      readyForSearch: res.ready_for_search,
+                      redirectUrl: res.redirect_url || (res.intent === 'list_property' ? '/list-property' : null),
+                      actionLabel: res.action_label,
+                    }
+                  : m
+              )
+            );
+          },
+        }
+      );
+
+      if (!streamOk || !gotAnyEvent || !finalRes) {
+        const res = await aiSearchProperties({
+          query: text,
+          tab: activeTab,
+          previous_filters: parsedFilters,
+          search_state: searchState,
+          history: nextHistory,
+        });
+        if (!res) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === replyId
+                ? {
+                    ...m,
+                    isStreaming: false,
+                    content: 'Sorry, I could not process that right now. Please try again or use the filters below.',
+                  }
+                : m
+            )
+          );
+          return;
+        }
+        finalRes = res;
+        if (res.understood) setSearchState(res.understood);
+        if (res.parsed_filters) setParsedFilters(res.parsed_filters);
+        const chips = res.suggestions?.length ? res.suggestions : res.suggested_chips || [];
+        const replyText = res.assistant_message || res.response_text;
+        streamedText = replyText;
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === replyId
+              ? {
+                  ...m,
+                  isStreaming: false,
+                  content: replyText,
+                  suggestions: chips,
+                  question: res.clarifying_question,
+                  totalFound: res.total_found,
+                  readyForSearch: res.ready_for_search,
+                  redirectUrl: res.redirect_url || (res.intent === 'list_property' ? '/list-property' : null),
+                  actionLabel: res.action_label,
+                }
+              : m
+          )
+        );
+      } else {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === replyId ? { ...m, isStreaming: false } : m))
+        );
       }
 
-      if (!res.redirect_url && res.intent !== 'list_property' && (res.ready_for_search || (res.items && res.items.length > 0))) {
-        onResultsUpdate(res);
+      if (voiceReplyEnabled && streamedText) {
+        void speakText(streamedText, replyId);
+      }
+
+      const appliedRes = finalRes as AISearchResponse | null;
+      if (
+        appliedRes &&
+        !appliedRes.redirect_url &&
+        appliedRes.intent !== 'list_property' &&
+        (appliedRes.ready_for_search || (appliedRes.items && appliedRes.items.length > 0))
+      ) {
+        onResultsUpdate(appliedRes);
       }
     } finally {
       setIsSending(false);
@@ -516,7 +635,21 @@ export function AIConversationalSearch({
             <div key={msg.id} className="space-y-2.5">
               <div className="flex items-start gap-2">
                 <div className="max-w-[90%] whitespace-pre-line leading-relaxed text-slate-700">
-                  {msg.content}
+                  {msg.content ? (
+                    <>
+                      {msg.content}
+                      {msg.isStreaming && (
+                        <span className="inline-block ml-1 h-3.5 w-1.5 align-middle bg-[#D7191F] animate-pulse rounded-sm" />
+                      )}
+                    </>
+                  ) : msg.isStreaming ? (
+                    <div className="flex items-center gap-2 text-xs text-slate-400 py-1">
+                      <span className="h-2 w-2 rounded-full bg-[#D7191F]/60 animate-bounce" />
+                      <span className="h-2 w-2 rounded-full bg-[#D7191F]/60 animate-bounce [animation-delay:120ms]" />
+                      <span className="h-2 w-2 rounded-full bg-[#D7191F]/60 animate-bounce [animation-delay:240ms]" />
+                      <span>Understanding your requirements...</span>
+                    </div>
+                  ) : null}
                 </div>
                 <button
                   type="button"
@@ -581,7 +714,7 @@ export function AIConversationalSearch({
           );
         })}
 
-        {isSending && (
+        {isSending && !messages[messages.length - 1]?.isStreaming && (
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <span className="h-2 w-2 rounded-full bg-[#D7191F]/60 animate-bounce" />
             <span className="h-2 w-2 rounded-full bg-[#D7191F]/60 animate-bounce [animation-delay:120ms]" />

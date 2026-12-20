@@ -890,3 +890,279 @@ class CustomerSupportAgent:
         if verified_match:
             await cache_set_json(cache_key, result, ttl_seconds=900)
         return result
+
+    async def stream_answer_from_knowledge_base(
+        self,
+        query: str,
+        history: Optional[List[Dict[str, str]]] = None,
+        top_k: int = 5,
+    ):
+        """Real-time SSE token-by-token streaming version of Propira Property Guide Q&A."""
+        t0 = time.monotonic()
+        clean_query = (query or "").strip()
+        if not clean_query:
+            yield {
+                "type": "done",
+                "success": True,
+                "query": "",
+                "answer": "Please ask a question about RERA rules, property documentation, or Propira policies.",
+                "sources": [],
+                "official_live_links": [],
+                "manual_team_links": [],
+                "verified_match": False,
+                "suggestions": ["RERA rules in Rajasthan", "90-A land conversion rules", "Documents for property registry"],
+                "latency_ms": 0,
+            }
+            return
+
+        low = clean_query.lower()
+        recent_history = (history or [])[-6:]
+        has_devanagari = bool(re.search(r"[\u0900-\u097F]", clean_query))
+        has_hinglish = bool(
+            re.search(
+                r"\b(mujhe|chahiye|chhiye|kharidna|khareedna|bechna|kiraye|kiraya|ghar|makan|zameen|batao|bataiye|kaise|kya|kitna|kahan|chahie|leni|lena)\b",
+                low,
+            )
+        )
+        detected_lang = (
+            "Hindi (Devanagari)"
+            if has_devanagari
+            else ("Hinglish (conversational Hindi in Roman script)" if has_hinglish else "English")
+        )
+
+        # 1. Casual greeting fast-path
+        is_casual = bool(
+            re.fullmatch(
+                r"(?:hi+|hello+|hey+|hlo+|namaste|how\s+are\s+you|hey\s+how\s+are\s+you|"
+                r"kaise\s+ho|kya\s+haal(?:\s+hai)?|what['’]?s\s+up|thanks?|thank\s+you|ok+|okay|good\s+(?:morning|afternoon|evening)|bye+)[!?. ]*",
+                low,
+            )
+        )
+        if is_casual:
+            greet = (
+                "Namaste! Main Propira Property Guide hoon. RERA, 90-A, registry, ya property se juda koi bhi sawaal poochein!"
+                if (has_hinglish or has_devanagari)
+                else "Hello! I'm Propira Property Guide. Ask me anything about Rajasthan RERA rules, 90-A conversion, property registry, or buying & selling in Alwar."
+            )
+            yield {"type": "delta", "content": greet}
+            yield {
+                "type": "done",
+                "success": True,
+                "query": clean_query,
+                "answer": greet,
+                "sources": [],
+                "official_live_links": [],
+                "manual_team_links": [],
+                "verified_match": True,
+                "suggestions": ["RERA rules in Rajasthan", "90-A land conversion rules", "Documents for property registry"],
+                "latency_ms": int((time.monotonic() - t0) * 1000),
+            }
+            return
+
+        # 2. Strict Real-Estate Domain Guardrail
+        has_property_kw = bool(_PROPERTY_DOMAIN_KEYWORDS.search(clean_query))
+        has_off_topic_kw = bool(_CLEAR_OFF_TOPIC_KEYWORDS.search(clean_query))
+        is_off_topic = has_off_topic_kw and not has_property_kw
+        if not has_property_kw and not is_off_topic and len(clean_query.split()) >= 2:
+            try:
+                cls_out = await asyncio.wait_for(
+                    self.ai_client.chat_completion_json(
+                        system_prompt=(
+                            "Classify if the user's question is related to real estate, property buying/selling/renting, "
+                            "land, construction, architecture, home loans, RERA, registry, government land rules, or Propira. "
+                            "Respond strictly in JSON: {\"is_property_related\": true or false}."
+                        ),
+                        user_prompt=f"<user_query>{clean_query}</user_query>",
+                        fallback_data={"is_property_related": False},
+                    ),
+                    timeout=6.0,
+                )
+                if isinstance(cls_out, dict) and cls_out.get("is_property_related") is False:
+                    is_off_topic = True
+            except Exception:
+                pass
+
+        if is_off_topic:
+            if has_devanagari:
+                guard_msg = "मैं केवल प्रॉपर्टी खरीदने, बेचने, किराए पर लेने, RERA, रजिस्ट्री, 90-A और रियल एस्टेट से जुड़े सवालों में ही मदद कर सकता हूँ। कृपया प्रॉपर्टी से जुड़ा कोई सवाल पूछें!"
+            elif has_hinglish:
+                guard_msg = "Main sirf property kharidne, bechne, rent, RERA, registry, 90-A aur real estate se jude sawaalon mein hi madad kar sakta hoon. Kripya property se related koi sawaal poochein!"
+            else:
+                guard_msg = "I can only assist with property buying, selling, renting, RERA, registry, land rules, and real-estate related questions. Please ask a property-related question!"
+            yield {"type": "delta", "content": guard_msg}
+            yield {
+                "type": "done",
+                "success": True,
+                "query": clean_query,
+                "answer": guard_msg,
+                "sources": [],
+                "official_live_links": [],
+                "manual_team_links": [],
+                "verified_match": False,
+                "off_topic": True,
+                "suggestions": ["Carpet area kya hai?", "RERA rules in Rajasthan", "Documents for property registry"],
+                "latency_ms": int((time.monotonic() - t0) * 1000),
+            }
+            return
+
+        # 3. Match Type C (Official Live Links) & Type D (Manual Portals)
+        official_live_links: List[Dict[str, Any]] = []
+        manual_team_links: List[Dict[str, Any]] = []
+        try:
+            from app.models.guide_agent import GuideSource
+
+            src_rows = (
+                await self.db.execute(
+                    select(GuideSource).where(
+                        GuideSource.is_active.is_(True),
+                        GuideSource.mode.in_(["LIVE_LINK_C", "MANUAL_D"]),
+                    )
+                )
+            ).scalars().all()
+            for src in src_rows:
+                kws = [str(k).lower() for k in (src.keywords_filter or []) if k]
+                if any(kw in low for kw in kws):
+                    entry = {
+                        "code": src.code,
+                        "name": src.name,
+                        "department": src.department,
+                        "url": src.url,
+                        "mode": src.mode,
+                        "description": src.description_for_user or "",
+                    }
+                    if src.mode == "LIVE_LINK_C":
+                        official_live_links.append(entry)
+                    else:
+                        manual_team_links.append(entry)
+        except Exception:
+            pass
+
+        # 4. Search ACTIVE approved documents
+        matches = await search_document_chunks(self.db, clean_query, top_k=top_k)
+        # Filter out weak/generic matches (e.g., matching only "Rajasthan" on a RERA query when no RERA doc exists)
+        generic_stop = {"in", "of", "for", "the", "and", "to", "is", "are", "kya", "hai", "kaise", "rajasthan", "alwar", "rules", "rule", "property"}
+        specific_tokens = [
+            tok for tok in re.findall(r"[a-z0-9\u0900-\u097F\-]+", low)
+            if len(tok) >= 3 and tok not in generic_stop
+        ]
+        # Domain synonym: 90-a <-> agricultural land / non-agricultural
+        if any(t in ("90-a", "90a", "conversion") for t in specific_tokens):
+            specific_tokens.extend(["agricultural", "non-agricultural", "allotment"])
+
+        relevant_matches: List[Dict[str, Any]] = []
+        for m in matches:
+            hay = f"{m.get('document_title', '')} {m.get('department', '')} {m.get('content', '')}".lower()
+            if not specific_tokens or any(tok in hay for tok in specific_tokens):
+                relevant_matches.append(m)
+
+        seen_docs = set()
+        sources: List[Dict[str, Any]] = []
+        context_blocks: List[str] = []
+        for idx, m in enumerate(relevant_matches, start=1):
+            dept = m.get("department") or m.get("category") or "Propira Guide"
+            idate = m.get("issue_date") or "N/A"
+            context_blocks.append(f"[Source {idx}: {m['document_title']} | Dept: {dept} | Issue Date: {idate}]\n{m['content']}")
+            doc_id = m["document_id"]
+            if doc_id not in seen_docs:
+                seen_docs.add(doc_id)
+                sources.append(
+                    {
+                        "document_id": doc_id,
+                        "document_title": m["document_title"],
+                        "filename": m["filename"],
+                        "category": m["category"],
+                        "department": dept,
+                        "subject": m.get("subject") or m["document_title"],
+                        "issue_date": m.get("issue_date"),
+                        "effective_date": m.get("effective_date"),
+                        "source_url": m.get("source_url"),
+                        "rule_status": m.get("rule_status") or "ACTIVE",
+                        "score": m["score"],
+                        "snippet": m["content"][:180],
+                    }
+                )
+
+        # Emit metadata upfront so UI knows portals/sources immediately
+        yield {
+            "type": "meta",
+            "sources": sources,
+            "official_live_links": official_live_links,
+            "manual_team_links": manual_team_links,
+        }
+
+        # 5. Build streaming system + user prompt
+        portal_ctx = "\n".join(
+            f"- {l['name']} ({l['department']}): {l['description']}"
+            for l in (official_live_links + manual_team_links)[:3]
+        )
+        if context_blocks:
+            sys_prompt = (
+                "You are Propira Property Guide, an expert Alwar & Rajasthan real-estate advisor. "
+                f"CRITICAL LANGUAGE RULE: The user wrote in {detected_lang}. Reply in {detected_lang} ONLY. "
+                "Write a clear 1-2 sentence overview followed by a blank line and 3 to 5 concise bullet points (each starting with '- **Label:** ') "
+                "explaining the exact rules/provisions from <document_context>. "
+                "Mention the relevant Department and Issue Date when present. "
+                "Do NOT paste raw URLs because clickable source links appear right below your reply. "
+                "NEVER mention competitor portals (99acres, MagicBricks, Housing, OLX). Return clean plain markdown text (NOT JSON)."
+            )
+            usr_prompt = (
+                f"<document_context>\n{chr(10).join(context_blocks)}\n</document_context>\n"
+                f"{f'<official_portals>{chr(10)}{portal_ctx}{chr(10)}</official_portals>{chr(10)}' if portal_ctx else ''}"
+                f"<user_query>{clean_query}</user_query>"
+            )
+        else:
+            sys_prompt = (
+                "You are Propira Property Guide, an expert Indian & Rajasthan real-estate advisor for property buying, selling, renting, RERA, registry, and land rules. "
+                f"CRITICAL LANGUAGE RULE: The user wrote in {detected_lang}. Reply in {detected_lang} ONLY. "
+                "Write a clear 1-2 sentence overview followed by a blank line and 3 to 5 concise, helpful bullet points (each starting with '- **Label:** '). "
+                "If official portals are provided in <official_portals>, explain how the user can verify live details on them (without pasting raw URLs, as clickable portal cards appear below). "
+                "NEVER invent fake government circular numbers or dates, and NEVER mention competitor portals (99acres, MagicBricks, Housing, OLX). Return clean plain markdown text (NOT JSON)."
+            )
+            usr_prompt = (
+                f"{f'<official_portals>{chr(10)}{portal_ctx}{chr(10)}</official_portals>{chr(10)}' if portal_ctx else ''}"
+                f"<conversation_history>{json.dumps(recent_history)}</conversation_history>\n"
+                f"<user_query>{clean_query}</user_query>"
+            )
+
+        # 6. Stream tokens live from OpenAI
+        accumulated: List[str] = []
+        async for delta in self.ai_client.stream_chat_completion(
+            system_prompt=sys_prompt,
+            user_prompt=usr_prompt,
+            temperature=0.25,
+        ):
+            accumulated.append(delta)
+            yield {"type": "delta", "content": delta}
+
+        full_answer = "".join(accumulated).strip()
+        if not full_answer:
+            # Graceful fallback if OpenAI API key is missing/unreachable
+            fallback_res = await self.answer_from_knowledge_base(clean_query, history=history, top_k=top_k)
+            full_answer = fallback_res.get("answer") or ""
+            if full_answer:
+                yield {"type": "delta", "content": full_answer}
+            yield {
+                "type": "done",
+                **fallback_res,
+                "latency_ms": int((time.monotonic() - t0) * 1000),
+            }
+            return
+
+        suggestions = (
+            ["90-A land conversion rules", "Documents for property registry", "Carpet area kya hai?"]
+            if "rera" in low
+            else ["RERA rules in Rajasthan", "90-A land conversion rules", "Stamp duty & DLC rates"]
+        )
+        yield {
+            "type": "done",
+            "success": True,
+            "query": clean_query,
+            "answer": full_answer,
+            "sources": sources,
+            "official_live_links": official_live_links,
+            "manual_team_links": manual_team_links,
+            "verified_match": True,
+            "suggestions": suggestions,
+            "cache_hit": False,
+            "latency_ms": int((time.monotonic() - t0) * 1000),
+        }

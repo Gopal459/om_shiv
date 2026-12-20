@@ -281,3 +281,67 @@ class AIClientService:
         except Exception as exc:
             logger.warning("Exception in chat_with_tools: %s", exc)
             return None
+
+    async def stream_chat_completion(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        model: Optional[str] = None,
+        temperature: float = 0.25,
+        timeout: Optional[float] = None,
+    ):
+        """Async generator streaming OpenAI chat completion text deltas token-by-token."""
+        if not self.api_key or not self.api_key.strip():
+            return
+
+        active_model = model or self.model
+        headers = {
+            "Authorization": f"Bearer {self.api_key.strip()}",
+            "Content-Type": "application/json",
+        }
+        payload: Dict[str, Any] = {
+            "model": active_model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "stream": True,
+        }
+        if not active_model.startswith(("gpt-5", "o1", "o3", "o4")):
+            payload["temperature"] = temperature
+        elif active_model.startswith("gpt-5"):
+            payload["reasoning_effort"] = "low"
+
+        call_timeout = timeout or max(self.timeout, 30.0)
+        try:
+            client = _get_http_client(call_timeout)
+            async with client.stream(
+                "POST",
+                f"{self.base_url}/chat/completions",
+                headers=headers,
+                json=payload,
+                timeout=call_timeout,
+            ) as res:
+                if res.status_code != 200:
+                    logger.warning("OpenAI stream HTTP %s", res.status_code)
+                    return
+                async for raw_line in res.aiter_lines():
+                    line = (raw_line or "").strip()
+                    if not line or not line.startswith("data:"):
+                        continue
+                    data_str = line[5:].strip()
+                    if data_str == "[DONE]":
+                        break
+                    try:
+                        chunk_obj = json.loads(data_str)
+                        delta = (
+                            (chunk_obj.get("choices") or [{}])[0]
+                            .get("delta", {})
+                            .get("content")
+                        )
+                        if delta:
+                            yield delta
+                    except Exception:
+                        continue
+        except Exception as exc:
+            logger.warning("Exception in stream_chat_completion: %s", exc)

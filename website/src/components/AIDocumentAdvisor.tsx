@@ -2,13 +2,14 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { BookOpen, Calendar, CheckCircle2, ExternalLink, FileText, MessageSquare, Mic, MicOff, PhoneCall, RotateCcw, Send, ShieldCheck, Square, Volume2, VolumeX, X } from 'lucide-react';
-import { askDocumentAI, escalateGuideQueryToTeam, type AIDocsSource, type GuidePortalLink } from '@/lib/api';
+import { askDocumentAI, askDocumentAIStream, escalateGuideQueryToTeam, type AIDocsSource, type GuidePortalLink } from '@/lib/api';
 import { useAdvisorVoice } from '@/hooks/useAdvisorVoice';
 
 interface DocsMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  isStreaming?: boolean;
   originalQuery?: string;
   sources?: AIDocsSource[];
   officialLiveLinks?: GuidePortalLink[];
@@ -127,39 +128,121 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
     if (!textOverride) setInput('');
     setIsSending(true);
 
-    try {
-      const res = await askDocumentAI({ query: text, history: nextHistory, top_k: 5 });
-      if (!res) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `a-err-${Date.now()}`,
-            role: 'assistant',
-            content: 'Sorry, I could not reach the Docs Knowledge Base right now. Please try again.',
-          },
-        ]);
-        return;
-      }
+    const replyId = `a-${Date.now()}`;
+    let finalAnswer = '';
+    let gotAnyStreamEvent = false;
 
-      const replyId = `a-${Date.now()}`;
+    try {
+      // Create empty streaming assistant message immediately so tokens appear live
       setMessages((prev) => [
         ...prev,
         {
           id: replyId,
           role: 'assistant',
-          content: res.answer,
+          content: '',
+          isStreaming: true,
           originalQuery: text,
-          sources: res.sources || [],
-          officialLiveLinks: res.official_live_links || [],
-          manualTeamLinks: res.manual_team_links || [],
-          verifiedMatch: res.verified_match,
-          unansweredQueryId: res.unanswered_query_id ?? null,
-          suggestions: res.suggestions || [],
+          sources: [],
+          officialLiveLinks: [],
+          manualTeamLinks: [],
         },
       ]);
 
-      if (voiceReplyEnabled && res.answer) {
-        void speakText(res.answer, replyId);
+      const streamedOk = await askDocumentAIStream(
+        { query: text, history: nextHistory, top_k: 5 },
+        {
+          onMeta: (meta) => {
+            gotAnyStreamEvent = true;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === replyId
+                  ? {
+                      ...m,
+                      sources: meta.sources || m.sources,
+                      officialLiveLinks: meta.official_live_links || m.officialLiveLinks,
+                      manualTeamLinks: meta.manual_team_links || m.manualTeamLinks,
+                    }
+                  : m
+              )
+            );
+          },
+          onDelta: (chunk) => {
+            gotAnyStreamEvent = true;
+            finalAnswer += chunk;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === replyId ? { ...m, content: m.content + chunk, isStreaming: true } : m
+              )
+            );
+          },
+          onDone: (finalRes) => {
+            gotAnyStreamEvent = true;
+            if (finalRes.answer) finalAnswer = finalRes.answer;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === replyId
+                  ? {
+                      ...m,
+                      content: finalRes.answer || m.content,
+                      isStreaming: false,
+                      sources: finalRes.sources ?? m.sources ?? [],
+                      officialLiveLinks: finalRes.official_live_links ?? m.officialLiveLinks ?? [],
+                      manualTeamLinks: finalRes.manual_team_links ?? m.manualTeamLinks ?? [],
+                      verifiedMatch: finalRes.verified_match,
+                      unansweredQueryId: finalRes.unanswered_query_id ?? null,
+                      suggestions: finalRes.suggestions || [],
+                    }
+                  : m
+              )
+            );
+          },
+        }
+      );
+
+      if (!streamedOk || !gotAnyStreamEvent) {
+        // Fallback to standard non-streaming endpoint if SSE is unavailable
+        const res = await askDocumentAI({ query: text, history: nextHistory, top_k: 5 });
+        if (!res) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === replyId
+                ? {
+                    ...m,
+                    isStreaming: false,
+                    content: 'Sorry, I could not reach the Docs Knowledge Base right now. Please try again.',
+                  }
+                : m
+            )
+          );
+          return;
+        }
+        finalAnswer = res.answer;
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === replyId
+              ? {
+                  ...m,
+                  isStreaming: false,
+                  content: res.answer,
+                  sources: res.sources || [],
+                  officialLiveLinks: res.official_live_links || [],
+                  manualTeamLinks: res.manual_team_links || [],
+                  verifiedMatch: res.verified_match,
+                  unansweredQueryId: res.unanswered_query_id ?? null,
+                  suggestions: res.suggestions || [],
+                }
+              : m
+          )
+        );
+      } else {
+        // Ensure isStreaming flag is cleared even if stream ended without explicit done event
+        setMessages((prev) =>
+          prev.map((m) => (m.id === replyId ? { ...m, isStreaming: false } : m))
+        );
+      }
+
+      if (voiceReplyEnabled && finalAnswer) {
+        void speakText(finalAnswer, replyId);
       }
     } finally {
       setIsSending(false);
@@ -264,7 +347,21 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
             <div key={msg.id} className="space-y-2.5">
               <div className="flex items-start gap-2">
                 <div className="max-w-[92%] leading-relaxed text-slate-700">
-                  {renderFormattedAnswer(msg.content)}
+                  {msg.content ? (
+                    <>
+                      {renderFormattedAnswer(msg.content)}
+                      {msg.isStreaming && (
+                        <span className="inline-block ml-1 h-3.5 w-1.5 align-middle bg-[#D7191F] animate-pulse rounded-sm" />
+                      )}
+                    </>
+                  ) : msg.isStreaming ? (
+                    <div className="flex items-center gap-2 text-xs text-slate-400 py-1">
+                      <span className="h-2 w-2 rounded-full bg-[#D7191F]/60 animate-bounce" />
+                      <span className="h-2 w-2 rounded-full bg-[#D7191F]/60 animate-bounce [animation-delay:120ms]" />
+                      <span className="h-2 w-2 rounded-full bg-[#D7191F]/60 animate-bounce [animation-delay:240ms]" />
+                      <span>Propira Guide is typing...</span>
+                    </div>
+                  ) : null}
                 </div>
                 <button
                   type="button"
@@ -496,7 +593,7 @@ export function AIDocumentAdvisor({ onClose }: AIDocumentAdvisorProps) {
           );
         })}
 
-        {isSending && (
+        {isSending && !messages[messages.length - 1]?.isStreaming && (
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <span className="h-2 w-2 rounded-full bg-[#D7191F]/60 animate-bounce" />
             <span className="h-2 w-2 rounded-full bg-[#D7191F]/60 animate-bounce [animation-delay:120ms]" />
