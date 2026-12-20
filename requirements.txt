@@ -28,6 +28,7 @@ edge-tts>=7.0.0
 Pillow>=10.0.0
 boto3>=1.35.0
 pypdf>=4.0.0
+pymupdf>=1.24.0
 pytesseract>=0.3.10
 
 # Authentication & Security

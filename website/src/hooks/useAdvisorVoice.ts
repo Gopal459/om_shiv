@@ -73,10 +73,13 @@ export function useAdvisorVoice({
       utterance.rate = 1.02;
 
       const voices = window.speechSynthesis.getVoices();
+      const isMaleVoice = (v: SpeechSynthesisVoice) =>
+        /\b(madhur|prabhat|ravi|hemant|david|mark|daniel|male)\b/i.test(v.name);
       const preferredVoice =
-        voices.find((v) => v.name.includes('Natural') && v.lang.startsWith('en-IN')) ||
-        voices.find((v) => v.name.includes('Natural') && v.lang.startsWith('hi-IN')) ||
-        voices.find((v) => v.name.includes('Google') && v.lang.startsWith(targetLang.split('-')[0])) ||
+        voices.find((v) => isMaleVoice(v) && v.name.includes('Natural') && v.lang.startsWith(targetLang.split('-')[0])) ||
+        voices.find((v) => isMaleVoice(v) && v.lang.toLowerCase() === targetLang.toLowerCase()) ||
+        voices.find((v) => isMaleVoice(v) && v.lang.toLowerCase().startsWith(targetLang.split('-')[0])) ||
+        voices.find((v) => isMaleVoice(v)) ||
         voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
         voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.split('-')[0]));
       if (preferredVoice) {
