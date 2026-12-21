@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import type * as MapLibreGL from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -115,7 +116,7 @@ export function PropertyMapViewModal({
 
   const [hidePanels, setHidePanels] = useState(false);
   const [is3D, setIs3D] = useState(true);
-  const [isDark, setIsDark] = useState(true);
+  const [isDark, setIsDark] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [listingType, setListingType] = useState<number | undefined>(initialPropertyType);
   const [selectedType, setSelectedType] = useState<string | null>(null);
@@ -308,7 +309,7 @@ export function PropertyMapViewModal({
     map.easeTo({ pitch: is3D ? 50 : 0, bearing: is3D ? -14 : 0, duration: 500 });
   }, [is3D]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const handleResetFilters = () => {
     setSearchText('');
@@ -326,9 +327,9 @@ export function PropertyMapViewModal({
     mapRef.current?.flyTo({ center: getPropertyCoords(prop), zoom: 14.3, speed: 0.9 });
   };
 
-  return (
+  return createPortal(
     <div
-      className={`fixed inset-0 z-50 overflow-hidden transition-colors ${
+      className={`fixed inset-0 z-[9999] overflow-hidden transition-colors ${
         isDark ? 'bg-[#0b0d12] text-slate-100' : 'Propira-light bg-slate-100 text-slate-900'
       }`}
     >
@@ -838,6 +839,7 @@ export function PropertyMapViewModal({
           <Minus className="h-4 w-4" />
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

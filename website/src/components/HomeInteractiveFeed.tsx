@@ -24,10 +24,27 @@ export const HomeInteractiveFeed: React.FC<HomeInteractiveFeedProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<HeroSearchTab>('buy');
 
+  // Deduplicated homepage properties for instant 3D Map View modal launch
+  const mapProperties = React.useMemo(() => {
+    const seen = new Set<number>();
+    const all: PublicProperty[] = [];
+    for (const p of [...buyFeatured, ...buyLatest, ...rentLatest, ...pgLatest]) {
+      if (!seen.has(p.property_id)) {
+        seen.add(p.property_id);
+        all.push(p);
+      }
+    }
+    return all;
+  }, [buyFeatured, buyLatest, rentLatest, pgLatest]);
+
   return (
     <>
       {/* 1. Hero with Search Tabs (Buy / Rent / PG / Projects) */}
-      <HeroSearch activeTab={activeTab} onTabChange={setActiveTab} />
+      <HeroSearch
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        initialMapProperties={mapProperties}
+      />
 
       {/* 2. Category Tiles */}
       <CategoryGrid />

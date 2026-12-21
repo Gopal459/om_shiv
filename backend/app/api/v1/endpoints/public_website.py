@@ -3260,6 +3260,26 @@ async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[
                     regex_result["looking_subcat_type"] = int(ai_data["looking_subcat_type"])
                 if ai_data.get("sub_category_label"):
                     regex_result["sub_category_label"] = str(ai_data["sub_category_label"]).strip()
+
+                # Enforce canonical subcat -> looking_type consistency so Residential Plot (3) NEVER becomes Agriculture (3)
+                subcat_to_category = {
+                    1: 1, 2: 1, 3: 1, 4: 1,      # Residential (Flat, House/Villa, Residential Plot, Builder Floor)
+                    5: 2, 6: 2, 7: 2,            # Commercial (Office, Shop/Showroom, Commercial Plot)
+                    8: 3, 9: 3,                  # Agriculture (Agricultural Land, Farmhouse)
+                    10: 4, 11: 4, 12: 4, 13: 4,  # Industrial (Warehouse, Industrial Plot, Cold Storage, Factory)
+                }
+                final_subcat = int(regex_result.get("looking_subcat_type") or 1)
+                if final_subcat in subcat_to_category:
+                    regex_result["looking_type"] = subcat_to_category[final_subcat]
+                # Guard: plain urban 'plot' without agricultural words must stay Residential Plot (1, 3)
+                if (
+                    regex_result["looking_type"] == 3
+                    and re.search(r"\bplot\b", lower)
+                    and not re.search(r"\b(agri|agricultural|kheti|krishi|farm|farmhouse|bigha|acre|orchard|nursery)\b", lower)
+                ):
+                    regex_result["looking_type"] = 1
+                    regex_result["looking_subcat_type"] = 3
+                    regex_result["sub_category_label"] = "Residential Plot"
                 for int_key in ("noof_bhk", "room", "baathroom", "balcony", "kitchen", "total_floors", "facing", "ownership", "transaction_type", "possession_status", "boundary", "corner"):
                     v = ai_data.get(int_key)
                     if isinstance(v, (int, float)) and int(v) > 0:

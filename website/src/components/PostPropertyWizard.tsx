@@ -805,15 +805,35 @@ export const PostPropertyWizard: React.FC<{
     return null;
   };
 
-  const handleStep1QuickSubmit = async () => {
-    setError(null);
-    if (!agreeTerms) {
-      setError('Please agree to Propira.com T&C, Privacy Policy & Cookie Policy to continue.');
-      return;
+  const validateStep1Essentials = (): string | null => {
+    if (!locality.trim()) {
+      return 'Please enter Locality / Colony.';
+    }
+    if (purpose !== 3) {
+      const areaVal = parseFloat(superArea || '0');
+      if (!superArea.trim() || !Number.isFinite(areaVal) || areaVal <= 0) {
+        return 'Please enter a valid property Area (greater than 0).';
+      }
+      if (!areaUnit) {
+        return 'Please select an Area Unit (e.g. Sq.Ft., Gaj, Bigha).';
+      }
     }
     const priceErr = getPriceValidationError();
     if (priceErr) {
-      setError(priceErr);
+      return priceErr;
+    }
+    return null;
+  };
+
+  const handleStep1QuickSubmit = async () => {
+    setError(null);
+    const essentialsErr = validateStep1Essentials();
+    if (essentialsErr) {
+      setError(essentialsErr);
+      return;
+    }
+    if (!agreeTerms) {
+      setError('Please agree to Propira.com T&C, Privacy Policy & Cookie Policy to continue.');
       return;
     }
     if (!user) {
@@ -826,6 +846,11 @@ export const PostPropertyWizard: React.FC<{
 
   const handleStep1Continue = () => {
     setError(null);
+    const essentialsErr = validateStep1Essentials();
+    if (essentialsErr) {
+      setError(essentialsErr);
+      return;
+    }
     if (!agreeTerms) {
       setError('Please agree to Propira.com T&C, Privacy Policy & Cookie Policy to continue.');
       return;
@@ -1472,66 +1497,21 @@ export const PostPropertyWizard: React.FC<{
               </>
             )}
 
-            <div className="space-y-2.5 pt-2 text-xs text-slate-700">
-              <div>
-                <label className="flex items-center gap-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={isExclusive}
-                    onChange={(e) => setIsExclusive(e.target.checked)}
-                    className="w-4 h-4 accent-[#D7191F] rounded"
-                  />
-                  <span>
-                    I am posting this property <strong>&apos;exclusively&apos;</strong> on Propira.com (Associate Listing)
-                  </span>
-                </label>
-                <p className="mt-0.5 pl-6 text-[11px] text-slate-500">
-                  Associate Listing means Propira helps manage buyer/tenant verification and assisted site visits for your property.
-                </p>
+            {/* Property Essentials (Above Consent Checkboxes) */}
+            <div className="rounded-2xl border border-slate-200/90 bg-slate-50/60 p-4 sm:p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Property Essentials
+                </span>
+                <span className="text-[11px] font-medium text-slate-400">
+                  Quick details to get started
+                </span>
               </div>
 
-              <label className="flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={agreeTerms}
-                  onChange={(e) => setAgreeTerms(e.target.checked)}
-                  className="w-4 h-4 accent-[#D7191F] rounded"
-                />
-                <span>
-                  I agree to <strong>Propira.com</strong> T&amp;C, Privacy Policy &amp; Cookie Policy{' '}
-                  <span className="text-[#D7191F]">*</span>
-                </span>
-              </label>
-
-              <label className="flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={whatsappConsent}
-                  onChange={(e) => setWhatsappConsent(e.target.checked)}
-                  className="w-4 h-4 accent-[#D7191F] rounded"
-                />
-                <span className="inline-flex items-center gap-1">
-                  I want to receive responses on{' '}
-                  <MessageCircle className="w-3.5 h-3.5 text-[#D7191F]" />
-                  <strong>WhatsApp</strong>
-                </span>
-              </label>
-
-              <label className="flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={hideOwnerPhone}
-                  onChange={(e) => setHideOwnerPhone(e.target.checked)}
-                  className="w-4 h-4 accent-[#D7191F] rounded"
-                />
-                <span>
-                  Hide my phone number on public listing (receive enquiries via Propira only)
-                </span>
-              </label>
-
+              {/* 1. Posted By */}
               <div>
                 <Label text="Posted By" />
-                <div className="flex flex-wrap gap-2 mt-1">
+                <div className="grid grid-cols-3 gap-2 mt-1.5">
                   {[
                     { id: 2, label: 'Owner' },
                     { id: 1, label: 'Agent' },
@@ -1541,10 +1521,10 @@ export const PostPropertyWizard: React.FC<{
                       key={s.id}
                       type="button"
                       onClick={() => setSourceType(s.id)}
-                      className={`px-3.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                      className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                         sourceType === s.id
-                          ? 'bg-[#D7191F] border-[#D7191F] text-white'
-                          : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                          ? 'bg-[#D7191F] border-[#D7191F] text-white shadow-sm'
+                          : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
                       }`}
                     >
                       {s.label}
@@ -1552,34 +1532,39 @@ export const PostPropertyWizard: React.FC<{
                   ))}
                 </div>
               </div>
-              {/* Quick-Post 4-5 Field Essentials */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-100">
+
+              {/* 2. Locality / Colony & Area + Unit (Spacious 2-column row so Unit dropdown never truncates) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <Label text="Locality / Colony" />
+                  <Label text="Locality / Colony" required />
                   <input
                     type="text"
+                    required
                     value={locality}
                     onChange={(e) => setLocality(e.target.value)}
-                    placeholder="e.g. Tijara Road"
-                    className={inputCls}
+                    placeholder="e.g. Tijara Road, Scheme 2"
+                    className={`${inputCls} bg-white`}
                   />
                 </div>
+
                 <div>
-                  <Label text="Area & Unit" />
-                  <div className="flex gap-1.5">
+                  <Label text="Area & Unit" required={purpose !== 3} />
+                  <div className="flex items-center rounded-xl border border-slate-200 bg-white overflow-hidden focus-within:border-[#D7191F] focus-within:ring-2 focus-within:ring-[#D7191F]/15 transition-all">
                     <input
                       type="number"
+                      required={purpose !== 3}
                       min={1}
                       value={superArea}
                       onChange={(e) => setSuperArea(e.target.value)}
-                      placeholder="150"
-                      className={`${inputCls} w-1/2`}
+                      placeholder="e.g. 150"
+                      className="w-[46%] px-3 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none"
                     />
+                    <span className="h-6 w-px bg-slate-200 shrink-0" />
                     <select
-                      required
+                      required={purpose !== 3}
                       value={areaUnit}
                       onChange={(e) => setAreaUnit(e.target.value)}
-                      className={`${inputCls} w-1/2`}
+                      className="w-[54%] px-2.5 py-2.5 text-xs font-semibold text-slate-700 bg-transparent focus:outline-none cursor-pointer"
                     >
                       <option value="">Select unit *</option>
                       <option value="1">Sq.Ft.</option>
@@ -1590,10 +1575,14 @@ export const PostPropertyWizard: React.FC<{
                     </select>
                   </div>
                 </div>
-                <div>
-                  <Label text={purpose === 3 ? 'Monthly Rent / Bed (₹)' : 'Expected Price (₹)'} />
+              </div>
+
+              {/* 3. Expected Price (Full-width row with inline mode pills + live INR readout) */}
+              <div className="pt-1 border-t border-slate-200/70">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <Label text={purpose === 3 ? 'Monthly Rent / Bed (₹)' : 'Expected Price (₹)'} required />
                   {purpose === 2 && (
-                    <div className="flex flex-wrap gap-1.5 mb-2">
+                    <div className="inline-flex flex-wrap gap-1 rounded-full bg-white p-1 border border-slate-200">
                       {(
                         [
                           { id: 'total', label: 'Total Price' },
@@ -1620,8 +1609,8 @@ export const PostPropertyWizard: React.FC<{
                           }}
                           className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
                             priceMode === pm.id
-                              ? 'bg-[#D7191F] text-white'
-                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                              ? 'bg-[#D7191F] text-white shadow-xs'
+                              : 'text-slate-600 hover:bg-slate-100'
                           }`}
                         >
                           {pm.label}
@@ -1629,8 +1618,14 @@ export const PostPropertyWizard: React.FC<{
                       ))}
                     </div>
                   )}
-                  {purpose === 2 && priceMode !== 'total' ? (
-                    <div className="space-y-1.5">
+                </div>
+
+                {purpose === 2 && priceMode !== 'total' ? (
+                  <div className="space-y-1.5">
+                    <div className="relative">
+                      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
+                        ₹
+                      </span>
                       <input
                         type="number"
                         min={0}
@@ -1648,25 +1643,105 @@ export const PostPropertyWizard: React.FC<{
                           }
                         }}
                         placeholder={priceMode === 'per_gaj' ? 'e.g. 50000 per Gaj' : priceMode === 'per_bigha' ? 'e.g. 8000000 per Bigha' : 'e.g. 5500 per Sq.Ft.'}
-                        className={inputCls}
+                        className={`${inputCls} bg-white pl-8`}
                       />
-                      {expectedPrice && Number(expectedPrice) > 0 && (
-                        <p className="text-[11px] font-bold text-emerald-700">
-                          Calculated Total: {formatInrPrice(Number(expectedPrice))}
-                        </p>
-                      )}
                     </div>
-                  ) : (
-                    <input
-                      type="number"
-                      min={0}
-                      value={expectedPrice}
-                      onChange={(e) => setExpectedPrice(e.target.value)}
-                      placeholder={purpose === 3 ? 'e.g. 6500' : 'e.g. 4500000'}
-                      className={inputCls}
-                    />
-                  )}
-                </div>
+                    {expectedPrice && Number(expectedPrice) > 0 && (
+                      <p className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/70 rounded-lg px-3 py-1.5 inline-block">
+                        Calculated Total: {formatInrPrice(Number(expectedPrice))}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <div className="relative">
+                      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
+                        ₹
+                      </span>
+                      <input
+                        type="number"
+                        required
+                        min={0}
+                        value={expectedPrice}
+                        onChange={(e) => setExpectedPrice(e.target.value)}
+                        placeholder={purpose === 3 ? 'e.g. 6500' : 'e.g. 4500000'}
+                        className={`${inputCls} bg-white pl-8`}
+                      />
+                    </div>
+                    {expectedPrice && Number(expectedPrice) > 0 && (
+                      <p className="text-[11px] font-semibold text-slate-500 pl-1">
+                        ≈ <span className="font-bold text-slate-800">{formatInrPrice(Number(expectedPrice))}</span>
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Listing Preferences & Consent (Cleanly grouped below form fields) */}
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-3 text-xs text-slate-700">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                Listing Preferences &amp; Consent
+              </div>
+
+              <div className="rounded-xl bg-slate-50/80 border border-slate-100 p-3">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isExclusive}
+                    onChange={(e) => setIsExclusive(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-[#D7191F] rounded shrink-0"
+                  />
+                  <span>
+                    <span className="font-medium text-slate-800">
+                      I am posting this property <strong>&apos;exclusively&apos;</strong> on Propira.com (Associate Listing)
+                    </span>
+                    <span className="block mt-0.5 text-[11px] text-slate-500 leading-relaxed">
+                      Associate Listing means Propira helps manage buyer/tenant verification and assisted site visits for your property.
+                    </span>
+                  </span>
+                </label>
+              </div>
+
+              <label className="flex items-start gap-2.5 cursor-pointer px-1">
+                <input
+                  type="checkbox"
+                  checked={whatsappConsent}
+                  onChange={(e) => setWhatsappConsent(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-[#D7191F] rounded shrink-0"
+                />
+                <span className="inline-flex flex-wrap items-center gap-1 text-slate-700">
+                  I want to receive responses on
+                  <MessageCircle className="w-3.5 h-3.5 text-[#128C4A]" />
+                  <strong className="text-slate-900">WhatsApp</strong>
+                </span>
+              </label>
+
+              <label className="flex items-start gap-2.5 cursor-pointer px-1">
+                <input
+                  type="checkbox"
+                  checked={hideOwnerPhone}
+                  onChange={(e) => setHideOwnerPhone(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-[#D7191F] rounded shrink-0"
+                />
+                <span className="text-slate-700">
+                  Hide my phone number on public listing (receive enquiries via Propira only)
+                </span>
+              </label>
+
+              <div className="pt-2 border-t border-slate-100">
+                <label className="flex items-start gap-2.5 cursor-pointer px-1">
+                  <input
+                    type="checkbox"
+                    checked={agreeTerms}
+                    onChange={(e) => setAgreeTerms(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-[#D7191F] rounded shrink-0"
+                  />
+                  <span className="text-slate-800 font-medium">
+                    I agree to <strong>Propira.com</strong> T&amp;C, Privacy Policy &amp; Cookie Policy{' '}
+                    <span className="text-[#D7191F] font-bold">*</span>
+                  </span>
+                </label>
               </div>
             </div>
 
@@ -1676,7 +1751,15 @@ export const PostPropertyWizard: React.FC<{
               </p>
             )}
 
-            <div className="w-full">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleStep1QuickSubmit}
+                className="w-full py-3 px-4 rounded-xl border-2 border-[#D7191F] bg-white text-[#D7191F] text-sm font-extrabold hover:bg-[#FFF5F5] transition-all shadow-xs whitespace-nowrap cursor-pointer disabled:opacity-50"
+              >
+                {submitting ? 'Submitting...' : '⚡ Quick Post Property'}
+              </button>
               <button
                 type="button"
                 disabled={submitting}

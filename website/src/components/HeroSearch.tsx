@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   Loader2,
+  Map as MapIcon,
   MapPin,
   Mic,
   MicOff,
@@ -20,9 +21,12 @@ import { useAdvisorVoice } from '@/hooks/useAdvisorVoice';
 import {
   fetchAddressAutocomplete,
   fetchPublicLiveLocalities,
+  fetchPublicProperties,
   type AddressAutocompleteSuggestion,
 } from '@/lib/api';
 import { suggestLocalitiesAndProjects } from '@/lib/alwarLocalities';
+import { PropertyMapViewModal } from '@/components/PropertyMapViewModal';
+import type { PublicProperty } from '@/types/website';
 
 const SEARCH_TABS = [
   { key: 'buy', label: 'Buy' },
@@ -107,15 +111,20 @@ const PROJECT_TYPE_OPTIONS: PropertyTypeOption[] = [
 interface HeroSearchProps {
   activeTab?: HeroSearchTab;
   onTabChange?: (tab: HeroSearchTab) => void;
+  initialMapProperties?: PublicProperty[];
 }
 
 export const HeroSearch: React.FC<HeroSearchProps> = ({
   activeTab: controlledTab,
   onTabChange,
+  initialMapProperties = [],
 }) => {
   const router = useRouter();
   const [internalTab, setInternalTab] = useState<HeroSearchTab>('buy');
   const activeTab = controlledTab ?? internalTab;
+  const [showMapModal, setShowMapModal] = useState(false);
+  const [mapProperties, setMapProperties] = useState<PublicProperty[]>(initialMapProperties);
+  const mapLoadedAllRef = useRef(false);
 
   // Toggle between structured Filter Search (default) and simple AI Search textbox
   const [isAiMode, setIsAiMode] = useState(false);
@@ -395,50 +404,67 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                 </button>
               </div>
 
-              {/* Separate Premium AI Search Toggle Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  setIsAiMode((prev) => {
-                    const next = !prev;
-                    setOpenDropdown(null);
-                    setShowAiSuggestions(false);
-                    if (next) {
-                      setTimeout(() => aiInputRef.current?.focus(), 60);
-                    }
-                    return next;
-                  });
-                }}
-                aria-pressed={isAiMode}
-                title={isAiMode ? 'Switch back to Filter Search' : 'Switch to AI Smart Search'}
-                className={`w-full sm:w-auto shrink-0 inline-flex items-center justify-between sm:justify-center gap-2 min-h-[38px] sm:min-h-[40px] px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold tracking-wide transition-all cursor-pointer ${
-                  isAiMode
-                    ? 'bg-gradient-to-r from-[#D7191F] via-rose-600 to-amber-500 text-white shadow-[0_6px_18px_rgba(215,25,31,0.32)] hover:brightness-105'
-                    : 'bg-slate-900 hover:bg-slate-800 text-white shadow-[0_6px_16px_rgba(15,23,42,0.2)] ring-1 ring-slate-700/60'
-                }`}
-              >
-                {isAiMode ? (
-                  <>
+              {/* Separate Premium AI Search Toggle + Map View Buttons */}
+              <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAiMode((prev) => {
+                      const next = !prev;
+                      setOpenDropdown(null);
+                      setShowAiSuggestions(false);
+                      if (next) {
+                        setTimeout(() => aiInputRef.current?.focus(), 60);
+                      }
+                      return next;
+                    });
+                  }}
+                  aria-pressed={isAiMode}
+                  title={isAiMode ? 'Switch back to Filter Search' : 'Switch to AI Smart Search'}
+                  className={`flex-1 sm:flex-none shrink-0 inline-flex items-center justify-center gap-2 min-h-[38px] sm:min-h-[40px] px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold tracking-wide transition-all cursor-pointer ${
+                    isAiMode
+                      ? 'bg-gradient-to-r from-[#D7191F] via-rose-600 to-amber-500 text-white shadow-[0_6px_18px_rgba(215,25,31,0.32)] hover:brightness-105'
+                      : 'bg-slate-900 hover:bg-slate-800 text-white shadow-[0_6px_16px_rgba(15,23,42,0.2)] ring-1 ring-slate-700/60'
+                  }`}
+                >
+                  {isAiMode ? (
                     <span className="inline-flex items-center gap-2">
                       <SlidersHorizontal className="w-3.5 h-3.5" />
                       <span>Filter Search</span>
                     </span>
-                    <span className="sm:hidden text-[10px] font-semibold text-white/85">
-                      Switch back
-                    </span>
-                  </>
-                ) : (
-                  <>
+                  ) : (
                     <span className="inline-flex items-center gap-2">
                       <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                       <span>AI Search</span>
                     </span>
-                    <span className="sm:hidden text-[10px] font-medium text-slate-300">
-                      Try smart search →
-                    </span>
-                  </>
-                )}
-              </button>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenDropdown(null);
+                    setShowAiSuggestions(false);
+                    setShowMapModal(true);
+                    if (!mapLoadedAllRef.current) {
+                      mapLoadedAllRef.current = true;
+                      void fetchPublicProperties({ limit: 80, sort: 'newest' })
+                        .then((live) => {
+                          if (live && live.length > 0) {
+                            setMapProperties(live);
+                          }
+                        })
+                        .catch(() => {});
+                    }
+                  }}
+                  title="Explore properties on interactive 3D Map View"
+                  aria-label="Open Map View"
+                  className="flex-1 sm:flex-none shrink-0 inline-flex items-center justify-center gap-2 min-h-[38px] sm:min-h-[40px] px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold tracking-wide border border-slate-200 bg-white text-slate-800 hover:border-amber-400 hover:bg-amber-50/60 shadow-xs transition-all cursor-pointer"
+                >
+                  <MapIcon className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Map View</span>
+                </button>
+              </div>
             </div>
 
             {/* MODE 1: Structured Filter Search Bar (Default — Hidden when AI Search is active) */}
@@ -989,6 +1015,16 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
           Alwar, Rajasthan
         </div>
       </div>
+
+      {/* Direct Fullscreen 3D Map View Modal right from Homepage */}
+      <PropertyMapViewModal
+        isOpen={showMapModal}
+        onClose={() => setShowMapModal(false)}
+        properties={mapProperties}
+        initialPropertyType={
+          activeTab === 'rent' ? 1 : activeTab === 'pg' ? 3 : activeTab === 'buy' ? 2 : undefined
+        }
+      />
     </section>
   );
 };

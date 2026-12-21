@@ -293,7 +293,7 @@ export const ZillowSplitMap: React.FC<ZillowSplitMapProps> = ({
 
   const [mapReady, setMapReady] = useState(false);
   const [is3D, setIs3D] = useState(true);
-  const [isDark, setIsDark] = useState(true);
+  const [isDark, setIsDark] = useState(false);
   const [selectedProperty, setSelectedProperty] = useState<PublicProperty | null>(null);
   const [detectingArea, setDetectingArea] = useState(false);
   const [customZone, setCustomZone] = useState<{

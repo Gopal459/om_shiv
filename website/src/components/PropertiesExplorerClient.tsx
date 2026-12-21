@@ -236,6 +236,16 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   const [hoveredPropertyId, setHoveredPropertyId] = useState<number | null>(null);
   const [showMapView, setShowMapView] = useState(false);
 
+  // Auto-open Map View when navigated from HeroSearch "Map View" button (?view=map)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'map') {
+      setShowMapView(true);
+      setMobileView('map');
+    }
+  }, []);
+
   const [items, setItems] = useState<PublicProperty[]>(initialItems);
   const [total, setTotal] = useState<number>(initialTotal);
   const [nearestItems, setNearestItems] = useState<PublicProperty[]>([]);
@@ -2041,7 +2051,14 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
 
       <PropertyMapViewModal
         isOpen={showMapView}
-        onClose={() => setShowMapView(false)}
+        onClose={() => {
+          setShowMapView(false);
+          if (typeof window !== 'undefined' && window.location.search.includes('view=map')) {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('view');
+            window.history.replaceState({}, '', url.toString());
+          }
+        }}
         properties={items}
         initialPropertyType={propertyType}
       />
