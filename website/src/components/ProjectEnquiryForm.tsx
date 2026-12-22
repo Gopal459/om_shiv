@@ -11,7 +11,16 @@ export const ProjectEnquiryForm: React.FC<{
   projectName: string;
   builderName?: string;
   builderMobile?: string;
-}> = ({ projectId, projectName, builderName, builderMobile }) => {
+  initialRequest?: string | null;
+  isModal?: boolean;
+}> = ({
+  projectId,
+  projectName,
+  builderName,
+  builderMobile,
+  initialRequest = null,
+  isModal = false,
+}) => {
   const { user } = useAuth();
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
@@ -44,25 +53,43 @@ export const ProjectEnquiryForm: React.FC<{
   }, [user, name, mobile, email]);
 
   useEffect(() => {
+    const applyRequest = (req: string | null) => {
+      if (!req) return;
+      const kind = req.toLowerCase();
+      if (kind === 'brochure' || kind === 'floorplan') {
+        setRequestNote(`Please share the full developer PDF brochure & floor plan for ${projectName}.`);
+        setPrefillTag('Brochure / Floor Plan Request');
+      } else if (kind === 'contact') {
+        setRequestNote(`I am interested in ${projectName}. Please call me back with details.`);
+        setPrefillTag('Developer Callback Request');
+      } else {
+        return;
+      }
+      setTimeout(() => {
+        if (!isModal) {
+          document.getElementById('contact-seller')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        nameInputRef.current?.focus();
+      }, 60);
+    };
+
+    if (initialRequest) {
+      applyRequest(initialRequest);
+      return;
+    }
+
     const syncFromHash = () => {
       if (typeof window === 'undefined') return;
       const hash = window.location.hash || '';
       const qIdx = hash.indexOf('?');
       if (qIdx === -1) return;
-      const req = new URLSearchParams(hash.slice(qIdx + 1)).get('request')?.toLowerCase();
-      if (req === 'brochure' || req === 'floorplan') {
-        setRequestNote(`Please share the full developer PDF brochure & floor plan for ${projectName}.`);
-        setPrefillTag('Brochure / Floor Plan Request');
-        setTimeout(() => {
-          document.getElementById('contact-seller')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          nameInputRef.current?.focus();
-        }, 60);
-      }
+      const req = new URLSearchParams(hash.slice(qIdx + 1)).get('request');
+      applyRequest(req);
     };
     syncFromHash();
     window.addEventListener('hashchange', syncFromHash);
     return () => window.removeEventListener('hashchange', syncFromHash);
-  }, [projectName]);
+  }, [projectName, initialRequest, isModal]);
 
   const contactLabel = builderMobile
     ? `+91 ${builderMobile}`

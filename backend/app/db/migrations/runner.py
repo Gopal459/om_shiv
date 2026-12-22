@@ -52,6 +52,11 @@ MIGRATION_STEPS = [
     "app.db.migrations.0048_propira_guide_agent_schema",
     "app.db.migrations.0049_tbl_ad_banners",
     "app.db.migrations.0050_seed_ad_banners",
+    "app.db.migrations.0051_update_about_page_content",
+    "app.db.migrations.0052_update_terms_of_use_header",
+    "app.db.migrations.0053_update_privacy_policy_content",
+    "app.db.migrations.0054_update_disclaimer_badge",
+    "app.db.migrations.0055_update_grievance_header",
 ]
 
 

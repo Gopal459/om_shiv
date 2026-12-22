@@ -25,7 +25,6 @@ export default async function LocalityRatesPage() {
       <main className="flex-1 bg-[#F7F7F8]">
         <PageHeroBanner
           breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Colony Rates' }]}
-          badge="Live Alwar Rate Index"
           title="Alwar Colony-Wise"
           highlight="Property Rates"
           subtitle="Live average price per Sq.Ft. and per Gaj computed from verified active listings across Alwar district."

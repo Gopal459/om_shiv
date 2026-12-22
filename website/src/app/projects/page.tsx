@@ -30,11 +30,10 @@ export default async function ProjectsPage({
       <main className="flex-1 bg-[#F7F7F8]">
         <PageHeroBanner
           breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Projects' }]}
-          badge="RERA & UIT Approved Townships"
           title="Trending"
           highlight="Projects"
           titleSuffix="in Alwar"
-          subtitle="Verified new launches, ready-to-move apartments, and plotted townships across RIICO, Mannaka, Tapukara, and Neemrana."
+          subtitle="Verified Projects"
         />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

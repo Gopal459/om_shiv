@@ -22,6 +22,7 @@ import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { SafeImg } from '@/components/SafeImg';
 import { ProjectEnquiryForm } from '@/components/ProjectEnquiryForm';
+import { EnquiryFormModal } from '@/components/EnquiryFormModal';
 import { ProjectFloorPlansTabs } from '@/components/ProjectFloorPlansTabs';
 import { ProjectNeighbourhoodMap } from '@/components/ProjectNeighbourhoodMap';
 import { ProjectImageSlider } from '@/components/ProjectImageSlider';
@@ -473,6 +474,14 @@ export default async function ProjectDetailPage({
               />
             </div>
           </div>
+
+          <EnquiryFormModal
+            kind="project"
+            projectId={project.id}
+            projectName={project.name}
+            builderName={project.builder_name}
+            builderMobile={project.builder_mobile}
+          />
         </div>
       </main>
       <Footer />

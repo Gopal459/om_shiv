@@ -10,7 +10,7 @@ from app.models.properties import TblProperty
 async def test_ai_parse_150_gaj_plot(test_client: AsyncClient):
     res = await test_client.post(
         "/v1/public/properties/ai-parse",
-        json={"text": "150 gaj residential plot Tijara Road Alwar 45 lakh 30 ft road boundary wall"},
+        json={"text": "150 gaj residential plot for sale Tijara Road Alwar 45 lakh 30 ft road boundary wall"},
     )
     assert res.status_code == 200
     data = res.json()
@@ -24,6 +24,22 @@ async def test_ai_parse_150_gaj_plot(test_client: AsyncClient):
     assert data["locality"] == "Tijara Road"
     assert data["road_width"] == "30"
     assert data["boundary"] == 1
+
+
+@pytest.mark.asyncio
+async def test_ai_parse_varg_gaj_no_assumptions(test_client: AsyncClient):
+    for text in ("200 वर्गगज", "200 Varg Gaj"):
+        res = await test_client.post(
+            "/v1/public/properties/ai-parse",
+            json={"text": text},
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert data["area"] == "200"
+        assert data["area_unit"] == 2  # Gaj (Sq.Yd.), never Sq.Meter (4)
+        assert data["property_type"] is None
+        assert data["looking_type"] is None
+        assert data["looking_subcat_type"] is None
 
 
 @pytest.mark.asyncio

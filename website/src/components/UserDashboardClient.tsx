@@ -103,6 +103,25 @@ export const UserDashboardClient: React.FC = () => {
     router.push(`/dashboard/${tabKey}`);
   };
   const [editingProfile, setEditingProfile] = useState(false);
+  const profileDetailsRef = useRef<HTMLDivElement | null>(null);
+  const handleOpenCompleteProfile = () => {
+    setProfileError(null);
+    setEditingProfile(true);
+    requestAnimationFrame(() => {
+      const el = profileDetailsRef.current;
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setTimeout(() => {
+          const firstEmpty = el.querySelector<HTMLInputElement | HTMLSelectElement>(
+            'input:not([type="hidden"]):placeholder-shown, select'
+          );
+          const firstField =
+            firstEmpty || el.querySelector<HTMLInputElement | HTMLSelectElement>('input, select');
+          firstField?.focus({ preventScroll: true });
+        }, 350);
+      }
+    });
+  };
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [editName, setEditName] = useState('');
@@ -121,6 +140,7 @@ export const UserDashboardClient: React.FC = () => {
   const [reqText, setReqText] = useState('');
   const [reqLocality, setReqLocality] = useState('');
   const [reqBudget, setReqBudget] = useState('');
+  const [reqBudgetUnit, setReqBudgetUnit] = useState<'K' | 'L' | 'Cr'>('L');
   const [reqStatus, setReqStatus] = useState<string | null>(null);
   const [reqError, setReqError] = useState<string | null>(null);
   const [reqSaving, setReqSaving] = useState(false);
@@ -225,6 +245,11 @@ export const UserDashboardClient: React.FC = () => {
           edit: 'Listing updated successfully.',
           delete: 'Listing deleted.',
         };
+        if (action === 'delete' && typeof window !== 'undefined') {
+          try {
+            localStorage.removeItem('propira_post_property_draft_v1');
+          } catch {}
+        }
         setActionFeedback({ type: 'ok', text: labels[action] || 'Updated successfully.' });
       } else {
         const errData = await res.json().catch(() => ({}));
@@ -302,6 +327,8 @@ export const UserDashboardClient: React.FC = () => {
     }[]
   >([]);
   const [enquiriesLoading, setEnquiriesLoading] = useState(false);
+  const [enquiriesEligible, setEnquiriesEligible] = useState(false);
+  const [freeRentalLimit, setFreeRentalLimit] = useState(3);
   const [enquiryPropertyFilter, setEnquiryPropertyFilter] = useState<string>('ALL');
 
   const loadSellerEnquiries = React.useCallback(async () => {
@@ -313,9 +340,12 @@ export const UserDashboardClient: React.FC = () => {
       });
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data?.items)) {
-          setSellerEnquiries(data.items);
+        const isEligible = Boolean(data?.eligible);
+        setEnquiriesEligible(isEligible);
+        if (typeof data?.free_rental_limit === 'number' && data.free_rental_limit > 0) {
+          setFreeRentalLimit(data.free_rental_limit);
         }
+        setSellerEnquiries(isEligible && Array.isArray(data?.items) ? data.items : []);
       }
     } catch {
       // ignore
@@ -449,10 +479,19 @@ export const UserDashboardClient: React.FC = () => {
     setReqStatus(null);
     setReqError(null);
     setReqSaving(true);
+    const parsedNum = Number(reqBudget);
+    const hasBudget = Number.isFinite(parsedNum) && parsedNum > 0;
+    const unitMultiplier =
+      reqBudgetUnit === 'Cr' ? 10_000_000 : reqBudgetUnit === 'L' ? 100_000 : 1_000;
+    const unitLabel =
+      reqBudgetUnit === 'Cr' ? 'Crore' : reqBudgetUnit === 'L' ? 'Lakh' : 'Thousand';
+    const budgetInRupees = hasBudget ? Math.round(parsedNum * unitMultiplier) : undefined;
+    const budgetDisplay = hasBudget ? `₹${parsedNum} ${unitLabel}` : 'Flexible';
+
     const alertRes = await addAlert({
       requirement: reqText.trim(),
       locality: reqLocality.trim(),
-      budget: reqBudget.trim() || 'Flexible',
+      budget: budgetDisplay,
     });
     if (!alertRes.ok) {
       setReqSaving(false);
@@ -468,7 +507,7 @@ export const UserDashboardClient: React.FC = () => {
           email: user.email,
           lead_type: 'BUYER',
           preferred_locality: reqLocality.trim(),
-          budget_max: Number(reqBudget) || undefined,
+          budget_max: budgetInRupees,
         });
       } catch {
         // non-blocking CRM lead sync; user alert already saved on server
@@ -478,24 +517,29 @@ export const UserDashboardClient: React.FC = () => {
     setReqText('');
     setReqLocality('');
     setReqBudget('');
+    setReqBudgetUnit('L');
     setReqStatus('Alert saved! We will notify you on WhatsApp & Dashboard when matching properties go live.');
   };
 
+  const visibleSidebarItems = SIDEBAR_ITEMS.filter(
+    (item) => item.key !== 'enquiries' || enquiriesEligible
+  );
+
   const orderedSidebarItems = isSellerRole
     ? [
-        ...SIDEBAR_ITEMS.filter((i) =>
+        ...visibleSidebarItems.filter((i) =>
           ['my-properties', 'post-property', 'profile', 'notifications'].includes(i.key)
         ),
-        ...SIDEBAR_ITEMS.filter(
+        ...visibleSidebarItems.filter(
           (i) =>
             !['my-properties', 'post-property', 'profile', 'notifications'].includes(i.key)
         ),
       ]
     : [
-        ...SIDEBAR_ITEMS.filter((i) =>
+        ...visibleSidebarItems.filter((i) =>
           ['profile', 'shortlist', 'requirement', 'notifications'].includes(i.key)
         ),
-        ...SIDEBAR_ITEMS.filter(
+        ...visibleSidebarItems.filter(
           (i) =>
             !['profile', 'shortlist', 'requirement', 'notifications'].includes(i.key)
         ),
@@ -558,8 +602,8 @@ export const UserDashboardClient: React.FC = () => {
         className="hidden"
       />
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Dark Indigo Skyline Sidebar (Desktop only — mobile uses compact tab strip above) */}
-        <aside className="hidden lg:block lg:col-span-3 rounded-3xl overflow-hidden shadow-xl bg-[#1E1E1E] text-white relative animate-fade-up">
+        {/* Left Dark Indigo Skyline Sidebar (Desktop only — sticky on scroll) */}
+        <aside className="hidden lg:block lg:col-span-3 lg:sticky lg:top-24 lg:self-start rounded-3xl overflow-hidden shadow-xl bg-[#1E1E1E] text-white lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto scrollbar-hide">
           <img
             src="/images/hero-alwar-palace.webp"
             alt="Alwar Skyline"
@@ -773,7 +817,7 @@ export const UserDashboardClient: React.FC = () => {
                                 {' '}•{' '}
                                 <button
                                   type="button"
-                                  onClick={() => setEditingProfile(true)}
+                                  onClick={handleOpenCompleteProfile}
                                   className="text-[#D7191F] font-semibold hover:underline cursor-pointer"
                                 >
                                   Complete profile
@@ -798,8 +842,8 @@ export const UserDashboardClient: React.FC = () => {
                         </button>
                       </div>
 
-                      {/* Status Cards: Live · Pending · Enquiries */}
-                      <div className="grid grid-cols-3 gap-3">
+                      {/* Status Cards: Live · Pending (· Enquiries only for eligible rental owners) */}
+                      <div className={`grid gap-3 ${enquiriesEligible ? 'grid-cols-3' : 'grid-cols-2'}`}>
                         <button
                           type="button"
                           onClick={() => handleSelectTab('my-properties')}
@@ -820,16 +864,18 @@ export const UserDashboardClient: React.FC = () => {
                             {pendingCount}
                           </div>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectTab('enquiries')}
-                          className="p-3.5 sm:p-4 rounded-2xl bg-[#F7F7F8] hover:bg-red-50 transition-colors text-left cursor-pointer"
-                        >
-                          <div className="text-xs font-semibold text-slate-600">Enquiries</div>
-                          <div className="mt-1 text-xl sm:text-2xl font-bold text-[#D7191F]">
-                            {sellerEnquiries.length}
-                          </div>
-                        </button>
+                        {enquiriesEligible && (
+                          <button
+                            type="button"
+                            onClick={() => handleSelectTab('enquiries')}
+                            className="p-3.5 sm:p-4 rounded-2xl bg-[#F7F7F8] hover:bg-red-50 transition-colors text-left cursor-pointer"
+                          >
+                            <div className="text-xs font-semibold text-slate-600">Enquiries</div>
+                            <div className="mt-1 text-xl sm:text-2xl font-bold text-[#D7191F]">
+                              {sellerEnquiries.length}
+                            </div>
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -900,7 +946,11 @@ export const UserDashboardClient: React.FC = () => {
               })()}
 
               {/* Profile Header Card */}
-              <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+              <div
+                ref={profileDetailsRef}
+                id="profile-details-card"
+                className="animate-fade-up scroll-mt-24 bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden"
+              >
                 <div className="bg-gradient-to-r from-[#1E1E1E] via-[#3A3A3A] to-[#D7191F] px-6 py-4 flex items-center justify-between text-white">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4" />
@@ -1480,28 +1530,49 @@ export const UserDashboardClient: React.FC = () => {
 
           {activeTab === 'enquiries' && (
             <div className="animate-fade-up bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
+              {!enquiriesEligible ? (
+                <div className="py-10 text-center space-y-3">
+                  <MessageCircle className="w-9 h-9 text-slate-300 mx-auto" />
+                  <h2 className="text-base font-extrabold text-slate-900">
+                    Enquiries Received Is For Rental Owners Only
+                  </h2>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+                    Direct tenant enquiries are visible only to owners with rental listings within our free listing limit (up to {freeRentalLimit} rental listings). For property sales, our Propira team coordinates directly with buyers and sellers.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab('my-properties')}
+                    className="btn-primary text-xs"
+                  >
+                    Go to My Properties
+                  </button>
+                </div>
+              ) : (
+                <>
               <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                 <div>
                   <h2 className="text-lg font-extrabold text-slate-900">
                     Enquiries Received ({sellerEnquiries.length})
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    All buyer and tenant callbacks and enquiries received for your properties.
+                    Tenant callbacks and enquiries received for your rental properties (within free listing limit of {freeRentalLimit}).
                   </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  {serverListings.length > 1 && (
+                  {serverListings.filter((p) => p.property_type === 1).length > 1 && (
                     <select
                       value={enquiryPropertyFilter}
                       onChange={(e) => setEnquiryPropertyFilter(e.target.value)}
                       className="px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-white text-slate-700"
                     >
-                      <option value="ALL">All Properties</option>
-                      {serverListings.map((p) => (
-                        <option key={p.property_id} value={p.propertyid_no || String(p.property_id)}>
-                          {p.title || p.project_name || p.propertyid_no}
-                        </option>
-                      ))}
+                      <option value="ALL">All Rental Properties</option>
+                      {serverListings
+                        .filter((p) => p.property_type === 1)
+                        .map((p) => (
+                          <option key={p.property_id} value={p.propertyid_no || String(p.property_id)}>
+                            {p.title || p.project_name || p.propertyid_no}
+                          </option>
+                        ))}
                     </select>
                   )}
                   <button
@@ -1653,6 +1724,8 @@ export const UserDashboardClient: React.FC = () => {
                   );
                 })()
               )}
+                </>
+              )}
             </div>
           )}
 
@@ -1671,22 +1744,78 @@ export const UserDashboardClient: React.FC = () => {
                   placeholder="Looking for (e.g. 2 BHK Flat or 200 Sq.Yd. Plot) *"
                   className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
                 />
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
                   <input
                     type="text"
                     required
                     value={reqLocality}
                     onChange={(e) => setReqLocality(e.target.value)}
                     placeholder="Preferred Locality *"
-                    className="px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
+                    className="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
                   />
-                  <input
-                    type="number"
-                    value={reqBudget}
-                    onChange={(e) => setReqBudget(e.target.value)}
-                    placeholder="Max Budget (₹)"
-                    className="px-4 py-2.5 text-sm border border-slate-200 rounded-xl"
-                  />
+                  <div>
+                    <div className="flex items-stretch border border-slate-200 rounded-xl overflow-hidden bg-white focus-within:ring-2 focus-within:ring-[#D7191F]/25 focus-within:border-[#D7191F]/50">
+                      <span className="px-3 flex items-center text-sm font-bold text-slate-500 bg-slate-50 border-r border-slate-200">
+                        ₹
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={reqBudget}
+                        onChange={(e) => setReqBudget(e.target.value)}
+                        placeholder={
+                          reqBudgetUnit === 'Cr'
+                            ? 'e.g. 1.5'
+                            : reqBudgetUnit === 'L'
+                              ? 'e.g. 25'
+                              : 'e.g. 15'
+                        }
+                        aria-label="Max Budget amount"
+                        className="w-full min-w-0 px-3 py-2.5 text-sm outline-none bg-transparent"
+                      />
+                      <select
+                        value={reqBudgetUnit}
+                        onChange={(e) => setReqBudgetUnit(e.target.value as 'K' | 'L' | 'Cr')}
+                        aria-label="Budget unit"
+                        className="px-2.5 py-2.5 text-xs font-bold text-slate-700 bg-slate-50 border-l border-slate-200 outline-none cursor-pointer shrink-0"
+                      >
+                        <option value="L">Lakh</option>
+                        <option value="Cr">Crore</option>
+                        <option value="K">Thousand</option>
+                      </select>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      {(() => {
+                        const n = Number(reqBudget);
+                        if (Number.isFinite(n) && n > 0) {
+                          const mult =
+                            reqBudgetUnit === 'Cr'
+                              ? 10_000_000
+                              : reqBudgetUnit === 'L'
+                                ? 100_000
+                                : 1_000;
+                          const label =
+                            reqBudgetUnit === 'Cr'
+                              ? 'Crore'
+                              : reqBudgetUnit === 'L'
+                                ? 'Lakh'
+                                : 'Thousand';
+                          const total = Math.round(n * mult).toLocaleString('en-IN');
+                          return (
+                            <span>
+                              Selected:{' '}
+                              <strong className="text-slate-800">
+                                ₹{n} {label}
+                              </strong>{' '}
+                              (₹{total})
+                            </span>
+                          );
+                        }
+                        return 'Select Lakh, Crore, or Thousand for your max budget.';
+                      })()}
+                    </p>
+                  </div>
                 </div>
                 {reqError && (
                   <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 p-3 rounded-xl">

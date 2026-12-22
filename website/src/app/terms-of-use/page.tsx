@@ -41,11 +41,11 @@ export default function TermsOfUsePage() {
   return (
     <LiveLegalPage
       slug="terms-of-use"
-      fallbackBadge="Platform Agreement"
+      fallbackBadge=""
       fallbackTitle="Terms of"
       fallbackHighlight="Use"
-      fallbackSubtitle="These Terms of Use govern your access to and use of www.propira.com, our mobile applications, WhatsApp and other messaging channels, and related services."
-      fallbackMetaLine="Propira Global Private Limited (CIN U70101RJ2015PTC047177) | www.propira.com | Effective date: 11 December 2026"
+      fallbackSubtitle=""
+      fallbackMetaLine="Propira Global Private Limited | www.propira.com"
       sections={SECTIONS}
       fallbackContent={
         <>

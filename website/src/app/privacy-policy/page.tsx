@@ -113,19 +113,19 @@ export default function PrivacyPolicyPage() {
   return (
     <LiveLegalPage
       slug="privacy-policy"
-      fallbackBadge="DPDP Act 2023 Compliant"
+      fallbackBadge=""
       fallbackTitle="Privacy"
       fallbackHighlight="Policy"
-      fallbackSubtitle="This Privacy Policy explains how Propira Global Private Limited collects, uses, shares and protects your personal data across our website, apps, WhatsApp and phone channels."
-      fallbackMetaLine="Propira Global Private Limited (CIN U70101RJ2015PTC047177) | www.propira.com | Effective: 2026"
+      fallbackSubtitle=""
+      fallbackMetaLine="Propira Global Private Limited | www.propira.com"
       sections={SECTIONS}
       fallbackContent={
         <>
       <section id="sec-1" className="scroll-mt-24 space-y-2">
         <h2 className="text-lg font-extrabold text-slate-900">1. Who we are</h2>
         <p>
-          This Privacy Policy explains how <strong>Propira Global Private Limited</strong> (CIN
-          U70101RJ2015PTC047177) (&quot;<strong>Propira</strong>&quot;, &quot;<strong>we</strong>
+          This Privacy Policy explains how <strong>Propira Global Private Limited</strong>{' '}
+          (&quot;<strong>Propira</strong>&quot;, &quot;<strong>we</strong>
           &quot;, &quot;<strong>us</strong>&quot;) collects, uses, shares and protects your personal
           data when you use www.propira.com, our mobile apps, WhatsApp and other messaging channels,
           phone lines and related services (the &quot;<strong>Platform</strong>&quot;).
@@ -378,10 +378,9 @@ export default function PrivacyPolicyPage() {
       <section id="sec-11" className="scroll-mt-24 space-y-2">
         <h2 className="text-lg font-extrabold text-slate-900">11. Security</h2>
         <p>
-          We use reasonable security measures, including encryption in transit, access controls,
-          two-step verification for staff accounts, and limited role-based access. No system is
-          completely secure. In case of a personal data breach, we will inform the Data Protection
-          Board of India and affected users as required by law.
+          We use reasonable security measures, including encryption in transit and access controls.
+          No system is completely secure. In case of a personal data breach, we will inform the Data
+          Protection Board of India and affected users as required by law.
         </p>
       </section>
 

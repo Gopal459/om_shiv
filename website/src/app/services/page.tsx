@@ -6,9 +6,9 @@ import { PageHeroBanner } from '@/components/PageHeroBanner';
 import { ServicesInteractiveClient } from '@/components/ServicesInteractiveClient';
 
 export const metadata: Metadata = {
-  title: 'Real Estate Services — Home Loan, Legal & Valuation',
+  title: 'Real Estate Services — Home Loan & Property Valuation',
   description:
-    'End-to-end real estate services in Alwar: Home Loan Assistance, Legal & RERA Check, and Property Valuation.',
+    'End-to-end real estate services in Alwar: Home Loan Assistance and Property Valuation.',
   alternates: { canonical: '/services' },
 };
 
@@ -22,7 +22,7 @@ export default function ServicesPage() {
           badge="End-to-End Property Support"
           title="Propira"
           highlight="Real Estate Services"
-          subtitle="Choose Home Loan Assistance, Legal & RERA Check, or Property Valuation — each opens its own quick form."
+          subtitle="Get expert support with Home Loan Assistance or Property Valuation — select a service below to get started."
         />
 
         <ServicesInteractiveClient />

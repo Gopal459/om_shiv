@@ -51,10 +51,10 @@ export default function GrievancePage() {
   return (
     <LiveLegalPage
       slug="grievance"
-      fallbackBadge="Statutory Redressal"
+      fallbackBadge=""
       fallbackTitle="Grievance"
       fallbackHighlight="Officer"
-      fallbackSubtitle="In accordance with the Information Technology Act, 2000 and the rules made under it, the Consumer Protection (E-Commerce) Rules, 2020 and the Digital Personal Data Protection Act, 2023, the details of our Grievance Officer are given below."
+      fallbackSubtitle=""
       fallbackMetaLine="Propira Global Private Limited | www.propira.com/grievance"
       sections={SECTIONS}
       fallbackContent={

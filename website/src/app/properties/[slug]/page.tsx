@@ -23,6 +23,7 @@ import {
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { InquiryForm } from '@/components/InquiryForm';
+import { EnquiryFormModal } from '@/components/EnquiryFormModal';
 import { buildWhatsAppUrl } from '@/lib/contactConfig';
 import { PropertyCard } from '@/components/PropertyCard';
 import { PropertyImageSlider } from '@/components/PropertyImageSlider';
@@ -650,7 +651,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                         <Phone className="w-3.5 h-3.5" />
                         Contact {isPlotOrLand && prop.source_type === 1 ? 'Advisor' : ownerRoleLabel.split(' ')[0]}
                       </a>
-                      {!isPlotOrLand && (
+                      {!isPlotOrLand && prop.property_type !== 1 && prop.property_type !== 3 && (
                         <a
                           href="#inquiry-form?request=brochure"
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-xs transition-colors"
@@ -828,7 +829,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
             <div id="inquiry-form" className="lg:col-span-4 lg:sticky lg:top-24 lg:self-start scroll-mt-24">
               <InquiryForm
                 mode="property_lead"
-                title="Book Site Visit / Get Price"
+                title={Number(prop.expected_price) > 0 ? 'Book Site Visit' : 'Book Site Visit / Get Price'}
                 subtitle="Connect directly with our verified Alwar property advisor."
                 propertyId={prop.property_id}
                 propertyCode={prop.propertyid_no}
@@ -836,6 +837,15 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
               />
             </div>
           </div>
+
+          <EnquiryFormModal
+            kind="property"
+            propertyId={prop.property_id}
+            propertyCode={prop.propertyid_no}
+            propertyTitle={prop.project_name || prop.title}
+            defaultTitle={Number(prop.expected_price) > 0 ? 'Book Site Visit' : 'Book Site Visit / Get Price'}
+            subtitle="Connect directly with our verified Alwar property advisor."
+          />
 
           {/* 8. Similar Properties */}
           {similarProperties.length > 0 && (

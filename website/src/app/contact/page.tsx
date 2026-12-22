@@ -5,7 +5,6 @@ import {
   Clock,
   Headphones,
   Mail,
-  MapPin,
   MessageSquare,
   Phone,
   ShieldCheck,
@@ -40,17 +39,9 @@ const CONTACT_CARDS = [
     accent: 'bg-[#D7191F]/10 text-[#D7191F]',
   },
   {
-    title: 'Alwar Head Office',
-    value: 'Scheme No. 3, Alwar',
-    sub: 'Rajasthan 301001, India',
-    href: '#office-location',
-    icon: MapPin,
-    accent: 'bg-[#D7191F]/10 text-[#D7191F]',
-  },
-  {
     title: 'Site Visit Desk',
     value: 'Same-Day Visits',
-    sub: 'Guided tours across Alwar & RIICO',
+    sub: 'Guided tours across Alwar',
     href: '#contact-form',
     icon: Clock,
     accent: 'bg-[#D7191F]/10 text-[#D7191F]',
@@ -99,9 +90,9 @@ export default function ContactPage() {
           </div>
         </section>
 
-        {/* 4 Contact Cards */}
+        {/* Contact Cards */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 -mt-10 relative z-10">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {CONTACT_CARDS.map((card, idx) => {
               const Icon = card.icon;
               const delays = ['', 'delay-75', 'delay-150', 'delay-225'];
@@ -146,8 +137,8 @@ export default function ContactPage() {
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-900/70 to-transparent" />
                   <div className="absolute bottom-3 left-4 text-white">
-                    <div className="text-xs font-bold text-[#D7191F]">Alwar Head Office</div>
-                    <div className="text-sm font-extrabold">Scheme No. 3, Alwar, Rajasthan</div>
+                    <div className="text-xs font-bold text-[#D7191F]">Propira Support Desk</div>
+                    <div className="text-sm font-extrabold">Alwar, Rajasthan</div>
                   </div>
                 </div>
                 <div className="p-5 flex items-center gap-3 text-xs text-slate-600">

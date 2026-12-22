@@ -2,18 +2,9 @@ import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import {
-  Award,
-  BadgeCheck,
-  Building2,
   CheckCircle2,
   Compass,
-  FileCheck2,
-  Handshake,
-  MapPin,
   ShieldCheck,
-  Smile,
-  UserCheck,
-  Users,
 } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
@@ -25,49 +16,9 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'About Propira — Propira Global Private Limited | Alwar Real Estate',
   description:
-    'Propira is a real estate services platform owned and operated by Propira Global Private Limited (CIN U70101RJ2015PTC047177), serving Alwar district, Rajasthan.',
+    'Propira is a real estate services platform owned and operated by Propira Global Private Limited, serving Alwar district, Rajasthan.',
   alternates: { canonical: '/about' },
 };
-
-const STATS = [
-  { value: 'Alwar First', label: 'Local Market Expertise', icon: Award, color: 'text-[#D7191F]' },
-  { value: 'Verified', label: 'Screened Property Listings', icon: Building2, color: 'text-[#D7191F]' },
-  { value: 'Direct Connect', label: 'Buyers, Owners & Partners', icon: Smile, color: 'text-[#D7191F]' },
-  { value: 'Alwar District', label: 'Focused Service Region', icon: MapPin, color: 'text-[#D7191F]' },
-];
-
-const STAKEHOLDERS = [
-  {
-    title: 'Buyers & Tenants',
-    desc: 'Search properties, request details and book site visits with clear listing labels.',
-    icon: Users,
-  },
-  {
-    title: 'Owners & Landlords',
-    desc: 'List your property directly, or appoint us under a written mandate to sell or rent it.',
-    icon: Building2,
-  },
-  {
-    title: 'Brokers',
-    desc: 'List properties and share transactions with us under a transparent written agreement.',
-    icon: Handshake,
-  },
-  {
-    title: 'Channel & Referral Partners',
-    desc: 'Earn commission or referral fees under our Partner Terms.',
-    icon: UserCheck,
-  },
-  {
-    title: 'Developers',
-    desc: 'We market and sell projects under a written agreement. For RERA-registered projects, we act only after obtaining RERA agent registration.',
-    icon: BadgeCheck,
-  },
-  {
-    title: 'Franchise Partners',
-    desc: 'Independent businesses appointed for specific areas under a written franchise agreement.',
-    icon: Compass,
-  },
-];
 
 const COMMITMENTS = [
   'All fees and commissions are agreed in writing before work begins.',
@@ -78,8 +29,6 @@ const COMMITMENTS = [
 
 const COMPANY_INFO = [
   { label: 'Legal Name', value: 'Propira Global Private Limited' },
-  { label: 'CIN', value: 'U70101RJ2015PTC047177' },
-  { label: 'Directors', value: 'Deepak Solanki, Rajni Solanki' },
   { label: 'Registered Office', value: 'Alwar, Rajasthan, India' },
   { label: 'Email', value: 'support@propira.com', href: 'mailto:support@propira.com' },
   { label: 'Grievance Officer', value: 'grievance@propira.com (www.propira.com/grievance)', href: '/grievance' },
@@ -197,30 +146,6 @@ export default async function AboutPage() {
           </div>
         </section>
 
-        {/* Stats Strip */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 -mt-8 relative z-10">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            {STATS.map((st, idx) => {
-              const Icon = st.icon;
-              const delays = ['', 'delay-75', 'delay-150', 'delay-225'];
-              return (
-                <div
-                  key={st.label}
-                  className={`animate-fade-up ${delays[idx % 4]} bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-5 shadow-md hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4 group min-w-0`}
-                >
-                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-[#F7F7F8] group-hover:scale-110 transition-transform duration-300 flex items-center justify-center shrink-0">
-                    <Icon className={`w-5 h-5 sm:w-6 sm:h-6 ${st.color}`} />
-                  </div>
-                  <div className="min-w-0 w-full">
-                    <div className="text-sm sm:text-xl lg:text-2xl font-extrabold text-slate-900 leading-tight break-words">{st.value}</div>
-                    <div className="text-[11px] sm:text-xs font-semibold text-slate-500 leading-snug mt-0.5">{st.label}</div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
         {/* Live Admin-Edited About Content (if available) or Default Sections */}
         {liveAbout?.content_html ? (
           <section className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
@@ -230,44 +155,8 @@ export default async function AboutPage() {
           </section>
         ) : (
           <>
-        {/* Who We Work With */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 py-14">
-          <div className="text-center max-w-2xl mx-auto mb-10">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-[#D7191F]">
-              Our Ecosystem
-            </span>
-            <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900">
-              Who We Work With
-            </h2>
-            <p className="mt-2 text-sm text-slate-600 max-w-prose">
-              We currently serve <strong className="text-slate-900">Alwar district, Rajasthan</strong>,
-              connecting every participant in the real estate journey under clear written terms.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {STAKEHOLDERS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.title}
-                  className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-lg hover:-translate-y-1 transition-all duration-300 group"
-                >
-                  <div className="flex items-center gap-3 mb-2.5">
-                    <div className="w-10 h-10 rounded-xl bg-[#D7191F]/10 text-[#D7191F] group-hover:bg-[#D7191F] group-hover:text-white transition-colors flex items-center justify-center shrink-0">
-                      <Icon className="w-5 h-5" />
-                    </div>
-                    <h3 className="text-base font-extrabold text-slate-900">{item.title}</h3>
-                  </div>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">{item.desc}</p>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
         {/* How We Check Listings + Commitments */}
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-12">
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* How We Check Listings */}
             <div className="lg:col-span-6 bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-sm space-y-4">
@@ -295,13 +184,6 @@ export default async function AboutPage() {
                 the advocate&apos;s own, and you are always free to get your own legal check done.
               </p>
               <div className="pt-2 flex flex-wrap gap-3">
-                <Link
-                  href="/deal-verification"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#D7191F] hover:underline"
-                >
-                  <FileCheck2 className="w-4 h-4" />
-                  View Deal Verification Acknowledgment
-                </Link>
                 <Link
                   href="/disclaimer"
                   className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-[#D7191F] hover:underline"
@@ -343,7 +225,7 @@ export default async function AboutPage() {
                 <h2 className="text-xl font-extrabold text-slate-900">Founder</h2>
                 <p className="text-sm text-slate-600 leading-relaxed max-w-prose">
                   Propira is led by <strong className="text-slate-900">Deepak Solanki</strong>, who
-                  has worked in Alwar real estate for over 20 years.
+                  has worked in Alwar real estate for 21 years.
                 </p>
               </div>
 
@@ -357,8 +239,7 @@ export default async function AboutPage() {
                 <p className="text-sm text-slate-600 leading-relaxed max-w-prose">
                   Our directors are also directors of{' '}
                   <strong className="text-slate-900">Om Shiv Buildvision Private Limited</strong>, a
-                  real estate company in Alwar. Its properties listed on Propira are marked{' '}
-                  <strong className="text-slate-900">&quot;Associate Listing.&quot;</strong>
+                  real estate company in Alwar.
                 </p>
               </div>
             </div>

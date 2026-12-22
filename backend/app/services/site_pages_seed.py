@@ -12,21 +12,11 @@ DEFAULT_WEBSITE_PAGES: List[Dict[str, str]] = [
             "Propira is a real estate services platform owned and operated by Propira Global Private Limited, "
             "a company incorporated in India with its registered office in Alwar, Rajasthan."
         ),
-        "meta_line": "Propira Global Private Limited (CIN U70101RJ2015PTC047177) | www.propira.com",
+        "meta_line": "Propira Global Private Limited | www.propira.com",
         "content_html": """
 <h2>About Propira</h2>
 <p><strong>Propira</strong> is a real estate services platform owned and operated by <strong>Propira Global Private Limited</strong>, a company incorporated in India with its registered office in Alwar, Rajasthan.</p>
 <p>We bring buyers, sellers, tenants, landlords, brokers, channel partners and developers together on one platform, with clear written terms for everyone. We currently serve <strong>Alwar district, Rajasthan</strong>. Our current service areas are listed on our website.</p>
-
-<h2>Who we work with</h2>
-<ul>
-  <li><strong>Buyers and tenants:</strong> search properties, request details and book site visits.</li>
-  <li><strong>Owners and landlords:</strong> list your property, or appoint us under a written mandate to sell or rent it.</li>
-  <li><strong>Brokers:</strong> list properties and share transactions with us under a written agreement.</li>
-  <li><strong>Channel partners and referral partners:</strong> earn commission or referral fees under our Partner Terms.</li>
-  <li><strong>Developers:</strong> we market and sell projects under a written agreement. For RERA-registered projects, we act only after obtaining real estate agent registration with the RERA authority of the state concerned.</li>
-  <li><strong>Franchise partners:</strong> independent businesses appointed for specific areas under a written franchise agreement.</li>
-</ul>
 
 <h2>How we check listings</h2>
 <p>Each listing is marked <strong>AI Verified</strong> (the owner confirmed their mobile number by OTP, submitted a live, location-tagged video of the property and confirmed the details through declarations) or <strong>Owner Declared</strong> (provided by the person listing it and not verified by us). <strong>AI Verified is not a physical inspection or a legal title check.</strong></p>
@@ -41,17 +31,15 @@ DEFAULT_WEBSITE_PAGES: List[Dict[str, str]] = [
 </ul>
 
 <h2>Founder</h2>
-<p>Propira is led by <strong>Deepak Solanki</strong>, who has worked in Alwar real estate for over 20 years.</p>
+<p>Propira is led by <strong>Deepak Solanki</strong>, who has worked in Alwar real estate for 21 years.</p>
 
 <h2>Related company disclosure</h2>
-<p>Our directors are also directors of <strong>Om Shiv Buildvision Private Limited</strong>, a real estate company in Alwar. Its properties listed on Propira are marked <strong>"Associate Listing."</strong></p>
+<p>Our directors are also directors of <strong>Om Shiv Buildvision Private Limited</strong>, a real estate company in Alwar.</p>
 
 <h2>Company information</h2>
 <table>
   <tbody>
     <tr><th>Legal name</th><td>Propira Global Private Limited</td></tr>
-    <tr><th>CIN</th><td>U70101RJ2015PTC047177</td></tr>
-    <tr><th>Directors</th><td>Deepak Solanki, Rajni Solanki</td></tr>
     <tr><th>Email</th><td><a href="mailto:support@propira.com">support@propira.com</a></td></tr>
     <tr><th>Grievance Officer</th><td><a href="mailto:grievance@propira.com">grievance@propira.com</a> (details: <a href="/grievance">www.propira.com/grievance</a>)</td></tr>
   </tbody>
@@ -60,11 +48,11 @@ DEFAULT_WEBSITE_PAGES: List[Dict[str, str]] = [
     },
     {
         "slug": "terms-of-use",
-        "badge": "Platform Agreement",
+        "badge": "",
         "title": "Terms of",
         "highlight": "Use",
-        "subtitle": "These Terms of Use govern your access to and use of www.propira.com, our mobile applications, WhatsApp and other messaging channels, and related services.",
-        "meta_line": "Propira Global Private Limited (CIN U70101RJ2015PTC047177) | www.propira.com | Effective: 2026",
+        "subtitle": "",
+        "meta_line": "Propira Global Private Limited | www.propira.com",
         "content_html": """
 <h2>1. About these Terms</h2>
 <p><strong>1.1</strong> These Terms of Use ("Terms") govern your use of the website www.propira.com, its mobile applications, WhatsApp and other messaging channels, and related services (together, the "Platform").</p>
@@ -178,14 +166,14 @@ DEFAULT_WEBSITE_PAGES: List[Dict[str, str]] = [
     },
     {
         "slug": "privacy-policy",
-        "badge": "DPDP Act 2023 Compliant",
+        "badge": "",
         "title": "Privacy",
         "highlight": "Policy",
-        "subtitle": "This Privacy Policy explains how Propira Global Private Limited collects, uses, shares and protects your personal data across our website, apps, WhatsApp and phone channels.",
-        "meta_line": "Propira Global Private Limited (CIN U70101RJ2015PTC047177) | www.propira.com | Effective: 2026",
+        "subtitle": "",
+        "meta_line": "Propira Global Private Limited | www.propira.com",
         "content_html": """
 <h2>1. Who we are</h2>
-<p>This Privacy Policy explains how <strong>Propira Global Private Limited</strong> (CIN U70101RJ2015PTC047177) ("Propira", "we", "us") collects, uses, shares and protects your personal data when you use www.propira.com, our mobile apps, WhatsApp and other messaging channels, phone lines and related services (the "Platform").</p>
+<p>This Privacy Policy explains how <strong>Propira Global Private Limited</strong> ("Propira", "we", "us") collects, uses, shares and protects your personal data when you use www.propira.com, our mobile apps, WhatsApp and other messaging channels, phone lines and related services (the "Platform").</p>
 <p>We process personal data in accordance with the Digital Personal Data Protection Act, 2023, the Information Technology Act, 2000 and other applicable laws.</p>
 
 <h2>2. Personal data we collect</h2>
@@ -257,7 +245,7 @@ DEFAULT_WEBSITE_PAGES: List[Dict[str, str]] = [
 <p>The Platform is meant only for persons aged 18 years or above.</p>
 
 <h2>11. Security</h2>
-<p>We use encryption in transit, access controls, 2FA for staff accounts, and role-based access.</p>
+<p>We use encryption in transit and access controls.</p>
 
 <h2>12. Cookies</h2>
 <p>We use necessary cookies and, with your consent, analytics and advertising cookies.</p>
@@ -277,7 +265,7 @@ DEFAULT_WEBSITE_PAGES: List[Dict[str, str]] = [
     },
     {
         "slug": "disclaimer",
-        "badge": "Legal Notice",
+        "badge": "",
         "title": "Platform",
         "highlight": "Disclaimer",
         "subtitle": "Please read this Disclaimer carefully before relying on any listing, price, verification badge, or automated response on Propira.",
@@ -337,10 +325,10 @@ DEFAULT_WEBSITE_PAGES: List[Dict[str, str]] = [
     },
     {
         "slug": "grievance",
-        "badge": "Statutory Redressal",
+        "badge": "",
         "title": "Grievance",
         "highlight": "Officer",
-        "subtitle": "In accordance with the Information Technology Act, 2000, the Consumer Protection (E-Commerce) Rules, 2020 and the Digital Personal Data Protection Act, 2023, the details of our Grievance Officer are given below.",
+        "subtitle": "",
         "meta_line": "Propira Global Private Limited | www.propira.com/grievance",
         "content_html": """
 <h2>Grievance Officer Details</h2>

@@ -16,13 +16,18 @@ export function cleanTextForSpeech(text: string): string {
 interface UseAdvisorVoiceOptions {
   onTranscriptReady: (transcript: string) => void;
   onInterimTranscript?: (text: string) => void;
+  /** When true, keeps listening across short pauses until the user clicks Stop. */
+  continuous?: boolean;
 }
 
 export function useAdvisorVoice({
   onTranscriptReady,
   onInterimTranscript,
+  continuous = false,
 }: UseAdvisorVoiceOptions) {
   const recognitionRef = useRef<any>(null);
+  const manualStopRef = useRef(false);
+  const sessionFinalRef = useRef('');
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
   const ttsAbortRef = useRef<AbortController | null>(null);
@@ -154,6 +159,7 @@ export function useAdvisorVoice({
   const toggleVoiceInput = useCallback(() => {
     setVoiceError(null);
     if (isListening && recognitionRef.current) {
+      manualStopRef.current = true;
       try {
         recognitionRef.current.stop();
       } catch {}
@@ -171,65 +177,97 @@ export function useAdvisorVoice({
     }
 
     stopSpeaking();
+    manualStopRef.current = false;
+    sessionFinalRef.current = '';
 
-    const recognition = new SpeechRec();
-    recognition.lang = voiceLang;
-    recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
-    recognition.continuous = false;
+    const startRecognition = () => {
+      const recognition = new SpeechRec();
+      recognition.lang = voiceLang;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+      recognition.continuous = continuous;
 
-    let finalTranscript = '';
+      let localFinal = '';
 
-    recognition.onstart = () => {
-      setIsListening(true);
-    };
+      recognition.onstart = () => {
+        setIsListening(true);
+      };
 
-    recognition.onresult = (event: any) => {
-      let interim = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const transcript = event.results[i][0]?.transcript || '';
-        if (event.results[i].isFinal) {
-          finalTranscript += transcript + ' ';
-        } else {
-          interim += transcript;
+      recognition.onresult = (event: any) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0]?.transcript || '';
+          if (event.results[i].isFinal) {
+            localFinal += transcript + ' ';
+          } else {
+            interim += transcript;
+          }
         }
-      }
-      const display = (finalTranscript || interim).trim();
-      if (display && onInterimRef.current) {
-        onInterimRef.current(display);
+        const combined = `${sessionFinalRef.current} ${localFinal} ${interim}`
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (combined && onInterimRef.current) {
+          onInterimRef.current(combined);
+        }
+      };
+
+      recognition.onerror = (event: any) => {
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          manualStopRef.current = true;
+          setIsListening(false);
+          setVoiceError('Microphone permission denied. Please allow mic access in browser.');
+        } else if (event.error === 'no-speech' && continuous && !manualStopRef.current) {
+          // Ignore brief silence timeout in continuous mode; onend will restart cleanly
+          return;
+        } else if (event.error !== 'aborted' && event.error !== 'no-speech') {
+          manualStopRef.current = true;
+          setIsListening(false);
+          setVoiceError('Could not hear clearly. Please try again.');
+        }
+      };
+
+      recognition.onend = () => {
+        if (localFinal.trim()) {
+          sessionFinalRef.current = `${sessionFinalRef.current} ${localFinal}`
+            .replace(/\s+/g, ' ')
+            .trim();
+        }
+        recognitionRef.current = null;
+
+        // In continuous mode, auto-restart after short pauses until user explicitly stops
+        if (continuous && !manualStopRef.current) {
+          try {
+            startRecognition();
+            return;
+          } catch {
+            // Fall through to finalize if restart fails
+          }
+        }
+
+        setIsListening(false);
+        const spoken = sessionFinalRef.current.trim();
+        sessionFinalRef.current = '';
+        if (spoken) {
+          onTranscriptReadyRef.current(spoken);
+        }
+      };
+
+      recognitionRef.current = recognition;
+      try {
+        recognition.start();
+      } catch {
+        manualStopRef.current = true;
+        setIsListening(false);
+        setVoiceError('Unable to start microphone.');
       }
     };
 
-    recognition.onerror = (event: any) => {
-      setIsListening(false);
-      if (event.error === 'not-allowed') {
-        setVoiceError('Microphone permission denied. Please allow mic access in browser.');
-      } else if (event.error !== 'aborted' && event.error !== 'no-speech') {
-        setVoiceError('Could not hear clearly. Please try again.');
-      }
-    };
-
-    recognition.onend = () => {
-      setIsListening(false);
-      recognitionRef.current = null;
-      const spoken = finalTranscript.trim();
-      if (spoken) {
-        if (onInterimRef.current) onInterimRef.current('');
-        onTranscriptReadyRef.current(spoken);
-      }
-    };
-
-    recognitionRef.current = recognition;
-    try {
-      recognition.start();
-    } catch {
-      setIsListening(false);
-      setVoiceError('Unable to start microphone.');
-    }
-  }, [isListening, voiceLang, stopSpeaking]);
+    startRecognition();
+  }, [isListening, voiceLang, continuous, stopSpeaking]);
 
   useEffect(() => {
     return () => {
+      manualStopRef.current = true;
       if (recognitionRef.current) {
         try {
           recognitionRef.current.abort();

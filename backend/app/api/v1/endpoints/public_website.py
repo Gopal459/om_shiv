@@ -2400,7 +2400,27 @@ async def list_seller_property_enquiries(
     token_data: Dict[str, Any] = Depends(_verify_website_token),
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
-    """Return all buyer/tenant enquiries and callbacks received on the seller's own properties."""
+    """Return tenant enquiries/callbacks ONLY for rental property owners within the free rental listing limit.
+
+    Sale property sellers never receive direct buyer inquiries here — Propira's team manages sale deals directly.
+    """
+    from app.models.settings import SystemSetting
+
+    # Load configured free rental listing limit (defaults to 3)
+    free_rental_limit = 3
+    try:
+        limit_setting = (
+            await db.execute(
+                select(SystemSetting).where(SystemSetting.setting_key == "listing_limits")
+            )
+        ).scalar_one_or_none()
+        if limit_setting and isinstance(limit_setting.setting_value, dict):
+            raw_limit = limit_setting.setting_value.get("free_owner_listings")
+            if isinstance(raw_limit, (int, float)) and int(raw_limit) > 0:
+                free_rental_limit = int(raw_limit)
+    except Exception:
+        free_rental_limit = 3
+
     match_clauses = []
     mobile10 = _last10_digits(token_data.get("mobile"))
     email = str(token_data.get("email") or "").strip().lower()
@@ -2415,14 +2435,22 @@ async def list_seller_property_enquiries(
         match_clauses.append(func.lower(TblProperty.source_owner_email) == email)
 
     if not match_clauses:
-        return {"total": 0, "items": []}
+        return {
+            "eligible": False,
+            "rental_count": 0,
+            "free_rental_limit": free_rental_limit,
+            "total": 0,
+            "items": [],
+        }
 
+    # Only consider rental properties (property_type == 1)
     prop_rows = list(
         (
             await db.execute(
                 select(TblProperty).where(
                     TblProperty.deleted_at.is_(None),
                     TblProperty.recyclebin_status == 0,
+                    TblProperty.property_type == 1,
                     or_(*match_clauses),
                 )
             )
@@ -2430,8 +2458,15 @@ async def list_seller_property_enquiries(
         .scalars()
         .all()
     )
-    if not prop_rows:
-        return {"total": 0, "items": []}
+    rental_count = len(prop_rows)
+    if rental_count == 0 or rental_count > free_rental_limit:
+        return {
+            "eligible": False,
+            "rental_count": rental_count,
+            "free_rental_limit": free_rental_limit,
+            "total": 0,
+            "items": [],
+        }
 
     prop_by_id: Dict[int, TblProperty] = {p.property_id: p for p in prop_rows}
     prop_by_code: Dict[str, TblProperty] = {
@@ -2584,7 +2619,13 @@ async def list_seller_property_enquiries(
         )
 
     items.sort(key=lambda x: x.get("created_at") or "", reverse=True)
-    return {"total": len(items), "items": items}
+    return {
+        "eligible": True,
+        "rental_count": rental_count,
+        "free_rental_limit": free_rental_limit,
+        "total": len(items),
+        "items": items,
+    }
 
 
 @router.get("/locality-rates", status_code=status.HTTP_200_OK)
@@ -3002,51 +3043,63 @@ async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[
     raw = payload.text.strip()
     lower = raw.lower()
 
-    # 1. Purpose: 1=Rent, 2=Sell/Buy, 3=PG
-    property_type = 2
-    if re.search(r"\b(pg|paying guest|hostel|co-?living)\b", lower):
+    # 1. Purpose: 1=Rent, 2=Sell/Buy, 3=PG — ONLY set if explicitly mentioned (never assume)
+    property_type: Optional[int] = None
+    if re.search(r"\b(pg|paying guest|hostel|co-?living)\b|पीजी|पेइंग\s*गेस्ट|हॉस्टल", lower):
         property_type = 3
-    elif re.search(r"\b(rent|kiraye|kiraya|lease|to-?let)\b", lower):
+    elif re.search(r"\b(rent|kiraye|kiraya|lease|to-?let|on rent|for rent)\b|किराए|किराया|रेंट", lower):
         property_type = 1
+    elif re.search(r"\b(sale|sell|buy|bechna|bech|bikri|purchase|resale|for sale)\b|बिक्री|बेचना|बेचने|सेल|खरीद", lower):
+        property_type = 2
 
-    # 2. Category & Sub-category
-    looking_type = 1
-    looking_subcat_type = 1  # Flat/Apartment default
-    sub_label = "Flat"
+    # 2. Category & Sub-category — ONLY set if explicitly mentioned (never assume Flat/Plot)
+    looking_type: Optional[int] = None
+    looking_subcat_type: Optional[int] = None
+    sub_label = ""
 
-    if re.search(r"\b(farmhouse|farm house)\b", lower):
+    if re.search(r"\b(farmhouse|farm house)\b|फार्म\s*हाउस|फार्महाउस", lower):
         looking_type, looking_subcat_type, sub_label = 3, 9, "Farmhouse"
-    elif re.search(r"\b(agri|agricultural|kheti|farmland|krishi)\b", lower):
+    elif re.search(r"\b(agri|agricultural|kheti|farmland|krishi)\b|खेती|कृषि", lower):
         looking_type, looking_subcat_type, sub_label = 3, 8, "Agricultural Land"
-    elif re.search(r"\b(cold storage)\b", lower):
+    elif re.search(r"\b(cold storage)\b|कोल्ड\s*स्टोरेज", lower):
         looking_type, looking_subcat_type, sub_label = 4, 12, "Cold Storage"
-    elif re.search(r"\b(warehouse|godown|shed)\b", lower):
+    elif re.search(r"\b(warehouse|godown|shed)\b|गोदाम|वेयरहाउस", lower):
         looking_type, looking_subcat_type, sub_label = 4, 10, "Warehouse"
-    elif re.search(r"\b(factory)\b", lower):
+    elif re.search(r"\b(factory)\b|फैक्ट्री|कारखाना", lower):
         looking_type, looking_subcat_type, sub_label = 4, 13, "Factory"
-    elif re.search(r"\b(industrial plot|riico plot)\b", lower):
+    elif re.search(r"\b(industrial plot|riico plot)\b|इंडस्ट्रियल\s*प्लॉट", lower):
         looking_type, looking_subcat_type, sub_label = 4, 11, "Industrial Plot"
-    elif re.search(r"\b(commercial plot|commercial land)\b", lower):
+    elif re.search(r"\b(commercial plot|commercial land)\b|कमर्शियल\s*प्लॉट", lower):
         looking_type, looking_subcat_type, sub_label = 2, 7, "Commercial Plot"
-    elif re.search(r"\b(shop|showroom|dukan|dukkan)\b", lower):
+    elif re.search(r"\b(shop|showroom|dukan|dukkan)\b|दुकान|शोरूम", lower):
         looking_type, looking_subcat_type, sub_label = 2, 6, "Shop"
-    elif re.search(r"\b(office|commercial space)\b", lower):
+    elif re.search(r"\b(office|commercial space)\b|ऑफिस|दफ्तर", lower):
         looking_type, looking_subcat_type, sub_label = 2, 5, "Office"
-    elif re.search(r"\b(builder floor|independent floor)\b", lower):
+    elif re.search(r"\b(builder floor|independent floor)\b|बिल्डर\s*फ्लोर", lower):
         looking_type, looking_subcat_type, sub_label = 1, 4, "Builder Floor"
-    elif re.search(r"\b(villa|independent house|kothi|duplex|makan|ghar|house|bungalow)\b", lower):
+    elif re.search(r"\b(flat|apartment)\b|फ्लैट|अपार्टमेंट", lower):
+        looking_type, looking_subcat_type, sub_label = 1, 1, "Flat"
+    elif re.search(r"\b(villa|independent house|kothi|duplex|makan|ghar|house|bungalow)\b|मकान|घर|कोठी|विला", lower):
         looking_type, looking_subcat_type, sub_label = 1, 2, "Independent House"
-    elif re.search(r"\b(plot|land|zameen|jamin|bigha|gaj)\b", lower):
+    elif re.search(r"\b(plot|land|zameen|jamin)\b|प्लॉट|प्लाट|जमीन|ज़मीन", lower):
         looking_type, looking_subcat_type, sub_label = 1, 3, "Plot"
+    elif re.search(r"\b(commercial)\b|कमर्शियल", lower):
+        looking_type = 2
+    elif re.search(r"\b(industrial)\b|इंडस्ट्रियल", lower):
+        looking_type = 4
+    elif re.search(r"\b(residential)\b|आवासीय|रेजिडेंशियल", lower):
+        looking_type = 1
 
     is_plot = looking_subcat_type in (3, 7, 8, 11)
 
     # 3. BHK, Rooms, Bathrooms, Balconies, Kitchen, Floors
     noof_bhk = 0
-    if looking_type == 1 and not is_plot and property_type != 3:
+    if not is_plot and property_type != 3:
         bhk_m = re.search(r"\b([1-9])\s*(?:bhk|bed|bedroom|rk)\b", lower)
         if bhk_m:
             noof_bhk = int(bhk_m.group(1))
+            if looking_type is None:
+                looking_type = 1
 
     room_m = re.search(r"\b(\d+)\s*(?:rooms?|kamre|kamra)\b", lower)
     room_cnt = int(room_m.group(1)) if room_m else 0
@@ -3072,24 +3125,37 @@ async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[
 
     # 4. Area & Unit (1=Sq.Ft, 2=Gaj/Sq.Yd, 4=Sq.Meter, 5=Acre, 6=Bigha)
     area = ""
-    area_unit = 1
+    area_unit: Optional[int] = None
+    regex_area_unit_matched = False
     area_m = re.search(
-        r"(\d+(?:\.\d+)?)\s*(square\s*yards?|sq\.?\s*yards?|sq\.?\s*yds?|sqyd|yards?|varg\s*gaj|varg\s*gaz|gaj|gaz|bighas?|acres?|square\s*meters?|sq\.?\s*meters?|sqm|sq\.?\s*m|square\s*feet|square\s*foot|sq\.?\s*feet|sq\.?\s*ft|sqft)\b",
+        r"(\d+(?:\.\d+)?)\s*(?:"
+        r"(square\s*yards?|sq\.?\s*yards?|sq\.?\s*yds?|sqyd|yards?|varg\s*gaj|varggaj|varg\s*gaz|varggaz|gaj|gaz|bighas?|acres?|square\s*meters?|sq\.?\s*meters?|sqm|sq\.?\s*m|square\s*feet|square\s*foot|sq\.?\s*feet|sq\.?\s*ft|sqft)\b"
+        r"|(वर्ग\s*गज|वर्गगज|गज़|गज|बीघा|एकड़|एकड|वर्ग\s*मीटर|वर्गमीटर|वर्ग\s*फीट|वर्ग\s*फुट|वर्गफीट|वर्गफुट)"
+        r")",
         lower,
     )
     if area_m:
         area = area_m.group(1)
-        u_tok = area_m.group(2).replace(".", "").replace(" ", "")
-        if u_tok in ("gaj", "gaz", "varghaj", "varghaz", "varaggaj", "varggaj", "varggaz", "sqyd", "sqyds", "yard", "yards", "sqyard", "sqyards", "squareyard", "squareyards"):
+        raw_u = (area_m.group(2) or area_m.group(3) or "").replace(".", "").replace(" ", "")
+        if raw_u in (
+            "gaj", "gaz", "varghaj", "varghaz", "varaggaj", "varggaj", "varggaz",
+            "sqyd", "sqyds", "yard", "yards", "sqyard", "sqyards", "squareyard", "squareyards",
+            "वर्गगज", "गज", "गज़",
+        ):
             area_unit = 2
-        elif u_tok in ("bigha", "bighas"):
+            regex_area_unit_matched = True
+        elif raw_u in ("bigha", "bighas", "बीघा"):
             area_unit = 6
-        elif u_tok in ("acre", "acres"):
+            regex_area_unit_matched = True
+        elif raw_u in ("acre", "acres", "एकड़", "एकड"):
             area_unit = 5
-        elif u_tok in ("sqm", "sqmeter", "sqmeters", "squaremeter", "squaremeters"):
+            regex_area_unit_matched = True
+        elif raw_u in ("sqm", "sqmeter", "sqmeters", "squaremeter", "squaremeters", "वर्गमीटर"):
             area_unit = 4
+            regex_area_unit_matched = True
         else:
             area_unit = 1
+            regex_area_unit_matched = True
 
     # 5. Expected Price
     expected_price = 0.0
@@ -3161,9 +3227,9 @@ async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[
     transaction_type = 1 if re.search(r"\bresale\b", lower) else (2 if re.search(r"\b(new|brand new)\b", lower) else 0)
     possession_status = 2 if re.search(r"\bunder\s*construction\b", lower) else (1 if re.search(r"\bready\s*to\s*move\b", lower) else 0)
 
-    # 7. Locality & City (static list + Sector/Scheme pattern + Hinglish fallback)
+    # 7. Locality & City (static list + Sector/Scheme pattern + Hinglish fallback — no assumed city)
     locality = ""
-    city = "Alwar"
+    city = ""
     for loc in _AI_LOCALITIES:
         if loc.lower() in lower:
             if loc in ("Alwar", "Jaipur", "Bhiwadi", "Neemrana", "Behror", "Tapukara", "Tijara"):
@@ -3216,23 +3282,27 @@ async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[
         llm = LLMClient()
         if llm.api_key and llm.api_key.strip():
             system_prompt = (
-                "You extract structured Indian real-estate listing details from English, Hindi, or Hinglish text "
+                "You extract ONLY explicitly stated Indian real-estate listing details from English, Hindi, or Hinglish text "
                 "(mostly Alwar / Bhiwadi / Neemrana / Tapukara / Rajasthan). "
+                "CRITICAL RULE: Return null (or 0 for counts, '' for strings) for ANY field NOT explicitly mentioned by the user. "
+                "NEVER guess or assume property_type (Sale/Rent/PG), looking_type (Residential/Commercial/etc.), "
+                "looking_subcat_type (Flat/Plot/House), city, or area_unit if not clearly stated in the text.\n"
                 "Return ONLY valid JSON with keys:\n"
-                "- property_type: int (1=Rent, 2=Sale, 3=PG)\n"
-                "- looking_type: int (1=Residential, 2=Commercial, 3=Agriculture, 4=Industrial)\n"
-                "- looking_subcat_type: int (1=Flat/Apartment, 2=Independent House/Villa/Makan, 3=Residential Plot, "
+                "- property_type: int or null (1=Rent, 2=Sale, 3=PG; null if not explicitly mentioned)\n"
+                "- looking_type: int or null (1=Residential, 2=Commercial, 3=Agriculture, 4=Industrial; null if not explicitly mentioned)\n"
+                "- looking_subcat_type: int or null (1=Flat/Apartment, 2=Independent House/Villa/Makan, 3=Residential Plot, "
                 "4=Builder Floor, 5=Office, 6=Shop/Showroom, 7=Commercial Plot, 8=Agricultural Land, 9=Farmhouse, "
-                "10=Warehouse, 11=Industrial Plot, 12=Cold Storage, 13=Factory)\n"
-                "- sub_category_label: string\n"
-                "- noof_bhk: int (0 if not residential flat/house)\n"
+                "10=Warehouse, 11=Industrial Plot, 12=Cold Storage, 13=Factory; null if not explicitly mentioned)\n"
+                "- sub_category_label: string ('' if looking_subcat_type is null)\n"
+                "- noof_bhk: int (0 if not mentioned)\n"
                 "- room: int, baathroom: int, balcony: int, kitchen: int\n"
                 "- total_floors: int, floor_no: string (e.g. '0','1','2' or '')\n"
-                "- area: string (numeric only, e.g. '200'), carpet_area: string\n"
-                "- area_unit: int (1=Sq.Ft, 2=Gaj/Sq.Yd, 4=Sq.Meter, 5=Acre, 6=Bigha)\n"
+                "- area: string (numeric only, e.g. '200', '' if not mentioned), carpet_area: string\n"
+                "- area_unit: int or null (1=Sq.Ft, 2=Gaj/Sq.Yd., 4=Sq.Meter, 5=Acre, 6=Bigha; null if not mentioned. "
+                "IMPORTANT: 'varg gaj', 'varggaj', 'gaj', 'वर्गगज', 'वर्ग गज', 'गज', 'sq yd', 'square yards' MUST ALWAYS be 2, NEVER 4!)\n"
                 "- expected_price: number in INR (e.g. 50 lakh -> 5000000, 1.2 cr -> 12000000, 15k -> 15000, 0 if not mentioned)\n"
                 "- locality: string (EXACT colony/sector/area/landmark mentioned, e.g. 'Shivaji Park', 'Scheme No. 2', 'Sector 7', '' if none)\n"
-                "- city: string (e.g. 'Alwar', 'Bhiwadi', 'Neemrana', 'Tapukara', default 'Alwar')\n"
+                "- city: string (ONLY if explicitly mentioned, else '')\n"
                 "- project_name: string (society/project/building name if mentioned, else '')\n"
                 "- road_width: string (numeric feet if mentioned, else '')\n"
                 "- boundary: int (1 if mentioned else 0), corner: int (1 if corner else 0)\n"
@@ -3242,7 +3312,7 @@ async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[
                 "- transaction_type: int (0=unknown, 1=Resale, 2=New)\n"
                 "- possession_status: int (0=unknown, 1=Ready to Move, 2=Under Construction)\n"
                 "- amenities: array of strings from ['Power Backup','Water Supply','Lift','Park','Own Parking','Parking','Security','Club House','Swimming Pool','Gym','Gated Society','Gated Colony','Electricity Connection']\n"
-                "Do not invent values not present in the text."
+                "Do not invent or assume values not present in the text."
             )
             ai_data = await llm.chat_completion_json(
                 system_prompt=system_prompt,
@@ -3252,13 +3322,16 @@ async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[
                 timeout=6.0,
             )
             if isinstance(ai_data, dict) and ai_data:
-                if ai_data.get("property_type") in (1, 2, 3):
-                    regex_result["property_type"] = int(ai_data["property_type"])
-                if ai_data.get("looking_type") in (1, 2, 3, 4):
+                if regex_result["property_type"] is None and ai_data.get("property_type") in (1, 2, 3):
+                    # Guard against LLM assuming Sale (2) when no sale/buy/sell words were spoken
+                    ai_pt = int(ai_data["property_type"])
+                    if ai_pt != 2 or re.search(r"\b(sale|sell|buy|bechna|bech|bikri|purchase|resale)\b|बिक्री|बेचना|बेचने|सेल|खरीद", lower):
+                        regex_result["property_type"] = ai_pt
+                if regex_result["looking_type"] is None and ai_data.get("looking_type") in (1, 2, 3, 4):
                     regex_result["looking_type"] = int(ai_data["looking_type"])
-                if ai_data.get("looking_subcat_type") in range(1, 14):
+                if regex_result["looking_subcat_type"] is None and ai_data.get("looking_subcat_type") in range(1, 14):
                     regex_result["looking_subcat_type"] = int(ai_data["looking_subcat_type"])
-                if ai_data.get("sub_category_label"):
+                if regex_result["looking_subcat_type"] and not regex_result["sub_category_label"] and ai_data.get("sub_category_label"):
                     regex_result["sub_category_label"] = str(ai_data["sub_category_label"]).strip()
 
                 # Enforce canonical subcat -> looking_type consistency so Residential Plot (3) NEVER becomes Agriculture (3)
@@ -3268,14 +3341,14 @@ async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[
                     8: 3, 9: 3,                  # Agriculture (Agricultural Land, Farmhouse)
                     10: 4, 11: 4, 12: 4, 13: 4,  # Industrial (Warehouse, Industrial Plot, Cold Storage, Factory)
                 }
-                final_subcat = int(regex_result.get("looking_subcat_type") or 1)
+                final_subcat = regex_result.get("looking_subcat_type")
                 if final_subcat in subcat_to_category:
                     regex_result["looking_type"] = subcat_to_category[final_subcat]
                 # Guard: plain urban 'plot' without agricultural words must stay Residential Plot (1, 3)
                 if (
                     regex_result["looking_type"] == 3
-                    and re.search(r"\bplot\b", lower)
-                    and not re.search(r"\b(agri|agricultural|kheti|krishi|farm|farmhouse|bigha|acre|orchard|nursery)\b", lower)
+                    and re.search(r"\bplot\b|प्लॉट|प्लाट", lower)
+                    and not re.search(r"\b(agri|agricultural|kheti|krishi|farm|farmhouse|bigha|acre|orchard|nursery)\b|खेती|कृषि|फार्म", lower)
                 ):
                     regex_result["looking_type"] = 1
                     regex_result["looking_subcat_type"] = 3
@@ -3284,12 +3357,13 @@ async def ai_parse_property_text(payload: PublicPropertyAIParseRequest) -> Dict[
                     v = ai_data.get(int_key)
                     if isinstance(v, (int, float)) and int(v) > 0:
                         regex_result[int_key] = int(v)
-                if ai_data.get("area") and str(ai_data["area"]).strip() not in ("", "0"):
+                if not regex_result["area"] and ai_data.get("area") and str(ai_data["area"]).strip() not in ("", "0"):
                     regex_result["area"] = str(ai_data["area"]).strip()
                 if ai_data.get("carpet_area") and str(ai_data["carpet_area"]).strip() not in ("", "0"):
                     regex_result["carpet_area"] = str(ai_data["carpet_area"]).strip()
-                if ai_data.get("area_unit") in (1, 2, 3, 4, 5, 6):
-                    regex_result["area_unit"] = int(ai_data["area_unit"])
+                if not regex_area_unit_matched and ai_data.get("area_unit") in (1, 2, 3, 4, 5, 6):
+                    ai_u = int(ai_data["area_unit"])
+                    regex_result["area_unit"] = 2 if ai_u == 3 else ai_u
                 if isinstance(ai_data.get("expected_price"), (int, float)) and float(ai_data["expected_price"]) > 0:
                     regex_result["expected_price"] = round(float(ai_data["expected_price"]))
                 if ai_data.get("locality") and str(ai_data["locality"]).strip():

@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Calculator, FileCheck2, Landmark } from 'lucide-react';
+import { Calculator, Landmark } from 'lucide-react';
 import { InquiryForm } from '@/components/InquiryForm';
 
-type ServiceKey = 'loan' | 'legal' | 'valuation';
+type ServiceKey = 'loan' | 'valuation';
 
 const SERVICES: {
   id: ServiceKey;
@@ -25,15 +25,6 @@ const SERVICES: {
     icon: Landmark,
   },
   {
-    id: 'legal',
-    inquiryType: 'SERVICE_LEGAL',
-    title: 'Legal & RERA Check',
-    desc: 'Complete title search, 90B / UIT patta check, sale deed drafting, and registry support in Alwar.',
-    formTitle: 'Request Legal & RERA Check',
-    formSubtitle: 'Share property details or document question for our Alwar legal specialist.',
-    icon: FileCheck2,
-  },
-  {
     id: 'valuation',
     inquiryType: 'SERVICE_VALUATION',
     title: 'Property Valuation',
@@ -51,7 +42,7 @@ export const ServicesInteractiveClient: React.FC = () => {
   useEffect(() => {
     const syncFromHash = () => {
       const h = (window.location.hash || '').replace('#', '') as ServiceKey;
-      if (h === 'loan' || h === 'legal' || h === 'valuation') {
+      if (h === 'loan' || h === 'valuation') {
         setActiveId(h);
       }
     };
@@ -74,7 +65,7 @@ export const ServicesInteractiveClient: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 max-w-4xl mx-auto">
         {SERVICES.map((srv) => {
           const Icon = srv.icon;
           const isActive = srv.id === activeId;

@@ -14,6 +14,8 @@ interface InquiryFormProps {
   propertyCode?: string;
   propertyTitle?: string;
   defaultInquiryType?: string;
+  initialRequest?: string | null;
+  isModal?: boolean;
 }
 
 export const InquiryForm: React.FC<InquiryFormProps> = ({
@@ -24,6 +26,8 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
   propertyCode,
   propertyTitle,
   defaultInquiryType = 'CONTACT_US',
+  initialRequest = null,
+  isModal = false,
 }) => {
   const { user } = useAuth();
   const [fullName, setFullName] = useState('');
@@ -83,11 +87,18 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
         return;
       }
       setTimeout(() => {
-        const el = document.getElementById('inquiry-form');
-        el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (!isModal) {
+          const el = document.getElementById('inquiry-form');
+          el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
         nameInputRef.current?.focus();
       }, 60);
     };
+
+    if (initialRequest) {
+      applyPrefillFromKind(initialRequest);
+      return;
+    }
 
     const syncFromLocation = () => {
       if (typeof window === 'undefined') return;
@@ -114,7 +125,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
       window.removeEventListener('hashchange', syncFromLocation);
       window.removeEventListener('propira:prefill-inquiry', onCustomPrefill as EventListener);
     };
-  }, [propertyTitle, propertyCode]);
+  }, [propertyTitle, propertyCode, initialRequest, isModal]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

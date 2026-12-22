@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Camera,
@@ -262,6 +262,8 @@ export const PostPropertyWizard: React.FC<{
   const [aiFillText, setAiFillText] = useState('');
   const [aiFillBusy, setAiFillBusy] = useState(false);
   const [aiFillMsg, setAiFillMsg] = useState<string | null>(null);
+  const aiFillBaseTextRef = useRef('');
+  const skipNextAreaUnitResetRef = useRef(false);
   const [hideOwnerPhone, setHideOwnerPhone] = useState<boolean>(Boolean(editProperty?.hide_owner_phone));
   const [sourceType, setSourceType] = useState<number>(Number(editProperty?.source_type) || 2); // 2=Owner, 1=Agent, 3=Builder
 
@@ -363,15 +365,69 @@ export const PostPropertyWizard: React.FC<{
   const [submittedCode, setSubmittedCode] = useState<string | null>(null);
   const [draftPropertyId, setDraftPropertyId] = useState<number | null>(null);
   const [draftCode, setDraftCode] = useState<string | null>(null);
+  const skipNextDraftSaveRef = useRef(false);
 
   const clearDraft = () => {
-    if (typeof window === 'undefined') return;
-    try {
-      localStorage.removeItem(PROPIRA_DRAFT_KEY);
-    } catch {}
+    skipNextDraftSaveRef.current = true;
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem(PROPIRA_DRAFT_KEY);
+      } catch {}
+    }
     setHasDraft(false);
     setDraftPropertyId(null);
     setDraftCode(null);
+    setStep('step1');
+    setPurpose(2);
+    setCategory(1);
+    setPropTypeId('res_flat');
+    setSubCategory('Flat');
+    setSourceType(2);
+    setIsExclusive(false);
+    setHideOwnerPhone(false);
+    setProjectName('');
+    setCity('Alwar');
+    setLocality('');
+    setLat('');
+    setLng('');
+    setExpectedPrice('');
+    setPriceMode('total');
+    setRatePerUnit('');
+    setBhk('');
+    setRooms('');
+    setKitchen('');
+    setBathrooms('');
+    setBalconies('');
+    setTotalFloors('');
+    setFloorNo('');
+    setSuperArea('');
+    setCarpetArea('');
+    setAreaUnit('1');
+    setFurnishing('');
+    setFlooring('');
+    setOwnership('');
+    setFacing('');
+    setTransactionType('2');
+    setPossession('1');
+    setRoadWidth('');
+    setBoundary('');
+    setCorner('');
+    setDimensions('');
+    setDescription('');
+    setSelectedAmenities([]);
+    setUploadedPhotos((prev) => {
+      prev.forEach((p) => {
+        if (p.preview?.startsWith('blob:')) URL.revokeObjectURL(p.preview);
+      });
+      return [];
+    });
+    setUploadingPhotos(false);
+    setPgName('');
+    setSecurityDeposit('');
+    setMaintenancePerMonth('');
+    setAiFillText('');
+    setAiFillMsg(null);
+    setError(null);
   };
 
   // Restore draft on mount (create mode only)
@@ -422,9 +478,31 @@ export const PostPropertyWizard: React.FC<{
   // Auto-save draft after every step/field update (create mode only)
   useEffect(() => {
     if (isEditMode || !draftHydrated || step === 'done' || typeof window === 'undefined') return;
+    if (skipNextDraftSaveRef.current) {
+      skipNextDraftSaveRef.current = false;
+      return;
+    }
+    const hasMeaningfulInput =
+      step !== 'step1' ||
+      Boolean(
+        locality.trim() ||
+          expectedPrice.trim() ||
+          superArea.trim() ||
+          projectName.trim() ||
+          description.trim() ||
+          uploadedPhotos.length > 0
+      );
+    if (!hasMeaningfulInput) {
+      try {
+        localStorage.removeItem(PROPIRA_DRAFT_KEY);
+      } catch {}
+      setHasDraft(false);
+      return;
+    }
     try {
       const payload = {
         step: step === 'otp' ? 'step1' : step,
+        draftPropertyId,
         purpose,
         category,
         propTypeId,
@@ -456,6 +534,7 @@ export const PostPropertyWizard: React.FC<{
     isEditMode,
     draftHydrated,
     step,
+    draftPropertyId,
     purpose,
     category,
     propTypeId,
@@ -477,6 +556,7 @@ export const PostPropertyWizard: React.FC<{
     facing,
     description,
     selectedAmenities,
+    uploadedPhotos.length,
   ]);
 
   const availablePropTypes = PROPERTY_TYPES_BY_CATEGORY[category] || [];
@@ -485,6 +565,10 @@ export const PostPropertyWizard: React.FC<{
   const currentPropId = selectedPropObj?.id || 'res_apt';
 
   useEffect(() => {
+    if (skipNextAreaUnitResetRef.current) {
+      skipNextAreaUnitResetRef.current = false;
+      return;
+    }
     if (!isEditMode) {
       setAreaUnit(defaultAreaUnitForProp(currentPropId));
     }
@@ -632,14 +716,31 @@ export const PostPropertyWizard: React.FC<{
       if (!res.ok) throw new Error('AI Fill failed');
       const d = await res.json();
       const filledSummary: string[] = [];
-      if (d.property_type) setPurpose(Number(d.property_type));
-      if (d.looking_type) {
+      if (d.property_type === 1 || d.property_type === 2 || d.property_type === 3) {
+        setPurpose(Number(d.property_type));
+        const purposeLabels: Record<number, string> = { 1: 'Rent', 2: 'Sale', 3: 'PG' };
+        filledSummary.push(purposeLabels[Number(d.property_type)]);
+      }
+      if (d.looking_type && [1, 2, 3, 4].includes(Number(d.looking_type))) {
         const lt = Number(d.looking_type);
         setCategory(lt);
-        const resolved = resolveInitialPropType(lt, Number(d.looking_subcat_type) || 1);
-        setPropTypeId(resolved.propTypeId);
-        setSubCategory(d.sub_category_label || resolved.subCategory);
-        filledSummary.push(d.sub_category_label || resolved.subCategory);
+        if (d.looking_subcat_type && Number(d.looking_subcat_type) > 0) {
+          const resolved = resolveInitialPropType(lt, Number(d.looking_subcat_type));
+          if (d.area_unit) {
+            skipNextAreaUnitResetRef.current = true;
+          }
+          setPropTypeId(resolved.propTypeId);
+          setSubCategory(d.sub_category_label || resolved.subCategory);
+          filledSummary.push(d.sub_category_label || resolved.subCategory);
+        } else {
+          const catLabels: Record<number, string> = {
+            1: 'Residential',
+            2: 'Commercial',
+            3: 'Agriculture',
+            4: 'Industrial',
+          };
+          filledSummary.push(catLabels[lt]);
+        }
       }
       if (d.noof_bhk != null && Number(d.noof_bhk) > 0) {
         setBhk(String(d.noof_bhk));
@@ -651,13 +752,25 @@ export const PostPropertyWizard: React.FC<{
       if (d.kitchen != null && Number(d.kitchen) > 0) setKitchen(String(d.kitchen));
       if (d.total_floors != null && Number(d.total_floors) > 0) setTotalFloors(String(d.total_floors));
       if (d.floor_no) setFloorNo(String(d.floor_no));
+      const normalizedUnit =
+        Number(d.area_unit) === 3 ? 2 : Number(d.area_unit) || 0;
       if (d.area) {
         setSuperArea(String(d.area));
-        const unitLabels: Record<number, string> = { 1: 'Sq.Ft.', 2: 'Gaj', 4: 'Sq.M', 5: 'Acre', 6: 'Bigha' };
-        filledSummary.push(`${d.area} ${unitLabels[Number(d.area_unit) || 1] || 'Sq.Ft.'}`);
+        const unitLabels: Record<number, string> = {
+          1: 'Sq.Ft.',
+          2: 'Gaj (Sq.Yd.)',
+          4: 'Sq.Meter',
+          5: 'Acre',
+          6: 'Bigha',
+        };
+        const unitText = normalizedUnit ? unitLabels[normalizedUnit] || '' : '';
+        filledSummary.push(unitText ? `${d.area} ${unitText}` : String(d.area));
       }
       if (d.carpet_area) setCarpetArea(String(d.carpet_area));
-      if (d.area_unit) setAreaUnit(String(d.area_unit));
+      if (normalizedUnit && [1, 2, 4, 5, 6].includes(normalizedUnit)) {
+        skipNextAreaUnitResetRef.current = true;
+        setAreaUnit(String(normalizedUnit));
+      }
       if (d.expected_price && Number(d.expected_price) > 0) {
         const rounded = Math.round(Number(d.expected_price));
         setExpectedPrice(String(rounded));
@@ -667,7 +780,7 @@ export const PostPropertyWizard: React.FC<{
         setLocality(String(d.locality));
         filledSummary.push(String(d.locality));
       }
-      if (d.city) setCity(String(d.city));
+      if (d.city && String(d.city).trim()) setCity(String(d.city).trim());
       if (d.project_name) setProjectName(String(d.project_name));
       if (d.road_width) setRoadWidth(String(d.road_width));
       if (d.boundary != null && Number(d.boundary) > 0) setBoundary(String(d.boundary));
@@ -684,7 +797,7 @@ export const PostPropertyWizard: React.FC<{
       setAiFillMsg(
         filledSummary.length > 0
           ? `AI pre-filled: ${filledSummary.join(' · ')} — please verify all fields.`
-          : 'AI pre-filled matching fields — please verify everything before submitting.'
+          : 'No specific fields were detected — please mention details like area, locality, price, or property type.'
       );
     } catch {
       setAiFillMsg('Could not auto-fill right now. Please fill manually.');
@@ -698,16 +811,31 @@ export const PostPropertyWizard: React.FC<{
     voiceLang: aiMicLang,
     setVoiceLang: setAiMicLang,
     voiceError: aiMicError,
-    toggleVoiceInput: toggleAiMic,
+    toggleVoiceInput: rawToggleAiMic,
   } = useAdvisorVoice({
+    continuous: true,
     onTranscriptReady: (spoken) => {
-      setAiFillText(spoken);
-      void handleAiAutoFill(spoken);
+      const combined = [aiFillBaseTextRef.current, spoken].filter(Boolean).join(' ').trim();
+      aiFillBaseTextRef.current = combined;
+      setAiFillText(combined);
+      if (combined.length >= 3) {
+        void handleAiAutoFill(combined);
+      }
     },
     onInterimTranscript: (interim) => {
-      if (interim) setAiFillText(interim);
+      if (interim) {
+        const combined = [aiFillBaseTextRef.current, interim].filter(Boolean).join(' ').trim();
+        setAiFillText(combined);
+      }
     },
   });
+
+  const toggleAiMic = () => {
+    if (!aiMicListening) {
+      aiFillBaseTextRef.current = aiFillText.trim();
+    }
+    rawToggleAiMic();
+  };
 
   const submitQuickProperty = async (
     activeUser?: { name?: string; mobile?: string; email?: string } | null
@@ -941,10 +1069,23 @@ export const PostPropertyWizard: React.FC<{
       for (const file of files) {
         const fd = new FormData();
         fd.append('file', file);
-        const res = await fetch(`${API_BASE}/v1/public/properties/upload-image`, {
-          method: 'POST',
-          body: fd,
-        });
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+        let res: Response;
+        try {
+          res = await fetch(`${API_BASE}/v1/public/properties/upload-image`, {
+            method: 'POST',
+            body: fd,
+            signal: controller.signal,
+          });
+        } catch (fetchErr: unknown) {
+          if (fetchErr instanceof DOMException && fetchErr.name === 'AbortError') {
+            throw new Error(`Upload timed out for ${file.name}. Please try a smaller image or retry.`);
+          }
+          throw fetchErr;
+        } finally {
+          window.clearTimeout(timeoutId);
+        }
         if (!res.ok) {
           throw new Error(await parseApiError(res, `Failed to upload ${file.name}`));
         }
@@ -1269,13 +1410,15 @@ export const PostPropertyWizard: React.FC<{
                 );
               })}
             </div>
-            {!isEditMode && hasDraft && (
+            {!isEditMode && (hasDraft || step !== 'step1') && (
               <button
                 type="button"
                 onClick={clearDraft}
-                className="shrink-0 text-[10px] font-bold text-slate-400 hover:text-[#D7191F] cursor-pointer whitespace-nowrap"
+                title="Clear saved draft and start a new property form"
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:border-[#D7191F]/40 hover:bg-red-50 text-[11px] font-bold text-slate-600 hover:text-[#D7191F] cursor-pointer whitespace-nowrap transition-colors"
               >
-                {draftCode ? `Draft saved (${draftCode})` : 'Draft saved'} • Clear
+                <X className="w-3 h-3" />
+                <span>{draftCode ? `Clear Draft (${draftCode})` : 'Clear / Start Fresh'}</span>
               </button>
             )}
           </div>
@@ -1358,7 +1501,7 @@ export const PostPropertyWizard: React.FC<{
                     }}
                     placeholder={
                       aiMicListening
-                        ? 'Listening... speak your property details'
+                        ? 'Listening... tap mic again when finished speaking'
                         : 'e.g. "200 square yards plot Tijara Road Alwar 45 lakh"'
                     }
                     className="flex-1 py-2 text-xs bg-transparent focus:outline-none"

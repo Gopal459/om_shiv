@@ -135,7 +135,6 @@ export const Footer: React.FC = () => {
             <Link href="/privacy-policy" className="inline-flex items-center min-h-[36px] hover:text-white">Privacy Policy</Link>
             <Link href="/disclaimer" className="inline-flex items-center min-h-[36px] hover:text-white">Disclaimer</Link>
             <Link href="/grievance" className="inline-flex items-center min-h-[36px] hover:text-white">Grievance Officer</Link>
-            <Link href="/deal-verification" title="Verify property documents before closing your deal" className="inline-flex items-center min-h-[36px] hover:text-white">Deal Verification</Link>
             <Link href="/contact" className="inline-flex items-center min-h-[36px] hover:text-white">Contact Us</Link>
             <Link href="/report-problem" className="inline-flex items-center min-h-[36px] hover:text-white">Report Problem</Link>
             <Link href="/feedback" className="inline-flex items-center min-h-[36px] hover:text-white">Feedback</Link>

@@ -36,7 +36,7 @@ export default function DisclaimerPage() {
   return (
     <LiveLegalPage
       slug="disclaimer"
-      fallbackBadge="Legal Notice"
+      fallbackBadge=""
       fallbackTitle="Platform"
       fallbackHighlight="Disclaimer"
       fallbackSubtitle="Please read this Disclaimer carefully before relying on any listing, price, verification badge, or automated response on Propira."

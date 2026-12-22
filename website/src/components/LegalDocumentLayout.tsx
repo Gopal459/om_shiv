@@ -3,7 +3,6 @@ import Link from 'next/link';
 import {
   Building2,
   ChevronRight,
-  FileCheck2,
   Mail,
   Scale,
   ShieldAlert,
@@ -18,10 +17,10 @@ export interface LegalSectionLink {
 }
 
 interface LegalDocumentLayoutProps {
-  badge: string;
+  badge?: string;
   title: string;
   highlight?: string;
-  subtitle: string;
+  subtitle?: string;
   metaLine?: string;
   currentPath: string;
   sections?: LegalSectionLink[];
@@ -34,7 +33,6 @@ const LEGAL_NAV_LINKS = [
   { href: '/privacy-policy', label: 'Privacy Policy', icon: ShieldCheck },
   { href: '/disclaimer', label: 'Disclaimer', icon: ShieldAlert },
   { href: '/grievance', label: 'Grievance Officer', icon: Mail },
-  { href: '/deal-verification', label: 'Deal Verification', icon: FileCheck2 },
 ];
 
 export const LegalDocumentLayout: React.FC<LegalDocumentLayoutProps> = ({
@@ -65,23 +63,29 @@ export const LegalDocumentLayout: React.FC<LegalDocumentLayoutProps> = ({
               <span className="text-white">{title}</span>
             </nav>
 
-            <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-slate-200">
-              <Scale className="w-3.5 h-3.5 text-[#D7191F]" />
-              {badge}
-            </span>
+            {badge && (
+              <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-slate-200">
+                <Scale className="w-3.5 h-3.5 text-[#D7191F]" />
+                {badge}
+              </span>
+            )}
 
             <h1 className="mt-4 text-3xl sm:text-4xl font-extrabold leading-tight">
               {title}{' '}
               {highlight && <span className="text-[#D7191F]">{highlight}</span>}
             </h1>
 
-            <p className="mt-3 text-sm sm:text-base text-slate-200 max-w-[65ch] leading-relaxed">
-              {subtitle}
-            </p>
+            {subtitle && (
+              <p className="mt-3 text-sm sm:text-base text-slate-200 max-w-[65ch] leading-relaxed">
+                {subtitle}
+              </p>
+            )}
 
-            <p className="mt-4 text-xs font-semibold text-slate-400">
-              {metaLine}
-            </p>
+            {metaLine && (
+              <p className="mt-4 text-xs font-semibold text-slate-400">
+                {metaLine}
+              </p>
+            )}
           </div>
         </section>
 
