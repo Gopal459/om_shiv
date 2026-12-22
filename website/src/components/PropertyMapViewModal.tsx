@@ -12,12 +12,14 @@ import {
   EyeOff,
   Home,
   Layers,
+  List,
   MapPin,
   Minus,
   Moon,
   Plus,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Store,
   Sun,
@@ -115,6 +117,7 @@ export function PropertyMapViewModal({
   const [mapReady, setMapReady] = useState(false);
 
   const [hidePanels, setHidePanels] = useState(false);
+  const [mobileDrawer, setMobileDrawer] = useState<'filters' | 'list' | null>(null);
   const [is3D, setIs3D] = useState(true);
   const [isDark, setIsDark] = useState(false);
   const [searchText, setSearchText] = useState('');
@@ -426,16 +429,41 @@ export function PropertyMapViewModal({
         </div>
       </div>
 
-      {/* Left Floating Filter Panel */}
-      {!hidePanels && (
-        <aside className="absolute top-16 bottom-4 left-4 z-20 hidden w-[320px] flex-col overflow-y-auto rounded-2xl border border-amber-200/15 bg-[#101218]/90 p-5 backdrop-blur-xl shadow-2xl md:flex">
-          <div className="mb-4">
-            <p className="text-[10px] font-bold tracking-[0.2em] text-amber-300/80 uppercase">
-              Propira • ALWAR
-            </p>
-            <h2 className="mt-1 text-2xl font-serif font-semibold tracking-tight text-white">
-              Find the home that fits.
-            </h2>
+      {/* Mobile Drawer Backdrop */}
+      {mobileDrawer && (
+        <div
+          onClick={() => setMobileDrawer(null)}
+          className="lg:hidden fixed inset-0 z-30 bg-slate-950/55 backdrop-blur-[1px]"
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Left Floating Filter Panel (Desktop sidebar + Mobile Left Slide-over Modal) */}
+      {(!hidePanels || mobileDrawer === 'filters') && (
+        <aside
+          className={`flex-col overflow-y-auto rounded-2xl border border-amber-200/15 bg-[#101218]/95 md:bg-[#101218]/90 p-5 backdrop-blur-xl shadow-2xl ${
+            mobileDrawer === 'filters'
+              ? 'fixed inset-y-3 left-3 z-40 flex w-[calc(100vw-2.5rem)] max-w-[330px] md:absolute md:top-16 md:bottom-4 md:left-4 md:z-20 md:w-[320px]'
+              : 'hidden md:flex md:absolute md:top-16 md:bottom-4 md:left-4 md:z-20 md:w-[320px]'
+          }`}
+        >
+          <div className="mb-4 flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-bold tracking-[0.2em] text-amber-300/80 uppercase">
+                Propira • ALWAR
+              </p>
+              <h2 className="mt-1 text-2xl font-serif font-semibold tracking-tight text-white">
+                Find the home that fits.
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileDrawer(null)}
+              aria-label="Close filters"
+              className="md:hidden rounded-lg border border-white/15 bg-white/10 p-1.5 text-slate-200 hover:bg-white/20 cursor-pointer shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
 
           {/* Search input */}
@@ -580,12 +608,29 @@ export function PropertyMapViewModal({
               })}
             </div>
           </div>
+
+          {/* Mobile Apply / Show Matching button inside Left Filter Modal */}
+          <div className="mt-5 pt-3 border-t border-white/10 md:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileDrawer(null)}
+              className="w-full rounded-xl bg-amber-300 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-amber-200 transition cursor-pointer"
+            >
+              Show {filteredProperties.length} Matching {filteredProperties.length === 1 ? 'Property' : 'Properties'}
+            </button>
+          </div>
         </aside>
       )}
 
-      {/* Right Floating Property Log / Rich Detail Drawer */}
-      {!hidePanels && (
-        <aside className="absolute top-16 bottom-4 right-4 z-20 hidden w-[340px] flex-col overflow-hidden rounded-2xl border border-amber-200/15 bg-[#101218]/92 backdrop-blur-xl shadow-2xl lg:flex">
+      {/* Right Floating Property Log / Rich Detail Drawer (Desktop sidebar + Mobile Right Slide-over Modal) */}
+      {(!hidePanels || mobileDrawer === 'list') && (
+        <aside
+          className={`flex-col overflow-hidden rounded-2xl border border-amber-200/15 bg-[#101218]/95 lg:bg-[#101218]/92 backdrop-blur-xl shadow-2xl ${
+            mobileDrawer === 'list'
+              ? 'fixed inset-y-3 right-3 z-40 flex w-[calc(100vw-2.5rem)] max-w-[340px] lg:absolute lg:top-16 lg:bottom-4 lg:right-4 lg:z-20 lg:w-[340px]'
+              : 'hidden lg:flex lg:absolute lg:top-16 lg:bottom-4 lg:right-4 lg:z-20 lg:w-[340px]'
+          }`}
+        >
           {selectedProperty ? (
             (() => {
               const rawImages = (selectedProperty.images || '')
@@ -711,9 +756,19 @@ export function PropertyMapViewModal({
                 <span className="text-[11px] font-bold tracking-widest text-slate-400 uppercase">
                   MATCHING PROPERTIES
                 </span>
-                <span className="text-xs font-semibold text-amber-200">
-                  {filteredProperties.length} found
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-amber-200">
+                    {filteredProperties.length} found
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMobileDrawer(null)}
+                    aria-label="Close matching properties"
+                    className="lg:hidden rounded-lg border border-white/15 bg-white/10 p-1 text-slate-200 hover:bg-white/20 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
 
               <div className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
@@ -726,7 +781,10 @@ export function PropertyMapViewModal({
                     <button
                       key={prop.property_id}
                       type="button"
-                      onClick={() => handleFocusProperty(prop)}
+                      onClick={() => {
+                        handleFocusProperty(prop);
+                        setMobileDrawer(null);
+                      }}
                       className="w-full rounded-xl border border-white/10 bg-white/5 p-3 text-left transition hover:border-amber-200/30 hover:bg-white/10 cursor-pointer"
                     >
                       <div className="flex items-start gap-2">
@@ -754,6 +812,31 @@ export function PropertyMapViewModal({
             </>
           )}
         </aside>
+      )}
+
+      {/* Mobile/Tablet Bottom Action Bar: Left Filters Modal & Right Matching List Modal */}
+      {!selectedProperty && !mobileDrawer && (
+        <div className="lg:hidden absolute bottom-5 left-1/2 z-30 -translate-x-1/2 flex items-center gap-2 rounded-full border border-amber-200/25 bg-[#101218]/92 px-2.5 py-2 backdrop-blur-xl shadow-2xl">
+          <button
+            type="button"
+            onClick={() => setMobileDrawer('filters')}
+            className="md:hidden inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 px-4 py-2 text-xs font-bold text-white transition cursor-pointer whitespace-nowrap"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-amber-300" />
+            <span>Filters</span>
+            {(searchText.trim() || listingType !== undefined || selectedType || selectedBhk || maxBudget < 50_000_000 || selectedAmenities.length > 0) && (
+              <span className="h-2 w-2 rounded-full bg-amber-300" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileDrawer('list')}
+            className="inline-flex items-center gap-1.5 rounded-full bg-amber-300 hover:bg-amber-200 px-4 py-2 text-xs font-bold text-slate-950 transition cursor-pointer whitespace-nowrap"
+          >
+            <List className="h-3.5 w-3.5" />
+            <span>Matching ({filteredProperties.length})</span>
+          </button>
+        </div>
       )}
 
       {/* Mobile Selected Property Floating Card */}
