@@ -516,7 +516,11 @@ export const PropertyHub: React.FC = () => {
                       <td className="px-4 py-4">
                         <div className="space-y-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            {prop.is_active === 1 ? (
+                            {prop.recyclebin_status === 1 ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 border border-rose-500/20">
+                                Deleted
+                              </span>
+                            ) : prop.is_active === 1 ? (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
                                 Live
                               </span>
@@ -629,8 +633,8 @@ export const PropertyHub: React.FC = () => {
                             </button>
                           )}
 
-                          {/* Quick Live / Offline toggle (only after verification) */}
-                          {canApproveProperty && (prop.is_active === 0 ? (
+                          {/* Quick Live / Offline toggle (only after verification and not in recycle bin) */}
+                          {canApproveProperty && prop.recyclebin_status !== 1 && (prop.is_active === 0 ? (
                             prop.verified_status === 1 && (
                             <button
                               type="button"
@@ -768,7 +772,7 @@ export const PropertyHub: React.FC = () => {
                                   title: 'Move Property to Recycle Bin?',
                                   description: `Are you sure you want to delete ${prop.propertyid_no} (${prop.title})? It will be moved to the Recycle Bin.`,
                                   confirmLabel: 'Yes, Delete Property',
-                                  payload: { recyclebin_status: 1, delete_request_sent: 1 },
+                                  payload: { recyclebin_status: 1, delete_request_sent: 1, is_active: 0 },
                                   successMsg: `Property ${prop.propertyid_no} moved to Recycle Bin.`,
                                 })
                               }

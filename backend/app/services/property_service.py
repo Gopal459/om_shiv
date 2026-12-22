@@ -636,6 +636,8 @@ async def update_tbl_property_status(
     if "recyclebin_status" in status_dict:
         prop.recyclebin_status = status_dict["recyclebin_status"]
         if status_dict["recyclebin_status"] == 1:
+            # Soft-deleted properties must immediately go offline
+            prop.is_active = 0
             prop.deleted_at = datetime.now(timezone.utc)
         else:
             prop.deleted_at = None
