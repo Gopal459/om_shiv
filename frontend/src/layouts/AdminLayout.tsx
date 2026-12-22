@@ -25,6 +25,7 @@ import {
   Circle,
   Bot,
   Info,
+  MessageSquare,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import propiraLogo from '../image/logo1.png';
@@ -51,6 +52,7 @@ export type AdminTab =
   | 'LEAD_DETAIL'
   | 'AI_AGENTS'
   | 'AI_APPROVALS'
+  | 'WHATSAPP_INBOX'
   | 'INFORMATION'
   | 'PROJECTS';
 
@@ -265,6 +267,14 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       icon: Handshake,
     },
     {
+      id: 'WHATSAPP_INBOX',
+      path: '/whatsapp-inbox',
+      label: 'WhatsApp Inbox',
+      icon: MessageSquare,
+      badge: 'LIVE',
+      badgeColor: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30',
+    },
+    {
       id: 'AI_AGENTS',
       path: '/ai-agents',
       label: 'AI Agents',
@@ -273,6 +283,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       badgeColor: 'bg-[#CE0000]/10 text-[#CE0000] dark:text-indigo-300 border border-[#CE0000]/25',
       subItems: [
         { label: 'Agent Overview', path: '/ai-agents' },
+        { label: 'WhatsApp Inbox', path: '/whatsapp-inbox' },
         { label: 'AI Approvals', path: '/ai-approvals' },
         { label: 'Propira Guide', path: '/ai-guide' },
       ],

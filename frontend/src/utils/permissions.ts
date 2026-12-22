@@ -143,6 +143,7 @@ export const MODULE_PERMISSION_SCHEMA: Record<string, ModulePermissionConfig> = 
       { key: 'view', label: 'Menu: All Agents Control' },
       { key: 'manage', label: 'Action: Activate / Deactivate / Switch AI Modes' },
       { key: 'approvals', label: 'Menu & Action: HITL Approvals Queue' },
+      { key: 'whatsapp_inbox', label: 'Menu & Action: WhatsApp Team Inbox & Messaging' },
     ],
   },
   information: {
@@ -250,6 +251,12 @@ export function canAccessNavItem(user: AuthUserLike | null | undefined, navId: s
       return (user?.role || '').toUpperCase() === 'FRANCHISEE_AGENT';
     case 'AI_AGENTS':
       return hasPermission(user, 'ai_agents');
+    case 'WHATSAPP_INBOX':
+      return (
+        hasPermission(user, 'ai_agents', 'whatsapp_inbox') ||
+        hasPermission(user, 'ai_agents', 'view') ||
+        hasPermission(user, 'leads', 'whatsapp')
+      );
     case 'INFORMATION':
       return hasPermission(user, 'information');
     case 'SETTINGS':
@@ -465,6 +472,13 @@ export function canAccessRoute(user: AuthUserLike | null | undefined, pathname: 
   if (pathname.startsWith('/franchise')) return hasPermission(user, 'franchise');
   if (pathname.startsWith('/cp-portal')) return (user?.role || '').toUpperCase() === 'FRANCHISEE_AGENT';
   if (pathname.startsWith('/ai-approvals')) return hasPermission(user, 'ai_agents', 'approvals');
+  if (pathname.startsWith('/whatsapp-inbox')) {
+    return (
+      hasPermission(user, 'ai_agents', 'whatsapp_inbox') ||
+      hasPermission(user, 'ai_agents', 'view') ||
+      hasPermission(user, 'leads', 'whatsapp')
+    );
+  }
   if (pathname.startsWith('/ai-agents')) return hasPermission(user, 'ai_agents');
   if (
     pathname.startsWith('/ad-banners') ||

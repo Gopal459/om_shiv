@@ -16,6 +16,8 @@ import {
   FileText,
   X,
   Gauge,
+  MessageSquare,
+  Send,
 } from 'lucide-react';
 
 interface AgentMetrics {
@@ -92,6 +94,76 @@ export const AIAgentHub: React.FC = () => {
   const [logsModalAgent, setLogsModalAgent] = useState<AIAgentItem | null>(null);
   const [agentLogs, setAgentLogs] = useState<ExecutionLogItem[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
+
+  // Direct Meta WhatsApp Cloud API Drawer state
+  const [waModalOpen, setWaModalOpen] = useState(false);
+  const [waStatus, setWaStatus] = useState<any>(null);
+  const [waMessages, setWaMessages] = useState<any[]>([]);
+  const [loadingWa, setLoadingWa] = useState(false);
+  const [waTestMobile, setWaTestMobile] = useState('');
+  const [waTestMode, setWaTestMode] = useState<'text' | 'template'>('text');
+  const [waTestText, setWaTestText] = useState('Namaste! Testing Propira Direct Meta WhatsApp Cloud API.');
+  const [waTestTemplate, setWaTestTemplate] = useState('hello_world');
+  const [waSending, setWaSending] = useState(false);
+  const [waSendResult, setWaSendResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const openWhatsAppDrawer = async () => {
+    setWaModalOpen(true);
+    setWaSendResult(null);
+    setLoadingWa(true);
+    try {
+      const [statusRes, msgRes] = await Promise.all([
+        fetch('/v1/ai/whatsapp/status', { headers: getAuthHeaders() }),
+        fetch('/v1/ai/whatsapp/messages?limit=30', { headers: getAuthHeaders() }),
+      ]);
+      if (statusRes.ok) setWaStatus(await statusRes.json());
+      if (msgRes.ok) {
+        const d = await msgRes.json();
+        setWaMessages(d.messages || []);
+      }
+    } catch {
+      // keep drawer open with fallback state
+    } finally {
+      setLoadingWa(false);
+    }
+  };
+
+  const handleSendWhatsAppTest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!waTestMobile.trim()) return;
+    setWaSending(true);
+    setWaSendResult(null);
+    try {
+      const res = await fetch('/v1/ai/whatsapp/test-send', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          mobile: waTestMobile.trim(),
+          mode: waTestMode,
+          text: waTestMode === 'text' ? waTestText : undefined,
+          template_name: waTestMode === 'template' ? waTestTemplate : undefined,
+          language_code: waTestMode === 'template' && waTestTemplate === 'hello_world' ? 'en_US' : 'en',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setWaSendResult({
+          ok: true,
+          text: `${data.mock ? '[MOCK MODE] ' : 'Live '}Message dispatched! WAMID: ${data.wamid || 'N/A'}`,
+        });
+        await openWhatsAppDrawer();
+      } else {
+        setWaSendResult({
+          ok: false,
+          text: data.error || data.detail || 'WhatsApp dispatch failed.',
+        });
+      }
+    } catch (err: any) {
+      setWaSendResult({ ok: false, text: err.message || 'Network error' });
+    } finally {
+      setWaSending(false);
+    }
+  };
 
   const fetchAgents = async () => {
     setLoading(true);
@@ -229,6 +301,15 @@ export const AIAgentHub: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={openWhatsAppDrawer}
+            className="px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            <MessageSquare className="w-4 h-4" />
+            <span>WhatsApp Cloud API</span>
+          </button>
+
           <button
             type="button"
             onClick={() => navigate('/ai-approvals')}
@@ -572,6 +653,160 @@ export const AIAgentHub: React.FC = () => {
                   </div>
                 ))
               )}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Direct Meta WhatsApp Cloud API Status & Test Modal */}
+      {waModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
+          <div className="w-full max-w-3xl bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+            <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-emerald-500" />
+                  <span>Direct Meta WhatsApp Cloud API — Status &amp; Test</span>
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  In-house Meta Graph API integration (no DoubleTick). Verify credentials, send a test message, and inspect delivery receipts.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWaModalOpen(false)}
+                className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-5">
+              {loadingWa && !waStatus ? (
+                <div className="py-10 text-center text-xs text-slate-400">Loading WhatsApp Cloud API status...</div>
+              ) : waStatus ? (
+                <>
+                  {/* Health Badges */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                    <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                      <div className="text-[10px] uppercase font-bold text-slate-400">Connection</div>
+                      <div className={`mt-1 font-bold ${waStatus.configured ? 'text-emerald-600' : 'text-amber-600'}`}>
+                        {waStatus.configured ? `LIVE (${waStatus.api_version})` : 'MOCK (Add Token)'}
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                      <div className="text-[10px] uppercase font-bold text-slate-400">Phone Number ID</div>
+                      <div className="mt-1 font-mono font-bold text-slate-800 dark:text-slate-200 truncate">
+                        {waStatus.phone_number_id_masked || 'Not Set'}
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                      <div className="text-[10px] uppercase font-bold text-slate-400">Webhook HMAC</div>
+                      <div className={`mt-1 font-bold ${waStatus.webhook_signature_configured ? 'text-emerald-600' : 'text-slate-500'}`}>
+                        {waStatus.webhook_signature_configured ? 'Verified (SHA-256)' : 'Dev Mode'}
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                      <div className="text-[10px] uppercase font-bold text-slate-400">Messages Logged</div>
+                      <div className="mt-1 font-bold text-slate-800 dark:text-slate-200">
+                        {waStatus.message_counts?.total ?? 0} ({waStatus.message_counts?.delivered ?? 0} delivered)
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Test Send Form */}
+                  <form onSubmit={handleSendWhatsAppTest} className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-3">
+                    <div className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <Send className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>Send Test WhatsApp Message</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <input
+                        type="text"
+                        required
+                        placeholder="Mobile (e.g. 9829012345)"
+                        value={waTestMobile}
+                        onChange={(e) => setWaTestMobile(e.target.value)}
+                        className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200"
+                      />
+                      <select
+                        value={waTestMode}
+                        onChange={(e) => setWaTestMode(e.target.value as 'text' | 'template')}
+                        className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200"
+                      >
+                        <option value="text">Freeform Text (24h window)</option>
+                        <option value="template">Approved Template</option>
+                      </select>
+                      <button
+                        type="submit"
+                        disabled={waSending}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>{waSending ? 'Sending...' : 'Send Test'}</span>
+                      </button>
+                    </div>
+                    {waTestMode === 'text' ? (
+                      <input
+                        type="text"
+                        value={waTestText}
+                        onChange={(e) => setWaTestText(e.target.value)}
+                        placeholder="Message text..."
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200"
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        value={waTestTemplate}
+                        onChange={(e) => setWaTestTemplate(e.target.value)}
+                        placeholder="Template name (e.g. hello_world or lead_welcome_v1)"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200"
+                      />
+                    )}
+                    {waSendResult && (
+                      <div className={`text-xs font-medium px-3 py-2 rounded-xl ${waSendResult.ok ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-rose-500/10 text-rose-700 dark:text-rose-300'}`}>
+                        {waSendResult.text}
+                      </div>
+                    )}
+                  </form>
+
+                  {/* Recent Messages */}
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Recent WhatsApp Messages ({waMessages.length})
+                    </div>
+                    {waMessages.length === 0 ? (
+                      <div className="py-6 text-center text-xs text-slate-400">
+                        No WhatsApp messages logged yet.
+                      </div>
+                    ) : (
+                      <div className="space-y-2 max-h-60 overflow-y-auto">
+                        {waMessages.map((m) => (
+                          <div key={m.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <div className="flex items-center gap-2">
+                                <span className={`px-2 py-0.5 rounded font-bold ${m.direction === 'INBOUND' ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300' : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'}`}>
+                                  {m.direction}
+                                </span>
+                                <span className="font-mono text-slate-600 dark:text-slate-300">{m.mobile}</span>
+                                <span className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 font-bold uppercase text-[10px]">
+                                  {m.status}
+                                </span>
+                              </div>
+                              <span className="font-mono text-slate-400">
+                                {m.created_at ? new Date(m.created_at).toLocaleString('en-IN') : ''}
+                              </span>
+                            </div>
+                            <div className="text-slate-700 dark:text-slate-300 truncate">{m.body_preview}</div>
+                            {m.error_message && (
+                              <div className="text-[11px] text-rose-600 dark:text-rose-400">{m.error_message}</div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : null}
             </div>
           </div>
         </div>

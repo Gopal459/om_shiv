@@ -19,6 +19,7 @@ import PropertyForm from './pages/PropertyForm';
 import BlogManager from './pages/BlogManager';
 import AIAgentHub from './pages/AIAgentHub';
 import AIApprovalsQueue from './pages/AIApprovalsQueue';
+import WhatsAppInbox from './pages/WhatsAppInbox';
 import FranchiseHub from './pages/FranchiseHub';
 import WebsiteFormsHub from './pages/WebsiteFormsHub';
 import OpportunitiesHub from './pages/OpportunitiesHub';
@@ -175,6 +176,7 @@ const AppContent: React.FC = () => {
       FRANCHISE: '/franchise',
       AI_AGENTS: '/ai-agents',
       AI_APPROVALS: '/ai-approvals',
+      WHATSAPP_INBOX: '/whatsapp-inbox',
       INFORMATION: '/feedback',
       PROJECTS: '/projects',
     };
@@ -234,6 +236,7 @@ const AppContent: React.FC = () => {
         <Route path="/documents" element={<DocumentsManager />} />
         <Route path="/ai-agents" element={<AIAgentHub />} />
         <Route path="/ai-approvals" element={<AIApprovalsQueue />} />
+        <Route path="/whatsapp-inbox" element={<WhatsAppInbox />} />
         <Route path="/ai-guide" element={<PropiraGuideManager />} />
         <Route path="/site-visits" element={<SiteVisitsPage />} />
 
