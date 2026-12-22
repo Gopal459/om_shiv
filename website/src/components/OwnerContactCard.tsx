@@ -12,7 +12,6 @@ interface OwnerContactCardProps {
   ownerPhone?: string | null;
   ownerPhoneMasked?: string | null;
   ownerPhoneVisibility?: 'FREE' | 'PAID' | 'HIDDEN';
-  showBrochureButton: boolean;
   propertyTitle: string;
   propertyCode: string;
 }
@@ -25,7 +24,6 @@ export const OwnerContactCard: React.FC<OwnerContactCardProps> = ({
   ownerPhone,
   ownerPhoneMasked,
   ownerPhoneVisibility = 'HIDDEN',
-  showBrochureButton,
   propertyTitle,
   propertyCode,
 }) => {
@@ -122,15 +120,6 @@ export const OwnerContactCard: React.FC<OwnerContactCardProps> = ({
           >
             <Phone className="w-3.5 h-3.5" />
             {contactButtonLabel}
-          </a>
-        )}
-
-        {showBrochureButton && (
-          <a
-            href="#inquiry-form?request=brochure"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-xs transition-colors"
-          >
-            Request Floor Plan / Brochure
           </a>
         )}
 

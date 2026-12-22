@@ -631,9 +631,6 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                     ownerPhone={prop.owner_phone}
                     ownerPhoneMasked={prop.owner_phone_masked}
                     ownerPhoneVisibility={prop.owner_phone_visibility}
-                    showBrochureButton={
-                      !isPlotOrLand && prop.property_type !== 1 && prop.property_type !== 3
-                    }
                     propertyTitle={prop.project_name || prop.title}
                     propertyCode={prop.propertyid_no}
                   />
