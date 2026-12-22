@@ -155,3 +155,12 @@ export interface PublicBlog {
   featured_image: string;
   author_name?: string;
 }
+
+export interface PublicAdBanner {
+  id: number;
+  title: string;
+  imageUrl: string;
+  redirectUrl: string;
+  openInNewTab: boolean;
+  sortOrder: number;
+}

@@ -42,6 +42,7 @@ from app.api.v1.endpoints import (
     projects,
     testimonials,
     facilities,
+    ad_banners,
     documents,
     cp_creator,
     site_visits,
@@ -118,6 +119,7 @@ async def global_exception_handler(request: Request, exc: Exception) -> JSONResp
 # Mount Static Files & Media Uploads
 os.makedirs("uploads/properties", exist_ok=True)
 os.makedirs("uploads/blogs", exist_ok=True)
+os.makedirs("uploads/ad-banners", exist_ok=True)
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 from app.api.v1.endpoints.callbacks import get_current_employee
@@ -149,6 +151,8 @@ app.include_router(projects.public_router, prefix="/v1", tags=["projects-public"
 app.include_router(projects.router, prefix="/v1", tags=["projects"], dependencies=_crm_auth)
 app.include_router(testimonials.router, prefix="/v1", tags=["testimonials"])
 app.include_router(facilities.router, prefix="/v1", tags=["facilities"], dependencies=_crm_auth)
+app.include_router(ad_banners.public_router, prefix="/v1", tags=["ad-banners-public"])
+app.include_router(ad_banners.router, prefix="/v1", tags=["ad-banners"], dependencies=_crm_auth)
 app.include_router(site_pages.router, prefix="/v1", tags=["website-pages"])
 app.include_router(documents.router, prefix="/v1/documents", tags=["documents"], dependencies=_crm_auth)
 app.include_router(cp_creator.router)

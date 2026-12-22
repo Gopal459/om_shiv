@@ -28,6 +28,7 @@ import ProjectForm from './pages/ProjectForm';
 import ProjectLeadsCRM from './pages/ProjectLeadsCRM';
 import TestimonialsManager from './pages/TestimonialsManager';
 import FacilitiesManager from './pages/FacilitiesManager';
+import AdBannersManager from './pages/AdBannersManager';
 import WebsitePagesManager from './pages/WebsitePagesManager';
 import SiteVisitsPage from './pages/SiteVisitsPage';
 import DocumentsManager from './pages/DocumentsManager';
@@ -266,6 +267,7 @@ const AppContent: React.FC = () => {
         <Route path="/feedback" element={<FeedbackList />} />
         <Route path="/testimonials" element={<TestimonialsManager />} />
         <Route path="/facilities" element={<FacilitiesManager />} />
+        <Route path="/ad-banners" element={<AdBannersManager />} />
         <Route path="/website-pages" element={<WebsitePagesManager />} />
         <Route path="/projects" element={<ProjectsHub />} />
         <Route path="/projects/new" element={<ProjectForm />} />

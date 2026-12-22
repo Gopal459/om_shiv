@@ -18,8 +18,12 @@ export const CtaBanner: React.FC = () => {
         </div>
 
         <div className="relative z-10 text-white">
-          <h2 className="text-xl sm:text-2xl font-extrabold">
-            List Your Property on Propira.com
+          <h2 className="text-xl sm:text-2xl font-extrabold leading-snug">
+            List Your Property for{' '}
+            <span className="inline-flex items-center px-2.5 py-0.5 mx-0.5 rounded-lg bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 font-black tracking-wide shadow-[0_2px_12px_rgba(251,191,36,0.45)]">
+              FREE
+            </span>{' '}
+            on Propira.com
           </h2>
           <p className="mt-1 text-xs sm:text-sm text-slate-200 max-w-[65ch]">
             Reach serious buyers and tenants in Alwar.
@@ -30,7 +34,10 @@ export const CtaBanner: React.FC = () => {
           href="/list-property"
           className="btn-primary relative z-10 shrink-0 shadow-md"
         >
-          List Your Property
+          <span>List Your Property</span>
+          <span className="px-1.5 py-0.5 rounded bg-amber-300 text-slate-950 text-[10px] font-black tracking-wider uppercase leading-none">
+            FREE
+          </span>
           <ArrowRight className="w-4 h-4" />
         </Link>
       </div>

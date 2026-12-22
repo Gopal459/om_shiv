@@ -148,6 +148,7 @@ export const MODULE_PERMISSION_SCHEMA: Record<string, ModulePermissionConfig> = 
   information: {
     label: 'Information (Feedback, Testimonials & Facilities)',
     perms: [
+      { key: 'menu_ad_banners', label: 'Menu: Ad Banners' },
       { key: 'menu_feedback', label: 'Menu: Feedback' },
       { key: 'menu_testimonials', label: 'Menu: Testimonials' },
       { key: 'menu_facilities', label: 'Menu: Property Facilities' },
@@ -414,6 +415,9 @@ export function canAccessSubItem(
       }
       return hasAnyPermission(user, [['ai_agents', 'view'], ['ai_agents', 'manage']]);
     case 'INFORMATION':
+      if (subPath === '/ad-banners') {
+        return hasSubmenuAccess(user, 'information', 'menu_ad_banners', ['view', 'manage']);
+      }
       if (subPath === '/feedback') {
         return hasSubmenuAccess(user, 'information', 'menu_feedback', ['view', 'manage']);
       }
@@ -462,7 +466,12 @@ export function canAccessRoute(user: AuthUserLike | null | undefined, pathname: 
   if (pathname.startsWith('/cp-portal')) return (user?.role || '').toUpperCase() === 'FRANCHISEE_AGENT';
   if (pathname.startsWith('/ai-approvals')) return hasPermission(user, 'ai_agents', 'approvals');
   if (pathname.startsWith('/ai-agents')) return hasPermission(user, 'ai_agents');
-  if (pathname.startsWith('/feedback') || pathname.startsWith('/testimonials') || pathname.startsWith('/facilities')) {
+  if (
+    pathname.startsWith('/ad-banners') ||
+    pathname.startsWith('/feedback') ||
+    pathname.startsWith('/testimonials') ||
+    pathname.startsWith('/facilities')
+  ) {
     return hasPermission(user, 'information');
   }
   if (pathname.startsWith('/masters')) return hasPermission(user, 'masters');

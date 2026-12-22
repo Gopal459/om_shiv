@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { PublicProject, PublicProperty } from '@/types/website';
+import type { PublicAdBanner, PublicProject, PublicProperty } from '@/types/website';
 import { HeroSearch, type HeroSearchTab } from '@/components/HeroSearch';
-import { CategoryGrid } from '@/components/CategoryGrid';
+import { AdBannerSection } from '@/components/AdBannerSection';
 import { PropertyCarouselSection } from '@/components/PropertyCarouselSection';
 import { TrendingProjectsCarousel } from '@/components/TrendingProjectsCarousel';
 
@@ -13,6 +13,7 @@ interface HomeInteractiveFeedProps {
   rentLatest: PublicProperty[];
   pgLatest: PublicProperty[];
   projects: PublicProject[];
+  adBanners?: PublicAdBanner[];
 }
 
 export const HomeInteractiveFeed: React.FC<HomeInteractiveFeedProps> = ({
@@ -21,6 +22,7 @@ export const HomeInteractiveFeed: React.FC<HomeInteractiveFeedProps> = ({
   rentLatest,
   pgLatest,
   projects,
+  adBanners = [],
 }) => {
   const [activeTab, setActiveTab] = useState<HeroSearchTab>('buy');
 
@@ -46,8 +48,8 @@ export const HomeInteractiveFeed: React.FC<HomeInteractiveFeedProps> = ({
         initialMapProperties={mapProperties}
       />
 
-      {/* 2. Category Tiles */}
-      <CategoryGrid />
+      {/* 2. Admin-managed Advertising Banners (2 per row) */}
+      <AdBannerSection banners={adBanners} />
 
       {/* 3. Tab-Aware, Purpose-Separated Carousels (Zero Sale/Rent/PG Mixing, Zero Duplicates) */}
       {activeTab === 'rent' ? (
@@ -68,27 +70,6 @@ export const HomeInteractiveFeed: React.FC<HomeInteractiveFeedProps> = ({
               viewAllLabel="View All PGs"
               viewAllHref="/pg"
               properties={pgLatest}
-            />
-          )}
-        </>
-      ) : activeTab === 'pg' ? (
-        <>
-          {pgLatest.length > 0 && (
-            <PropertyCarouselSection
-              titlePrefix="PG &"
-              titleHighlight="Co-Living in Alwar"
-              viewAllLabel="View All PGs"
-              viewAllHref="/pg"
-              properties={pgLatest}
-            />
-          )}
-          {rentLatest.length > 0 && (
-            <PropertyCarouselSection
-              titlePrefix="Homes for"
-              titleHighlight="Rent"
-              viewAllLabel="View All Rentals"
-              viewAllHref="/rent"
-              properties={rentLatest}
             />
           )}
         </>

@@ -27,7 +27,9 @@ interface PropertiesExplorerClientProps {
   initialTotal: number;
   initialPropertyType?: number;
   initialLookingType?: number;
+  initialLookingTypes?: number[];
   initialSubcatType?: number;
+  initialSubcatTypes?: number[];
   initialCity?: string;
   initialFeatured?: boolean;
   initialPgAudience?: string;
@@ -85,13 +87,79 @@ const SUBCAT_BY_CATEGORY: Record<number, SubcatOption[]> = {
   ],
 };
 
-function findInitialSubcatKeys(subcatId?: number): { lookingType?: number; keys: string[] } {
-  if (!subcatId) return { keys: [] };
-  for (const [ltStr, opts] of Object.entries(SUBCAT_BY_CATEGORY)) {
-    const match = opts.find((o) => o.subcatIds.includes(subcatId));
-    if (match) return { lookingType: Number(ltStr), keys: [match.key] };
+function findInitialSubcatKeys(
+  subcatIdsInput?: number | number[],
+  preferredLookingTypes?: number[]
+): { lookingType?: number; lookingTypes: number[]; keys: string[] } {
+  const ids = Array.isArray(subcatIdsInput)
+    ? subcatIdsInput.filter((n) => Number.isFinite(n) && n > 0)
+    : subcatIdsInput && subcatIdsInput > 0
+      ? [subcatIdsInput]
+      : [];
+  if (ids.length === 0) return { lookingTypes: [], keys: [] };
+
+  const entries = Object.entries(SUBCAT_BY_CATEGORY);
+  const preferredEntries =
+    preferredLookingTypes && preferredLookingTypes.length > 0
+      ? [
+          ...entries.filter(([ltStr]) => preferredLookingTypes.includes(Number(ltStr))),
+          ...entries.filter(([ltStr]) => !preferredLookingTypes.includes(Number(ltStr))),
+        ]
+      : entries;
+
+  const matchedKeys: string[] = [];
+  const matchedLts = new Set<number>();
+
+  for (const id of ids) {
+    let foundLt: number | undefined;
+    let foundKey: string | undefined;
+    // Prefer exact single-id match, then primary id match, then any includes match
+    for (const [ltStr, opts] of preferredEntries) {
+      const exact = opts.find((o) => o.subcatIds.length === 1 && o.subcatIds[0] === id);
+      if (exact) {
+        foundLt = Number(ltStr);
+        foundKey = exact.key;
+        break;
+      }
+    }
+    if (!foundKey) {
+      for (const [ltStr, opts] of preferredEntries) {
+        const primary = opts.find((o) => o.subcatIds[0] === id);
+        if (primary) {
+          foundLt = Number(ltStr);
+          foundKey = primary.key;
+          break;
+        }
+      }
+    }
+    if (!foundKey) {
+      for (const [ltStr, opts] of preferredEntries) {
+        const anyMatch = opts.find((o) => o.subcatIds.includes(id));
+        if (anyMatch) {
+          foundLt = Number(ltStr);
+          foundKey = anyMatch.key;
+          break;
+        }
+      }
+    }
+    if (foundKey && !matchedKeys.includes(foundKey)) {
+      matchedKeys.push(foundKey);
+    }
+    if (foundLt != null) {
+      matchedLts.add(foundLt);
+    }
   }
-  return { keys: [] };
+
+  const ltArr = Array.from(matchedLts);
+  return { lookingType: ltArr[0], lookingTypes: ltArr, keys: matchedKeys };
+}
+
+function parseCsvIds(raw: string | null): number[] {
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isFinite(n) && n > 0);
 }
 
 const SALE_TYPE_OPTIONS = [
@@ -182,7 +250,9 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   initialTotal,
   initialPropertyType,
   initialLookingType,
+  initialLookingTypes,
   initialSubcatType,
+  initialSubcatTypes,
   initialCity = '',
   initialFeatured,
   initialPgAudience,
@@ -202,13 +272,23 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [propertyType, setPropertyType] = useState<number | undefined>(initialPropertyType);
-  const initialSubcatMatch = findInitialSubcatKeys(initialSubcatType);
+  const resolvedInitialLts =
+    initialLookingTypes && initialLookingTypes.length > 0
+      ? initialLookingTypes
+      : initialLookingType
+        ? [initialLookingType]
+        : [];
+  const resolvedInitialSubcats =
+    initialSubcatTypes && initialSubcatTypes.length > 0
+      ? initialSubcatTypes
+      : initialSubcatType
+        ? [initialSubcatType]
+        : [];
+  const initialSubcatMatch = findInitialSubcatKeys(resolvedInitialSubcats, resolvedInitialLts);
   const [lookingTypes, setLookingTypes] = useState<number[]>(
-    initialLookingType
-      ? [initialLookingType]
-      : initialSubcatMatch.lookingType
-        ? [initialSubcatMatch.lookingType]
-        : []
+    resolvedInitialLts.length > 0
+      ? resolvedInitialLts
+      : initialSubcatMatch.lookingTypes
   );
   const [selectedSubcatKeys, setSelectedSubcatKeys] = useState<string[]>(initialSubcatMatch.keys);
   const [transactionType, setTransactionType] = useState<number | undefined>(undefined);
@@ -386,29 +466,39 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
 
   useEffect(() => {
     setPropertyType(initialPropertyType);
-    const m = findInitialSubcatKeys(initialSubcatType);
-    setLookingTypes(
-      initialLookingType ? [initialLookingType] : m.lookingType ? [m.lookingType] : []
-    );
+    const lts =
+      initialLookingTypes && initialLookingTypes.length > 0
+        ? initialLookingTypes
+        : initialLookingType
+          ? [initialLookingType]
+          : [];
+    const scs =
+      initialSubcatTypes && initialSubcatTypes.length > 0
+        ? initialSubcatTypes
+        : initialSubcatType
+          ? [initialSubcatType]
+          : [];
+    const m = findInitialSubcatKeys(scs, lts);
+    setLookingTypes(lts.length > 0 ? lts : m.lookingTypes);
     setSelectedSubcatKeys(m.keys);
     setCity(initialCity);
     setFeaturedOnly(Boolean(initialFeatured));
     setSortBy(initialSort || 'featured');
     setLocationQuery(initialSearch);
     setDebouncedQuery(initialSearch);
-  }, [initialPropertyType, initialLookingType, initialSubcatType, initialCity, initialFeatured, initialSort, initialSearch]);
+  }, [initialPropertyType, initialLookingType, initialLookingTypes, initialSubcatType, initialSubcatTypes, initialCity, initialFeatured, initialSort, initialSearch]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
     const cityParam = sp.get('city');
     if (cityParam) setCity(cityParam);
-    const categoryParam = Number(sp.get('category'));
-    if (categoryParam > 0) setLookingTypes([categoryParam]);
-    const subcatParam = Number(sp.get('subcat'));
-    if (subcatParam > 0) {
-      const m = findInitialSubcatKeys(subcatParam);
-      if (m.lookingType && !categoryParam) setLookingTypes([m.lookingType]);
+    const categoryParams = parseCsvIds(sp.get('category'));
+    if (categoryParams.length > 0) setLookingTypes(categoryParams);
+    const subcatParams = parseCsvIds(sp.get('subcat'));
+    if (subcatParams.length > 0) {
+      const m = findInitialSubcatKeys(subcatParams, categoryParams);
+      if (m.lookingTypes.length > 0 && categoryParams.length === 0) setLookingTypes(m.lookingTypes);
       if (m.keys.length > 0) setSelectedSubcatKeys(m.keys);
     }
     const bhkParam = Number(sp.get('bhk'));
@@ -561,7 +651,18 @@ export const PropertiesExplorerClient: React.FC<PropertiesExplorerClientProps> =
       if (propertyType === 2) qs.set('type', 'buy');
       else if (propertyType === 1) qs.set('type', 'rent');
       else if (propertyType === 3) qs.set('type', 'pg');
-      if (lookingTypes.length === 1) qs.set('category', String(lookingTypes[0]));
+      if (lookingTypes.length > 0) qs.set('category', lookingTypes.join(','));
+      if (selectedSubcatKeys.length > 0) {
+        const allSubcatOpts = Object.values(SUBCAT_BY_CATEGORY).flat();
+        const subIds = Array.from(
+          new Set(
+            selectedSubcatKeys.flatMap(
+              (k) => allSubcatOpts.find((o) => o.key === k)?.subcatIds || []
+            )
+          )
+        );
+        if (subIds.length > 0) qs.set('subcat', subIds.join(','));
+      }
       if (city) qs.set('city', city);
       if (bhk) qs.set('bhk', String(bhk));
       if (budgetKey === 'custom') {

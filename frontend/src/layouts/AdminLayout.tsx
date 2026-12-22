@@ -284,6 +284,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       icon: Info,
       subItems: [
         { label: 'Website Pages', path: '/website-pages' },
+        { label: 'Ad Banners', path: '/ad-banners' },
         { label: 'Feedback', path: '/feedback' },
         { label: 'Testimonials', path: '/testimonials' },
         { label: 'Property Facilities', path: '/facilities' },

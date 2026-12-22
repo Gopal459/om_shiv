@@ -7,7 +7,9 @@ import { fetchPublicPropertiesPaged } from '@/lib/api';
 interface PropertiesListingViewProps {
   propertyType?: number;
   lookingType?: number;
+  lookingTypes?: number[];
   lookingSubcatType?: number;
+  lookingSubcatTypes?: number[];
   city?: string;
   featured?: boolean;
   pgAudience?: string;
@@ -29,7 +31,9 @@ interface PropertiesListingViewProps {
 export async function PropertiesListingView({
   propertyType,
   lookingType,
+  lookingTypes,
   lookingSubcatType,
+  lookingSubcatTypes,
   city,
   featured,
   pgAudience,
@@ -44,7 +48,9 @@ export async function PropertiesListingView({
   const { items, total } = await fetchPublicPropertiesPaged({
     property_type: propertyType,
     looking_type: lookingType,
+    looking_types: lookingTypes,
     looking_subcat_type: lookingSubcatType,
+    looking_subcat_types: lookingSubcatTypes,
     city,
     featured,
     pg_audience: pgAudience,
@@ -69,7 +75,9 @@ export async function PropertiesListingView({
           initialTotal={total}
           initialPropertyType={propertyType}
           initialLookingType={lookingType}
+          initialLookingTypes={lookingTypes}
           initialSubcatType={lookingSubcatType}
+          initialSubcatTypes={lookingSubcatTypes}
           initialCity={city || ''}
           initialFeatured={featured}
           initialPgAudience={pgAudience}

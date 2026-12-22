@@ -88,9 +88,8 @@ export const Footer: React.FC = () => {
           <h3 className="text-xs font-bold uppercase tracking-wider text-white">Services</h3>
           <ul className="space-y-0.5 text-xs text-slate-300">
             <li><Link href="/list-property" className="inline-flex items-center min-h-[36px] hover:text-white">Post Property Free</Link></li>
-            <li><Link href="/franchisee-request" className="inline-flex items-center min-h-[36px] hover:text-white">Franchisee Request</Link></li>
+            <li><Link href="/franchisee-request" className="inline-flex items-center min-h-[36px] hover:text-white">Channel Partner Request</Link></li>
             <li><Link href="/services#valuation" className="inline-flex items-center min-h-[36px] hover:text-white">Property Valuation</Link></li>
-            <li><Link href="/services#legal" className="inline-flex items-center min-h-[36px] hover:text-white">Legal Assistance</Link></li>
             <li><Link href="/services#loan" className="inline-flex items-center min-h-[36px] hover:text-white">Home Loan</Link></li>
           </ul>
         </div>

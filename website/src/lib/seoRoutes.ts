@@ -291,24 +291,104 @@ export const PG_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
   },
 };
 
-export const BUY_NAV_LINKS = [
-  { label: 'All Residential', href: BUY_CATEGORY_PRESETS.residential.basePath },
-  { label: 'Flats & Apartments', href: BUY_CATEGORY_PRESETS['flats-apartments'].basePath },
-  { label: 'Residential House', href: BUY_CATEGORY_PRESETS['independent-villas'].basePath },
-  { label: 'Plots & Land', href: BUY_CATEGORY_PRESETS['residential-plots'].basePath },
-  { label: 'Commercial Spaces', href: BUY_CATEGORY_PRESETS['commercial-spaces'].basePath },
-  { label: 'Shops & Showrooms', href: BUY_CATEGORY_PRESETS['shops-showrooms'].basePath },
-  { label: 'Industrial & Warehouses', href: BUY_CATEGORY_PRESETS.industrial.basePath },
-  { label: 'Agri Land & Farmhouses', href: BUY_CATEGORY_PRESETS['agricultural-land'].basePath },
+export interface NavLinkGroup {
+  group: string;
+  href: string;
+  items: { label: string; href: string }[];
+}
+
+export const BUY_NAV_GROUPS: NavLinkGroup[] = [
+  {
+    group: 'Residential',
+    href: '/buy?category=1',
+    items: [
+      { label: 'All Residential', href: '/buy?category=1' },
+      { label: 'Apartment / Flat', href: '/buy?category=1&subcat=1' },
+      { label: 'Independent House / Villa', href: '/buy?category=1&subcat=2' },
+      { label: 'Residential Plot / Land', href: '/buy?category=1&subcat=3' },
+    ],
+  },
+  {
+    group: 'Commercial',
+    href: '/buy?category=2',
+    items: [
+      { label: 'All Commercial', href: '/buy?category=2' },
+      { label: 'Commercial Shop / Showroom', href: '/buy?category=2&subcat=5' },
+      { label: 'Commercial Office / Space', href: '/buy?category=2&subcat=6' },
+      { label: 'Commercial Plot / Land', href: '/buy?category=2&subcat=7' },
+    ],
+  },
+  {
+    group: 'Agriculture',
+    href: '/buy?category=3',
+    items: [
+      { label: 'Agriculture Land', href: '/buy?category=3&subcat=8' },
+      { label: 'Farmhouse', href: '/buy?category=3&subcat=9' },
+    ],
+  },
+  {
+    group: 'Industrial',
+    href: '/buy?category=4',
+    items: [
+      { label: 'Industrial Plot', href: '/buy?category=4&subcat=10' },
+      { label: 'Warehouse / Cold Storage', href: '/buy?category=4&subcat=12' },
+      { label: 'Factory', href: '/buy?category=4&subcat=13' },
+    ],
+  },
 ];
 
-export const RENT_NAV_LINKS = [
-  { label: 'Flats & Apartments', href: RENT_CATEGORY_PRESETS['flats-apartments'].basePath },
-  { label: 'Houses & Rooms', href: RENT_CATEGORY_PRESETS['independent-houses'].basePath },
-  { label: 'Shops & Offices', href: RENT_CATEGORY_PRESETS['shops-offices'].basePath },
-  { label: 'PG — Boys & Girls', href: PG_CATEGORY_PRESETS['boys-girls'].basePath },
-  { label: 'PG — Working Professionals', href: PG_CATEGORY_PRESETS['working-professionals'].basePath },
+export const BUY_NAV_LINKS = BUY_NAV_GROUPS.flatMap((g) => g.items);
+
+export const RENT_NAV_GROUPS: NavLinkGroup[] = [
+  {
+    group: 'Residential',
+    href: '/rent?category=1',
+    items: [
+      { label: 'All Residential', href: '/rent?category=1' },
+      { label: 'Apartment / Flat', href: '/rent?category=1&subcat=1' },
+      { label: 'Independent House / Villa', href: '/rent?category=1&subcat=2' },
+      { label: 'Residential Plot / Land', href: '/rent?category=1&subcat=3' },
+    ],
+  },
+  {
+    group: 'Commercial',
+    href: '/rent?category=2',
+    items: [
+      { label: 'All Commercial', href: '/rent?category=2' },
+      { label: 'Commercial Shop / Showroom', href: '/rent?category=2&subcat=5' },
+      { label: 'Commercial Office / Space', href: '/rent?category=2&subcat=6' },
+      { label: 'Commercial Plot / Land', href: '/rent?category=2&subcat=7' },
+    ],
+  },
+  {
+    group: 'Agriculture',
+    href: '/rent?category=3',
+    items: [
+      { label: 'Agriculture Land', href: '/rent?category=3&subcat=8' },
+      { label: 'Farmhouse', href: '/rent?category=3&subcat=9' },
+    ],
+  },
+  {
+    group: 'Industrial',
+    href: '/rent?category=4',
+    items: [
+      { label: 'Industrial Plot', href: '/rent?category=4&subcat=10' },
+      { label: 'Warehouse / Cold Storage', href: '/rent?category=4&subcat=12' },
+      { label: 'Factory', href: '/rent?category=4&subcat=13' },
+    ],
+  },
+  {
+    group: 'PG / Co-Living',
+    href: '/pg',
+    items: [
+      { label: 'All PG / Co-Living', href: '/pg' },
+      { label: 'Boys & Girls PG', href: PG_CATEGORY_PRESETS['boys-girls'].basePath },
+      { label: 'Working Professionals', href: PG_CATEGORY_PRESETS['working-professionals'].basePath },
+    ],
+  },
 ];
+
+export const RENT_NAV_LINKS = RENT_NAV_GROUPS.flatMap((g) => g.items);
 
 export const PG_NAV_LINKS = [
   { label: 'Boys & Girls PG', href: PG_CATEGORY_PRESETS['boys-girls'].basePath },

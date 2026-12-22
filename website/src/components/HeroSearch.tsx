@@ -30,12 +30,11 @@ import type { PublicProperty } from '@/types/website';
 
 const SEARCH_TABS = [
   { key: 'buy', label: 'Buy' },
-  { key: 'rent', label: 'Rent' },
-  { key: 'pg', label: 'PG' },
+  { key: 'rent', label: 'Rent / PG' },
   { key: 'projects', label: 'Projects' },
 ] as const;
 
-export type HeroSearchTab = 'buy' | 'rent' | 'pg' | 'projects';
+export type HeroSearchTab = 'buy' | 'rent' | 'projects';
 
 const CITY_OPTIONS = [
   'Alwar',
@@ -94,19 +93,15 @@ const PROPERTY_TYPE_GROUPS: { group: string; items: PropertyTypeOption[] }[] = [
   },
 ];
 
-const PG_TYPE_OPTIONS: PropertyTypeOption[] = [
-  { key: 'pg_boys', label: 'Boys PG', pgGender: 1 },
-  { key: 'pg_girls', label: 'Girls PG', pgGender: 2 },
-  { key: 'pg_both', label: 'Co-Living (Boys & Girls)', pgGender: 3 },
-  { key: 'pg_private', label: 'Private Room', pgRoom: 1 },
-  { key: 'pg_shared', label: 'Shared Room', pgRoom: 2 },
-];
-
 const PROJECT_TYPE_OPTIONS: PropertyTypeOption[] = [
   { key: 'proj_res', label: 'Residential Township', projectKeyword: 'Residential' },
   { key: 'proj_com', label: 'Commercial Project', projectKeyword: 'Commercial' },
   { key: 'proj_plot', label: 'Plotted Development', projectKeyword: 'Plot' },
 ];
+
+const ALL_PROPERTY_SUBCAT_ITEMS: PropertyTypeOption[] = PROPERTY_TYPE_GROUPS.flatMap((g) =>
+  g.items.filter((item) => item.subcat != null)
+);
 
 interface HeroSearchProps {
   activeTab?: HeroSearchTab;
@@ -130,8 +125,9 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
   const [isAiMode, setIsAiMode] = useState(false);
 
   // Filter mode states
-  const [selectedCity, setSelectedCity] = useState('');
-  const [selectedType, setSelectedType] = useState<PropertyTypeOption | null>(null);
+  const [selectedCity, setSelectedCity] = useState('Alwar');
+  const [selectedTypeKeys, setSelectedTypeKeys] = useState<string[]>([]);
+  const [selectedProjectType, setSelectedProjectType] = useState<PropertyTypeOption | null>(null);
   const [locationQuery, setLocationQuery] = useState('');
   const [openDropdown, setOpenDropdown] = useState<'city' | 'type' | 'location' | null>(null);
 
@@ -154,9 +150,51 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
 
   const setActiveTab = (next: HeroSearchTab) => {
     setInternalTab(next);
-    setSelectedType(null);
+    setSelectedTypeKeys([]);
+    setSelectedProjectType(null);
     setOpenDropdown(null);
     onTabChange?.(next);
+  };
+
+  const togglePropertyTypeOption = (group: { group: string; items: PropertyTypeOption[] }, opt: PropertyTypeOption) => {
+    const groupSubcatKeys = group.items
+      .filter((item) => item.subcat != null)
+      .map((item) => item.key);
+
+    if (opt.subcat == null) {
+      // "All <Category>" option: toggle all subcategories in this group
+      setSelectedTypeKeys((prev) => {
+        const allSelected =
+          groupSubcatKeys.length > 0 && groupSubcatKeys.every((k) => prev.includes(k));
+        if (allSelected) {
+          return prev.filter((k) => !groupSubcatKeys.includes(k));
+        }
+        const next = new Set(prev);
+        for (const k of groupSubcatKeys) next.add(k);
+        return Array.from(next);
+      });
+      return;
+    }
+
+    setSelectedTypeKeys((prev) =>
+      prev.includes(opt.key) ? prev.filter((k) => k !== opt.key) : [...prev, opt.key]
+    );
+  };
+
+  const togglePropertyGroupAll = (group: { group: string; items: PropertyTypeOption[] }) => {
+    const groupSubcatKeys = group.items
+      .filter((item) => item.subcat != null)
+      .map((item) => item.key);
+    setSelectedTypeKeys((prev) => {
+      const allSelected =
+        groupSubcatKeys.length > 0 && groupSubcatKeys.every((k) => prev.includes(k));
+      if (allSelected) {
+        return prev.filter((k) => !groupSubcatKeys.includes(k));
+      }
+      const next = new Set(prev);
+      for (const k of groupSubcatKeys) next.add(k);
+      return Array.from(next);
+    });
   };
 
   useEffect(() => {
@@ -263,7 +301,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
       triggerNavigation(trimmed ? `/projects?search=${encodeURIComponent(trimmed)}` : '/projects');
       return;
     }
-    const base = activeTab === 'rent' ? '/rent' : activeTab === 'pg' ? '/pg' : '/buy';
+    const base = activeTab === 'rent' ? '/rent' : '/buy';
     triggerNavigation(trimmed ? `${base}?search=${encodeURIComponent(trimmed)}&ai=1` : base);
   };
 
@@ -276,21 +314,40 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
     const qs = new URLSearchParams();
 
     if (activeTab === 'projects') {
-      const parts = [trimmedLoc, selectedCity, selectedType?.projectKeyword].filter(Boolean);
+      const parts = [trimmedLoc, selectedCity, selectedProjectType?.projectKeyword].filter(Boolean);
       const combined = parts.join(' ').trim();
       triggerNavigation(combined ? `/projects?search=${encodeURIComponent(combined)}` : '/projects');
       return;
     }
 
-    const base = activeTab === 'rent' ? '/rent' : activeTab === 'pg' ? '/pg' : '/buy';
+    const base = activeTab === 'rent' ? '/rent' : '/buy';
 
     if (selectedCity) qs.set('city', selectedCity);
-    if (activeTab === 'pg') {
-      if (selectedType?.pgGender) qs.set('pg_gender', String(selectedType.pgGender));
-      if (selectedType?.pgRoom) qs.set('pg_room', String(selectedType.pgRoom));
-    } else {
-      if (selectedType?.category) qs.set('category', String(selectedType.category));
-      if (selectedType?.subcat) qs.set('subcat', String(selectedType.subcat));
+    if (selectedTypeKeys.length > 0) {
+      const selectedItems = ALL_PROPERTY_SUBCAT_ITEMS.filter((item) =>
+        selectedTypeKeys.includes(item.key)
+      );
+      const categories = Array.from(
+        new Set(selectedItems.map((item) => item.category).filter((c): c is number => c != null))
+      );
+      const subcats = Array.from(
+        new Set(selectedItems.map((item) => item.subcat).filter((s): s is number => s != null))
+      );
+
+      // If every selected category has all of its subcategories selected, filter by category only
+      // so category-level listings without a specific subcategory are also included.
+      const allSelectedGroupsComplete = PROPERTY_TYPE_GROUPS.every((grp) => {
+        const grpSubcats = grp.items.filter((i) => i.subcat != null);
+        const selectedInGrp = grpSubcats.filter((i) => selectedTypeKeys.includes(i.key));
+        return selectedInGrp.length === 0 || selectedInGrp.length === grpSubcats.length;
+      });
+
+      if (categories.length > 0) {
+        qs.set('category', categories.join(','));
+      }
+      if (!allSelectedGroupsComplete && subcats.length > 0) {
+        qs.set('subcat', subcats.join(','));
+      }
     }
     if (trimmedLoc) qs.set('search', trimmedLoc);
 
@@ -319,12 +376,50 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
   const displayCity = selectedCity || 'Alwar';
   const headingPrefix =
     activeTab === 'rent'
-      ? 'Properties to Rent in'
-      : activeTab === 'pg'
-        ? 'PG & Co-Living in'
-        : activeTab === 'projects'
-          ? 'Trending Projects in'
-          : 'Properties to Buy in';
+      ? 'Properties for Rent / PG in'
+      : activeTab === 'projects'
+        ? 'Trending Projects in'
+        : 'Properties to Buy in';
+
+  const propertyTypeSummary = (() => {
+    if (activeTab === 'projects') {
+      return {
+        label: selectedProjectType ? selectedProjectType.label : 'Select Type',
+        badge: null as string | null,
+        hasSelection: Boolean(selectedProjectType),
+      };
+    }
+    if (selectedTypeKeys.length === 0) {
+      return { label: 'Select Type', badge: null as string | null, hasSelection: false };
+    }
+    // Check if exactly one group is fully selected and no items from other groups
+    const fullGroups = PROPERTY_TYPE_GROUPS.filter((grp) => {
+      const subItems = grp.items.filter((i) => i.subcat != null);
+      return subItems.length > 0 && subItems.every((i) => selectedTypeKeys.includes(i.key));
+    });
+    if (fullGroups.length === 1) {
+      const subCount = fullGroups[0].items.filter((i) => i.subcat != null).length;
+      if (selectedTypeKeys.length === subCount) {
+        const allOpt = fullGroups[0].items.find((i) => i.subcat == null);
+        return {
+          label: allOpt ? allOpt.label : `All ${fullGroups[0].group}`,
+          badge: null as string | null,
+          hasSelection: true,
+        };
+      }
+    }
+    const selectedItems = ALL_PROPERTY_SUBCAT_ITEMS.filter((i) =>
+      selectedTypeKeys.includes(i.key)
+    );
+    if (selectedItems.length === 1) {
+      return { label: selectedItems[0].label, badge: null as string | null, hasSelection: true };
+    }
+    return {
+      label: selectedItems[0]?.label || 'Selected',
+      badge: `+${selectedItems.length - 1}`,
+      hasSelection: true,
+    };
+  })();
 
   return (
     <section className="relative z-20 min-h-[260px] sm:min-h-[345px] lg:min-h-[370px] flex items-center bg-[#F7F7F8] border-b border-slate-100">
@@ -372,9 +467,9 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
               </div>
             )}
 
-            {/* Top Row: Mobile-safe 5-col Tabs + Full-width/Pill AI Search Toggle */}
+            {/* Top Row: Mobile-safe 4-col Tabs + Full-width/Pill AI Search Toggle */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-2.5 mb-2.5 sm:mb-3">
-              <div className="grid grid-cols-5 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 border border-slate-200/70 w-full sm:w-auto">
+              <div className="grid grid-cols-4 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 border border-slate-200/70 w-full sm:w-auto">
                 {SEARCH_TABS.map((t) => {
                   const isActive = activeTab === t.key;
                   return (
@@ -499,7 +594,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                                 : 'text-slate-600 font-semibold'
                             }`}
                           >
-                            {selectedCity || 'Enter City'}
+                            {selectedCity || 'All Cities'}
                           </div>
                         </div>
                       </div>
@@ -574,14 +669,21 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                           <div className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-400 leading-none mb-1">
                             Property Type
                           </div>
-                          <div
-                            className={`text-xs sm:text-[13px] truncate leading-tight ${
-                              selectedType
-                                ? 'text-slate-900 font-bold'
-                                : 'text-slate-600 font-semibold'
-                            }`}
-                          >
-                            {selectedType ? selectedType.label : 'Select Type'}
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <div
+                              className={`text-xs sm:text-[13px] truncate leading-tight ${
+                                propertyTypeSummary.hasSelection
+                                  ? 'text-slate-900 font-bold'
+                                  : 'text-slate-600 font-semibold'
+                              }`}
+                            >
+                              {propertyTypeSummary.label}
+                            </div>
+                            {propertyTypeSummary.badge && (
+                              <span className="shrink-0 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-red-50 text-[#D7191F] leading-none">
+                                {propertyTypeSummary.badge}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -593,104 +695,139 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                     </button>
 
                     {openDropdown === 'type' && (
-                      <div className="absolute right-0 md:left-0 md:right-auto w-[calc(100vw-3rem)] max-w-[280px] md:w-68 top-full mt-2 z-40 bg-white rounded-xl border border-slate-200/90 shadow-[0_18px_40px_rgba(15,23,42,0.14)] overflow-hidden text-left">
-                      <div className="max-h-76 overflow-y-auto py-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedType(null);
-                            setOpenDropdown(null);
-                          }}
-                          className={`w-full px-3.5 py-2.5 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer ${
-                            !selectedType
-                              ? 'font-bold text-[#D7191F] bg-red-50/50'
-                              : 'text-slate-700 font-medium'
-                          }`}
-                        >
-                          <span>All Property Types</span>
-                          {!selectedType && <Check className="w-3.5 h-3.5" />}
-                        </button>
+                      <div className="absolute right-0 md:left-0 md:right-auto w-[calc(100vw-3rem)] max-w-[300px] md:w-72 top-full mt-2 z-40 bg-white rounded-xl border border-slate-200/90 shadow-[0_18px_40px_rgba(15,23,42,0.14)] overflow-hidden text-left">
+                        <div className="max-h-76 overflow-y-auto py-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedTypeKeys([]);
+                              setSelectedProjectType(null);
+                              if (activeTab === 'projects') {
+                                setOpenDropdown(null);
+                              }
+                            }}
+                            className={`w-full px-3.5 py-2.5 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer ${
+                              !propertyTypeSummary.hasSelection
+                                ? 'font-bold text-[#D7191F] bg-red-50/50'
+                                : 'text-slate-700 font-medium'
+                            }`}
+                          >
+                            <span>All Property Types</span>
+                            {!propertyTypeSummary.hasSelection && <Check className="w-3.5 h-3.5" />}
+                          </button>
 
-                        {activeTab === 'pg' ? (
-                          PG_TYPE_OPTIONS.map((opt) => {
-                            const isSelected = selectedType?.key === opt.key;
-                            return (
-                              <button
-                                key={opt.key}
-                                type="button"
-                                onClick={() => {
-                                  setSelectedType(opt);
-                                  setOpenDropdown(null);
-                                }}
-                                className={`w-full px-3.5 py-2.5 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer ${
-                                  isSelected
-                                    ? 'font-bold text-[#D7191F] bg-red-50/50'
-                                    : 'text-slate-700 font-medium'
-                                }`}
-                              >
-                                <span>{opt.label}</span>
-                                {isSelected && <Check className="w-3.5 h-3.5" />}
-                              </button>
-                            );
-                          })
-                        ) : activeTab === 'projects' ? (
-                          PROJECT_TYPE_OPTIONS.map((opt) => {
-                            const isSelected = selectedType?.key === opt.key;
-                            return (
-                              <button
-                                key={opt.key}
-                                type="button"
-                                onClick={() => {
-                                  setSelectedType(opt);
-                                  setOpenDropdown(null);
-                                }}
-                                className={`w-full px-3.5 py-2.5 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer ${
-                                  isSelected
-                                    ? 'font-bold text-[#D7191F] bg-red-50/50'
-                                    : 'text-slate-700 font-medium'
-                                }`}
-                              >
-                                <span>{opt.label}</span>
-                                {isSelected && <Check className="w-3.5 h-3.5" />}
-                              </button>
-                            );
-                          })
-                        ) : (
-                          PROPERTY_TYPE_GROUPS.map((grp) => (
-                            <div
-                              key={grp.group}
-                              className="border-t border-slate-100 pt-1.5 mt-1 first:border-t-0 first:mt-0"
+                          {activeTab === 'projects' ? (
+                            PROJECT_TYPE_OPTIONS.map((opt) => {
+                              const isSelected = selectedProjectType?.key === opt.key;
+                              return (
+                                <button
+                                  key={opt.key}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedProjectType(opt);
+                                    setOpenDropdown(null);
+                                  }}
+                                  className={`w-full px-3.5 py-2.5 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer ${
+                                    isSelected
+                                      ? 'font-bold text-[#D7191F] bg-red-50/50'
+                                      : 'text-slate-700 font-medium'
+                                  }`}
+                                >
+                                  <span>{opt.label}</span>
+                                  {isSelected && <Check className="w-3.5 h-3.5" />}
+                                </button>
+                              );
+                            })
+                          ) : (
+                            PROPERTY_TYPE_GROUPS.map((grp) => {
+                              const grpSubcatKeys = grp.items
+                                .filter((i) => i.subcat != null)
+                                .map((i) => i.key);
+                              const allGroupSelected =
+                                grpSubcatKeys.length > 0 &&
+                                grpSubcatKeys.every((k) => selectedTypeKeys.includes(k));
+                              const hasAllItem = grp.items.some((i) => i.subcat == null);
+
+                              return (
+                                <div
+                                  key={grp.group}
+                                  className="border-t border-slate-100 pt-1.5 mt-1 first:border-t-0 first:mt-0"
+                                >
+                                  <div className="px-3.5 py-1 flex items-center justify-between">
+                                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                                      {grp.group}
+                                    </span>
+                                    {!hasAllItem && (
+                                      <button
+                                        type="button"
+                                        onClick={() => togglePropertyGroupAll(grp)}
+                                        className={`text-[10px] font-bold transition-colors cursor-pointer ${
+                                          allGroupSelected
+                                            ? 'text-[#D7191F]'
+                                            : 'text-slate-400 hover:text-[#D7191F]'
+                                        }`}
+                                      >
+                                        {allGroupSelected ? 'Unselect All' : 'Select All'}
+                                      </button>
+                                    )}
+                                  </div>
+                                  {grp.items.map((opt) => {
+                                    const isAllOption = opt.subcat == null;
+                                    const isSelected = isAllOption
+                                      ? allGroupSelected
+                                      : selectedTypeKeys.includes(opt.key);
+                                    return (
+                                      <button
+                                        key={opt.key}
+                                        type="button"
+                                        onClick={() => togglePropertyTypeOption(grp, opt)}
+                                        className={`w-full px-3.5 py-2 text-xs flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors cursor-pointer ${
+                                          isSelected
+                                            ? 'font-bold text-[#D7191F] bg-red-50/50'
+                                            : 'text-slate-700 font-medium'
+                                        }`}
+                                      >
+                                        <span className="flex items-center gap-2.5 min-w-0">
+                                          <span
+                                            className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
+                                              isSelected
+                                                ? 'bg-[#D7191F] border-[#D7191F] text-white'
+                                                : 'border-slate-300 bg-white'
+                                            }`}
+                                          >
+                                            {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                                          </span>
+                                          <span className="truncate">{opt.label}</span>
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                        {activeTab !== 'projects' && (
+                          <div className="px-3.5 py-2 bg-slate-50/90 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedTypeKeys([])}
+                              disabled={selectedTypeKeys.length === 0}
+                              className="text-[11px] font-bold text-slate-500 hover:text-slate-800 disabled:opacity-40 cursor-pointer disabled:cursor-default"
                             >
-                              <div className="px-3.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                                {grp.group}
-                              </div>
-                              {grp.items.map((opt) => {
-                                const isSelected = selectedType?.key === opt.key;
-                                return (
-                                  <button
-                                    key={opt.key}
-                                    type="button"
-                                    onClick={() => {
-                                      setSelectedType(opt);
-                                      setOpenDropdown(null);
-                                    }}
-                                    className={`w-full px-3.5 py-2 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer ${
-                                      isSelected
-                                        ? 'font-bold text-[#D7191F] bg-red-50/50'
-                                        : 'text-slate-700 font-medium'
-                                    }`}
-                                  >
-                                    <span>{opt.label}</span>
-                                    {isSelected && <Check className="w-3.5 h-3.5" />}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          ))
+                              Clear{selectedTypeKeys.length > 0 ? ` (${selectedTypeKeys.length})` : ''}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setOpenDropdown(null)}
+                              className="px-3 py-1 rounded-lg bg-[#D7191F] hover:bg-[#B91218] text-white text-[11px] font-bold transition-colors cursor-pointer"
+                            >
+                              Done
+                            </button>
+                          </div>
                         )}
                       </div>
-                    </div>
-                  )}
+                    )}
                   </div>
                 </div>
 
@@ -945,12 +1082,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
                                   setAiQuery(item.label);
                                   setShowAiSuggestions(false);
                                   if (item.bhk && item.locality && activeTab !== 'projects') {
-                                    const base =
-                                      activeTab === 'rent'
-                                        ? '/rent'
-                                        : activeTab === 'pg'
-                                          ? '/pg'
-                                          : '/buy';
+                                    const base = activeTab === 'rent' ? '/rent' : '/buy';
                                     triggerNavigation(
                                       `${base}?search=${encodeURIComponent(item.locality)}&bhk=${item.bhk}`
                                     );
@@ -1022,7 +1154,7 @@ export const HeroSearch: React.FC<HeroSearchProps> = ({
         onClose={() => setShowMapModal(false)}
         properties={mapProperties}
         initialPropertyType={
-          activeTab === 'rent' ? 1 : activeTab === 'pg' ? 3 : activeTab === 'buy' ? 2 : undefined
+          activeTab === 'rent' ? 1 : activeTab === 'buy' ? 2 : undefined
         }
       />
     </section>

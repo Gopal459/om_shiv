@@ -50,6 +50,8 @@ MIGRATION_STEPS = [
     "app.db.migrations.0046_owner_settings_branding_and_roles",
     "app.db.migrations.0047_website_user_avatar_url",
     "app.db.migrations.0048_propira_guide_agent_schema",
+    "app.db.migrations.0049_tbl_ad_banners",
+    "app.db.migrations.0050_seed_ad_banners",
 ]
 
 

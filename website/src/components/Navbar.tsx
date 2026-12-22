@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ChevronDown,
+  ChevronRight,
   Heart,
   LayoutDashboard,
   LogOut,
@@ -15,18 +16,25 @@ import {
 } from 'lucide-react';
 import { useWishlist } from '@/context/WishlistContext';
 import { useAuth } from '@/context/AuthContext';
-import { BUY_NAV_LINKS, RENT_NAV_LINKS } from '@/lib/seoRoutes';
+import { BUY_NAV_GROUPS, RENT_NAV_GROUPS, type NavLinkGroup } from '@/lib/seoRoutes';
 
-const NAV_ITEMS = [
+interface NavMenuItem {
+  label: string;
+  href: string;
+  children?: { label: string; href: string }[];
+  groups?: NavLinkGroup[];
+}
+
+const NAV_ITEMS: NavMenuItem[] = [
   {
     label: 'Buy',
     href: '/buy',
-    children: BUY_NAV_LINKS,
+    groups: BUY_NAV_GROUPS,
   },
   {
     label: 'Rent / PG',
     href: '/rent',
-    children: RENT_NAV_LINKS,
+    groups: RENT_NAV_GROUPS,
   },
   { label: 'Projects', href: '/projects' },
   {
@@ -34,7 +42,6 @@ const NAV_ITEMS = [
     href: '/services',
     children: [
       { label: 'Home Loan Assistance', href: '/services#loan' },
-      { label: 'Legal & RERA Check', href: '/services#legal' },
       { label: 'Property Valuation', href: '/services#valuation' },
     ],
   },
@@ -48,7 +55,7 @@ const NAV_ITEMS = [
     children: [
       { label: 'Colony Rates', href: '/locality-rates' },
       { label: 'About Us', href: '/about' },
-      { label: 'Franchisee Request', href: '/franchisee-request' },
+      { label: 'Channel Partner Request', href: '/franchisee-request' },
       { label: 'Report A Problem', href: '/report-problem' },
       { label: 'Feedback', href: '/feedback' },
       { label: 'Contact Us', href: '/contact#contact-form' },
@@ -62,6 +69,7 @@ export const Navbar: React.FC = () => {
   const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openMobileSub, setOpenMobileSub] = useState<string | null>(null);
+  const [openMobileGroup, setOpenMobileGroup] = useState<string | null>(null);
 
   return (
     <>
@@ -79,34 +87,66 @@ export const Navbar: React.FC = () => {
 
           {/* Desktop Navigation */}
           <nav className="hidden lg:flex items-center gap-5" aria-label="Main navigation">
-            {NAV_ITEMS.map((item) => (
-              <div key={item.label} className="relative group">
-                <Link
-                  href={item.href}
-                  className="inline-flex items-center gap-1 py-2 text-sm font-semibold text-slate-700 hover:text-[#D7191F] transition-colors"
-                >
-                  {item.label}
-                  {item.children && (
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#D7191F]" />
-                  )}
-                </Link>
-                {item.children && (
-                  <div className="absolute left-0 top-full pt-1 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-150">
-                    <div className="w-52 bg-white rounded-xl border border-slate-100 shadow-xl py-2">
-                      {item.children.map((sub) => (
-                        <Link
-                          key={sub.label}
-                          href={sub.href}
-                          className="block px-4 py-2 text-xs font-medium text-slate-700 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
-                        >
-                          {sub.label}
-                        </Link>
-                      ))}
+            {NAV_ITEMS.map((item) => {
+              const hasDropdown = Boolean(item.groups?.length || item.children?.length);
+              return (
+                <div key={item.label} className="relative group">
+                  <Link
+                    href={item.href}
+                    className="inline-flex items-center gap-1 py-2 text-sm font-semibold text-slate-700 hover:text-[#D7191F] transition-colors"
+                  >
+                    {item.label}
+                    {hasDropdown && (
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#D7191F]" />
+                    )}
+                  </Link>
+                  {item.groups ? (
+                    <div className="absolute left-0 top-full pt-1 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-150 z-50">
+                      <div className="w-52 bg-white rounded-xl border border-slate-100 shadow-xl py-2">
+                        {item.groups.map((grp) => (
+                          <div key={grp.group} className="relative group/sub">
+                            <Link
+                              href={grp.href}
+                              className="flex items-center justify-between px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-[#F7F7F8] hover:text-[#D7191F] transition-colors"
+                            >
+                              <span>{grp.group}</span>
+                              <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover/sub:text-[#D7191F] transition-transform group-hover/sub:translate-x-0.5" />
+                            </Link>
+                            <div className="absolute left-full top-0 pl-1.5 opacity-0 invisible group-hover/sub:opacity-100 group-hover/sub:visible transition-all duration-150 z-50">
+                              <div className="w-60 bg-white rounded-xl border border-slate-100 shadow-xl py-2">
+                                {grp.items.map((sub) => (
+                                  <Link
+                                    key={sub.label}
+                                    href={sub.href}
+                                    className="block px-4 py-2 text-xs font-medium text-slate-700 hover:bg-[#F7F7F8] hover:text-[#D7191F] transition-colors"
+                                  >
+                                    {sub.label}
+                                  </Link>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
-            ))}
+                  ) : item.children ? (
+                    <div className="absolute left-0 top-full pt-1 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-150 z-50">
+                      <div className="w-52 bg-white rounded-xl border border-slate-100 shadow-xl py-2">
+                        {item.children.map((sub) => (
+                          <Link
+                            key={sub.label}
+                            href={sub.href}
+                            className="block px-4 py-2 text-xs font-medium text-slate-700 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
+                          >
+                            {sub.label}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
           </nav>
 
           {/* Right Actions */}
@@ -224,7 +264,10 @@ export const Navbar: React.FC = () => {
             <div className="lg:hidden relative z-40 border-t border-slate-100 bg-white px-4 py-3 space-y-2 max-h-[78vh] overflow-y-auto shadow-2xl">
               <div className="space-y-1">
                 {NAV_ITEMS.map((item) => {
-                  const hasChildren = Boolean(item.children && item.children.length > 0);
+                  const hasChildren = Boolean(
+                    (item.groups && item.groups.length > 0) ||
+                      (item.children && item.children.length > 0)
+                  );
                   const isExpanded = openMobileSub === item.label;
                   return (
                     <div key={item.label} className="rounded-lg">
@@ -254,17 +297,63 @@ export const Navbar: React.FC = () => {
                         )}
                       </div>
                       {hasChildren && isExpanded && (
-                        <div className="ml-3 pl-3 border-l-2 border-[#D7191F]/20 space-y-0.5 pb-1.5">
-                          {item.children!.map((sub) => (
-                            <Link
-                              key={sub.href}
-                              href={sub.href}
-                              onClick={() => setMobileOpen(false)}
-                              className="block px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
-                            >
-                              {sub.label}
-                            </Link>
-                          ))}
+                        <div className="ml-3 pl-3 border-l-2 border-[#D7191F]/20 space-y-1.5 pb-1.5">
+                          {item.groups
+                            ? item.groups.map((grp) => {
+                                const grpKey = `${item.label}:${grp.group}`;
+                                const isGrpOpen = openMobileGroup === grpKey;
+                                return (
+                                  <div key={grp.group} className="space-y-0.5">
+                                    <div className="flex items-center justify-between">
+                                      <Link
+                                        href={grp.href}
+                                        onClick={() => setMobileOpen(false)}
+                                        className="flex-1 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-700 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
+                                      >
+                                        {grp.group}
+                                      </Link>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setOpenMobileGroup((cur) => (cur === grpKey ? null : grpKey))
+                                        }
+                                        aria-label={`Toggle ${grp.group} subcategories`}
+                                        className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-[#D7191F] cursor-pointer"
+                                      >
+                                        <ChevronDown
+                                          className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                                            isGrpOpen ? 'rotate-180 text-[#D7191F]' : ''
+                                          }`}
+                                        />
+                                      </button>
+                                    </div>
+                                    {isGrpOpen && (
+                                      <div className="ml-3 pl-2.5 border-l border-slate-200 space-y-0.5 pb-1">
+                                        {grp.items.map((sub) => (
+                                          <Link
+                                            key={sub.href}
+                                            href={sub.href}
+                                            onClick={() => setMobileOpen(false)}
+                                            className="block px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
+                                          >
+                                            {sub.label}
+                                          </Link>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })
+                            : item.children!.map((sub) => (
+                                <Link
+                                  key={sub.href}
+                                  href={sub.href}
+                                  onClick={() => setMobileOpen(false)}
+                                  className="block px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-[#F7F7F8] hover:text-[#D7191F]"
+                                >
+                                  {sub.label}
+                                </Link>
+                              ))}
                         </div>
                       )}
                     </div>

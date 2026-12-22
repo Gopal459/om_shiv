@@ -8,6 +8,7 @@ import {
 import { getReferralCodeCookie, getSavedUtmParams } from '@/lib/utm';
 import type {
   ListingBadge,
+  PublicAdBanner,
   PublicBlog,
   PublicProject,
   PublicProperty,
@@ -1061,6 +1062,31 @@ export async function fetchAddressAutocomplete(
   } catch {
     return { provider: 'none', suggestions: [] };
   }
+}
+
+export async function fetchPublicAdBanners(): Promise<PublicAdBanner[]> {
+  try {
+    const res = await fetch(`${API_BASE}/v1/public/ad-banners`, {
+      cache: 'no-store',
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const items = Array.isArray(data?.items) ? data.items : [];
+      return items
+        .filter((b: any) => b && (b.image_url || b.imageUrl))
+        .map((b: any) => ({
+          id: Number(b.id),
+          title: String(b.title || 'Advertisement'),
+          imageUrl: resolveImageUrl(b.image_url || b.imageUrl),
+          redirectUrl: String(b.redirect_url || '').trim(),
+          openInNewTab: Number(b.open_in_new_tab ?? 1) === 1,
+          sortOrder: Number(b.sort_order ?? 0),
+        }));
+    }
+  } catch {
+    // Graceful fallback when backend is unreachable
+  }
+  return [];
 }
 
 export async function fetchCompareAiSummary(
