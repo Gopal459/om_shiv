@@ -620,10 +620,11 @@ async def delete_staff(
             detail=f"Staff member with ID '{employee_id}' not found.",
         )
 
-    if emp.username == "admin":
+    emp_role_code = (emp.role.code if emp.role else "").strip().upper()
+    if emp.username == "admin" or emp_role_code == "SUPER_ADMIN":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="The Super Administrator account cannot be deleted.",
+            detail="Super Administrator accounts cannot be deleted.",
         )
 
     open_leads = (
