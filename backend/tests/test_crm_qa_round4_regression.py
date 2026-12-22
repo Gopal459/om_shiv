@@ -518,10 +518,22 @@ async def test_lead_assignees_includes_sale_and_excludes_verifier_superadmin(db_
 
 @pytest.mark.asyncio
 async def test_public_property_price_minimum_per_purpose_including_quick_submit(db_session: AsyncSession):
+    from datetime import datetime, timezone
+    from app.api.v1.endpoints.public_website import _sign_website_token
+
     async def override_get_db():
         yield db_session
 
     app.dependency_overrides[get_db] = override_get_db
+    auth_headers = {
+        "Authorization": "Bearer " + _sign_website_token(
+            {
+                "uid": "USR-PRICE01",
+                "mobile": "+919811112222",
+                "exp": int(datetime.now(timezone.utc).timestamp()) + 3600,
+            }
+        )
+    }
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             base_payload = {
@@ -536,12 +548,14 @@ async def test_public_property_price_minimum_per_purpose_including_quick_submit(
             # Sale plot with ₹0 or ₹6,500 must be rejected (minimum ₹50,000)
             r_zero = await client.post(
                 "/v1/public/properties/submit",
+                headers=auth_headers,
                 json={**base_payload, "property_type": 2, "expected_price": 0},
             )
             assert r_zero.status_code == 422
 
             r_low_sale = await client.post(
                 "/v1/public/properties/submit",
+                headers=auth_headers,
                 json={**base_payload, "property_type": 2, "expected_price": 6500},
             )
             assert r_low_sale.status_code == 422
@@ -549,6 +563,7 @@ async def test_public_property_price_minimum_per_purpose_including_quick_submit(
             # Sale plot with ₹50,000+ is accepted
             r_ok_sale = await client.post(
                 "/v1/public/properties/submit",
+                headers=auth_headers,
                 json={**base_payload, "property_type": 2, "expected_price": 500000},
             )
             assert r_ok_sale.status_code == 201
@@ -556,12 +571,14 @@ async def test_public_property_price_minimum_per_purpose_including_quick_submit(
             # Rent property with ₹500 is rejected (minimum ₹1,000), ₹15,000 is accepted
             r_low_rent = await client.post(
                 "/v1/public/properties/submit",
+                headers=auth_headers,
                 json={**base_payload, "property_type": 1, "expected_price": 500},
             )
             assert r_low_rent.status_code == 422
 
             r_ok_rent = await client.post(
                 "/v1/public/properties/submit",
+                headers=auth_headers,
                 json={**base_payload, "property_type": 1, "expected_price": 15000},
             )
             assert r_ok_rent.status_code == 201

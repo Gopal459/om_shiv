@@ -425,7 +425,9 @@ async def cp_post_listing(
             detail=f"Property already posted ({dup.propertyid_no}) on {dup.created_date.date().isoformat() if dup.created_date else 'earlier'}. First posted wins.",
         )
 
-    prop_code = f"OP-{datetime.now(timezone.utc).year}-{secrets.randbelow(90000) + 10000}"
+    from app.services.property_service import generate_property_id
+
+    prop_code = await generate_property_id(db)
     prop = TblProperty(
         propertyid_no=prop_code,
         slug=f"{prop_code.lower()}",

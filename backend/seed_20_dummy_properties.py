@@ -37,7 +37,7 @@ DUMMY_PROPERTIES = [
     # PG / Co-Living (4)
     ("AM-SEED-017", "Scholars Boys PG", 3, 1, 1, "Tijara Road", "Near Coaching Hub", 1, 1, "220", 6500, 1, 0, 0, 1, 1, 0, 1, "Furnished Boys PG on Tijara Road with home-style meals, WiFi, and security."),
     ("AM-SEED-018", "SafeStay Girls PG", 3, 1, 1, "Scheme No. 3", "Alwar", 1, 1, "240", 7500, 1, 0, 1, 1, 1, 1, 1, "Safe Girls PG in Scheme No. 3 with CCTV, park view, and 3-time food."),
-    ("AM-SEED-019", "Tapukara Executive Co-Living", 3, 1, 1, "Tapukara", "Industrial Corridor", 1, 1, "280", 8500, 1, 1, 0, 1, 1, 1, 1, "Modern co-living rooms for engineers near Tapukara with parking and power backup."),
+    ("AM-SEED-019", "Tapukara Executive", 3, 1, 1, "Tapukara", "Industrial Corridor", 1, 1, "280", 8500, 1, 1, 0, 1, 1, 1, 1, "Modern co-living rooms for engineers near Tapukara with parking and power backup."),
     ("AM-SEED-020", "Neemrana Campus PG", 3, 1, 1, "Neemrana", "University Road", 1, 1, "210", 6000, 1, 0, 0, 1, 1, 0, 1, "Clean budget PG near Neemrana colleges with WiFi and RO water."),
 ]
 

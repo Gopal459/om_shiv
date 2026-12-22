@@ -10,10 +10,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import asc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.session import get_db
+from app.core.database import get_db
 from app.models.facilities import TblPropertyFacility
 from app.services.media_service import optimize_and_store_property_image
 
+public_router = APIRouter(tags=["facilities-public"])
 router = APIRouter(tags=["facilities"])
 
 
@@ -47,15 +48,34 @@ def _serialize(f: TblPropertyFacility) -> Dict[str, Any]:
     }
 
 
-@router.get("/public/facilities", status_code=status.HTTP_200_OK)
+@public_router.get("/public/facilities", status_code=status.HTTP_200_OK)
 async def list_public_facilities(db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
+    from app.models.settings import SystemSetting
+
     stmt = (
         select(TblPropertyFacility)
         .where(TblPropertyFacility.is_active == 1)
         .order_by(asc(TblPropertyFacility.sort_order), asc(TblPropertyFacility.id))
     )
     rows: List[TblPropertyFacility] = list((await db.execute(stmt)).scalars().all())
-    return {"total": len(rows), "items": [_serialize(r) for r in rows]}
+
+    phone_visibility = "FREE"
+    try:
+        srow = (
+            await db.execute(select(SystemSetting).where(SystemSetting.key == "number_policy"))
+        ).scalar_one_or_none()
+        if srow and isinstance(srow.value, dict):
+            raw_v = str(srow.value.get("facilities_phone_visibility") or "FREE").strip().upper()
+            if raw_v in ("FREE", "PAID", "HIDDEN"):
+                phone_visibility = raw_v
+    except Exception:
+        pass
+
+    return {
+        "total": len(rows),
+        "phone_visibility": phone_visibility,
+        "items": [_serialize(r) for r in rows],
+    }
 
 
 @router.get("/admin/facilities", status_code=status.HTTP_200_OK)

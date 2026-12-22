@@ -78,7 +78,7 @@ class PublicPropertySubmitRequest(BaseModel):
     whatsapp_opt_in: bool = False
     terms_accepted: bool = False
     owner_name: str = Field(..., min_length=2)
-    owner_mobile: str = Field(..., min_length=10, max_length=15)
+    owner_mobile: Optional[str] = Field(default=None, max_length=15)
     owner_email: Optional[str] = None
     project_name: Optional[str] = None
     city: str = Field(default="Alwar")
@@ -1137,6 +1137,44 @@ async def list_public_properties(
     return payload_out
 
 
+async def _get_public_number_policy(db: AsyncSession) -> Dict[str, str]:
+    """Read CRM number_policy visibility switches (FREE / PAID / HIDDEN)."""
+    from app.models.settings import SystemSetting
+
+    defaults = {
+        "rent_pg_phone_visibility": "FREE",
+        "sale_phone_visibility": "HIDDEN",
+        "facilities_phone_visibility": "FREE",
+    }
+    try:
+        row = (
+            await db.execute(select(SystemSetting).where(SystemSetting.key == "number_policy"))
+        ).scalar_one_or_none()
+        val = row.value if row and isinstance(row.value, dict) else {}
+        for k, default_v in defaults.items():
+            raw = str(val.get(k) or default_v).strip().upper()
+            defaults[k] = raw if raw in ("FREE", "PAID", "HIDDEN") else default_v
+    except Exception:
+        pass
+    return defaults
+
+
+def _mask_public_phone(phone: Optional[str]) -> Optional[str]:
+    digits = "".join(ch for ch in str(phone or "") if ch.isdigit())
+    if len(digits) < 10:
+        return None
+    last10 = digits[-10:]
+    return f"+91 {last10[:2]}••••••{last10[-2:]}"
+
+
+def _format_public_phone(phone: Optional[str]) -> Optional[str]:
+    digits = "".join(ch for ch in str(phone or "") if ch.isdigit())
+    if len(digits) < 10:
+        return None
+    last10 = digits[-10:]
+    return f"+91 {last10[:5]} {last10[5:]}"
+
+
 @router.get("/properties/{id_or_slug}", status_code=status.HTTP_200_OK)
 async def get_public_property_detail(
     id_or_slug: str,
@@ -1145,9 +1183,11 @@ async def get_public_property_detail(
 ) -> Dict[str, Any]:
     """Return full public detail for a single live, verified property by ID, code, or slug."""
     if response is not None:
-        response.headers["Cache-Control"] = "public, s-maxage=120, stale-while-revalidate=300"
+        response.headers["Cache-Control"] = "public, s-maxage=60, stale-while-revalidate=120"
 
-    detail_key = f"pub:prop:{id_or_slug.strip().lower()}"
+    num_policy = await _get_public_number_policy(db)
+    policy_tag = f"{num_policy['rent_pg_phone_visibility']}_{num_policy['sale_phone_visibility']}"
+    detail_key = f"pub:prop:{id_or_slug.strip().lower()}:{policy_tag}"
     cached = await cache_get_json(detail_key)
     if cached is not None:
         return cached
@@ -1172,6 +1212,30 @@ async def get_public_property_detail(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Property not found.")
 
     serialized = _serialize_public_property(prop, include_description=True)
+
+    # Apply CRM Free / Paid / Hidden owner phone visibility policy
+    is_rent_or_pg = int(prop.property_type or 2) in (1, 3)
+    raw_mode = (
+        num_policy["rent_pg_phone_visibility"]
+        if is_rent_or_pg
+        else num_policy["sale_phone_visibility"]
+    )
+    if bool(getattr(prop, "hide_owner_phone", 0)):
+        effective_mode = "HIDDEN"
+    else:
+        effective_mode = raw_mode
+
+    serialized["owner_phone_visibility"] = effective_mode
+    if effective_mode == "FREE" and prop.source_owner_mobile:
+        serialized["owner_phone"] = _format_public_phone(prop.source_owner_mobile)
+        serialized["owner_phone_masked"] = _mask_public_phone(prop.source_owner_mobile)
+    elif effective_mode == "PAID" and prop.source_owner_mobile:
+        serialized["owner_phone"] = None
+        serialized["owner_phone_masked"] = _mask_public_phone(prop.source_owner_mobile)
+    else:
+        serialized["owner_phone"] = None
+        serialized["owner_phone_masked"] = None
+
     await cache_set_json(detail_key, serialized, ttl_seconds=180)
     return serialized
 
@@ -1801,9 +1865,19 @@ def _validate_expected_price_for_purpose(expected_price: float, purpose: int) ->
 async def submit_public_property(
     payload: PublicPropertySubmitRequest,
     db: AsyncSession = Depends(get_db),
+    token_data: Dict[str, Any] = Depends(_verify_website_token),
 ) -> Dict[str, Any]:
     """Save a public owner property submission into tbl_property (and tbl_payingguest for PG) for admin verification."""
-    mobile = _normalize_indian_mobile(payload.owner_mobile)
+    token_mobile = str(token_data.get("mobile") or "").strip()
+    if not token_mobile:
+        verified_user = await _resolve_website_user_from_token(token_data, db)
+        token_mobile = str(verified_user.mobile or "").strip()
+    if not token_mobile:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please verify your mobile number via OTP before submitting a property.",
+        )
+    mobile = _normalize_indian_mobile(token_mobile)
 
     _validate_expected_price_for_purpose(payload.expected_price, payload.property_type)
 
@@ -1872,11 +1946,8 @@ async def submit_public_property(
             detail=f"This property appears to be already submitted ({existing_dup.propertyid_no}). Please check My Properties.",
         )
 
-    year = datetime.now(timezone.utc).year
-    prop_code = f"OP-{year}-{secrets.randbelow(90000) + 10000}"
     slug_base = (payload.project_name or payload.sub_category_label or payload.locality or "property").lower()
     slug_clean = _slug_re.sub(r"[^a-z0-9]+", "-", slug_base).strip("-") or "property"
-    slug = f"{slug_clean}-{prop_code.lower()}"
 
     desc_parts = [payload.description or ""]
     if payload.dimensions:
@@ -1963,6 +2034,10 @@ async def submit_public_property(
         prop.source_owner_mobile = mobile
         prop.source_owner_email = (payload.owner_email or "").strip() or None
     else:
+        from app.services.property_service import generate_property_id
+
+        prop_code = await generate_property_id(db)
+        slug = f"{slug_clean}-{prop_code.lower()}"
         prop = TblProperty(
             propertyid_no=prop_code,
             slug=slug,
@@ -3474,8 +3549,9 @@ async def save_user_property_draft(
 
     if prop is None:
         import re as _slug_re
-        year = datetime.now(timezone.utc).year
-        prop_code = f"OP-{year}-{secrets.randbelow(90000) + 10000}"
+        from app.services.property_service import generate_property_id
+
+        prop_code = await generate_property_id(db)
         slug_base = (proj_name or "draft").lower()
         slug_clean = _slug_re.sub(r"[^a-z0-9]+", "-", slug_base).strip("-") or "draft"
         prop = TblProperty(

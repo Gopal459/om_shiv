@@ -73,7 +73,7 @@ export default function ComparePropertiesPage() {
     {
       label: 'Purpose',
       render: (p) =>
-        p.property_type === 1 ? 'For Rent' : p.property_type === 3 ? 'PG / Co-Living' : 'For Sale',
+        p.property_type === 1 ? 'For Rent' : p.property_type === 3 ? 'PG' : 'For Sale',
     },
     {
       label: 'Category',

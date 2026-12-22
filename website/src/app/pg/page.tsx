@@ -3,9 +3,9 @@ import type { Metadata } from 'next';
 import { PropertiesListingView } from '@/components/PropertiesListingView';
 
 export const metadata: Metadata = {
-  title: 'PG & Co-Living in Alwar — Boys, Girls & Working Professionals',
+  title: 'PG in Alwar — Boys, Girls & Working Professionals',
   description:
-    'Browse verified PG accommodations and co-living spaces for boys, girls, students, and working professionals in Alwar.',
+    'Browse verified PG accommodations spaces for boys, girls, students, and working professionals in Alwar.',
   alternates: { canonical: '/pg' },
 };
 
@@ -36,10 +36,10 @@ export default async function PgPropertiesPage({
       pgRoomType={pgRoomType}
       pgFoodOption={pgFoodOption}
       activeType="pg"
-      badge="PG & Co-Living"
-      title="PG & Co-Living Spaces in"
+      badge="PG "
+      title="PG Spaces in"
       highlight="Alwar"
-      breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'PG / Co-Living' }]}
+      breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'PG' }]}
       basePath="/pg"
     />
   );

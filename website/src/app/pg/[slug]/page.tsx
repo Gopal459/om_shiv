@@ -11,7 +11,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const preset = PG_CATEGORY_PRESETS[slug];
-  if (!preset) return { title: 'PG & Co-Living in Alwar' };
+  if (!preset) return { title: 'PG in Alwar' };
   return {
     title: preset.metaTitle,
     description: preset.metaDescription,

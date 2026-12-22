@@ -46,7 +46,7 @@ const PAGE_SIZE = 12;
 const PROPERTY_TYPE_OPTIONS = [
   { id: 2, label: 'For Sale' },
   { id: 1, label: 'For Rent' },
-  { id: 3, label: 'PG / Co-Living' },
+  { id: 3, label: 'PG' },
 ];
 
 const LOOKING_TYPE_OPTIONS = [

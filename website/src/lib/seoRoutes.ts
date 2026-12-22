@@ -259,7 +259,7 @@ export const PG_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
     propertyType: 3,
     pgAudience: 'boys_girls',
     activeType: 'pg',
-    badge: 'PG & Co-Living',
+    badge: 'PG',
     title: 'Boys & Girls PG in',
     highlight: 'Alwar',
     metaTitle: 'Boys & Girls PG Accommodations in Alwar',
@@ -267,7 +267,7 @@ export const PG_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
       'Verified boys and girls PG accommodations with meals and Wi-Fi in Alwar.',
     breadcrumbs: [
       { label: 'Home', href: '/' },
-      { label: 'PG / Co-Living', href: '/pg' },
+      { label: 'PG', href: '/pg' },
       { label: 'Boys & Girls PG' },
     ],
     basePath: '/pg/boys-girls',
@@ -276,7 +276,7 @@ export const PG_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
     propertyType: 3,
     pgAudience: 'working_professionals',
     activeType: 'pg',
-    badge: 'PG & Co-Living',
+    badge: 'PG',
     title: 'Working Professionals PG in',
     highlight: 'Alwar',
     metaTitle: 'PG for Working Professionals in Alwar',
@@ -284,7 +284,7 @@ export const PG_CATEGORY_PRESETS: Record<string, SeoListingPreset> = {
       'Comfortable private and sharing PG rooms for working professionals in Alwar.',
     breadcrumbs: [
       { label: 'Home', href: '/' },
-      { label: 'PG / Co-Living', href: '/pg' },
+      { label: 'PG', href: '/pg' },
       { label: 'Working Professionals' },
     ],
     basePath: '/pg/working-professionals',
@@ -378,10 +378,10 @@ export const RENT_NAV_GROUPS: NavLinkGroup[] = [
     ],
   },
   {
-    group: 'PG / Co-Living',
+    group: 'PG',
     href: '/pg',
     items: [
-      { label: 'All PG / Co-Living', href: '/pg' },
+      { label: 'All PG ', href: '/pg' },
       { label: 'Boys & Girls PG', href: PG_CATEGORY_PRESETS['boys-girls'].basePath },
       { label: 'Working Professionals', href: PG_CATEGORY_PRESETS['working-professionals'].basePath },
     ],

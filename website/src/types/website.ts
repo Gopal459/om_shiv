@@ -1,4 +1,4 @@
-export type ListingBadge = 'For Sale' | 'For Rent' | 'PG / Co-Living' | 'Project';
+export type ListingBadge = 'For Sale' | 'For Rent' | 'PG' | 'Project';
 export type ProjectBadge = 'Featured' | 'New Launch' | 'Coming Soon' | 'Ready to Move';
 
 export interface PublicProperty {
@@ -27,6 +27,9 @@ export interface PublicProperty {
   possession_status: number;
   is_exclusive: number;
   hide_owner_phone?: boolean;
+  owner_phone?: string | null;
+  owner_phone_masked?: string | null;
+  owner_phone_visibility?: 'FREE' | 'PAID' | 'HIDDEN';
   hide_images?: boolean;
   is_associate_listing?: boolean;
   images: string | null;

@@ -32,7 +32,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
     (property.property_type === 1
       ? 'For Rent'
       : property.property_type === 3
-        ? 'PG / Co-Living'
+        ? 'PG'
         : 'For Sale');
 
   const badgeClass =

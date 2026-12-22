@@ -112,8 +112,19 @@ async def test_delete_public_account_soft_deletes_user_only(test_client, db_sess
 async def test_property_hide_owner_phone_and_associate_listing_tag(
     test_client, db_session: AsyncSession
 ):
+    from datetime import datetime, timezone
+    from app.api.v1.endpoints.public_website import _sign_website_token
+
+    tok = _sign_website_token(
+        {
+            "uid": "USR-PRIV01",
+            "mobile": "+919812345678",
+            "exp": int(datetime.now(timezone.utc).timestamp()) + 3600,
+        }
+    )
     resp = await test_client.post(
         "/v1/public/properties/submit",
+        headers={"Authorization": f"Bearer {tok}"},
         json={
             "property_type": 2,
             "looking_type": 1,
@@ -123,6 +134,8 @@ async def test_property_hide_owner_phone_and_associate_listing_tag(
             "owner_mobile": "9812345678",
             "locality": "Vaishali Nagar",
             "city": "Alwar",
+            "area": "1200",
+            "images": ["/uploads/sample.webp"],
             "expected_price": 4500000,
             "hide_owner_phone": True,
             "is_associate_listing": True,

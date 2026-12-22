@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     template: '%s | Propira.com',
   },
   description:
-    "Alwar's Trusted Property Platform. Explore verified flats, villas, residential plots, commercial shops, PG/co-living, and new projects in Alwar, Tapukara, RIICO, Neemrana & Bhiwadi.",
+    "Alwar's Trusted Property Platform. Explore verified flats, villas, residential plots, commercial shops, PG, and new projects in Alwar, Tapukara, RIICO, Neemrana & Bhiwadi.",
   keywords: [
     'Alwar real estate',
     'property in Alwar',

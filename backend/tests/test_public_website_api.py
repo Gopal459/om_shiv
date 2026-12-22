@@ -182,10 +182,67 @@ async def test_whatsapp_otp_send_and_verify_flow(test_client):
     assert vdata["user"]["whatsapp_verified"] is True
 
 
+def _make_website_auth_headers(mobile: str, uid: str = "USR-TEST01") -> dict:
+    from datetime import datetime, timezone
+    from app.api.v1.endpoints.public_website import _sign_website_token
+
+    tok = _sign_website_token(
+        {
+            "uid": uid,
+            "mobile": mobile if mobile.startswith("+91") else f"+91{mobile[-10:]}",
+            "exp": int(datetime.now(timezone.utc).timestamp()) + 3600,
+        }
+    )
+    return {"Authorization": f"Bearer {tok}"}
+
+
+@pytest.mark.asyncio
+async def test_public_property_submit_requires_otp_token_and_ignores_spoofed_mobile(test_client, db_session):
+    from sqlalchemy import select
+    from app.models.properties import TblProperty
+
+    # 1. No Authorization header -> 401 Unauthorized
+    unauth = await test_client.post(
+        "/v1/public/properties/submit",
+        json={
+            "property_type": 3,
+            "owner_name": "Unauth Attacker",
+            "owner_mobile": "9999900000",
+            "locality": "Alwar",
+            "expected_price": 6000,
+        },
+    )
+    assert unauth.status_code == 401
+
+    # 2. Valid token for 9829055566 with spoofed owner_mobile=9999900000 -> saves token mobile
+    headers = _make_website_auth_headers("9829055566", uid="USR-VERIFIED1")
+    ok = await test_client.post(
+        "/v1/public/properties/submit",
+        headers=headers,
+        json={
+            "property_type": 3,
+            "owner_name": "Verified Owner",
+            "owner_mobile": "9999900000",
+            "locality": "Scheme No. 2",
+            "pg_name": "Verified Token PG",
+            "expected_price": 7000,
+            "images": ["/uploads/pg.webp"],
+        },
+    )
+    assert ok.status_code == 201
+    prop_id = ok.json()["property_id"]
+    prop = (
+        await db_session.execute(select(TblProperty).where(TblProperty.property_id == prop_id))
+    ).scalar_one()
+    assert prop.source_owner_mobile.endswith("9829055566")
+    assert not prop.source_owner_mobile.endswith("9999900000")
+
+
 @pytest.mark.asyncio
 async def test_public_property_submit_sale_and_pg(test_client):
     sale_res = await test_client.post(
         "/v1/public/properties/submit",
+        headers=_make_website_auth_headers("9829011122", uid="USR-SALE01"),
         json={
             "property_type": 2,
             "looking_type": 1,
@@ -200,6 +257,7 @@ async def test_public_property_submit_sale_and_pg(test_client):
             "baathroom": 2,
             "area": "1450",
             "expected_price": 5500000,
+            "images": ["/uploads/sample.webp"],
         },
     )
     assert sale_res.status_code == 201
@@ -208,6 +266,7 @@ async def test_public_property_submit_sale_and_pg(test_client):
 
     pg_res = await test_client.post(
         "/v1/public/properties/submit",
+        headers=_make_website_auth_headers("9829033344", uid="USR-PG01"),
         json={
             "property_type": 3,
             "owner_name": "Suresh PG",
@@ -218,10 +277,95 @@ async def test_public_property_submit_sale_and_pg(test_client):
             "pg_room_type": 2,
             "pg_food_option": 1,
             "expected_price": 7500,
+            "images": ["/uploads/pg.webp"],
         },
     )
     assert pg_res.status_code == 201
     assert pg_res.json()["property_type"] == 3
+    # Verify sequential unique OP-YYYY-NNNNN codes (not random 5-digit)
+    sale_code = sale_res.json()["propertyid_no"]
+    pg_code = pg_res.json()["propertyid_no"]
+    assert sale_code != pg_code
+    assert int(pg_code.split("-")[-1]) == int(sale_code.split("-")[-1]) + 1
+
+
+@pytest.mark.asyncio
+async def test_public_property_number_visibility_free_paid_hidden(test_client, db_session):
+    from sqlalchemy import select
+    from app.models.properties import TblProperty
+    from app.models.settings import SystemSetting
+
+    # Submit a Rent property (type=1) and a Sale property (type=2), mark both live+verified
+    rent_res = await test_client.post(
+        "/v1/public/properties/submit",
+        headers=_make_website_auth_headers("9829088811", uid="USR-NUM1"),
+        json={
+            "property_type": 1,
+            "owner_name": "Rent Owner",
+            "locality": "Scheme No. 2",
+            "area": "900",
+            "expected_price": 12000,
+            "images": ["/uploads/rent.webp"],
+        },
+    )
+    sale_res = await test_client.post(
+        "/v1/public/properties/submit",
+        headers=_make_website_auth_headers("9829088822", uid="USR-NUM2"),
+        json={
+            "property_type": 2,
+            "owner_name": "Sale Owner",
+            "locality": "Tijara Road",
+            "area": "1500",
+            "expected_price": 5000000,
+            "images": ["/uploads/sale.webp"],
+        },
+    )
+    assert rent_res.status_code == 201 and sale_res.status_code == 201
+
+    rent_prop = (
+        await db_session.execute(select(TblProperty).where(TblProperty.property_id == rent_res.json()["property_id"]))
+    ).scalar_one()
+    sale_prop = (
+        await db_session.execute(select(TblProperty).where(TblProperty.property_id == sale_res.json()["property_id"]))
+    ).scalar_one()
+    rent_prop.verified_status = 1
+    rent_prop.is_active = 1
+    sale_prop.verified_status = 1
+    sale_prop.is_active = 1
+    await db_session.commit()
+
+    # Default policy: Rent/PG = FREE, Sale = HIDDEN
+    r_detail = (await test_client.get(f"/v1/public/properties/{rent_prop.slug}")).json()
+    s_detail = (await test_client.get(f"/v1/public/properties/{sale_prop.slug}")).json()
+    assert r_detail["owner_phone_visibility"] == "FREE"
+    assert r_detail["owner_phone"] == "+91 98290 88811"
+    assert s_detail["owner_phone_visibility"] == "HIDDEN"
+    assert s_detail["owner_phone"] is None
+
+    # Switch CRM setting: Rent/PG = PAID, Sale = FREE
+    setting = SystemSetting(
+        key="number_policy",
+        value={
+            "rent_pg_phone_visibility": "PAID",
+            "sale_phone_visibility": "FREE",
+            "facilities_phone_visibility": "HIDDEN",
+        },
+        data_type="JSON",
+        category="OWNER_POLICY",
+        description="test",
+    )
+    db_session.add(setting)
+    await db_session.commit()
+
+    r_paid = (await test_client.get(f"/v1/public/properties/{rent_prop.slug}")).json()
+    s_free = (await test_client.get(f"/v1/public/properties/{sale_prop.slug}")).json()
+    fac = (await test_client.get("/v1/public/facilities")).json()
+    assert r_paid["owner_phone_visibility"] == "PAID"
+    assert r_paid["owner_phone"] is None
+    assert r_paid["owner_phone_masked"] is not None
+    assert s_free["owner_phone_visibility"] == "FREE"
+    assert s_free["owner_phone"] == "+91 98290 88822"
+    assert fac["phone_visibility"] == "HIDDEN"
 
 
 @pytest.mark.asyncio
@@ -254,6 +398,7 @@ async def test_my_properties_returns_submitted_listings_across_sessions(test_cli
 
     await test_client.post(
         "/v1/public/properties/submit",
+        headers=_make_website_auth_headers("9829077788", uid="USR-SESS01"),
         json={
             "property_type": 3,
             "owner_name": "Session Test Owner",
@@ -261,6 +406,7 @@ async def test_my_properties_returns_submitted_listings_across_sessions(test_cli
             "locality": "RIICO, Alwar",
             "pg_name": "Session Persist PG",
             "expected_price": 8000,
+            "images": ["/uploads/pg.webp"],
         },
     )
     fetched = await test_client.get("/v1/public/my-properties?mobile=9829077788")

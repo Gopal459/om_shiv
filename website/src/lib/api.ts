@@ -104,7 +104,7 @@ function enrichProperty(item: PublicProperty, idx: number): PublicProperty {
     (item.property_type === 1
       ? 'For Rent'
       : item.property_type === 3
-        ? 'PG / Co-Living'
+        ? 'PG'
         : 'For Sale');
   const defaultImgs = [
     '/images/prop-villa-scheme3.svg',
