@@ -755,3 +755,618 @@ async def manual_opt_in(
         "channel": consent.channel,
         "is_opted_in": consent.is_opted_in,
     }
+
+
+# ---------------------------------------------------------------------------
+# Direct Meta WhatsApp Cloud API — Status, Test Dispatch & Message Logs
+# ---------------------------------------------------------------------------
+
+class WhatsAppTestSendRequest(BaseModel):
+    mobile: str = Field(..., min_length=10, max_length=20)
+    mode: str = Field(default="text", description="'text' or 'template'")
+    text: Optional[str] = Field(default=None, max_length=1000)
+    template_name: Optional[str] = Field(default=None, max_length=128)
+    language_code: str = Field(default="en", max_length=16)
+
+
+@router.get("/whatsapp/status", summary="Inspect Direct Meta WhatsApp Cloud API health and delivery metrics")
+async def get_whatsapp_cloud_status(
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Return Meta WhatsApp Cloud API configuration status and message delivery counts."""
+    import os
+    from app.core.config import settings
+    from app.models.whatsapp import WhatsAppMessage
+    from app.services.notifications.whatsapp_gateway import WhatsAppGateway
+
+    gw = WhatsAppGateway()
+    phone_id = gw.phone_number_id
+    masked_phone_id = (
+        f"{phone_id[:4]}****{phone_id[-4:]}" if len(phone_id) > 8 else ("configured" if phone_id else "")
+    )
+    app_secret_set = bool((os.environ.get("WHATSAPP_APP_SECRET") or settings.WHATSAPP_APP_SECRET or "").strip())
+    waba_set = bool((os.environ.get("WHATSAPP_WABA_ID") or settings.WHATSAPP_WABA_ID or "").strip())
+    guardrails = SafetyGuardrailsService(db)
+    test_numbers = sorted(await guardrails._get_whatsapp_live_test_numbers())
+
+    counts: Dict[str, int] = {
+        "total": 0,
+        "sent": 0,
+        "delivered": 0,
+        "read": 0,
+        "failed": 0,
+        "received": 0,
+        "shadow": 0,
+    }
+    try:
+        rows = (
+            await db.execute(
+                select(WhatsAppMessage.status, func.count(WhatsAppMessage.id))
+                .group_by(WhatsAppMessage.status)
+            )
+        ).all()
+        for st_name, cnt in rows:
+            key = str(st_name or "").lower()
+            counts["total"] += int(cnt)
+            if key in counts:
+                counts[key] = int(cnt)
+    except Exception:
+        pass
+
+    return {
+        "provider": "meta_whatsapp_cloud_api",
+        "configured": gw.is_configured,
+        "api_version": gw.api_version,
+        "token_configured": bool(gw.access_token),
+        "phone_number_id_configured": bool(phone_id),
+        "phone_number_id_masked": masked_phone_id,
+        "waba_id_configured": waba_set,
+        "webhook_signature_configured": app_secret_set,
+        "otp_template": gw.otp_template,
+        "webhook_endpoint": "/v1/ai/webhooks/whatsapp",
+        "live_test_numbers": test_numbers,
+        "message_counts": counts,
+    }
+
+
+@router.post("/whatsapp/test-send", summary="Send a test text or template message via Direct Meta WhatsApp Cloud API")
+async def send_whatsapp_test_message(
+    body: WhatsAppTestSendRequest,
+    actor: str = Depends(get_actor_from_token),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Dispatch a test WhatsApp message and log it to tbl_whatsapp_messages."""
+    from app.services.notifications.whatsapp_gateway import WhatsAppGateway
+    from app.services.notifications.whatsapp_message_store import record_whatsapp_message
+
+    gw = WhatsAppGateway()
+    send_mode = (body.mode or "text").strip().lower()
+
+    if send_mode == "template":
+        tpl = (body.template_name or "hello_world").strip()
+        result = await gw.send_template(
+            mobile=body.mobile,
+            template_name=tpl,
+            language_code=body.language_code or "en_US",
+        )
+        preview = f"[Template: {tpl}]"
+        msg_type = "template"
+        tpl_name = tpl
+    else:
+        txt = (body.text or "Namaste! This is a test message from Propira Direct WhatsApp Cloud API.").strip()
+        result = await gw.send_message_detailed(mobile=body.mobile, text=txt)
+        preview = txt
+        msg_type = "text"
+        tpl_name = None
+
+    await record_whatsapp_message(
+        db,
+        direction="OUTBOUND",
+        mobile=body.mobile,
+        message_type=msg_type,
+        template_name=tpl_name,
+        body_preview=preview,
+        wamid=result.get("wamid"),
+        status="sent" if result.get("ok") else "failed",
+        error_message=result.get("error"),
+        raw_metadata={"triggered_by": actor, "mock": bool(result.get("mock"))},
+    )
+
+    return {
+        "success": bool(result.get("ok")),
+        "mock": bool(result.get("mock")),
+        "wamid": result.get("wamid"),
+        "status_code": result.get("status_code"),
+        "error": result.get("error"),
+    }
+
+
+@router.get("/whatsapp/messages", summary="List recent WhatsApp Cloud API inbound and outbound messages")
+async def list_whatsapp_messages(
+    direction: Optional[str] = Query(None, description="INBOUND or OUTBOUND"),
+    msg_status: Optional[str] = Query(None, alias="status"),
+    limit: int = Query(50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Return recent persisted WhatsApp messages with delivery status."""
+    from app.models.whatsapp import WhatsAppMessage
+
+    stmt = select(WhatsAppMessage).order_by(WhatsAppMessage.created_at.desc()).limit(limit)
+    if direction:
+        stmt = stmt.where(WhatsAppMessage.direction == direction.upper())
+    if msg_status:
+        stmt = stmt.where(WhatsAppMessage.status == msg_status.lower())
+
+    try:
+        rows = (await db.execute(stmt)).scalars().all()
+    except Exception:
+        rows = []
+
+    guardrails = SafetyGuardrailsService(db)
+    return {
+        "total": len(rows),
+        "messages": [
+            {
+                "id": r.id,
+                "wamid": r.wamid,
+                "direction": r.direction,
+                "mobile": guardrails.mask_pii(r.mobile),
+                "lead_id": r.lead_id,
+                "message_type": r.message_type,
+                "template_name": r.template_name,
+                "body_preview": guardrails.mask_pii(r.body_preview or ""),
+                "status": r.status,
+                "error_code": r.error_code,
+                "error_message": r.error_message,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in rows
+        ],
+    }
+
+
+# ---------------------------------------------------------------------------
+# DoubleTick-Style WhatsApp Team Inbox & Direct Admin Messaging APIs
+# ---------------------------------------------------------------------------
+
+class WhatsAppAdminSendRequest(BaseModel):
+    mobile: str = Field(..., min_length=10, max_length=20)
+    mode: str = Field(default="text", description="'text', 'template', or 'media'")
+    text: Optional[str] = Field(default=None, max_length=4000)
+    template_name: Optional[str] = Field(default=None, max_length=128)
+    language_code: str = Field(default="en", max_length=16)
+    template_params: Optional[List[str]] = Field(default=None)
+    media_type: Optional[str] = Field(default="document", description="image | document | video")
+    media_url: Optional[str] = Field(default=None, max_length=1000)
+    caption: Optional[str] = Field(default=None, max_length=1000)
+    filename: Optional[str] = Field(default=None, max_length=255)
+    lead_id: Optional[str] = Field(default=None, max_length=32)
+
+
+@router.get("/whatsapp/conversations", summary="List all WhatsApp chat conversations with delivery & pending stats")
+async def list_whatsapp_conversations(
+    filter_by: str = Query("all", alias="filter", description="all | needs_reply | pending | failed | within_24h | opted_out"),
+    search: Optional[str] = Query(None, max_length=120),
+    limit: int = Query(100, ge=1, le=300),
+    actor: str = Depends(get_actor_from_token),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Return DoubleTick-style grouped WhatsApp conversations with lead enrichment and KPIs."""
+    from datetime import timedelta
+    from app.models.leads import Lead
+    from app.models.whatsapp import WhatsAppMessage
+    from app.services.notifications.whatsapp_gateway import normalize_whatsapp_phone
+
+    _ = actor  # Ensures authenticated Admin / Super Admin access
+
+    rows = (
+        await db.execute(
+            select(WhatsAppMessage)
+            .order_by(WhatsAppMessage.created_at.desc())
+            .limit(2000)
+        )
+    ).scalars().all()
+
+    now_utc = datetime.now(timezone.utc)
+    cutoff_24h = now_utc - timedelta(hours=24)
+
+    summary = {
+        "total_chats": 0,
+        "needs_reply_chats": 0,
+        "total_messages": len(rows),
+        "sent": 0,
+        "delivered": 0,
+        "read": 0,
+        "pending_queued": 0,
+        "failed": 0,
+        "received": 0,
+        "shadow": 0,
+    }
+
+    conv_map: Dict[str, Dict[str, Any]] = {}
+    for msg in rows:
+        st = (msg.status or "").lower()
+        if st in summary:
+            summary[st] += 1
+        if st == "queued":
+            summary["pending_queued"] += 1
+
+        norm = normalize_whatsapp_phone(msg.mobile) or msg.mobile
+        msg_ts = msg.created_at
+        if msg_ts and msg_ts.tzinfo is None:
+            msg_ts = msg_ts.replace(tzinfo=timezone.utc)
+
+        if norm not in conv_map:
+            conv_map[norm] = {
+                "mobile": norm,
+                "lead_id": msg.lead_id,
+                "contact_name": None,
+                "lead_stage": None,
+                "lead_city": None,
+                "last_message": msg.body_preview or (f"[Template: {msg.template_name}]" if msg.template_name else f"[{msg.message_type}]"),
+                "last_direction": msg.direction,
+                "last_status": st,
+                "last_message_type": msg.message_type,
+                "last_message_at": msg_ts.isoformat() if msg_ts else None,
+                "last_inbound_at": None,
+                "total_messages": 0,
+                "inbound_count": 0,
+                "outbound_count": 0,
+                "pending_count": 0,
+                "failed_count": 0,
+                "is_opted_in": True,
+            }
+
+        c = conv_map[norm]
+        c["total_messages"] += 1
+        if not c["lead_id"] and msg.lead_id:
+            c["lead_id"] = msg.lead_id
+        if msg.direction == "INBOUND":
+            c["inbound_count"] += 1
+            if c["last_inbound_at"] is None and msg_ts:
+                c["last_inbound_at"] = msg_ts
+        else:
+            c["outbound_count"] += 1
+        if st == "queued":
+            c["pending_count"] += 1
+        if st == "failed":
+            c["failed_count"] += 1
+
+    # Enrich with CRM Leads & CustomerConsent
+    all_variants: set[str] = set()
+    for norm in conv_map.keys():
+        all_variants.update(_get_phone_variants(norm))
+
+    if all_variants:
+        leads = (
+            await db.execute(select(Lead).where(Lead.mobile.in_(list(all_variants))))
+        ).scalars().all()
+        for ld in leads:
+            norm = normalize_whatsapp_phone(ld.mobile)
+            if norm in conv_map:
+                conv_map[norm]["contact_name"] = conv_map[norm]["contact_name"] or getattr(ld, "full_name", None)
+                conv_map[norm]["lead_id"] = conv_map[norm]["lead_id"] or ld.lead_id
+                conv_map[norm]["lead_stage"] = getattr(ld, "stage", None)
+                conv_map[norm]["lead_city"] = getattr(ld, "city", None)
+
+        consents = (
+            await db.execute(
+                select(CustomerConsent)
+                .where(
+                    CustomerConsent.mobile.in_(list(all_variants)),
+                    CustomerConsent.channel == "WHATSAPP",
+                )
+                .order_by(CustomerConsent.updated_at.desc(), CustomerConsent.id.desc())
+            )
+        ).scalars().all()
+        seen_consent: set[str] = set()
+        for cs in consents:
+            norm = normalize_whatsapp_phone(cs.mobile)
+            if norm in conv_map and norm not in seen_consent:
+                seen_consent.add(norm)
+                conv_map[norm]["is_opted_in"] = bool(cs.is_opted_in)
+
+    conversations: List[Dict[str, Any]] = []
+    q = (search or "").strip().lower()
+    flt = (filter_by or "all").strip().lower()
+
+    for c in conv_map.values():
+        last_in = c.pop("last_inbound_at")
+        within_24h = bool(last_in and last_in >= cutoff_24h)
+        needs_reply = c["last_direction"] == "INBOUND"
+        c["within_24h_window"] = within_24h
+        c["needs_reply"] = needs_reply
+        c["last_inbound_at"] = last_in.isoformat() if last_in else None
+
+        summary["total_chats"] += 1
+        if needs_reply:
+            summary["needs_reply_chats"] += 1
+
+        if flt == "needs_reply" and not needs_reply:
+            continue
+        if flt == "pending" and not (needs_reply or c["pending_count"] > 0 or c["failed_count"] > 0):
+            continue
+        if flt == "failed" and c["failed_count"] == 0:
+            continue
+        if flt == "within_24h" and not within_24h:
+            continue
+        if flt == "opted_out" and c["is_opted_in"]:
+            continue
+
+        if q:
+            haystack = " ".join(
+                str(x or "")
+                for x in [c["mobile"], c["contact_name"], c["lead_id"], c["last_message"]]
+            ).lower()
+            if q not in haystack:
+                continue
+
+        conversations.append(c)
+
+    return {
+        "summary": summary,
+        "total": len(conversations),
+        "conversations": conversations[:limit],
+    }
+
+
+@router.get("/whatsapp/conversations/{mobile}/messages", summary="Get full chronological WhatsApp chat history for a contact")
+async def get_whatsapp_conversation_thread(
+    mobile: str,
+    limit: int = Query(200, ge=1, le=500),
+    actor: str = Depends(get_actor_from_token),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Return full unmasked chat thread, lead details, consent status, and 24h window state."""
+    from datetime import timedelta
+    from app.models.leads import Lead
+    from app.models.whatsapp import WhatsAppMessage
+    from app.services.notifications.whatsapp_gateway import normalize_whatsapp_phone
+
+    _ = actor
+    norm = normalize_whatsapp_phone(mobile) or mobile
+    variants = _get_phone_variants(norm) or [norm]
+
+    rows = (
+        await db.execute(
+            select(WhatsAppMessage)
+            .where(WhatsAppMessage.mobile.in_(variants))
+            .order_by(WhatsAppMessage.created_at.asc())
+            .limit(limit)
+        )
+    ).scalars().all()
+
+    lead = (
+        await db.execute(select(Lead).where(Lead.mobile.in_(variants)).limit(1))
+    ).scalar_one_or_none()
+
+    consent = (
+        await db.execute(
+            select(CustomerConsent)
+            .where(
+                CustomerConsent.mobile.in_(variants),
+                CustomerConsent.channel == "WHATSAPP",
+            )
+            .order_by(CustomerConsent.updated_at.desc(), CustomerConsent.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    now_utc = datetime.now(timezone.utc)
+    cutoff_24h = now_utc - timedelta(hours=24)
+    last_in_ts = None
+    for r in reversed(rows):
+        if r.direction == "INBOUND" and r.created_at:
+            ts = r.created_at if r.created_at.tzinfo else r.created_at.replace(tzinfo=timezone.utc)
+            last_in_ts = ts
+            break
+
+    return {
+        "mobile": norm,
+        "contact_name": getattr(lead, "full_name", None) if lead else None,
+        "lead_id": lead.lead_id if lead else None,
+        "lead_stage": getattr(lead, "stage", None) if lead else None,
+        "lead_city": getattr(lead, "city", None) if lead else None,
+        "is_opted_in": bool(consent.is_opted_in) if consent else True,
+        "opt_out_reason": consent.opt_out_reason if consent else None,
+        "within_24h_window": bool(last_in_ts and last_in_ts >= cutoff_24h),
+        "last_inbound_at": last_in_ts.isoformat() if last_in_ts else None,
+        "total": len(rows),
+        "messages": [
+            {
+                "id": r.id,
+                "wamid": r.wamid,
+                "direction": r.direction,
+                "mobile": r.mobile,
+                "lead_id": r.lead_id,
+                "message_type": r.message_type,
+                "template_name": r.template_name,
+                "body_preview": r.body_preview or "",
+                "status": r.status,
+                "error_code": r.error_code,
+                "error_message": r.error_message,
+                "sent_by": (r.raw_metadata or {}).get("sent_by") or (r.raw_metadata or {}).get("triggered_by") or ("AI_AGENT" if r.direction == "OUTBOUND" else "CUSTOMER"),
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+                "updated_at": r.updated_at.isoformat() if r.updated_at else None,
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.post("/whatsapp/send", summary="Admin/Super Admin direct WhatsApp message dispatch (Text, Template, or Media)")
+async def admin_send_whatsapp_message(
+    body: WhatsAppAdminSendRequest,
+    actor: str = Depends(get_actor_from_token),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Send a WhatsApp message directly from the Admin / Super Admin Inbox."""
+    from app.models.leads import Lead, LeadActivity
+    from app.services.notifications.whatsapp_gateway import WhatsAppGateway, normalize_whatsapp_phone
+    from app.services.notifications.whatsapp_message_store import record_whatsapp_message
+
+    gw = WhatsAppGateway()
+    norm = normalize_whatsapp_phone(body.mobile) or body.mobile
+    send_mode = (body.mode or "text").strip().lower()
+
+    if send_mode == "template":
+        tpl = (body.template_name or "").strip()
+        if not tpl:
+            raise HTTPException(status_code=422, detail="template_name is required for template mode")
+        components = None
+        if body.template_params:
+            components = [
+                {
+                    "type": "body",
+                    "parameters": [{"type": "text", "text": str(p)} for p in body.template_params],
+                }
+            ]
+        result = await gw.send_template(
+            mobile=norm,
+            template_name=tpl,
+            language_code=body.language_code or "en",
+            components=components,
+        )
+        msg_type = "template"
+        tpl_name = tpl
+        preview = f"[Template: {tpl}]" + (f" ({', '.join(body.template_params)})" if body.template_params else "")
+    elif send_mode == "media":
+        if not (body.media_url or "").strip():
+            raise HTTPException(status_code=422, detail="media_url is required for media mode")
+        mtype = (body.media_type or "document").strip().lower()
+        result = await gw.send_media(
+            mobile=norm,
+            media_type=mtype,
+            media_url=body.media_url.strip(),
+            caption=body.caption,
+            filename=body.filename,
+        )
+        msg_type = mtype
+        tpl_name = None
+        preview = body.caption or body.filename or f"[{mtype}: {body.media_url.strip()}]"
+    else:
+        txt = (body.text or "").strip()
+        if not txt:
+            raise HTTPException(status_code=422, detail="text is required for text mode")
+        result = await gw.send_message_detailed(mobile=norm, text=txt)
+        msg_type = "text"
+        tpl_name = None
+        preview = txt
+
+    # Resolve linked CRM lead if not explicitly passed
+    lead_id = body.lead_id
+    if not lead_id:
+        variants = _get_phone_variants(norm)
+        if variants:
+            lead_row = (
+                await db.execute(select(Lead.lead_id).where(Lead.mobile.in_(variants)).limit(1))
+            ).scalar_one_or_none()
+            if lead_row:
+                lead_id = str(lead_row)
+
+    saved = await record_whatsapp_message(
+        db,
+        direction="OUTBOUND",
+        mobile=norm,
+        message_type=msg_type,
+        template_name=tpl_name,
+        body_preview=preview,
+        wamid=result.get("wamid"),
+        status="sent" if result.get("ok") else "failed",
+        lead_id=lead_id,
+        error_message=result.get("error"),
+        raw_metadata={
+            "sent_by": actor,
+            "source": "ADMIN_INBOX",
+            "mock": bool(result.get("mock")),
+            "media_url": body.media_url,
+            "template_params": body.template_params,
+            "language_code": body.language_code,
+        },
+    )
+
+    # Also log CRM LeadActivity when linked to a Lead
+    if lead_id and result.get("ok"):
+        try:
+            db.add(
+                LeadActivity(
+                    lead_id=lead_id,
+                    action_type="WHATSAPP_ADMIN_SENT",
+                    outcome="SENT",
+                    note=f"WhatsApp ({msg_type}) sent by {actor}: {preview[:200]}",
+                    performed_by=actor,
+                    created_at=datetime.now(timezone.utc),
+                )
+            )
+            await db.commit()
+        except Exception:
+            await db.rollback()
+
+    return {
+        "success": bool(result.get("ok")),
+        "mock": bool(result.get("mock")),
+        "id": saved.id if saved else None,
+        "wamid": result.get("wamid"),
+        "status": "sent" if result.get("ok") else "failed",
+        "error": result.get("error"),
+    }
+
+
+@router.post("/whatsapp/messages/{message_id}/retry", summary="Retry a failed or queued outbound WhatsApp message")
+async def retry_whatsapp_message(
+    message_id: str,
+    actor: str = Depends(get_actor_from_token),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    """Re-dispatch a failed/queued outbound WhatsApp message."""
+    from app.models.whatsapp import WhatsAppMessage
+    from app.services.notifications.whatsapp_gateway import WhatsAppGateway
+
+    msg = (
+        await db.execute(select(WhatsAppMessage).where(WhatsAppMessage.id == message_id))
+    ).scalar_one_or_none()
+    if not msg:
+        raise HTTPException(status_code=404, detail="WhatsApp message not found")
+    if msg.direction != "OUTBOUND":
+        raise HTTPException(status_code=400, detail="Only outbound messages can be retried")
+
+    gw = WhatsAppGateway()
+    meta = msg.raw_metadata or {}
+    if msg.message_type == "template" and msg.template_name:
+        params = meta.get("template_params")
+        components = (
+            [{"type": "body", "parameters": [{"type": "text", "text": str(p)} for p in params]}]
+            if params
+            else None
+        )
+        result = await gw.send_template(
+            mobile=msg.mobile,
+            template_name=msg.template_name,
+            language_code=meta.get("language_code") or "en",
+            components=components,
+        )
+    elif msg.message_type in {"image", "document", "video"} and meta.get("media_url"):
+        result = await gw.send_media(
+            mobile=msg.mobile,
+            media_type=msg.message_type,
+            media_url=meta["media_url"],
+            caption=msg.body_preview,
+        )
+    else:
+        result = await gw.send_message_detailed(mobile=msg.mobile, text=msg.body_preview or "")
+
+    msg.status = "sent" if result.get("ok") else "failed"
+    if result.get("wamid"):
+        msg.wamid = result["wamid"]
+    msg.error_message = result.get("error")
+    msg.raw_metadata = {**meta, "retried_by": actor, "retried_at": datetime.now(timezone.utc).isoformat()}
+    msg.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+
+    return {
+        "success": bool(result.get("ok")),
+        "id": msg.id,
+        "wamid": msg.wamid,
+        "status": msg.status,
+        "error": result.get("error"),
+    }

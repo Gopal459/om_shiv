@@ -1,4 +1,7 @@
 from __future__ import annotations
+import hashlib
+import hmac
+import json
 import os
 import logging
 from datetime import datetime, timezone
@@ -15,6 +18,12 @@ from app.services.ai.agents.meta_lead_agent import MetaLeadAgent
 from app.services.ai.agents.facebook_dm_agent import FacebookDMAgent
 from app.services.ai.agents.whatsapp_agent import WhatsAppAgent
 from app.services.ai.agents.voice_calling_agent import VoiceCallingAgent
+from app.services.notifications.whatsapp_gateway import whatsapp_gateway
+from app.services.notifications.whatsapp_message_store import (
+    has_processed_wamid,
+    record_whatsapp_message,
+    update_delivery_status,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +109,9 @@ async def post_meta_lead(
     return result
 
 
+_SEEN_FB_MIDS: list[str] = []
+
+
 async def _process_facebook_dm_event(
     entry: Dict[str, Any],
     msg_event: Dict[str, Any],
@@ -107,25 +119,44 @@ async def _process_facebook_dm_event(
     db: AsyncSession,
 ) -> Dict[str, Any]:
     """Routes a Facebook Page Messenger DM event to FacebookDMAgent."""
+    # 1. Ignore non-message webhook events (delivery receipts, read receipts, reactions, echoes)
+    if msg_event.get("delivery") or msg_event.get("read") or msg_event.get("reaction"):
+        return {"success": True, "status": "IGNORED_NON_MESSAGE_EVENT"}
+
     msg_obj = msg_event.get("message") if isinstance(msg_event.get("message"), dict) else {}
     if msg_obj.get("is_echo"):
         return {"success": True, "status": "IGNORED_ECHO"}
 
     sender_id = str((msg_event.get("sender") or {}).get("id") or raw_payload.get("sender_id") or "")
     page_id = str((msg_event.get("recipient") or {}).get("id") or entry.get("id") or "")
+    if sender_id and page_id and sender_id == page_id:
+        return {"success": True, "status": "IGNORED_PAGE_SELF_EVENT"}
+
     text = str(
         msg_obj.get("text")
         or (msg_event.get("postback") or {}).get("title")
         or raw_payload.get("text")
         or raw_payload.get("message")
         or ""
-    )
+    ).strip()
 
     if not sender_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Missing sender.id in Facebook Messenger webhook payload",
         )
+
+    if not text:
+        return {"success": True, "status": "IGNORED_EMPTY_TEXT"}
+
+    # 2. Deduplicate Meta webhook retries by message ID (mid)
+    mid = str(msg_obj.get("mid") or "").strip()
+    if mid:
+        if mid in _SEEN_FB_MIDS:
+            return {"success": True, "status": "IGNORED_DUPLICATE_MID"}
+        _SEEN_FB_MIDS.append(mid)
+        if len(_SEEN_FB_MIDS) > 500:
+            del _SEEN_FB_MIDS[:250]
 
     agent = FacebookDMAgent(db)
     return await agent.handle_incoming_dm(
@@ -225,47 +256,150 @@ async def verify_whatsapp_webhook(
     return _verify_meta_challenge(hub_mode, hub_verify_token, hub_challenge)
 
 
-@router.post("/whatsapp", summary="WhatsApp Inbound Message Webhook")
+def _verify_whatsapp_signature(raw_body: bytes, signature_header: Optional[str]) -> None:
+    """Verify Meta X-Hub-Signature-256 HMAC signature when WHATSAPP_APP_SECRET is configured."""
+    app_secret = (
+        os.environ.get("WHATSAPP_APP_SECRET")
+        or getattr(settings, "WHATSAPP_APP_SECRET", "")
+        or ""
+    ).strip()
+    if not app_secret:
+        return
+    if not signature_header or not signature_header.startswith("sha256="):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Missing or malformed X-Hub-Signature-256 header",
+        )
+    received_sig = signature_header.split("sha256=", 1)[1].strip()
+    expected_sig = hmac.new(
+        app_secret.encode("utf-8"),
+        raw_body,
+        hashlib.sha256,
+    ).hexdigest()
+    if not hmac.compare_digest(received_sig, expected_sig):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid X-Hub-Signature-256 signature",
+        )
+
+
+def _extract_meta_message_text(msg: Dict[str, Any]) -> tuple[str, str]:
+    """Extract readable text and message_type from a Meta Cloud API message object."""
+    msg_type = str(msg.get("type") or "text").lower()
+    if msg_type == "text":
+        text_obj = msg.get("text")
+        if isinstance(text_obj, dict):
+            return str(text_obj.get("body") or ""), "text"
+        return str(text_obj or ""), "text"
+    if msg_type == "interactive":
+        inter = msg.get("interactive") or {}
+        if isinstance(inter.get("button_reply"), dict):
+            return str(inter["button_reply"].get("title") or inter["button_reply"].get("id") or ""), "interactive"
+        if isinstance(inter.get("list_reply"), dict):
+            return str(inter["list_reply"].get("title") or inter["list_reply"].get("id") or ""), "interactive"
+    if msg_type == "button":
+        btn = msg.get("button") or {}
+        return str(btn.get("text") or btn.get("payload") or ""), "interactive"
+    if msg_type == "location":
+        loc = msg.get("location") or {}
+        parts = [loc.get("name"), loc.get("address")]
+        label = ", ".join(str(p) for p in parts if p)
+        if not label and loc.get("latitude") is not None:
+            label = f"Location ({loc.get('latitude')}, {loc.get('longitude')})"
+        return label or "Shared location", "location"
+    if msg_type in {"image", "document", "video", "audio"}:
+        media_obj = msg.get(msg_type) or {}
+        caption = media_obj.get("caption") or media_obj.get("filename") or f"[{msg_type} attachment]"
+        return str(caption), msg_type
+    return "", msg_type
+
+
+@router.post("/whatsapp", summary="WhatsApp Inbound Message & Status Webhook")
 async def post_whatsapp_message(
-    payload: Dict[str, Any],
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    """POST endpoint for incoming WhatsApp messages."""
-    mobile = None
-    text = None
+    """POST endpoint for Direct Meta WhatsApp Cloud API inbound messages and delivery receipts."""
+    raw_body = await request.body()
+    _verify_whatsapp_signature(raw_body, request.headers.get("X-Hub-Signature-256"))
+
+    try:
+        payload: Dict[str, Any] = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid JSON payload",
+        )
+
+    mobile: Optional[str] = None
+    text: Optional[str] = None
+    wamid: Optional[str] = payload.get("wamid")
+    message_type = "text"
     lead_id = payload.get("lead_id")
 
-    # Direct flat format: {"mobile": "...", "text": "..."}
-    if "mobile" in payload:
-        mobile = payload.get("mobile")
-    elif "from" in payload:
-        mobile = payload.get("from")
-    elif "phone" in payload:
-        mobile = payload.get("phone")
+    # 1. Handle Meta Cloud API nested structure: entry -> changes -> value -> statuses / messages
+    entries = payload.get("entry")
+    if isinstance(entries, list) and len(entries) > 0:
+        entry = entries[0]
+        changes = entry.get("changes", [])
+        if isinstance(changes, list) and len(changes) > 0:
+            val = changes[0].get("value", {}) or {}
 
-    if "text" in payload and isinstance(payload["text"], str):
-        text = payload.get("text")
-    elif "message" in payload and isinstance(payload["message"], str):
-        text = payload.get("message")
-    elif "body" in payload and isinstance(payload["body"], str):
-        text = payload.get("body")
+            # 1a. Delivery & Read status receipts (sent / delivered / read / failed)
+            statuses = val.get("statuses")
+            if isinstance(statuses, list) and len(statuses) > 0 and not val.get("messages"):
+                updated_count = 0
+                for st in statuses:
+                    st_id = st.get("id")
+                    st_val = st.get("status")
+                    err_code = None
+                    err_msg = None
+                    errors = st.get("errors")
+                    if isinstance(errors, list) and errors:
+                        err_code = errors[0].get("code")
+                        err_msg = errors[0].get("title") or errors[0].get("message")
+                    if st_id and st_val:
+                        updated = await update_delivery_status(
+                            db,
+                            wamid=str(st_id),
+                            new_status=str(st_val),
+                            error_code=str(err_code) if err_code is not None else None,
+                            error_message=str(err_msg) if err_msg else None,
+                        )
+                        if updated:
+                            updated_count += 1
+                return {
+                    "success": True,
+                    "status": "STATUS_UPDATED",
+                    "updated": updated_count,
+                }
 
-    # Meta Cloud API nested structure: entry -> changes -> value -> messages
-    if not mobile or not text:
-        if "entry" in payload and isinstance(payload["entry"], list) and len(payload["entry"]) > 0:
-            entry = payload["entry"][0]
-            changes = entry.get("changes", [])
-            if changes and isinstance(changes, list) and len(changes) > 0:
-                val = changes[0].get("value", {})
-                messages = val.get("messages", [])
-                if messages and isinstance(messages, list) and len(messages) > 0:
-                    msg = messages[0]
-                    mobile = mobile or msg.get("from")
-                    msg_text = msg.get("text", {})
-                    if isinstance(msg_text, dict):
-                        text = text or msg_text.get("body")
-                    elif isinstance(msg_text, str):
-                        text = text or msg_text
+            # 1b. Inbound customer messages
+            messages = val.get("messages", [])
+            if isinstance(messages, list) and len(messages) > 0:
+                msg = messages[0]
+                mobile = msg.get("from")
+                wamid = msg.get("id") or wamid
+                text, message_type = _extract_meta_message_text(msg)
+                if message_type == "image" and isinstance(msg.get("image"), dict):
+                    payload["_meta_media_id"] = msg["image"].get("id")
+
+    # 2. Direct flat format fallback: {"mobile": "...", "text": "..."}
+    if not mobile:
+        if "mobile" in payload:
+            mobile = payload.get("mobile")
+        elif "from" in payload:
+            mobile = payload.get("from")
+        elif "phone" in payload:
+            mobile = payload.get("phone")
+
+    if text is None:
+        if "text" in payload and isinstance(payload["text"], str):
+            text = payload.get("text")
+        elif "message" in payload and isinstance(payload["message"], str):
+            text = payload.get("message")
+        elif "body" in payload and isinstance(payload["body"], str):
+            text = payload.get("body")
 
     if not mobile:
         raise HTTPException(
@@ -273,12 +407,69 @@ async def post_whatsapp_message(
             detail="Missing mobile number or sender in webhook payload",
         )
 
+    # 3. Idempotency / Deduplication on Meta wamid
+    if wamid and await has_processed_wamid(db, str(wamid)):
+        return {
+            "success": True,
+            "status": "DUPLICATE_IGNORED",
+            "wamid": str(wamid),
+        }
+
+    # 4. Persist inbound message & send read receipt (blue ticks)
+    await record_whatsapp_message(
+        db,
+        direction="INBOUND",
+        mobile=str(mobile),
+        message_type=message_type,
+        body_preview=str(text or ""),
+        wamid=str(wamid) if wamid else None,
+        status="received",
+        lead_id=str(lead_id) if lead_id else None,
+    )
+    if wamid:
+        try:
+            await whatsapp_gateway.mark_as_read(str(wamid))
+        except Exception:
+            pass
+
+    # 4b. Download inbound WhatsApp image bytes if attached (for Seller Draft auto-fill)
+    media_bytes: Optional[bytes] = None
+    media_mime: Optional[str] = None
+    meta_media_id = payload.get("_meta_media_id")
+    if meta_media_id:
+        try:
+            downloaded = await whatsapp_gateway.download_media(str(meta_media_id))
+            if downloaded:
+                media_bytes, media_mime = downloaded
+        except Exception:
+            pass
+
     agent = WhatsAppAgent(db)
     result = await agent.handle_incoming_message(
         mobile=str(mobile),
         text=str(text or ""),
         lead_id=str(lead_id) if lead_id else None,
+        media_bytes=media_bytes,
+        media_mime=media_mime,
     )
+
+    # 5. Persist outbound AI reply when generated
+    reply_text = result.get("reply_text") or result.get("reply")
+    if reply_text:
+        is_live = bool(result.get("dispatched_live") or result.get("live_dispatched"))
+        out_wamid = getattr(agent.gateway, "last_wamid", None) if is_live else None
+        out_status = "sent" if is_live else "shadow"
+        await record_whatsapp_message(
+            db,
+            direction="OUTBOUND",
+            mobile=str(mobile),
+            message_type="text",
+            body_preview=str(reply_text),
+            wamid=out_wamid,
+            status=out_status,
+            lead_id=str(result.get("lead_id") or lead_id) if (result.get("lead_id") or lead_id) else None,
+        )
+
     return result
 
 

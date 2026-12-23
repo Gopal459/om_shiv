@@ -24,15 +24,18 @@ class Settings(BaseSettings):
     OTP_EXPIRE_SECONDS: int = 300  # 5 minutes
     OTP_MAX_ATTEMPTS: int = 3
 
-    # Notification Gateways
-    DOUBLETICK_API_KEY: str = os.environ.get("DOUBLETICK_API_KEY", "")
-    DOUBLETICK_API_URL: str = os.environ.get(
-        "DOUBLETICK_API_URL", "https://api.doubletick.io/v1"
-    )
+    # Notification Gateways (Direct Meta WhatsApp Cloud API)
+    WHATSAPP_CLOUD_API_VERSION: str = os.environ.get("WHATSAPP_CLOUD_API_VERSION", "v21.0")
     WHATSAPP_CLOUD_TOKEN: str = os.environ.get("WHATSAPP_CLOUD_TOKEN", "")
     WHATSAPP_PHONE_NUMBER_ID: str = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "")
+    WHATSAPP_WABA_ID: str = os.environ.get("WHATSAPP_WABA_ID", "")
+    WHATSAPP_APP_SECRET: str = os.environ.get("WHATSAPP_APP_SECRET", "")
     WHATSAPP_OTP_TEMPLATE: str = os.environ.get("WHATSAPP_OTP_TEMPLATE", "auth_otp")
+    WHATSAPP_API_TIMEOUT_SECONDS: float = float(os.environ.get("WHATSAPP_API_TIMEOUT_SECONDS", "10.0"))
     WHATSAPP_LIVE_TEST_NUMBERS: str = os.environ.get("WHATSAPP_LIVE_TEST_NUMBERS", "")
+    # Deprecated legacy fields kept empty for backward compatibility
+    DOUBLETICK_API_KEY: str = os.environ.get("DOUBLETICK_API_KEY", "")
+    DOUBLETICK_API_URL: str = os.environ.get("DOUBLETICK_API_URL", "")
     FAST2SMS_API_KEY: str = os.environ.get("FAST2SMS_API_KEY", "")
     MSG91_AUTH_KEY: str = os.environ.get("MSG91_AUTH_KEY", "")
     # Strictly demo-only fixed test OTP (NEVER enabled on live production domains)

@@ -1309,54 +1309,26 @@ async def send_whatsapp_otp(payload: WhatsAppOtpSendRequest) -> Dict[str, Any]:
             "message": f"Demo test OTP ready for +91 {mobile}.",
         }
 
+    # 1. Primary: Direct Meta WhatsApp Cloud API Gateway
     wa_token = (os.environ.get("WHATSAPP_CLOUD_TOKEN") or settings.WHATSAPP_CLOUD_TOKEN or "").strip()
     wa_phone_id = (os.environ.get("WHATSAPP_PHONE_NUMBER_ID") or settings.WHATSAPP_PHONE_NUMBER_ID or "").strip()
     wa_template = (os.environ.get("WHATSAPP_OTP_TEMPLATE") or settings.WHATSAPP_OTP_TEMPLATE or "auth_otp").strip()
     channel = "whatsapp_dev_preview"
 
-    # 1. Primary: Meta WhatsApp Cloud API
     if wa_token and wa_phone_id:
         try:
-            async with httpx.AsyncClient(timeout=8.0) as client:
-                wa_resp = await client.post(
-                    f"https://graph.facebook.com/v20.0/{wa_phone_id}/messages",
-                    json={
-                        "messaging_product": "whatsapp",
-                        "to": f"91{mobile}",
-                        "type": "template",
-                        "template": {
-                            "name": wa_template,
-                            "language": {"code": "en"},
-                            "components": [
-                                {"type": "body", "parameters": [{"type": "text", "text": otp_code}]}
-                            ],
-                        },
-                    },
-                    headers={
-                        "Authorization": f"Bearer {wa_token}",
-                        "Content-Type": "application/json",
-                    },
-                )
-                if wa_resp.status_code in (200, 201):
-                    channel = "whatsapp_cloud"
-                else:
-                    logger.warning("WhatsApp Cloud OTP failed for %s: HTTP %s - %s", mobile, wa_resp.status_code, wa_resp.text[:200])
+            from app.services.notifications.whatsapp_gateway import WhatsAppGateway
+            gw = WhatsAppGateway(
+                access_token=wa_token,
+                phone_number_id=wa_phone_id,
+                otp_template=wa_template,
+            )
+            if await gw.send_otp(mobile, otp_code):
+                channel = "whatsapp_cloud"
         except Exception as exc:
             logger.error("WhatsApp Cloud OTP delivery failed for %s: %s", mobile, exc)
 
-    # 2. Secondary: DoubleTick WhatsApp Gateway (when configured)
-    if channel == "whatsapp_dev_preview":
-        dt_key = (os.environ.get("DOUBLETICK_API_KEY") or settings.DOUBLETICK_API_KEY or "").strip()
-        if dt_key:
-            try:
-                from app.services.notifications.whatsapp_gateway import WhatsAppGateway
-                gw = WhatsAppGateway(api_key=dt_key)
-                if await gw.send_otp(mobile, otp_code):
-                    channel = "whatsapp_doubletick"
-            except Exception as exc:
-                logger.error("DoubleTick OTP delivery failed for %s: %s", mobile, exc)
-
-    # 3. Tertiary: SMS Fallback Gateway (Fast2SMS / MSG91 when configured)
+    # 2. Secondary: SMS Fallback Gateway (Fast2SMS / MSG91 when configured)
     if channel == "whatsapp_dev_preview":
         f2s_key = (os.environ.get("FAST2SMS_API_KEY") or settings.FAST2SMS_API_KEY or "").strip()
         msg91_key = (os.environ.get("MSG91_AUTH_KEY") or settings.MSG91_AUTH_KEY or "").strip()
@@ -1370,7 +1342,7 @@ async def send_whatsapp_otp(payload: WhatsAppOtpSendRequest) -> Dict[str, Any]:
                 logger.error("SMS fallback OTP delivery failed for %s: %s", mobile, exc)
 
     is_dev_env = (settings.ENVIRONMENT or "development").strip().lower() in ("development", "dev", "local", "test")
-    delivered_live = channel in ("whatsapp_cloud", "whatsapp_doubletick", "sms_fallback")
+    delivered_live = channel in ("whatsapp_cloud", "sms_fallback")
     if not delivered_live and not is_dev_env:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

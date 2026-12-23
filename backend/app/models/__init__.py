@@ -23,6 +23,7 @@ from app.models.ai_agents import (
     AIAgentExecutionLog,
     PropertyAlertHistory,
 )
+from app.models.whatsapp import WhatsAppMessage
 
 __all__ = [
     "Base",
@@ -51,4 +52,5 @@ __all__ = [
     "AIApprovalQueue",
     "AIAgentExecutionLog",
     "PropertyAlertHistory",
+    "WhatsAppMessage",
 ]
