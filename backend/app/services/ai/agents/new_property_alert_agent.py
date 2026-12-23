@@ -90,13 +90,47 @@ class NewPropertyAlertAgent:
                 "error": "new_property_alert_agent is DISABLED",
             }
 
-        # 2. Query Property Listing
+        # 2. Query Property Listing (supports both legacy Property and live TblProperty)
         prop_stmt = select(Property).where(
-            Property.property_id == property_id,
+            Property.property_id == str(property_id),
             Property.deleted_at.is_(None),
         )
         prop_res = await self.db.execute(prop_stmt)
         prop = prop_res.scalar_one_or_none()
+        if prop is None:
+            from app.models.properties import TblProperty
+
+            tbl_prop = (
+                await self.db.execute(
+                    select(TblProperty).where(
+                        TblProperty.propertyid_no == str(property_id),
+                        TblProperty.deleted_at.is_(None),
+                    )
+                )
+            ).scalar_one_or_none()
+            if tbl_prop is None and str(property_id).isdigit():
+                tbl_prop = (
+                    await self.db.execute(
+                        select(TblProperty).where(
+                            TblProperty.property_id == int(property_id),
+                            TblProperty.deleted_at.is_(None),
+                        )
+                    )
+                ).scalar_one_or_none()
+            if tbl_prop is not None:
+                class _TblPropAdapter:
+                    pass
+
+                adapted = _TblPropAdapter()
+                adapted.property_id = tbl_prop.propertyid_no or str(tbl_prop.property_id)
+                adapted.title = tbl_prop.project_name or tbl_prop.sublocality_address or "Verified Property"
+                adapted.city = tbl_prop.nearby_area or "Alwar"
+                adapted.locality = tbl_prop.sublocality_address or tbl_prop.location or "Alwar"
+                adapted.price_inr = float(tbl_prop.expected_price or 0)
+                adapted.expected_price = float(tbl_prop.expected_price or 0)
+                adapted.status = "LIVE" if int(tbl_prop.verified_status or 0) == 1 else "DRAFT"
+                adapted.verification_status = "APPROVED" if int(tbl_prop.verified_status or 0) == 1 else "PENDING"
+                prop = adapted
 
         if not prop:
             return {

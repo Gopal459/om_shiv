@@ -192,9 +192,25 @@ class SiteVisitAgent:
                 "error": f"Lead '{lead_id}' not found.",
             }
 
-        # 2. Validate property existence
-        prop_res = await self.db.execute(select(Property).where(Property.property_id == property_id))
+        # 2. Validate property existence (supports both legacy Property and live TblProperty)
+        prop_res = await self.db.execute(select(Property).where(Property.property_id == str(property_id)))
         prop = prop_res.scalar_one_or_none()
+        if not prop:
+            from app.models.properties import TblProperty
+
+            tbl_prop = (
+                await self.db.execute(
+                    select(TblProperty).where(TblProperty.propertyid_no == str(property_id))
+                )
+            ).scalar_one_or_none()
+            if not tbl_prop and str(property_id).isdigit():
+                tbl_prop = (
+                    await self.db.execute(
+                        select(TblProperty).where(TblProperty.property_id == int(property_id))
+                    )
+                ).scalar_one_or_none()
+            if tbl_prop:
+                prop = tbl_prop
         if not prop:
             return {
                 "success": False,
@@ -312,6 +328,28 @@ class SiteVisitAgent:
             stage_after="SITE_VISIT_SCHEDULED",
         )
         self.db.add(activity)
+
+        # Also persist in site_visits table so Admin Panel /site-visits shows the booking
+        from app.models.leads import SiteVisit
+
+        prop_title = (
+            getattr(prop, "title", None)
+            or getattr(prop, "project_name", None)
+            or getattr(prop, "sublocality_address", None)
+            or str(property_id)
+        )
+        self.db.add(
+            SiteVisit(
+                lead_id=lead.lead_id,
+                property_id=str(getattr(prop, "propertyid_no", None) or property_id),
+                property_title=str(prop_title)[:255],
+                scheduled_date=slot_date,
+                scheduled_time=slot_time,
+                status="SCHEDULED",
+                notes=note_content,
+                created_by="SITE_VISIT_AGENT",
+            )
+        )
 
         # Update lead stage if not already in terminal stage
         if not lead.stage or lead.stage.upper() not in TERMINAL_LEAD_STAGES:

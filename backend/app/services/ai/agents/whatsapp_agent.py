@@ -328,10 +328,10 @@ class WhatsAppAgent:
                     "error": "Rate limit exceeded for this mobile number.",
                 }
 
-        # 5. Property Search & Catalog Context
+        # 5. Property Search & Catalog Context (with multi-turn history awareness)
         is_property_query = bool(
             re.search(
-                r"\b(bhk|flat|apartment|villa|plot|house|budget|price|lakh|cr|crore|alwar|jaipur|neemrana|bhiwadi|buy|rent|sale|kothi|farmhouse|commercial|shop|office)\b",
+                r"\b(bhk|flat|apartment|villa|plot|house|budget|price|lakh|lac|cr|crore|alwar|jaipur|neemrana|bhiwadi|buy|rent|sale|pg|kothi|farmhouse|commercial|shop|office|visit|book|schedule)\b|\b\d+(?:\.\d+)?\s*l\b",
                 clean_text,
                 re.IGNORECASE,
             )
@@ -339,10 +339,42 @@ class WhatsAppAgent:
         recommended_properties: List[Dict[str, Any]] = []
         property_context = ""
 
+        # Load last 6 messages from tbl_whatsapp_messages for multi-turn memory
+        recent_history_lines: List[str] = []
+        try:
+            from app.models.whatsapp import WhatsAppMessage
+            from app.services.notifications.whatsapp_gateway import normalize_whatsapp_phone
+
+            norm_mob = normalize_whatsapp_phone(clean_mobile) or clean_mobile
+            hist_rows = (
+                await self.db.execute(
+                    select(WhatsAppMessage)
+                    .where(WhatsAppMessage.mobile == norm_mob)
+                    .order_by(WhatsAppMessage.created_at.desc())
+                    .limit(6)
+                )
+            ).scalars().all()
+            for hm in reversed(hist_rows):
+                role_lbl = "Customer" if hm.direction == "INBOUND" else "Propira AI"
+                if hm.body_preview:
+                    recent_history_lines.append(f"{role_lbl}: {hm.body_preview[:250]}")
+            # Deduplicate if the current inbound message was already persisted by the webhook
+            if recent_history_lines and recent_history_lines[-1] == f"Customer: {clean_text[:250]}":
+                recent_history_lines.pop()
+        except Exception:
+            pass
+
+        # Combine short follow-up replies (e.g. "45L", "2 bhk") with recent customer context for accurate property search
+        effective_search_query = clean_text
+        if is_property_query and len(clean_text.split()) <= 4 and recent_history_lines:
+            prev_cust = [ln.replace("Customer: ", "") for ln in recent_history_lines if ln.startswith("Customer: ")]
+            if prev_cust:
+                effective_search_query = f"{prev_cust[-1]} {clean_text}"
+
         if is_property_query and self.search_agent:
             try:
                 search_res = await self.search_agent.search_properties_conversational(
-                    query=clean_text,
+                    query=effective_search_query,
                     session_context={"lead_id": lead_id, "channel": "WHATSAPP"},
                 )
                 if search_res.get("success"):
@@ -352,7 +384,12 @@ class WhatsAppAgent:
                 logger.warning("PropertySearchAgent execution notice: %s", exc)
 
         # 6. LLM Conversational Reply Generation
-        user_prompt = f"Customer message from {clean_mobile}: '{clean_text}'"
+        history_block = (
+            "Recent conversation history:\n" + "\n".join(recent_history_lines[-6:]) + "\n\n"
+            if recent_history_lines
+            else ""
+        )
+        user_prompt = f"{history_block}Customer message from {clean_mobile}: '{clean_text}'"
         if property_context:
             user_prompt += f"\n\nProperty Catalog Results:\n{property_context}"
 
@@ -999,8 +1036,11 @@ class WhatsAppAgent:
                 query_parts.append(str(lead.lead_type))
             search_query = " ".join(query_parts).strip() or "verified properties in Alwar"
             try:
-                search_res = await self.search_agent.search_properties(query=search_query, limit=3)
-                matches = search_res.get("results") or search_res.get("properties") or []
+                search_res = await self.search_agent.search_properties_conversational(
+                    query=search_query,
+                    session_context={"lead_id": resolved_lead_id, "channel": "WHATSAPP"},
+                )
+                matches = search_res.get("properties") or search_res.get("results") or []
             except Exception:
                 matches = []
 

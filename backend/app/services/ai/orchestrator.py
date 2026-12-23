@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy import and_, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.leads import LeadActivity
 from app.models.messenger_session import TblMessengerSession
@@ -188,16 +189,73 @@ ORCHESTRATOR_TOOLS: List[Dict[str, Any]] = [
 def _parse_indian_price(text: str) -> Optional[float]:
     if not text:
         return None
-    cr_matches = re.findall(r"(\d+(?:\.\d+)?)\s*(?:cr|crore)\b", text, re.IGNORECASE)
+    cr_matches = re.findall(r"(\d+(?:\.\d+)?)\s*(?:cr|crore|crores)\b", text, re.IGNORECASE)
     if cr_matches:
         return float(cr_matches[-1]) * 10_000_000.0
-    lakh_matches = re.findall(r"(\d+(?:\.\d+)?)\s*(?:lakh|lac|lacs|lakhs)\b", text, re.IGNORECASE)
+    lakh_matches = re.findall(r"(\d+(?:\.\d+)?)\s*(?:lakh|lac|lacs|lakhs|l)\b", text, re.IGNORECASE)
     if lakh_matches:
         return float(lakh_matches[-1]) * 100_000.0
     k_matches = re.findall(r"(\d+(?:\.\d+)?)\s*(?:k|thousand)\b", text, re.IGNORECASE)
     if k_matches:
         return float(k_matches[-1]) * 1_000.0
     return None
+
+
+def _resolve_visit_date_and_time(preferred_date: Optional[str], preferred_time: Optional[str]) -> tuple[str, str]:
+    """Resolve natural-language dates ('Sunday', 'tomorrow', '2026-12-27') and times ('4 pm', '16:00') to YYYY-MM-DD & HH:MM."""
+    now_ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+    raw_date = (preferred_date or "").strip()
+    raw_time = (preferred_time or "").strip()
+
+    # 1. Resolve date
+    resolved_date: Optional[str] = None
+    iso_m = re.search(r"(\d{4}-\d{2}-\d{2})", raw_date)
+    if iso_m:
+        resolved_date = iso_m.group(1)
+    else:
+        low_d = raw_date.lower()
+        if "today" in low_d or "aaj" in low_d:
+            resolved_date = now_ist.strftime("%Y-%m-%d")
+        elif "tomorrow" in low_d or "kal" in low_d:
+            resolved_date = (now_ist + timedelta(days=1)).strftime("%Y-%m-%d")
+        else:
+            weekdays = {
+                "monday": 0, "mon": 0,
+                "tuesday": 1, "tue": 1,
+                "wednesday": 2, "wed": 2,
+                "thursday": 3, "thu": 3,
+                "friday": 4, "fri": 4,
+                "saturday": 5, "sat": 5,
+                "sunday": 6, "sun": 6,
+            }
+            for day_name, target_wd in weekdays.items():
+                if day_name in low_d:
+                    delta = (target_wd - now_ist.weekday()) % 7
+                    if delta == 0:
+                        delta = 7
+                    resolved_date = (now_ist + timedelta(days=delta)).strftime("%Y-%m-%d")
+                    break
+    if not resolved_date:
+        resolved_date = (now_ist + timedelta(days=1)).strftime("%Y-%m-%d")
+
+    # 2. Resolve time
+    resolved_time = "11:00"
+    if raw_time:
+        t_24 = re.search(r"\b(\d{1,2}):(\d{2})\b", raw_time)
+        t_ampm = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b", raw_time, re.IGNORECASE)
+        if t_ampm:
+            hr = int(t_ampm.group(1))
+            mn = int(t_ampm.group(2) or 0)
+            ap = t_ampm.group(3).lower()
+            if ap == "pm" and hr < 12:
+                hr += 12
+            elif ap == "am" and hr == 12:
+                hr = 0
+            resolved_time = f"{hr:02d}:{mn:02d}"
+        elif t_24:
+            resolved_time = f"{int(t_24.group(1)):02d}:{int(t_24.group(2)):02d}"
+
+    return resolved_date, resolved_time
 
 
 def _classify_and_extract(text: str, current_intent: str, current_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -374,44 +432,58 @@ class AIOrchestrator:
         max_budget_inr: Optional[float] = None,
         intent: str = "BUY",
     ) -> List[Dict[str, Any]]:
-        conditions = [
-            TblProperty.verified_status == 1,
-            TblProperty.recyclebin_status == 0,
-            TblProperty.sold_status == 0,
-        ]
-        if intent == "RENT":
-            conditions.append(TblProperty.property_type == 1)
-        elif intent == "BUY":
-            conditions.append(TblProperty.property_type == 2)
+        def _build_stmt(use_bhk: bool, use_budget: bool, use_location: bool):
+            conditions = [
+                TblProperty.verified_status == 1,
+                TblProperty.recyclebin_status == 0,
+                TblProperty.sold_status == 0,
+                TblProperty.deleted_at.is_(None),
+            ]
+            if intent == "RENT":
+                conditions.append(TblProperty.property_type == 1)
+            elif intent == "BUY":
+                conditions.append(TblProperty.property_type == 2)
 
-        if bhk and int(bhk) > 0:
-            conditions.append(TblProperty.noof_bhk == int(bhk))
-        if max_budget_inr and float(max_budget_inr) > 0:
-            conditions.append(TblProperty.expected_price <= float(max_budget_inr) * 1.15)
-        if location:
-            loc_clean = f"%{location.strip()}%"
-            conditions.append(
-                (TblProperty.location.ilike(loc_clean)) | (TblProperty.sublocality_address.ilike(loc_clean))
+            if use_bhk and bhk and int(bhk) > 0:
+                conditions.append(TblProperty.noof_bhk == int(bhk))
+            if use_budget and max_budget_inr and float(max_budget_inr) > 0:
+                conditions.append(TblProperty.expected_price <= float(max_budget_inr) * 1.15)
+            if use_location and location:
+                loc_clean = f"%{location.strip()}%"
+                conditions.append(
+                    (TblProperty.location.ilike(loc_clean))
+                    | (TblProperty.sublocality_address.ilike(loc_clean))
+                    | (TblProperty.nearby_area.ilike(loc_clean))
+                    | (TblProperty.project_name.ilike(loc_clean))
+                )
+            return (
+                select(TblProperty)
+                .where(and_(*conditions))
+                .order_by(desc(TblProperty.property_id))
+                .limit(5)
             )
 
-        stmt = (
-            select(TblProperty)
-            .where(and_(*conditions))
-            .order_by(desc(TblProperty.property_id))
-            .limit(3)
-        )
-        rows = list((await self.db.execute(stmt)).scalars().all())
+        # 1. Try exact match first
+        rows = list((await self.db.execute(_build_stmt(True, True, True))).scalars().all())
+        # 2. If zero results (e.g. stale BHK or slightly tight budget), relax BHK first
+        if not rows and bhk:
+            rows = list((await self.db.execute(_build_stmt(False, True, True))).scalars().all())
+        # 3. Still zero? Relax budget to show closest verified options in that location
+        if not rows and max_budget_inr:
+            rows = list((await self.db.execute(_build_stmt(False, False, True))).scalars().all())
+
         return [
             {
                 "property_id": p.property_id,
                 "code": p.propertyid_no,
-                "location": p.location or p.sublocality_address or "Alwar",
+                "title": p.project_name or p.sublocality_address or "Verified Property",
+                "location": p.location or p.sublocality_address or p.nearby_area or "Alwar",
                 "bhk": p.noof_bhk,
-                "area": p.area,
+                "area": f"{p.area} {p.area_unit or 'Sq.Ft'}" if p.area else None,
                 "expected_price": float(p.expected_price or 0),
                 "slug": p.slug,
             }
-            for p in rows
+            for p in rows[:3]
         ]
 
     async def _save_crm_lead(
@@ -680,14 +752,17 @@ class AIOrchestrator:
             if not session_obj.sales_notified:
                 await self._notify_sales_team(session_obj, channel, summary, priority="HIGH")
 
+        now_ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+        today_label = now_ist.strftime("%Y-%m-%d (%A)")
         system_msg = {
             "role": "system",
             "content": (
-                "You are Propira's Central AI Real Estate Assistant (Alwar & Jaipur, Rajasthan). "
+                f"You are Propira's Central AI Real Estate Assistant (Alwar & Jaipur, Rajasthan). Today's date (IST): {today_label}. "
                 "IMPORTANT CONVERSATION RULE: Match the user's vibe! "
                 "1) If the user is doing casual chat/greeting ('hi', 'kaise ho', 'thanks'), reply warmly and naturally WITHOUT asking for budget, location, or phone number. "
                 "2) If the user asks a general/RERA/policy/company/office question, call `answer_support_or_policy` and answer helpfully WITHOUT pushing a lead form. "
                 "3) Only when the user expresses BUY, RENT, or SELL intent, gently ask 1-2 missing questions at a time, search matching verified properties, save CRM lead on phone capture, or create an UNVERIFIED seller draft. "
+                "4) When booking a site visit, call `book_site_visit` with exact YYYY-MM-DD date and HH:MM (24h) time. If the tool returns `needs_phone: true`, politely ask for their 10-digit mobile number to confirm the booking. "
                 f"Current session intent: {session_obj.intent}. Collected fields: {data}. Matching properties: {matched_props}."
             ),
         }
@@ -707,7 +782,8 @@ class AIOrchestrator:
                 for k, v in args.items():
                     if k != "intent" and v is not None:
                         data[k] = v
-                session_obj.collected_data = data
+                session_obj.collected_data = dict(data)
+                flag_modified(session_obj, "collected_data")
                 return {"ok": True, "collected_data": data}
             if fn_name == "search_matching_properties":
                 matched_props = await self._search_matching_properties(
@@ -737,14 +813,96 @@ class AIOrchestrator:
                 draft_info = await self._create_seller_draft(session_obj, data)
                 return draft_info
             if fn_name == "book_site_visit":
-                sv_agent = SiteVisitAgent(self.db)
-                visit_date = args.get("preferred_date") or (datetime.now(timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%d")
-                return await sv_agent.book_site_visit(
-                    lead_id=session_obj.lead_id or sender_id,
-                    property_id=int(args.get("property_id") or (matched_props[0]["property_id"] if matched_props else 1)),
-                    visit_date=visit_date,
-                    slot_time=args.get("preferred_time") or "11:00",
+                from app.models.leads import SiteVisit
+
+                visit_date, slot_time = _resolve_visit_date_and_time(
+                    args.get("preferred_date"),
+                    args.get("preferred_time"),
                 )
+                # Ensure we have a real CRM Lead before creating SiteVisit (FK on leads.lead_id)
+                if not session_obj.lead_id:
+                    if data.get("phone"):
+                        await self._save_crm_lead(
+                            session_obj,
+                            channel,
+                            sender_id,
+                            str(data["phone"]),
+                            data.get("name"),
+                            "BUYER",
+                            f"Site visit requested for {visit_date} at {slot_time}",
+                        )
+                    else:
+                        return {
+                            "success": False,
+                            "needs_phone": True,
+                            "scheduled_date": visit_date,
+                            "scheduled_time": slot_time,
+                            "message": "Please share your 10-digit mobile number so I can confirm and save your site visit booking.",
+                        }
+
+                # Resolve target TblProperty cleanly
+                prop_obj = None
+                req_pid = args.get("property_id")
+                if req_pid:
+                    try:
+                        prop_obj = (
+                            await self.db.execute(
+                                select(TblProperty).where(TblProperty.property_id == int(req_pid))
+                            )
+                        ).scalar_one_or_none()
+                    except (TypeError, ValueError):
+                        prop_obj = (
+                            await self.db.execute(
+                                select(TblProperty).where(TblProperty.propertyid_no == str(req_pid))
+                            )
+                        ).scalar_one_or_none()
+                if prop_obj is None and matched_props:
+                    prop_obj = (
+                        await self.db.execute(
+                            select(TblProperty).where(TblProperty.property_id == int(matched_props[0]["property_id"]))
+                        )
+                    ).scalar_one_or_none()
+
+                prop_code = prop_obj.propertyid_no if prop_obj else (str(req_pid) if req_pid else None)
+                prop_title = (
+                    (prop_obj.project_name or prop_obj.sublocality_address or prop_obj.location)
+                    if prop_obj
+                    else "Propira Verified Property"
+                )
+
+                sv = SiteVisit(
+                    lead_id=session_obj.lead_id,
+                    property_id=prop_code,
+                    property_title=prop_title,
+                    scheduled_date=visit_date,
+                    scheduled_time=slot_time,
+                    status="SCHEDULED",
+                    notes=f"Booked via {channel} AI Assistant ({visit_date} {slot_time})",
+                    created_by="AI_ORCHESTRATOR",
+                )
+                self.db.add(sv)
+                self.db.add(
+                    LeadActivity(
+                        lead_id=session_obj.lead_id,
+                        action_type="SITE_VISIT",
+                        outcome="SCHEDULED",
+                        note=f"Site visit booked via {channel} for {prop_title} ({prop_code or 'N/A'}) on {visit_date} at {slot_time}",
+                        performed_by="AI_ORCHESTRATOR",
+                        created_at=datetime.now(timezone.utc),
+                    )
+                )
+                await self.db.flush()
+                return {
+                    "success": True,
+                    "visit_id": sv.id,
+                    "lead_id": session_obj.lead_id,
+                    "property_code": prop_code,
+                    "property_title": prop_title,
+                    "scheduled_date": visit_date,
+                    "scheduled_time": slot_time,
+                    "status": "SCHEDULED",
+                    "message": f"Site visit confirmed for {prop_title} on {visit_date} at {slot_time}!",
+                }
             if fn_name == "notify_sales_team":
                 return await self._notify_sales_team(session_obj, channel, args.get("summary", ""), args.get("priority", "HIGH"))
             return {"error": "Unknown tool"}
@@ -760,7 +918,10 @@ class AIOrchestrator:
         )
 
         history.append({"role": "assistant", "content": reply_text})
-        session_obj.messages = history[-14:]
+        session_obj.collected_data = dict(data)
+        session_obj.messages = list(history[-14:])
+        flag_modified(session_obj, "collected_data")
+        flag_modified(session_obj, "messages")
         await self.db.commit()
 
         return {
