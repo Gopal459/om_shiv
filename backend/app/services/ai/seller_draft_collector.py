@@ -35,10 +35,10 @@ FACING_MAP = {
     "south-west": 8,
     "southwest": 8,
     "south west": 8,
-    "north": 1,
-    "south": 2,
-    "east": 3,
-    "west": 4,
+    "east": 1,
+    "west": 2,
+    "north": 3,
+    "south": 4,
 }
 
 MIME_EXT_MAP = {
@@ -248,15 +248,30 @@ class SellerDraftCollector:
         return prop
 
     @staticmethod
-    def save_whatsapp_photo(property_code: str, media_bytes: bytes, mime_type: str = "image/jpeg") -> str:
-        """Persist inbound WhatsApp image bytes to uploads/whatsapp-listings and return URL path."""
-        UPLOADS_ROOT.mkdir(parents=True, exist_ok=True)
+    async def save_whatsapp_photo(property_code: str, media_bytes: bytes, mime_type: str = "image/jpeg") -> str:
+        """Optimize inbound WhatsApp image to WebP and store in Cloudflare R2 (with local /uploads/properties fallback)."""
+        import asyncio
+        from app.services.media_service import _optimize_to_webp, _upload_to_r2
+
         ext = MIME_EXT_MAP.get((mime_type or "").lower().split(";")[0].strip(), "jpg")
         safe_code = re.sub(r"[^a-zA-Z0-9_-]", "", property_code or "draft")
-        filename = f"{safe_code}_{uuid.uuid4().hex[:10]}.{ext}"
-        dest = UPLOADS_ROOT / filename
-        dest.write_bytes(media_bytes)
-        return f"/uploads/whatsapp-listings/{filename}"
+        optimized_bytes, out_ext = await asyncio.to_thread(_optimize_to_webp, media_bytes, f".{ext}")
+        filename = f"wa_{safe_code}_{uuid.uuid4().hex[:10]}{out_ext}"
+        content_type = "image/webp" if out_ext == ".webp" else f"image/{out_ext.lstrip('.')}"
+        object_key = f"properties/{filename}"
+
+        # Prefer Cloudflare R2 so Admin Panel & Website render real images everywhere
+        if not os.environ.get("PYTEST_CURRENT_TEST"):
+            r2_url = await asyncio.to_thread(_upload_to_r2, object_key, optimized_bytes, content_type)
+            if r2_url:
+                return r2_url
+
+        # Local fallback (used in tests or when R2 keys are not set)
+        local_dir = Path(__file__).resolve().parents[3] / "uploads" / "properties"
+        local_dir.mkdir(parents=True, exist_ok=True)
+        dest = local_dir / filename
+        dest.write_bytes(optimized_bytes)
+        return f"/uploads/properties/{filename}"
 
     async def build_guided_prompt(self, mobile: str) -> Optional[Dict[str, Any]]:
         """Build a step-by-step WhatsApp prompt telling the seller exactly what to send next."""
@@ -347,7 +362,7 @@ class SellerDraftCollector:
         # Save inbound photo if provided
         saved_photo_url: Optional[str] = None
         if media_bytes:
-            saved_photo_url = self.save_whatsapp_photo(
+            saved_photo_url = await self.save_whatsapp_photo(
                 prop.propertyid_no or f"prop-{prop.property_id}",
                 media_bytes,
                 media_mime or "image/jpeg",
