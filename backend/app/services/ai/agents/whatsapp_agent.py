@@ -253,10 +253,9 @@ class WhatsAppAgent:
                     dispatched_live = False
                     if mode == "LIVE":
                         within_limit = await self.guardrails.check_rate_limit(
-                            agent_name=self.agent_name,
-                            identifier=clean_mobile,
-                            max_requests=10,
-                            window_minutes=60,
+                            mobile=clean_mobile,
+                            channel="WHATSAPP",
+                            max_per_hour=10,
                         )
                         if within_limit:
                             dispatched_live = await self.gateway.send_message(clean_mobile, reply_text)
@@ -1037,10 +1036,9 @@ class WhatsAppAgent:
         dispatched_live = False
         if mode == "LIVE":
             within_limit = await self.guardrails.check_rate_limit(
-                agent_name=self.agent_name,
-                identifier=mobile,
-                max_requests=10,
-                window_minutes=60,
+                mobile=mobile,
+                channel="WHATSAPP",
+                max_per_hour=10,
             )
             if within_limit:
                 dispatched_live = await self.gateway.send_message(mobile, reply_text)
