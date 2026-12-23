@@ -24,7 +24,7 @@ import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { InquiryForm } from '@/components/InquiryForm';
 import { EnquiryFormModal } from '@/components/EnquiryFormModal';
-import { buildWhatsAppUrl } from '@/lib/contactConfig';
+import { OwnerContactCard } from '@/components/OwnerContactCard';
 import { PropertyCard } from '@/components/PropertyCard';
 import { PropertyImageSlider } from '@/components/PropertyImageSlider';
 import { PropertyPhotoActions } from '@/components/PropertyPhotoActions';
@@ -295,7 +295,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
     {
       label: 'Property Category',
       value: isPG
-        ? 'PG / Co-Living'
+        ? 'PG'
         : [
             prop.looking_type_label || LOOKING_TYPE_LABELS[prop.looking_type] || '',
             prop.subcat_label || '',
@@ -305,7 +305,7 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
     },
     {
       label: 'Listing Type',
-      value: prop.property_type === 1 ? 'For Rent' : prop.property_type === 3 ? 'PG / Co-Living' : 'For Sale',
+      value: prop.property_type === 1 ? 'For Rent' : prop.property_type === 3 ? 'PG' : 'For Sale',
     },
     ...(prop.property_type === 2 && !isPlotOrLand && prop.transaction_type && TRANSACTION_LABELS[prop.transaction_type]
       ? [{ label: 'Transaction Type', value: TRANSACTION_LABELS[prop.transaction_type] }]
@@ -618,60 +618,22 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
                     </div>
                   </div>
 
-                  {/* 3. Owner Card with Contact */}
-                  <div className="mt-5 p-4 rounded-2xl border border-slate-200 bg-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-full bg-[#D7191F]/10 text-[#D7191F] flex items-center justify-center shrink-0">
-                        <UserRound className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-extrabold text-slate-900">
-                            {isPlotOrLand && prop.source_type === 1 ? 'Propira Property Advisor' : ownerRoleLabel}
-                          </span>
-                          {prop.verified_status === 1 && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200">
-                              <ShieldCheck className="w-3 h-3" />
-                              Verified
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-slate-500 mt-0.5 truncate">
-                          {prop.hide_owner_phone
-                            ? 'Phone number protected — connect directly via Propira'
-                            : 'Available for site visit & direct price discussion'}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center flex-wrap gap-2 shrink-0">
-                      <a
-                        href="#inquiry-form?request=contact"
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold shadow-sm transition-colors"
-                      >
-                        <Phone className="w-3.5 h-3.5" />
-                        Contact {isPlotOrLand && prop.source_type === 1 ? 'Advisor' : ownerRoleLabel.split(' ')[0]}
-                      </a>
-                      {!isPlotOrLand && prop.property_type !== 1 && prop.property_type !== 3 && (
-                        <a
-                          href="#inquiry-form?request=brochure"
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-xs transition-colors"
-                        >
-                          Request Floor Plan / Brochure
-                        </a>
-                      )}
-                      <a
-                        href={buildWhatsAppUrl(
-                          `Hi, I am interested in ${prop.project_name || prop.title} (${prop.propertyid_no}) on Propira.`
-                        )}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#128C4A] hover:bg-[#0E703B] text-white text-xs font-extrabold shadow-sm transition-colors"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        WhatsApp
-                      </a>
-                    </div>
-                  </div>
+                  {/* 3. Owner Card with Contact (CRM Free / Paid / Hidden switch) */}
+                  <OwnerContactCard
+                    ownerDisplayTitle={
+                      isPlotOrLand && prop.source_type === 1 ? 'Propira Property Advisor' : ownerRoleLabel
+                    }
+                    contactButtonLabel={`Contact ${
+                      isPlotOrLand && prop.source_type === 1 ? 'Advisor' : ownerRoleLabel.split(' ')[0]
+                    }`}
+                    verified={prop.verified_status === 1}
+                    hideOwnerPhone={prop.hide_owner_phone}
+                    ownerPhone={prop.owner_phone}
+                    ownerPhoneMasked={prop.owner_phone_masked}
+                    ownerPhoneVisibility={prop.owner_phone_visibility}
+                    propertyTitle={prop.project_name || prop.title}
+                    propertyCode={prop.propertyid_no}
+                  />
 
                   {/* 3.5 Rental Terms Summary (WEB-008: always show deposit/maintenance/available-from on rent pages) */}
                   {prop.property_type === 1 && (
@@ -885,13 +847,23 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <a
-            href="#inquiry-form"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold shadow-sm"
-          >
-            <Phone className="w-3.5 h-3.5" />
-            Contact
-          </a>
+          {prop.owner_phone_visibility === 'FREE' && prop.owner_phone && !prop.hide_owner_phone ? (
+            <a
+              href={`tel:${prop.owner_phone.replace(/\s+/g, '')}`}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm"
+            >
+              <Phone className="w-3.5 h-3.5" />
+              Call Owner
+            </a>
+          ) : (
+            <a
+              href="#inquiry-form"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-extrabold shadow-sm"
+            >
+              <Phone className="w-3.5 h-3.5" />
+              Contact
+            </a>
+          )}
         </div>
       </div>
 

@@ -1,7 +1,5 @@
 import {
   DUMMY_BLOGS,
-  DUMMY_FEATURED_PROPERTIES,
-  DUMMY_LATEST_PROPERTIES,
   DUMMY_PROJECTS,
   DUMMY_TESTIMONIALS,
 } from '@/data/dummyData';
@@ -106,7 +104,7 @@ function enrichProperty(item: PublicProperty, idx: number): PublicProperty {
     (item.property_type === 1
       ? 'For Rent'
       : item.property_type === 3
-        ? 'PG / Co-Living'
+        ? 'PG'
         : 'For Sale');
   const defaultImgs = [
     '/images/prop-villa-scheme3.svg',
@@ -490,29 +488,10 @@ export async function escalateGuideQueryToTeam(payload: {
 export async function fetchPublicProperties(params?: PublicPropertiesQuery): Promise<PublicProperty[]> {
   try {
     const paged = await fetchPublicPropertiesPaged(params);
-    if (paged.items.length > 0) {
-      return paged.items;
-    }
+    return paged.items;
   } catch {
-    // Graceful fallback to dummy data when backend is unreachable
+    return [];
   }
-
-  // Filter dummy items to match query parameters
-  const combined = params?.featured
-    ? DUMMY_FEATURED_PROPERTIES
-    : [...DUMMY_FEATURED_PROPERTIES, ...DUMMY_LATEST_PROPERTIES];
-
-  return combined.filter((p) => {
-    if (params?.property_type && p.property_type !== params.property_type) return false;
-    if (params?.looking_type && p.looking_type !== params.looking_type) return false;
-    if (params?.looking_subcat_type && p.looking_subcat_type !== params.looking_subcat_type) return false;
-    if (params?.search) {
-      const q = params.search.toLowerCase();
-      const hay = `${p.title} ${p.project_name || ''} ${p.location || ''} ${p.nearby_area || ''}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
 }
 
 export async function fetchPublicPropertiesByIds(ids: number[]): Promise<PublicProperty[]> {
@@ -520,7 +499,6 @@ export async function fetchPublicPropertiesByIds(ids: number[]): Promise<PublicP
   const uniqueIds = Array.from(new Set(ids.filter((n) => Number.isFinite(n) && n > 0)));
   if (uniqueIds.length === 0) return [];
 
-  let liveItems: PublicProperty[] = [];
   try {
     const qs = new URLSearchParams({
       ids: uniqueIds.join(','),
@@ -532,18 +510,13 @@ export async function fetchPublicPropertiesByIds(ids: number[]): Promise<PublicP
     if (res.ok) {
       const data = await res.json();
       const items: PublicProperty[] = Array.isArray(data?.items) ? data.items : [];
-      liveItems = items.map((it, idx) => enrichProperty(it, idx));
+      return items.map((it, idx) => enrichProperty(it, idx));
     }
   } catch {
-    // Graceful fallback below
+    // Return empty list when backend is unreachable
   }
 
-  const foundIds = new Set(liveItems.map((p) => p.property_id));
-  const combinedDummy = [...DUMMY_FEATURED_PROPERTIES, ...DUMMY_LATEST_PROPERTIES];
-  const dummyMatches = combinedDummy.filter(
-    (p) => uniqueIds.includes(p.property_id) && !foundIds.has(p.property_id)
-  );
-  return [...liveItems, ...dummyMatches];
+  return [];
 }
 
 export async function fetchPublicPropertyBySlug(slug: string): Promise<PublicProperty | null> {
@@ -556,13 +529,9 @@ export async function fetchPublicPropertyBySlug(slug: string): Promise<PublicPro
       return enrichProperty(data as PublicProperty, 0);
     }
   } catch {
-    // fallback
+    // Return null when backend is unreachable
   }
-  const allDummy = [...DUMMY_FEATURED_PROPERTIES, ...DUMMY_LATEST_PROPERTIES];
-  return (
-    allDummy.find((p) => p.slug === slug || p.propertyid_no === slug || String(p.property_id) === slug) ||
-    null
-  );
+  return null;
 }
 
 export interface PublicProjectDetail extends PublicProject {

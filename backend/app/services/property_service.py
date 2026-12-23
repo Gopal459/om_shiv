@@ -17,7 +17,9 @@ logger = logging.getLogger(__name__)
 
 
 async def generate_property_id(db: AsyncSession) -> str:
-    """Atomically allocates the next 5-digit sequence ID for OP-YYYY-NNNNN."""
+    """Atomically allocates the next unique sequential 5-digit ID for OP-YYYY-NNNNN."""
+    from app.models.properties import TblProperty
+
     current_year = datetime.now(timezone.utc).year
 
     # Check for existing sequence row
@@ -30,17 +32,34 @@ async def generate_property_id(db: AsyncSession) -> str:
     seq_record = result.scalar_one_or_none()
 
     if not seq_record:
-        # Create sequence record for new year
-        seq_record = PropertySequence(year=current_year, last_sequence=1)
+        seq_record = PropertySequence(year=current_year, last_sequence=0)
         db.add(seq_record)
         await db.flush()
-        seq_num = 1
-    else:
+
+    while True:
         seq_record.last_sequence += 1
         seq_num = seq_record.last_sequence
-
-    # Format: OP-YYYY-NNNNN (5 digits zero-padded, unbounded)
-    return f"OP-{current_year}-{seq_num:05d}"
+        candidate = f"OP-{current_year}-{seq_num:05d}"
+        exists_tbl = (
+            await db.execute(
+                select(TblProperty.property_id)
+                .where(TblProperty.propertyid_no == candidate)
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if exists_tbl is not None:
+            continue
+        exists_prop = (
+            await db.execute(
+                select(Property.id)
+                .where(Property.property_id == candidate)
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if exists_prop is not None:
+            continue
+        await db.flush()
+        return candidate
 
 
 async def validate_pincode_serviceable(pincode: str, db: AsyncSession) -> None:
@@ -636,6 +655,8 @@ async def update_tbl_property_status(
     if "recyclebin_status" in status_dict:
         prop.recyclebin_status = status_dict["recyclebin_status"]
         if status_dict["recyclebin_status"] == 1:
+            # Soft-deleted properties must immediately go offline
+            prop.is_active = 0
             prop.deleted_at = datetime.now(timezone.utc)
         else:
             prop.deleted_at = None

@@ -17,7 +17,7 @@ const FILTER_PILLS = [
   { label: 'All', href: '/properties', key: 'all' },
   { label: 'Buy', href: '/buy', key: 'type:buy' },
   { label: 'Rent', href: '/rent', key: 'type:rent' },
-  { label: 'PG / Co-Living', href: '/pg', key: 'type:pg' },
+  { label: 'PG', href: '/pg', key: 'type:pg' },
   { label: 'Plots & Land', href: '/properties/plots-land', key: 'subcat:3' },
   { label: 'Commercial', href: '/properties/commercial', key: 'cat:2' },
   { label: 'Industrial', href: '/properties/industrial', key: 'cat:4' },

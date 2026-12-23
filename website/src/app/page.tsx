@@ -13,7 +13,6 @@ import {
   fetchPublicProjects,
   fetchPublicProperties,
 } from '@/lib/api';
-import { DUMMY_FEATURED_PROPERTIES, DUMMY_LATEST_PROPERTIES } from '@/data/dummyData';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,18 +34,13 @@ export default async function HomePage() {
     fetchPublicAdBanners(),
   ]);
 
-  const buyFeatured =
-    buyFeaturedRaw.length > 0 ? buyFeaturedRaw : DUMMY_FEATURED_PROPERTIES;
+  const buyFeatured = buyFeaturedRaw;
   const featuredIds = new Set(buyFeatured.map((p) => p.property_id));
   const buyLatestDeduped = buyLatestRaw
     .filter((p) => !featuredIds.has(p.property_id))
     .slice(0, 10);
   const buyLatest =
-    buyLatestDeduped.length > 0
-      ? buyLatestDeduped
-      : buyLatestRaw.length > 0
-        ? buyLatestRaw.slice(0, 10)
-        : DUMMY_LATEST_PROPERTIES;
+    buyLatestDeduped.length > 0 ? buyLatestDeduped : buyLatestRaw.slice(0, 10);
 
   const jsonLd = {
     '@context': 'https://schema.org',

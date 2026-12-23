@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Database,
   FileText,
@@ -8,6 +8,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { getStoredUser, hasPermission } from '../utils/permissions';
 
@@ -53,7 +54,8 @@ export const DocumentsManager: React.FC = () => {
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('General');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [matches, setMatches] = useState<VectorMatch[]>([]);
@@ -83,10 +85,37 @@ export const DocumentsManager: React.FC = () => {
     loadDocuments();
   }, [loadDocuments]);
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files || []);
+    if (picked.length === 0) return;
+    setSelectedFiles((prev) => {
+      const existingKeys = new Set(prev.map((f) => `${f.name}:${f.size}:${f.lastModified}`));
+      const merged = [...prev];
+      for (const f of picked) {
+        const key = `${f.name}:${f.size}:${f.lastModified}`;
+        if (!existingKeys.has(key)) {
+          merged.push(f);
+          existingKeys.add(key);
+        }
+      }
+      return merged;
+    });
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const removeSelectedFile = (index: number) => {
+    setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedFile) {
-      setBanner({ type: 'error', text: 'Please select a PDF, TXT, MD, CSV, or JSON file.' });
+    if (selectedFiles.length === 0) {
+      setBanner({
+        type: 'error',
+        text: 'Please select one or more PDF, TXT, MD, CSV, JSON, or image files.',
+      });
       return;
     }
 
@@ -94,31 +123,73 @@ export const DocumentsManager: React.FC = () => {
     setBanner(null);
     try {
       const formData = new FormData();
-      formData.append('file', selectedFile);
       if (title.trim()) formData.append('title', title.trim());
       formData.append('category', category);
 
-      const res = await fetch('/v1/documents/upload', {
+      const isBatch = selectedFiles.length > 1;
+      if (isBatch) {
+        for (const f of selectedFiles) {
+          formData.append('files', f);
+        }
+      } else {
+        formData.append('file', selectedFiles[0]);
+      }
+
+      const endpoint = isBatch ? '/v1/documents/upload-batch' : '/v1/documents/upload';
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: getHeaders(false),
         body: formData,
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = null;
+      }
+
       if (!res.ok) {
-        setBanner({ type: 'error', text: data?.detail || 'Failed to index document.' });
+        const errMsg =
+          data?.detail ||
+          (rawText && rawText.length < 300 ? rawText : null) ||
+          `Upload failed (HTTP ${res.status}).`;
+        setBanner({ type: 'error', text: errMsg });
         return;
       }
 
-      setBanner({
-        type: 'success',
-        text: `Document "${data.document?.title}" indexed into ${data.document?.vector_store} (${data.document?.chunk_count} chunks).`,
-      });
+      if (isBatch) {
+        const uploadedCount = data?.total_uploaded ?? data?.uploaded?.length ?? 0;
+        const failedList: Array<{ filename: string; error: string }> = data?.failed || [];
+        const totalChunks = (data?.uploaded || []).reduce(
+          (sum: number, d: any) => sum + (Number(d?.chunk_count) || 0),
+          0
+        );
+        const failNote =
+          failedList.length > 0
+            ? ` (${failedList.length} failed: ${failedList.map((f) => `${f.filename} - ${f.error}`).join('; ')})`
+            : '';
+        setBanner({
+          type: failedList.length > 0 && uploadedCount === 0 ? 'error' : 'success',
+          text: `${uploadedCount} document(s) indexed (${totalChunks} total chunks).${failNote}`,
+        });
+      } else {
+        setBanner({
+          type: 'success',
+          text: `Document "${data?.document?.title}" indexed into ${data?.document?.vector_store} (${data?.document?.chunk_count} chunks).`,
+        });
+      }
+
       setTitle('');
-      setSelectedFile(null);
+      setSelectedFiles([]);
+      if (fileInputRef.current) fileInputRef.current.value = '';
       await loadDocuments();
-    } catch {
-      setBanner({ type: 'error', text: 'Network error while uploading document.' });
+    } catch (err: any) {
+      setBanner({
+        type: 'error',
+        text: err?.message ? `Upload error: ${err.message}` : 'Network error while uploading document.',
+      });
     } finally {
       setUploading(false);
     }
@@ -238,23 +309,69 @@ export const DocumentsManager: React.FC = () => {
 
           <div>
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-              File (.pdf, .txt, .md, .csv, .json)
+              Files (.pdf, .txt, .md, .csv, .json, .png, .jpg) — Multiple supported
             </label>
             <input
+              ref={fileInputRef}
               type="file"
-              accept=".pdf,.txt,.md,.csv,.json"
-              onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+              multiple
+              accept=".pdf,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp"
+              onChange={handleFileChange}
               className="w-full rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-3 text-xs text-slate-600 dark:text-slate-300 cursor-pointer"
             />
+            {selectedFiles.length > 0 && (
+              <div className="mt-2.5 space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <span>{selectedFiles.length} file(s) selected</span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFiles([])}
+                    className="text-red-500 hover:text-red-600 cursor-pointer"
+                  >
+                    Clear all
+                  </button>
+                </div>
+                <div className="max-h-32 overflow-y-auto space-y-1">
+                  {selectedFiles.map((f, idx) => (
+                    <div
+                      key={`${f.name}-${f.size}-${f.lastModified}`}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5 text-xs"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileText className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
+                        <span className="truncate font-medium text-slate-800 dark:text-slate-200">
+                          {f.name}
+                        </span>
+                        <span className="text-[11px] text-slate-400 shrink-0">
+                          ({formatBytes(f.size)})
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeSelectedFile(idx)}
+                        className="text-slate-400 hover:text-red-500 cursor-pointer shrink-0"
+                        title="Remove file"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <button
             type="submit"
-            disabled={uploading || !selectedFile}
+            disabled={uploading || selectedFiles.length === 0}
             className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-5 py-2.5 text-sm font-semibold text-white transition disabled:opacity-50 cursor-pointer"
           >
             {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-            {uploading ? 'Chunking & Indexing...' : 'Upload & Index'}
+            {uploading
+              ? `Chunking & Indexing (${selectedFiles.length})...`
+              : selectedFiles.length > 1
+              ? `Upload & Index (${selectedFiles.length} Files)`
+              : 'Upload & Index'}
           </button>
         </form>
 

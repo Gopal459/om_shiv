@@ -351,7 +351,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
                 >
                   <option value="Sell">Sell Property</option>
                   <option value="Rent">Rent Out Property</option>
-                  <option value="PG">List PG / Co-Living</option>
+                  <option value="PG">List PG</option>
                 </select>
               </div>
               <div>

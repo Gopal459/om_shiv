@@ -838,12 +838,14 @@ export const PostPropertyWizard: React.FC<{
   };
 
   const submitQuickProperty = async (
-    activeUser?: { name?: string; mobile?: string; email?: string } | null
+    activeUser?: { name?: string; mobile?: string; email?: string } | null,
+    activeToken?: string | null
   ) => {
     const u = activeUser ?? user;
+    const authToken = activeToken ?? token;
     const ownerMobileDigits = (u?.mobile || guestMobile).replace(/\D/g, '').slice(-10);
-    if (ownerMobileDigits.length !== 10) {
-      setError('Please verify your 10-digit mobile number to submit.');
+    if (ownerMobileDigits.length !== 10 || !authToken) {
+      setError('Please verify your 10-digit mobile number via OTP to submit.');
       return;
     }
     setError(null);
@@ -866,7 +868,10 @@ export const PostPropertyWizard: React.FC<{
     try {
       const res = await fetch(`${API_BASE}/v1/public/properties/submit`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
         body: JSON.stringify({
           property_type: purpose,
           looking_type: purpose === 3 ? 1 : category,
@@ -969,7 +974,7 @@ export const PostPropertyWizard: React.FC<{
       setStep('otp');
       return;
     }
-    await submitQuickProperty(user);
+    await submitQuickProperty(user, token);
   };
 
   const handleStep1Continue = () => {
@@ -1040,7 +1045,7 @@ export const PostPropertyWizard: React.FC<{
       const data = await res.json();
       loginSuccess(data.user, data.token);
       if (quickSubmitPending) {
-        await submitQuickProperty(data.user);
+        await submitQuickProperty(data.user, data.token);
       } else {
         setStep('step2');
       }
@@ -1262,9 +1267,18 @@ export const PostPropertyWizard: React.FC<{
         return;
       }
 
+      if (!token) {
+        setError('Your session has expired. Please verify your mobile number via OTP again.');
+        setStep('otp');
+        return;
+      }
+
       const res = await fetch(`${API_BASE}/v1/public/properties/submit`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify(commonPayload),
       });
       if (!res.ok) throw new Error(await parseApiError(res, 'Could not submit property.'));
@@ -1562,7 +1576,7 @@ export const PostPropertyWizard: React.FC<{
               <div className="p-4 rounded-2xl border border-[#D7191F]/25 bg-rose-50/40 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-extrabold uppercase tracking-wider text-[#D7191F]">
-                    Dedicated PG / Co-Living Listing Form
+                    Dedicated PG Listing Form
                   </span>
                   <span className="text-[11px] font-semibold text-slate-600">
                     Tailored for Boys, Girls &amp; Working Professionals PGs
@@ -2520,7 +2534,7 @@ export const PostPropertyWizard: React.FC<{
               <div className="p-4 rounded-2xl border border-[#D7191F]/25 bg-rose-50/40 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-extrabold uppercase tracking-wider text-[#D7191F]">
-                    Dedicated PG / Co-Living Listing Form
+                    Dedicated PG Listing Form
                   </span>
                   <span className="text-[11px] font-semibold text-slate-600">
                     Tailored for Boys, Girls &amp; Working Professionals PGs
@@ -2868,7 +2882,7 @@ export const PostPropertyWizard: React.FC<{
               <div>
                 <span className="text-slate-500">Purpose: </span>
                 <strong className="text-slate-900">
-                  {purpose === 1 ? 'Rent' : purpose === 3 ? 'PG / Co-Living' : 'Sell'}
+                  {purpose === 1 ? 'Rent' : purpose === 3 ? 'PG' : 'Sell'}
                 </strong>
               </div>
               <div>

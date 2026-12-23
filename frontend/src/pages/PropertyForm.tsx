@@ -1911,7 +1911,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                   type="text"
                   value={pgName}
                   onChange={(e) => setPgName(e.target.value)}
-                  placeholder="e.g. Om Shiv PG & Co-living"
+                  placeholder="e.g. Om Shiv PG"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
                 />
               </div>

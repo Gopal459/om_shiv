@@ -1339,7 +1339,7 @@ export const UserDashboardClient: React.FC = () => {
                           item.property_type === 1
                             ? 'For Rent'
                             : item.property_type === 3
-                              ? 'PG / Co-Living'
+                              ? 'PG'
                               : 'For Sale';
                         const thumbUrl = resolveImageUrl(item.images, '/images/prop-apartment.svg');
                         const postedDate = item.created_date

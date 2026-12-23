@@ -908,6 +908,10 @@ export const StaffManager: React.FC = () => {
                   ) : (
                     paginatedStaff.map((emp) => {
                       const isRootAdmin = emp.employee_id === 'EMP-0001' || emp.username === 'admin';
+                      const isSuperAdminStaff =
+                        isRootAdmin ||
+                        String(emp.role_code || '').trim().toUpperCase() === 'SUPER_ADMIN' ||
+                        String(emp.role_name || '').trim().toLowerCase() === 'super administrator';
                       return (
                         <tr key={emp.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                           <td className="p-4 font-mono font-bold text-emerald-600 dark:text-emerald-400">
@@ -988,7 +992,7 @@ export const StaffManager: React.FC = () => {
                                 >
                                   <KeyRound className="w-3.5 h-3.5" />
                                 </button>
-                                {!isRootAdmin && (
+                                {!isSuperAdminStaff && (
                                   <button
                                     onClick={() => handleDeleteStaff(emp.employee_id, emp.name)}
                                     className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/80 transition-colors"

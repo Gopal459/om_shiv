@@ -44,6 +44,9 @@ export const SettingsEditor: React.FC = () => {
     mask_owner_phone_for_unassigned_sales: true,
     mask_buyer_phone_for_cp: true,
     allow_owner_phone_hide_toggle: true,
+    rent_pg_phone_visibility: 'FREE' as 'FREE' | 'PAID' | 'HIDDEN',
+    sale_phone_visibility: 'HIDDEN' as 'FREE' | 'PAID' | 'HIDDEN',
+    facilities_phone_visibility: 'FREE' as 'FREE' | 'PAID' | 'HIDDEN',
     whatsapp_live_test_numbers: '',
   });
   const [listingLimits, setListingLimits] = useState({
@@ -343,6 +346,50 @@ export const SettingsEditor: React.FC = () => {
                   }
                 />
               </label>
+
+              {/* Public Portal Number Visibility Switches (Free / Paid / Hidden) */}
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Public Website Number Visibility
+                </p>
+                {(
+                  [
+                    { key: 'rent_pg_phone_visibility', label: 'Rent & PG Owner Number' },
+                    { key: 'sale_phone_visibility', label: 'Buy / Sale Owner Number' },
+                    { key: 'facilities_phone_visibility', label: 'Facilities Contact Number' },
+                  ] as const
+                ).map(({ key, label }) => (
+                  <div key={key} className="flex items-center justify-between gap-3">
+                    <span className="font-medium text-slate-700 dark:text-slate-300">{label}</span>
+                    <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-0.5">
+                      {(['FREE', 'PAID', 'HIDDEN'] as const).map((mode) => {
+                        const active = (numberPolicy[key] || 'FREE') === mode;
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            disabled={!canEdit}
+                            onClick={() =>
+                              setNumberPolicy((p) => ({ ...p, [key]: mode }))
+                            }
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                              active
+                                ? mode === 'FREE'
+                                  ? 'bg-emerald-600 text-white shadow-xs'
+                                  : mode === 'PAID'
+                                    ? 'bg-amber-500 text-white shadow-xs'
+                                    : 'bg-slate-700 text-white shadow-xs'
+                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            {mode === 'FREE' ? 'Free' : mode === 'PAID' ? 'Paid' : 'Hidden'}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
               <div>
                 <label className="block font-semibold text-slate-600 dark:text-slate-400 mb-1">
                   WhatsApp Live Test Numbers (comma-separated)
