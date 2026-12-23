@@ -299,7 +299,7 @@ class VoiceCallingAgent:
             temperature=lead.temperature,
             stage_before=lead.stage,
             stage_after=lead.stage,
-            performed_by="AI_VOICE_AGENT",
+            performed_by=None,
             created_at=datetime.now(timezone.utc),
         )
         self.db.add(activity)

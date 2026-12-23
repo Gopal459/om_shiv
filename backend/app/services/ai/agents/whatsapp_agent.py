@@ -972,7 +972,7 @@ class WhatsAppAgent:
                             action_type="SITE_VISIT_CONFIRMED_WHATSAPP",
                             outcome="CONFIRMED",
                             note=f"Customer tapped '{raw_text}' on WhatsApp" + (f" (Visit #{visit_id})" if visit_id else ""),
-                            performed_by="WHATSAPP_BOT",
+                            performed_by=None,
                             created_at=datetime.now(timezone.utc),
                         )
                     )
@@ -1003,7 +1003,7 @@ class WhatsAppAgent:
                             action_type="SITE_VISIT_RESCHEDULE_REQUESTED",
                             outcome="RESCHEDULE_REQUESTED",
                             note=f"Customer tapped '{raw_text}' on WhatsApp" + (f" (Visit #{visit_id})" if visit_id else ""),
-                            performed_by="WHATSAPP_BOT",
+                            performed_by=None,
                             created_at=datetime.now(timezone.utc),
                         )
                     )
@@ -1017,7 +1017,7 @@ class WhatsAppAgent:
                         action_type="WHATSAPP_PROPERTY_INTERESTED",
                         outcome="INTERESTED",
                         note=f"Customer tapped '{raw_text}' on WhatsApp property alert.",
-                        performed_by="WHATSAPP_BOT",
+                        performed_by=None,
                         created_at=datetime.now(timezone.utc),
                     )
                 )

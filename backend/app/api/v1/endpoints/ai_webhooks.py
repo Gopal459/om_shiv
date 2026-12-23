@@ -509,7 +509,7 @@ async def post_voice_status(
                 action_type="VOICE_CALL_STATUS",
                 outcome=str(call_status),
                 note=f"Call {call_sid} status: {call_status} (duration: {duration}s)" + (f" | Recording: {recording_url}" if recording_url else ""),
-                performed_by="EXOTEL_WEBHOOK",
+                performed_by=None,
                 created_at=datetime.now(timezone.utc),
             )
             db.add(activity)

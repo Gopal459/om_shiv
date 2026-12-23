@@ -327,15 +327,24 @@ def _classify_and_extract(text: str, current_intent: str, current_data: Dict[str
             updates["city"] = city
             break
 
-    loc_match = re.search(
-        r"(?:in|at|near|me|mein|area)\s+([A-Za-z0-9\s\.\-]{3,35}?)(?:\s+(?:me|mein|under|budget|ke|ki|ka|for|plot|flat|villa|bhk|,|\.)|$)",
+    # Strip price tokens before extracting locality so 'in alwar 45L' becomes 'Alwar', not 'In Alwar 45L'
+    loc_source = re.sub(
+        r"\b\d+(?:\.\d+)?\s*(?:cr|crore|crores|lakh|lakhs|lac|lacs|l|k|thousand)\b",
+        "",
         clean,
+        flags=re.IGNORECASE,
+    )
+    loc_match = re.search(
+        r"\b(?:in|at|near|me|mein|area)\s+([A-Za-z0-9\s\.\-]{3,35}?)(?:\s+(?:me|mein|under|budget|ke|ki|ka|for|plot|flat|villa|bhk|,|\.)|$)",
+        loc_source,
         re.IGNORECASE,
     )
     if loc_match:
-        loc_val = loc_match.group(1).strip()
-        if loc_val.lower() not in {"my", "budget", "ready", "move", "alwar", "jaipur"}:
+        loc_val = re.sub(r"^(?:in|at|near|me|mein)\s+", "", loc_match.group(1).strip(), flags=re.IGNORECASE).strip()
+        if loc_val and loc_val.lower() not in {"my", "budget", "ready", "move", "alwar", "jaipur"}:
             updates["location"] = loc_val.title()
+        elif "city" in updates:
+            updates["location"] = updates["city"]
     elif "city" in updates and not current_data.get("location"):
         updates["location"] = updates["city"]
 
@@ -887,7 +896,7 @@ class AIOrchestrator:
                         action_type="SITE_VISIT",
                         outcome="SCHEDULED",
                         note=f"Site visit booked via {channel} for {prop_title} ({prop_code or 'N/A'}) on {visit_date} at {slot_time}",
-                        performed_by="AI_ORCHESTRATOR",
+                        performed_by=None,
                         created_at=datetime.now(timezone.utc),
                     )
                 )
