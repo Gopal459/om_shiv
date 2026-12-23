@@ -91,6 +91,8 @@ class WhatsAppAgent:
         media_bytes: Optional[bytes] = None,
         media_mime: Optional[str] = None,
         media_url: Optional[str] = None,
+        location_lat: Optional[float] = None,
+        location_long: Optional[float] = None,
     ) -> Dict[str, Any]:
         """Processes an incoming WhatsApp message.
         
@@ -226,8 +228,13 @@ class WhatsAppAgent:
                 source="WHATSAPP_INCOMING",
             )
 
-        # 3c. Seller Quick-Post Draft Auto-Fill (WhatsApp text details & property photos)
-        if not re.search(r"\b(buy|rent|chahiye|looking\s+for|search|under\s+\d)\b", clean_text, re.IGNORECASE) or media_bytes or media_url:
+        # 3c. Seller Quick-Post Draft Auto-Fill (WhatsApp text details, photos, and location pin)
+        if (
+            not re.search(r"\b(buy|rent|chahiye|looking\s+for|search|under\s+\d)\b", clean_text, re.IGNORECASE)
+            or media_bytes
+            or media_url
+            or (location_lat is not None and location_long is not None)
+        ):
             try:
                 from app.services.ai.seller_draft_collector import SellerDraftCollector
 
@@ -238,6 +245,8 @@ class WhatsAppAgent:
                     media_bytes=media_bytes,
                     media_mime=media_mime,
                     media_url=media_url,
+                    location_lat=location_lat,
+                    location_long=location_long,
                 )
                 if draft_update:
                     reply_text = draft_update["reply_text"]
@@ -850,6 +859,8 @@ class WhatsAppAgent:
             return "PROPERTY_INTERESTED"
         if clean in {"show options", "view options", "show properties"}:
             return "SHOW_OPTIONS"
+        if clean in {"complete on whatsapp", "complete listing", "add details", "share property details", "list my property"}:
+            return "COMPLETE_LISTING"
         return None
 
     async def _handle_custom_button_reply(
@@ -1007,6 +1018,19 @@ class WhatsAppAgent:
                 reply_text = (
                     f"Namaste {customer_name}! Tell us your preferred BHK, locality, and budget "
                     f"(e.g., '3BHK flat in Alwar under 45 lakh') and I will share matching verified Propira listings right away!"
+                )
+
+        elif action == "COMPLETE_LISTING":
+            from app.services.ai.seller_draft_collector import SellerDraftCollector
+
+            collector = SellerDraftCollector(self.db)
+            guided = await collector.build_guided_prompt(mobile)
+            if guided:
+                reply_text = guided["reply_text"]
+            else:
+                reply_text = (
+                    f"Namaste {customer_name}! Share your property type, locality, area, BHK, and expected price "
+                    f"right here on WhatsApp and our Propira team will create your verified listing draft!"
                 )
 
         # Dispatch live if in LIVE mode and within rate limits

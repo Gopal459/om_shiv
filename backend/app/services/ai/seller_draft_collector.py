@@ -258,6 +258,40 @@ class SellerDraftCollector:
         dest.write_bytes(media_bytes)
         return f"/uploads/whatsapp-listings/{filename}"
 
+    async def build_guided_prompt(self, mobile: str) -> Optional[Dict[str, Any]]:
+        """Build a step-by-step WhatsApp prompt telling the seller exactly what to send next."""
+        prop = await self.find_active_incomplete_draft(mobile)
+        if not prop:
+            return None
+        score, missing = compute_draft_completeness(prop)
+        code = prop.propertyid_no or f"PROP-{prop.property_id}"
+        title = prop.project_name or prop.sublocality_address or "your property"
+
+        steps: List[str] = []
+        if "Price" in missing or "Area" in missing or "Specifications" in missing:
+            steps.append("• Reply with details (e.g. `3BHK, 1250 sq ft, 45 lakh, semi-furnished, east facing`)")
+        if "Photos" in missing:
+            steps.append("• Send 2–3 property photos directly in this chat")
+        if "Map Pin" in missing:
+            steps.append("• Share property Location Pin (tap 📎 → Location)")
+        if "Description" in missing:
+            steps.append("• Share 1–2 lines about nearby landmarks/highlights")
+        if not steps:
+            steps.append(f"• Share any remaining details: {', '.join(missing[:3])}")
+
+        reply_text = (
+            f"Great! Let's complete your listing {title} ({code}) right here on WhatsApp (currently {score}% complete):\n\n"
+            + "\n".join(steps)
+            + "\n\nSend them one by one or together — I'll update your listing automatically!"
+        )
+        return {
+            "property_id": prop.property_id,
+            "property_code": code,
+            "completeness_score": score,
+            "missing_fields": missing,
+            "reply_text": reply_text,
+        }
+
     async def process_seller_reply(
         self,
         *,
@@ -266,6 +300,8 @@ class SellerDraftCollector:
         media_bytes: Optional[bytes] = None,
         media_mime: Optional[str] = None,
         media_url: Optional[str] = None,
+        location_lat: Optional[float] = None,
+        location_long: Optional[float] = None,
     ) -> Optional[Dict[str, Any]]:
         """Update the seller's active incomplete draft if the message provides fields or photos.
 
@@ -325,6 +361,12 @@ class SellerDraftCollector:
                 existing_imgs.append(saved_photo_url)
                 prop.images = ",".join(existing_imgs)
             updated_labels.append("Photo")
+
+        # Save inbound WhatsApp Location Pin (Map Pin)
+        if location_lat is not None and location_long is not None:
+            prop.location_lat = str(location_lat)
+            prop.location_long = str(location_long)
+            updated_labels.append("Map Pin")
 
         # If description is missing and seller sent a descriptive sentence (>= 25 chars)
         clean_text = (text or "").strip()

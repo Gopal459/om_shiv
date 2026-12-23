@@ -383,6 +383,9 @@ async def post_whatsapp_message(
                 text, message_type = _extract_meta_message_text(msg)
                 if message_type == "image" and isinstance(msg.get("image"), dict):
                     payload["_meta_media_id"] = msg["image"].get("id")
+                if message_type == "location" and isinstance(msg.get("location"), dict):
+                    payload["_meta_lat"] = msg["location"].get("latitude")
+                    payload["_meta_lng"] = msg["location"].get("longitude")
 
     # 2. Direct flat format fallback: {"mobile": "...", "text": "..."}
     if not mobile:
@@ -451,6 +454,8 @@ async def post_whatsapp_message(
         lead_id=str(lead_id) if lead_id else None,
         media_bytes=media_bytes,
         media_mime=media_mime,
+        location_lat=payload.get("_meta_lat"),
+        location_long=payload.get("_meta_lng"),
     )
 
     # 5. Persist outbound AI reply when generated
