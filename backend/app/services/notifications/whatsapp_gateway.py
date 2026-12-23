@@ -54,19 +54,18 @@ class WhatsAppGateway:
         api_key: Optional[str] = None,
         api_url: Optional[str] = None,
     ):
-        self.access_token = (
+        raw_token = (
             access_token
-            or api_key
-            or os.environ.get("WHATSAPP_CLOUD_TOKEN")
-            or settings.WHATSAPP_CLOUD_TOKEN
-            or ""
-        ).strip()
-        self.phone_number_id = (
+            if access_token is not None
+            else (api_key if api_key is not None else (os.environ.get("WHATSAPP_CLOUD_TOKEN") or settings.WHATSAPP_CLOUD_TOKEN or ""))
+        )
+        raw_phone_id = (
             phone_number_id
-            or os.environ.get("WHATSAPP_PHONE_NUMBER_ID")
-            or settings.WHATSAPP_PHONE_NUMBER_ID
-            or ""
-        ).strip()
+            if phone_number_id is not None
+            else (os.environ.get("WHATSAPP_PHONE_NUMBER_ID") or settings.WHATSAPP_PHONE_NUMBER_ID or "")
+        )
+        self.access_token = str(raw_token).strip()
+        self.phone_number_id = str(raw_phone_id).strip()
         self.api_version = (
             api_version
             or os.environ.get("WHATSAPP_CLOUD_API_VERSION")
@@ -493,6 +492,39 @@ class WhatsAppGateway:
         }
         result = await self._post_graph(payload)
         return bool(result["ok"])
+
+    async def download_media(self, media_id: str) -> Optional[tuple[bytes, str]]:
+        """Download inbound WhatsApp media (image/document) by Meta media_id.
+
+        Step 1: GET https://graph.facebook.com/{version}/{media_id} -> returns temporary download URL.
+        Step 2: GET {url} with Bearer token -> returns (bytes, mime_type).
+        """
+        if not media_id or self._should_mock():
+            return None
+        headers = {"Authorization": f"Bearer {self.access_token}"}
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                meta_resp = await client.get(
+                    f"{GRAPH_BASE_URL}/{self.api_version}/{media_id}",
+                    headers=headers,
+                )
+                if meta_resp.status_code != 200:
+                    logger.warning("Meta media lookup failed for %s: HTTP %s", media_id, meta_resp.status_code)
+                    return None
+                meta_data = meta_resp.json()
+                media_url = meta_data.get("url")
+                mime_type = str(meta_data.get("mime_type") or "image/jpeg")
+                if not media_url:
+                    return None
+
+                file_resp = await client.get(media_url, headers=headers)
+                if file_resp.status_code != 200:
+                    logger.warning("Meta media download failed for %s: HTTP %s", media_id, file_resp.status_code)
+                    return None
+                return file_resp.content, mime_type
+        except Exception as exc:
+            logger.warning("Meta media download exception for %s: %s", media_id, exc)
+            return None
 
 
 whatsapp_gateway = WhatsAppGateway()

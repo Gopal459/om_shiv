@@ -1044,7 +1044,7 @@ async def list_whatsapp_conversations(
         for ld in leads:
             norm = normalize_whatsapp_phone(ld.mobile)
             if norm in conv_map:
-                conv_map[norm]["contact_name"] = conv_map[norm]["contact_name"] or ld.name
+                conv_map[norm]["contact_name"] = conv_map[norm]["contact_name"] or getattr(ld, "full_name", None)
                 conv_map[norm]["lead_id"] = conv_map[norm]["lead_id"] or ld.lead_id
                 conv_map[norm]["lead_stage"] = getattr(ld, "stage", None)
                 conv_map[norm]["lead_city"] = getattr(ld, "city", None)
@@ -1163,7 +1163,7 @@ async def get_whatsapp_conversation_thread(
 
     return {
         "mobile": norm,
-        "contact_name": lead.name if lead else None,
+        "contact_name": getattr(lead, "full_name", None) if lead else None,
         "lead_id": lead.lead_id if lead else None,
         "lead_stage": getattr(lead, "stage", None) if lead else None,
         "lead_city": getattr(lead, "city", None) if lead else None,

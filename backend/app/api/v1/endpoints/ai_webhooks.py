@@ -109,6 +109,9 @@ async def post_meta_lead(
     return result
 
 
+_SEEN_FB_MIDS: list[str] = []
+
+
 async def _process_facebook_dm_event(
     entry: Dict[str, Any],
     msg_event: Dict[str, Any],
@@ -116,25 +119,44 @@ async def _process_facebook_dm_event(
     db: AsyncSession,
 ) -> Dict[str, Any]:
     """Routes a Facebook Page Messenger DM event to FacebookDMAgent."""
+    # 1. Ignore non-message webhook events (delivery receipts, read receipts, reactions, echoes)
+    if msg_event.get("delivery") or msg_event.get("read") or msg_event.get("reaction"):
+        return {"success": True, "status": "IGNORED_NON_MESSAGE_EVENT"}
+
     msg_obj = msg_event.get("message") if isinstance(msg_event.get("message"), dict) else {}
     if msg_obj.get("is_echo"):
         return {"success": True, "status": "IGNORED_ECHO"}
 
     sender_id = str((msg_event.get("sender") or {}).get("id") or raw_payload.get("sender_id") or "")
     page_id = str((msg_event.get("recipient") or {}).get("id") or entry.get("id") or "")
+    if sender_id and page_id and sender_id == page_id:
+        return {"success": True, "status": "IGNORED_PAGE_SELF_EVENT"}
+
     text = str(
         msg_obj.get("text")
         or (msg_event.get("postback") or {}).get("title")
         or raw_payload.get("text")
         or raw_payload.get("message")
         or ""
-    )
+    ).strip()
 
     if not sender_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Missing sender.id in Facebook Messenger webhook payload",
         )
+
+    if not text:
+        return {"success": True, "status": "IGNORED_EMPTY_TEXT"}
+
+    # 2. Deduplicate Meta webhook retries by message ID (mid)
+    mid = str(msg_obj.get("mid") or "").strip()
+    if mid:
+        if mid in _SEEN_FB_MIDS:
+            return {"success": True, "status": "IGNORED_DUPLICATE_MID"}
+        _SEEN_FB_MIDS.append(mid)
+        if len(_SEEN_FB_MIDS) > 500:
+            del _SEEN_FB_MIDS[:250]
 
     agent = FacebookDMAgent(db)
     return await agent.handle_incoming_dm(
@@ -359,6 +381,8 @@ async def post_whatsapp_message(
                 mobile = msg.get("from")
                 wamid = msg.get("id") or wamid
                 text, message_type = _extract_meta_message_text(msg)
+                if message_type == "image" and isinstance(msg.get("image"), dict):
+                    payload["_meta_media_id"] = msg["image"].get("id")
 
     # 2. Direct flat format fallback: {"mobile": "...", "text": "..."}
     if not mobile:
@@ -408,17 +432,31 @@ async def post_whatsapp_message(
         except Exception:
             pass
 
+    # 4b. Download inbound WhatsApp image bytes if attached (for Seller Draft auto-fill)
+    media_bytes: Optional[bytes] = None
+    media_mime: Optional[str] = None
+    meta_media_id = payload.get("_meta_media_id")
+    if meta_media_id:
+        try:
+            downloaded = await whatsapp_gateway.download_media(str(meta_media_id))
+            if downloaded:
+                media_bytes, media_mime = downloaded
+        except Exception:
+            pass
+
     agent = WhatsAppAgent(db)
     result = await agent.handle_incoming_message(
         mobile=str(mobile),
         text=str(text or ""),
         lead_id=str(lead_id) if lead_id else None,
+        media_bytes=media_bytes,
+        media_mime=media_mime,
     )
 
     # 5. Persist outbound AI reply when generated
     reply_text = result.get("reply_text") or result.get("reply")
     if reply_text:
-        is_live = bool(result.get("live_dispatched"))
+        is_live = bool(result.get("dispatched_live") or result.get("live_dispatched"))
         out_wamid = getattr(agent.gateway, "last_wamid", None) if is_live else None
         out_status = "sent" if is_live else "shadow"
         await record_whatsapp_message(

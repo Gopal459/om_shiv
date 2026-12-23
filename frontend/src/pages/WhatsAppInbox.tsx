@@ -90,7 +90,13 @@ const PRESET_TEMPLATES = [
   { name: 'lead_welcome_v1', label: 'Lead Welcome (lead_welcome_v1)', lang: 'en' },
   { name: 'property_alert_v1', label: 'Property Alert (property_alert_v1)', lang: 'en' },
   { name: 'site_visit_reminder_v1', label: 'Site Visit Reminder (site_visit_reminder_v1)', lang: 'en' },
+  { name: 'visit_scheduled_v1', label: 'Site Visit Confirmed (visit_scheduled_v1)', lang: 'en' },
   { name: 'followup_nurturing_v1', label: 'Follow-Up Nurturing (followup_nurturing_v1)', lang: 'en' },
+  { name: 'sla_escalation_alert_v1', label: 'SLA Escalation Alert (sla_escalation_alert_v1)', lang: 'en' },
+  { name: 'seller_listing_nudge_v1', label: 'Seller Listing Nudge (seller_listing_nudge_v1)', lang: 'en' },
+  { name: 'seller_listing_live_v1', label: 'Seller Listing Live (seller_listing_live_v1)', lang: 'en' },
+  { name: 'seller_listing_renewal_v1', label: 'Seller 30-Day Renewal (seller_listing_renewal_v1)', lang: 'en' },
+  { name: 'auth_otp', label: 'Login OTP (auth_otp)', lang: 'en' },
   { name: 'hello_world', label: 'Meta Test (hello_world)', lang: 'en_US' },
 ];
 

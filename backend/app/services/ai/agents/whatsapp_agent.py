@@ -88,6 +88,9 @@ class WhatsAppAgent:
         mobile: str,
         text: str,
         lead_id: Optional[str] = None,
+        media_bytes: Optional[bytes] = None,
+        media_mime: Optional[str] = None,
+        media_url: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Processes an incoming WhatsApp message.
         
@@ -152,14 +155,25 @@ class WhatsAppAgent:
                 "error": "WhatsApp agent is disabled by configuration.",
             }
 
-        # 2b. Inbound 30-day Renewal Keyword Handling ("RENEW" or "RENEW OP-2026-XXXXX")
-        renew_match = re.match(r"^RENEW(?:\s+(OP-\d{4}-\d+))?\s*$", clean_text, re.IGNORECASE)
+        # 2b. Inbound 30-day Renewal Keyword / Custom Button ("RENEW", "Renew Now", or "RENEW OP-2026-XXXXX")
+        renew_match = re.match(r"^RENEW(?:\s+NOW|\s+(OP-\d{4}-\d+))?\s*$", clean_text, re.IGNORECASE)
         if renew_match:
             requested_code = renew_match.group(1).upper() if renew_match.group(1) else None
             return await self._handle_inbound_renewal_reply(
                 mobile=clean_mobile,
                 mode=mode,
                 requested_code=requested_code,
+                lead_id=lead_id,
+            )
+
+        # 2c. Template Custom Button Quick-Reply Handler (Confirm / Reschedule / Interested / Show Options)
+        button_action = self._detect_custom_button_action(clean_text)
+        if button_action:
+            return await self._handle_custom_button_reply(
+                mobile=clean_mobile,
+                action=button_action,
+                raw_text=clean_text,
+                mode=mode,
                 lead_id=lead_id,
             )
 
@@ -211,6 +225,53 @@ class WhatsAppAgent:
                 is_opted_in=True,
                 source="WHATSAPP_INCOMING",
             )
+
+        # 3c. Seller Quick-Post Draft Auto-Fill (WhatsApp text details & property photos)
+        if not re.search(r"\b(buy|rent|chahiye|looking\s+for|search|under\s+\d)\b", clean_text, re.IGNORECASE) or media_bytes or media_url:
+            try:
+                from app.services.ai.seller_draft_collector import SellerDraftCollector
+
+                collector = SellerDraftCollector(self.db)
+                draft_update = await collector.process_seller_reply(
+                    mobile=clean_mobile,
+                    text=clean_text,
+                    media_bytes=media_bytes,
+                    media_mime=media_mime,
+                    media_url=media_url,
+                )
+                if draft_update:
+                    reply_text = draft_update["reply_text"]
+                    dispatched_live = False
+                    if mode == "LIVE":
+                        within_limit = await self.guardrails.check_rate_limit(
+                            agent_name=self.agent_name,
+                            identifier=clean_mobile,
+                            max_requests=10,
+                            window_minutes=60,
+                        )
+                        if within_limit:
+                            dispatched_live = await self.gateway.send_message(clean_mobile, reply_text)
+
+                    await self.guardrails.record_execution_log(
+                        agent_name=self.agent_name,
+                        lead_id=lead_id,
+                        channel="WHATSAPP",
+                        mode=mode,
+                        trigger_event="SELLER_DRAFT_AUTOFILL",
+                        input_summary=clean_text or "[WhatsApp Photo]",
+                        output_response=reply_text,
+                        status="SUCCESS" if (mode != "LIVE" or dispatched_live) else "ERROR",
+                    )
+                    return {
+                        "status": "DRAFT_UPDATED",
+                        "mode": mode,
+                        "dispatched_live": dispatched_live,
+                        "live_dispatched": dispatched_live,
+                        "reply_text": reply_text,
+                        **draft_update,
+                    }
+            except Exception as exc:
+                logger.warning("Seller draft auto-fill skipped for %s: %s", clean_mobile, exc)
 
         # 3b. Creator Tracking Code Capture (e.g. "Hi Propira PR-RAHUL21")
         code_match = re.search(r"\b(PR-[A-Z0-9]{3,20})\b", clean_text, re.IGNORECASE)
@@ -536,8 +597,17 @@ class WhatsAppAgent:
         trigger_event: str,
         property_code: str,
         dedup_hours: int = 24,
+        template_name: Optional[str] = None,
+        template_params: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
-        """Shared dispatcher for seller lifecycle WhatsApp flows (completion, live, 30-day renewal)."""
+        """Shared dispatcher for seller lifecycle WhatsApp flows (completion, live, 30-day renewal).
+
+        Dispatches via approved Meta WhatsApp Template when template_name is provided
+        (so messages deliver even outside the 24-hour customer service window), with
+        graceful fallback to freeform text if needed.
+        """
+        from app.services.notifications.whatsapp_message_store import record_whatsapp_message
+
         clean_mobile = str(mobile or "").strip()
         clean_text = (text or "").strip()
         if not clean_mobile:
@@ -601,10 +671,57 @@ class WhatsAppAgent:
                 "mode": "SHADOW",
                 "dispatched_live": False,
                 "trigger_event": trigger_event,
+                "template_name": template_name,
                 "text": clean_text,
             }
 
-        gateway_success = await self.gateway.send_message(mobile=clean_mobile, text=clean_text)
+        gateway_success = False
+        used_template = False
+        wamid = None
+        if template_name and hasattr(self.gateway, "send_template"):
+            components = None
+            if template_params:
+                components = [
+                    {
+                        "type": "body",
+                        "parameters": [{"type": "text", "text": str(p)} for p in template_params],
+                    }
+                ]
+            tpl_res = await self.gateway.send_template(
+                mobile=clean_mobile,
+                template_name=template_name,
+                language_code="en",
+                components=components,
+            )
+            if isinstance(tpl_res, dict) and tpl_res.get("ok"):
+                gateway_success = True
+                used_template = True
+                wamid = tpl_res.get("wamid")
+            elif tpl_res is True:
+                gateway_success = True
+                used_template = True
+
+        if not gateway_success:
+            gateway_success = await self.gateway.send_message(mobile=clean_mobile, text=clean_text)
+            wamid = getattr(self.gateway, "last_wamid", None)
+
+        await record_whatsapp_message(
+            self.db,
+            direction="OUTBOUND",
+            mobile=clean_mobile,
+            message_type="template" if used_template else "text",
+            template_name=template_name if used_template else None,
+            body_preview=clean_text,
+            wamid=wamid,
+            status="sent" if gateway_success else "failed",
+            raw_metadata={
+                "sent_by": "AI_AGENT",
+                "trigger_event": trigger_event,
+                "property_code": property_code,
+                "template_params": template_params,
+            },
+        )
+
         await self.guardrails.record_execution_log(
             agent_name=self.agent_name,
             channel="WHATSAPP",
@@ -618,6 +735,8 @@ class WhatsAppAgent:
             "status": "SUCCESS" if gateway_success else "DELIVERY_FAILED",
             "mode": "LIVE",
             "dispatched_live": True,
+            "used_template": used_template,
+            "template_name": template_name if used_template else None,
             "trigger_event": trigger_event,
             "text": clean_text,
         }
@@ -632,15 +751,14 @@ class WhatsAppAgent:
         completeness_score: int = 0,
         dashboard_url: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Flow 1: Seller listing completion nudge with missing fields and dashboard link."""
+        """Flow 1: Seller listing completion nudge (uses seller_listing_nudge_v1 template)."""
         from app.core.config import settings
 
         base_url = (dashboard_url or f"{settings.PUBLIC_WEBSITE_URL.rstrip('/')}/dashboard?tab=my-properties").strip()
         missing_text = ", ".join(missing_fields[:5]) if missing_fields else "additional details"
         msg = (
-            f"Hi! Your Propira listing \"{title}\" ({property_code}) is {completeness_score}% complete. "
-            f"Add {missing_text} to get verified faster and attract more buyers/tenants: {base_url}\n"
-            f"Reply STOP to opt out."
+            f"Hi! Your Propira listing {title} ({property_code}) is {completeness_score}% complete. "
+            f"Add {missing_text} to get verified faster and attract more buyers: {base_url} — Thank you, Team Propira."
         )
         return await self._dispatch_seller_lifecycle_message(
             mobile=mobile,
@@ -648,6 +766,8 @@ class WhatsAppAgent:
             trigger_event="SELLER_COMPLETION",
             property_code=property_code,
             dedup_hours=24,
+            template_name="seller_listing_nudge_v1",
+            template_params=[title, property_code, str(completeness_score), missing_text, base_url],
         )
 
     async def send_listing_live_message(
@@ -659,14 +779,13 @@ class WhatsAppAgent:
         slug: str,
         live_url: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Flow 2: 'Your listing is live' confirmation sent when a property goes Live."""
+        """Flow 2: 'Your listing is live' confirmation (uses seller_listing_live_v1 template)."""
         from app.core.config import settings
 
         url = (live_url or f"{settings.PUBLIC_WEBSITE_URL.rstrip('/')}/properties/{slug}").strip()
         msg = (
-            f"Great news! Your property listing \"{title}\" ({property_code}) is now LIVE on Propira "
-            f"for 30 days. View your listing here: {url}\n"
-            f"Reply STOP to opt out."
+            f"Great news! Your property listing {title} ({property_code}) is now LIVE on Propira "
+            f"for 30 days. View your listing here: {url} — Thank you, Team Propira."
         )
         return await self._dispatch_seller_lifecycle_message(
             mobile=mobile,
@@ -674,6 +793,8 @@ class WhatsAppAgent:
             trigger_event="LISTING_LIVE",
             property_code=property_code,
             dedup_hours=12,
+            template_name="seller_listing_live_v1",
+            template_params=[title, property_code, url],
         )
 
     async def send_30day_renewal_message(
@@ -686,11 +807,12 @@ class WhatsAppAgent:
         is_expired: bool = False,
         dashboard_url: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Flow 3: 30-day renewal reminder (expiring soon) or expired renewal prompt."""
+        """Flow 3: 30-day renewal reminder / expired prompt (uses seller_listing_renewal_v1 template)."""
         from app.core.config import settings
 
         base_url = (dashboard_url or f"{settings.PUBLIC_WEBSITE_URL.rstrip('/')}/dashboard?tab=my-properties").strip()
         if is_expired:
+            expiry_label = "0 days (expired)"
             msg = (
                 f"Your Propira listing \"{title}\" ({property_code}) has completed its 30-day validity "
                 f"and is now offline. Reply RENEW {property_code} to make it live for another 30 days, "
@@ -699,9 +821,10 @@ class WhatsAppAgent:
             event_name = "LISTING_EXPIRED_RENEWAL"
         else:
             day_word = "day" if days_remaining == 1 else "days"
+            expiry_label = f"{days_remaining} {day_word}"
             msg = (
-                f"Reminder: Your Propira listing \"{title}\" ({property_code}) expires in {days_remaining} {day_word}. "
-                f"Reply RENEW {property_code} to extend validity by 30 days, or manage it here: {base_url}"
+                f"Reminder: Your Propira listing {title} ({property_code}) expires in {expiry_label}. "
+                f"Reply RENEW {property_code} to extend validity by 30 days, or manage it at {base_url} — Team Propira."
             )
             event_name = "LISTING_RENEWAL_REMINDER"
 
@@ -711,7 +834,214 @@ class WhatsAppAgent:
             trigger_event=event_name,
             property_code=property_code,
             dedup_hours=24,
+            template_name="seller_listing_renewal_v1",
+            template_params=[title, property_code, expiry_label, base_url],
         )
+
+    @staticmethod
+    def _detect_custom_button_action(text: str) -> Optional[str]:
+        """Map exact Meta template Custom Quick-Reply button labels to structured CRM actions."""
+        clean = re.sub(r"\s+", " ", (text or "").strip()).lower()
+        if clean in {"confirm", "confirm visit", "confirm site visit"}:
+            return "CONFIRM_VISIT"
+        if clean in {"reschedule", "reschedule visit", "reschedule site visit"}:
+            return "RESCHEDULE_VISIT"
+        if clean in {"interested", "i am interested", "yes interested"}:
+            return "PROPERTY_INTERESTED"
+        if clean in {"show options", "view options", "show properties"}:
+            return "SHOW_OPTIONS"
+        return None
+
+    async def _handle_custom_button_reply(
+        self,
+        *,
+        mobile: str,
+        action: str,
+        raw_text: str,
+        mode: str,
+        lead_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Handle Meta template Custom Button taps (Confirm, Reschedule, Interested, Show Options)."""
+        from app.models.leads import Lead, LeadActivity, SiteVisit
+
+        digits = re.sub(r"\D", "", str(mobile or ""))
+        last10 = digits[-10:] if len(digits) >= 10 else digits
+        variants = list({mobile, digits, last10, f"91{last10}", f"+91{last10}", f"0{last10}"} - {""})
+
+        lead: Optional[Lead] = None
+        if lead_id:
+            lead = (
+                await self.db.execute(select(Lead).where(Lead.lead_id == str(lead_id)).limit(1))
+            ).scalar_one_or_none()
+        if not lead and variants:
+            lead = (
+                await self.db.execute(
+                    select(Lead).where(Lead.mobile.in_(variants)).order_by(Lead.id.desc()).limit(1)
+                )
+            ).scalar_one_or_none()
+
+        resolved_lead_id = lead.lead_id if lead else lead_id
+        customer_name = (lead.full_name.split()[0] if lead and lead.full_name else "there")
+        reply_text = ""
+        visit_id: Optional[int] = None
+
+        if action in {"CONFIRM_VISIT", "RESCHEDULE_VISIT"}:
+            visit: Optional[SiteVisit] = None
+            if resolved_lead_id:
+                visit = (
+                    await self.db.execute(
+                        select(SiteVisit)
+                        .where(
+                            SiteVisit.lead_id == resolved_lead_id,
+                            SiteVisit.status.in_(["SCHEDULED", "PENDING", "CONFIRMED", "RESCHEDULE_REQUESTED"]),
+                        )
+                        .order_by(SiteVisit.scheduled_date.desc(), SiteVisit.id.desc())
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+
+            if action == "CONFIRM_VISIT":
+                if visit:
+                    visit_id = visit.id
+                    visit.status = "CONFIRMED"
+                    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+                    visit.notes = f"{(visit.notes or '').strip()}\n[WhatsApp] Confirmed by customer on {stamp}".strip()
+                    visit.updated_at = datetime.now(timezone.utc)
+                    reply_text = (
+                        f"Thank you {customer_name}! Your Propira site visit for "
+                        f"{visit.property_title or 'the property'} on {visit.scheduled_date} at {visit.scheduled_time} "
+                        f"is CONFIRMED. Our advisor will meet you on time!"
+                    )
+                else:
+                    reply_text = (
+                        f"Thank you {customer_name}! We have noted your confirmation. "
+                        f"Our Propira advisor will reach out shortly with your site visit details."
+                    )
+
+                if resolved_lead_id:
+                    self.db.add(
+                        LeadActivity(
+                            lead_id=resolved_lead_id,
+                            action_type="SITE_VISIT_CONFIRMED_WHATSAPP",
+                            outcome="CONFIRMED",
+                            note=f"Customer tapped '{raw_text}' on WhatsApp" + (f" (Visit #{visit_id})" if visit_id else ""),
+                            performed_by="WHATSAPP_BOT",
+                            created_at=datetime.now(timezone.utc),
+                        )
+                    )
+                await self.db.commit()
+
+            else:  # RESCHEDULE_VISIT
+                if visit:
+                    visit_id = visit.id
+                    visit.status = "RESCHEDULE_REQUESTED"
+                    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+                    visit.notes = f"{(visit.notes or '').strip()}\n[WhatsApp] Reschedule requested on {stamp}".strip()
+                    visit.updated_at = datetime.now(timezone.utc)
+                    reply_text = (
+                        f"No problem {customer_name}! We have marked your site visit "
+                        f"({visit.scheduled_date} {visit.scheduled_time}) for rescheduling. "
+                        f"Please reply with your preferred new date and time (between 10:00 AM and 5:00 PM)."
+                    )
+                else:
+                    reply_text = (
+                        f"Sure {customer_name}! Please reply with your preferred date and time "
+                        f"(10:00 AM – 5:00 PM) and our Propira team will reschedule your site visit."
+                    )
+
+                if resolved_lead_id:
+                    self.db.add(
+                        LeadActivity(
+                            lead_id=resolved_lead_id,
+                            action_type="SITE_VISIT_RESCHEDULE_REQUESTED",
+                            outcome="RESCHEDULE_REQUESTED",
+                            note=f"Customer tapped '{raw_text}' on WhatsApp" + (f" (Visit #{visit_id})" if visit_id else ""),
+                            performed_by="WHATSAPP_BOT",
+                            created_at=datetime.now(timezone.utc),
+                        )
+                    )
+                await self.db.commit()
+
+        elif action == "PROPERTY_INTERESTED":
+            if resolved_lead_id:
+                self.db.add(
+                    LeadActivity(
+                        lead_id=resolved_lead_id,
+                        action_type="WHATSAPP_PROPERTY_INTERESTED",
+                        outcome="INTERESTED",
+                        note=f"Customer tapped '{raw_text}' on WhatsApp property alert.",
+                        performed_by="WHATSAPP_BOT",
+                        created_at=datetime.now(timezone.utc),
+                    )
+                )
+                await self.db.commit()
+            reply_text = (
+                f"Great {customer_name}! Thank you for your interest in Propira. "
+                f"Our property advisor has been notified and will share complete photos, pricing & brochure right away. "
+                f"Would you like to schedule a site visit this week? Reply with your preferred day/time!"
+            )
+
+        elif action == "SHOW_OPTIONS":
+            query_parts = []
+            if lead and getattr(lead, "city", None):
+                query_parts.append(str(lead.city))
+            if lead and getattr(lead, "lead_type", None):
+                query_parts.append(str(lead.lead_type))
+            search_query = " ".join(query_parts).strip() or "verified properties in Alwar"
+            try:
+                search_res = await self.search_agent.search_properties(query=search_query, limit=3)
+                matches = search_res.get("results") or search_res.get("properties") or []
+            except Exception:
+                matches = []
+
+            if matches:
+                lines = [f"Namaste {customer_name}! Here are top verified properties on Propira:"]
+                for idx, p in enumerate(matches[:3], 1):
+                    title = p.get("title") or p.get("project_name") or "Verified Property"
+                    loc = p.get("locality") or p.get("city") or "Alwar"
+                    price = p.get("price_display") or p.get("price") or "Price on request"
+                    lines.append(f"{idx}. {title} — {loc} ({price})")
+                lines.append("Reply with the option number or your budget/BHK to book a free site visit!")
+                reply_text = "\n".join(lines)
+            else:
+                reply_text = (
+                    f"Namaste {customer_name}! Tell us your preferred BHK, locality, and budget "
+                    f"(e.g., '3BHK flat in Alwar under 45 lakh') and I will share matching verified Propira listings right away!"
+                )
+
+        # Dispatch live if in LIVE mode and within rate limits
+        dispatched_live = False
+        if mode == "LIVE":
+            within_limit = await self.guardrails.check_rate_limit(
+                agent_name=self.agent_name,
+                identifier=mobile,
+                max_requests=10,
+                window_minutes=60,
+            )
+            if within_limit:
+                dispatched_live = await self.gateway.send_message(mobile, reply_text)
+
+        await self.guardrails.record_execution_log(
+            agent_name=self.agent_name,
+            lead_id=resolved_lead_id,
+            channel="WHATSAPP",
+            mode=mode,
+            trigger_event=f"BUTTON_{action}",
+            input_summary=raw_text,
+            output_response=reply_text,
+            status="SUCCESS" if (mode != "LIVE" or dispatched_live) else "ERROR",
+        )
+
+        return {
+            "status": "SUCCESS",
+            "action": action,
+            "mode": mode,
+            "lead_id": resolved_lead_id,
+            "visit_id": visit_id,
+            "dispatched_live": dispatched_live,
+            "live_dispatched": dispatched_live,
+            "reply_text": reply_text,
+        }
 
     async def _handle_inbound_renewal_reply(
         self,
