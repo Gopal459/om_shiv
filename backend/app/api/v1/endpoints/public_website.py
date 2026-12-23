@@ -2085,6 +2085,24 @@ async def submit_public_property(
             source="WEBSITE_PROPERTY_SUBMIT",
         )
 
+    # Trigger WhatsApp Seller Completion nudge (seller_listing_nudge_v1) when quick-post has missing fields
+    if mobile:
+        try:
+            score, missing = _compute_listing_completeness(prop)
+            if missing:
+                from app.services.ai.agents.whatsapp_agent import WhatsAppAgent
+
+                wa_agent = WhatsAppAgent(db)
+                await wa_agent.send_seller_completion_message(
+                    mobile=mobile,
+                    property_code=prop.propertyid_no,
+                    title=prop.project_name or prop.sublocality_address or "Your Property",
+                    missing_fields=missing,
+                    completeness_score=score,
+                )
+        except Exception as exc:
+            logger.warning("WhatsApp seller completion nudge failed on submit for %s: %s", prop.propertyid_no, exc)
+
     return {
         "submitted": True,
         "property_id": prop.property_id,
