@@ -57,6 +57,7 @@ MIGRATION_STEPS = [
     "app.db.migrations.0053_update_privacy_policy_content",
     "app.db.migrations.0054_update_disclaimer_badge",
     "app.db.migrations.0055_update_grievance_header",
+    "app.db.migrations.0056_tbl_whatsapp_messages",
 ]
 
 
