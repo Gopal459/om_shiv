@@ -1016,7 +1016,7 @@ export async function fetchAddressAutocomplete(
     const qs = new URLSearchParams({ q: trimmed });
     if (city && city.trim()) qs.set('city', city.trim());
     const res = await fetch(
-      `${API_BASE}/v1/properties/geocode/autocomplete?${qs.toString()}`,
+      `${API_BASE}/v1/public/geocode/autocomplete?${qs.toString()}`,
       { cache: 'no-store', signal }
     );
     if (!res.ok) return { provider: 'none', suggestions: [] };
@@ -1030,6 +1030,49 @@ export async function fetchAddressAutocomplete(
     };
   } catch {
     return { provider: 'none', suggestions: [] };
+  }
+}
+
+export interface ResolvedAddressGeocode {
+  provider: 'google' | 'nominatim' | 'none';
+  formatted_address: string;
+  lat: string;
+  lng: string;
+  city: string;
+  state: string;
+  pincode: string;
+  landmark: string;
+}
+
+export async function resolveAddressGeocode(
+  placeId?: string,
+  address?: string
+): Promise<ResolvedAddressGeocode | null> {
+  if (!placeId && !address) return null;
+  try {
+    const qs = new URLSearchParams();
+    if (placeId) qs.set('place_id', placeId);
+    if (address) qs.set('address', address);
+    const res = await fetch(`${API_BASE}/v1/public/geocode/resolve?${qs.toString()}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return {
+      provider:
+        data?.provider === 'google' || data?.provider === 'nominatim'
+          ? data.provider
+          : 'none',
+      formatted_address: data?.formatted_address || '',
+      lat: data?.lat || '',
+      lng: data?.lng || '',
+      city: data?.city || '',
+      state: data?.state || '',
+      pincode: data?.pincode || '',
+      landmark: data?.landmark || '',
+    };
+  } catch {
+    return null;
   }
 }
 

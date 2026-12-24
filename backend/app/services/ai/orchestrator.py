@@ -566,6 +566,12 @@ class AIOrchestrator:
         )
         self.db.add(draft)
         await self.db.flush()
+        try:
+            from app.services.assignment_service import auto_assign_property_to_sales
+
+            await auto_assign_property_to_sales(draft, self.db)
+        except Exception:
+            pass
         session_obj.draft_property_id = draft.property_id
         return {
             "created": True,

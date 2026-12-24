@@ -16,7 +16,15 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useAdvisorVoice } from '@/hooks/useAdvisorVoice';
-import { API_BASE, formatInrPrice, parseApiError, resolveImageUrl } from '@/lib/api';
+import {
+  API_BASE,
+  fetchAddressAutocomplete,
+  formatInrPrice,
+  parseApiError,
+  resolveAddressGeocode,
+  resolveImageUrl,
+  type AddressAutocompleteSuggestion,
+} from '@/lib/api';
 
 const PURPOSE_OPTIONS = [
   { id: 2, label: 'Sale' },
@@ -285,8 +293,75 @@ export const PostPropertyWizard: React.FC<{
   const [projectName, setProjectName] = useState(editProperty?.project_name || '');
   const [city, setCity] = useState(editProperty?.city || 'Alwar');
   const [locality, setLocality] = useState(editProperty?.locality || '');
+  const [addressState, setAddressState] = useState('');
+  const [pincode, setPincode] = useState('');
   const [lat, setLat] = useState(editProperty?.location_lat || '');
   const [lng, setLng] = useState(editProperty?.location_long || '');
+  const [localitySuggestions, setLocalitySuggestions] = useState<AddressAutocompleteSuggestion[]>([]);
+  const [localityLoading, setLocalityLoading] = useState(false);
+  const [showLocalityDropdown, setShowLocalityDropdown] = useState(false);
+  const localityPickedRef = useRef(false);
+  const localityBoxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (localityPickedRef.current) {
+      localityPickedRef.current = false;
+      return;
+    }
+    const trimmed = locality.trim();
+    if (trimmed.length < 2) {
+      setLocalitySuggestions([]);
+      setLocalityLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setLocalityLoading(true);
+    const timer = window.setTimeout(() => {
+      fetchAddressAutocomplete(trimmed, city, controller.signal)
+        .then((res) => {
+          if (controller.signal.aborted) return;
+          setLocalitySuggestions(res.suggestions || []);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setLocalitySuggestions([]);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLocalityLoading(false);
+        });
+    }, 240);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [locality, city]);
+
+  useEffect(() => {
+    if (!showLocalityDropdown) return;
+    const onOutside = (e: MouseEvent) => {
+      if (localityBoxRef.current && !localityBoxRef.current.contains(e.target as Node)) {
+        setShowLocalityDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [showLocalityDropdown]);
+
+  const handleSelectLocalitySuggestion = async (item: AddressAutocompleteSuggestion) => {
+    const primary = item.main_text || item.description.split(',')[0]?.trim() || item.description;
+    localityPickedRef.current = true;
+    setLocality(primary);
+    setShowLocalityDropdown(false);
+    setLocalitySuggestions([]);
+
+    const resolved = await resolveAddressGeocode(item.place_id || undefined, item.description);
+    if (resolved) {
+      if (resolved.city) setCity(resolved.city);
+      if (resolved.state) setAddressState(resolved.state);
+      if (resolved.pincode) setPincode(resolved.pincode);
+      if (resolved.lat) setLat(resolved.lat);
+      if (resolved.lng) setLng(resolved.lng);
+    }
+  };
   const [expectedPrice, setExpectedPrice] = useState(
     editProperty?.expected_price ? String(editProperty.expected_price) : ''
   );
@@ -888,6 +963,10 @@ export const PostPropertyWizard: React.FC<{
           project_name: `${subLabel} in ${resolvedLocality}`,
           city: city.trim() || 'Alwar',
           locality: resolvedLocality,
+          state: addressState.trim() || null,
+          pincode: pincode.trim() || null,
+          location_lat: lat.trim() || null,
+          location_long: lng.trim() || null,
           expected_price: Number(expectedPrice) || 0,
           quick_submit: true,
           draft_property_id: draftPropertyId,
@@ -990,7 +1069,6 @@ export const PostPropertyWizard: React.FC<{
     }
     setQuickSubmitPending(false);
     if (user) {
-      void saveDraftToDb(user, token);
       setStep('step2');
     } else {
       setStep('otp');
@@ -1211,6 +1289,8 @@ export const PostPropertyWizard: React.FC<{
         project_name: projectName.trim() || pgName.trim() || `${subLabel} in ${locality.trim()}`,
         city: city.trim() || 'Alwar',
         locality: locality.trim(),
+        state: addressState.trim() || null,
+        pincode: pincode.trim() || null,
         location_lat: lat.trim() || null,
         location_long: lng.trim() || null,
         noof_bhk: category !== 1 || isPlotType || purpose === 3 || subCategory === 'Studio' ? 0 : Number(bhk) || 0,
@@ -1374,7 +1454,6 @@ export const PostPropertyWizard: React.FC<{
       setError('Property Floor cannot be greater than Total Floors.');
       return;
     }
-    void saveDraftToDb(user, token);
     setStep('step3');
   };
 
@@ -1690,18 +1769,59 @@ export const PostPropertyWizard: React.FC<{
                 </div>
               </div>
 
-              {/* 2. Locality / Colony & Area + Unit (Spacious 2-column row so Unit dropdown never truncates) */}
+              {/* 2. Locality / Colony (Google Places Autocomplete) & Area + Unit */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
+                <div ref={localityBoxRef} className="relative">
                   <Label text="Locality / Colony" required />
-                  <input
-                    type="text"
-                    required
-                    value={locality}
-                    onChange={(e) => setLocality(e.target.value)}
-                    placeholder="e.g. Tijara Road, Scheme 2"
-                    className={`${inputCls} bg-white`}
-                  />
+                  <div className="relative">
+                    <input
+                      type="text"
+                      required
+                      value={locality}
+                      onFocus={() => setShowLocalityDropdown(true)}
+                      onChange={(e) => {
+                        setLocality(e.target.value);
+                        setShowLocalityDropdown(true);
+                      }}
+                      placeholder="e.g. Tijara Road, Scheme 2, MIA Alwar"
+                      className={`${inputCls} bg-white pr-8`}
+                    />
+                    {localityLoading && (
+                      <Loader2 className="w-3.5 h-3.5 text-[#D7191F] animate-spin absolute right-3 top-1/2 -translate-y-1/2" />
+                    )}
+                  </div>
+                  {showLocalityDropdown && localitySuggestions.length > 0 && (
+                    <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden">
+                      <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-100 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Google Maps Addresses
+                      </div>
+                      <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
+                        {localitySuggestions.map((item, idx) => {
+                          const primary =
+                            item.main_text || item.description.split(',')[0]?.trim() || item.description;
+                          const secondary =
+                            item.secondary_text ||
+                            item.description.split(',').slice(1).join(',').trim();
+                          return (
+                            <button
+                              key={item.place_id || `${item.description}-${idx}`}
+                              type="button"
+                              onClick={() => handleSelectLocalitySuggestion(item)}
+                              className="w-full px-3 py-2 text-left hover:bg-rose-50/70 flex items-start gap-2 transition-colors cursor-pointer"
+                            >
+                              <MapPin className="w-3.5 h-3.5 text-[#D7191F] shrink-0 mt-0.5" />
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-slate-800 truncate">{primary}</div>
+                                {secondary && (
+                                  <div className="text-[11px] text-slate-500 truncate">{secondary}</div>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div>

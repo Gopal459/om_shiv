@@ -548,6 +548,23 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         setSublocality(data.sublocality_address || '');
         setLocationText(data.location || '');
         setNearbyArea(data.nearby_area || '');
+        const locParts = String(data.location || '')
+          .split(',')
+          .map((p: string) => p.trim())
+          .filter(Boolean);
+        const resolvedCity =
+          (data.city && String(data.city).trim()) ||
+          (data.nearby_area && String(data.nearby_area).trim()) ||
+          (locParts.length >= 2 ? locParts[locParts.length - 1] : '') ||
+          '';
+        const resolvedState =
+          (data.state && String(data.state).trim()) ||
+          (locParts.length >= 3 ? locParts[locParts.length - 1] : '') ||
+          (resolvedCity.toLowerCase().includes('alwar') || resolvedCity.toLowerCase().includes('jaipur')
+            ? 'Rajasthan'
+            : '');
+        if (resolvedCity) setCityName(resolvedCity);
+        if (resolvedState) setStateName(resolvedState);
         setPincode(data.pincode && data.pincode !== '0' ? String(data.pincode) : '');
         setLat(data.location_lat || '');
         setLong(data.location_long || '');
@@ -595,6 +612,13 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         setConstructedFloors(data.constructed_floors != null ? Number(data.constructed_floors) : 1);
         setTotalFloors(data.noof_floors != null ? Number(data.noof_floors) : 4);
         setWhichFloor(data.property_which_floors != null && data.property_which_floors !== '' ? String(data.property_which_floors) : '2');
+        setBathrooms(
+          data.baathroom != null
+            ? Number(data.baathroom)
+            : data.bathrooms != null
+              ? Number(data.bathrooms)
+              : 0
+        );
         setBalconies(data.balcony != null ? Number(data.balcony) : 1);
         setProjectName(data.project_name || '');
         setRoadWidth(data.width_facing_road != null && data.width_facing_road !== '' ? String(data.width_facing_road) : '40');
@@ -694,7 +718,9 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
             }
           }
           const labelToCode: Record<string, string> = {
-            'water supply': 'WATER_SUPPLY',
+            'water supply': 'WATER_STORAGE',
+            'water storage': 'WATER_STORAGE',
+            '24x7 water supply': 'WATER_STORAGE',
             'electricity': 'ELECTRICITY',
             'electricity con.': 'ELECTRICITY',
             'power backup': 'POWER_BACKUP',
@@ -710,19 +736,28 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
             'intercom facility': 'INTERCOM',
             'club house': 'CLUB_HOUSE',
             'club house / hall': 'CLUB_HOUSE',
+            'club house / community center': 'CLUB_HOUSE',
             'swimming pool': 'SWIMMING_POOL',
             'gym': 'GYM',
+            'fitness centre / gym': 'GYM',
             'fitness gym center': 'GYM',
             'security': 'SECURITY',
+            'security / fire alarm': 'SECURITY',
             '24x7 security & cctv': 'SECURITY',
             'gated community': 'GATED_COMMUNITY',
+            'gated society': 'GATED_COMMUNITY',
             'gated township': 'GATED_COMMUNITY',
           };
           rawAmenities.forEach((a: string) => {
             const val = String(a).trim();
             if (!val) return;
-            const mapped = labelToCode[val.toLowerCase()];
-            selected.add(mapped || val);
+            const low = val.toLowerCase();
+            const mapped = labelToCode[low];
+            if (mapped) {
+              selected.add(mapped);
+            } else {
+              selected.add(val);
+            }
           });
         }
         setSelectedAmenities(Array.from(selected));
@@ -2306,6 +2341,30 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                 );
               })}
             </div>
+            {(() => {
+              const registryCodes = new Set(dynamicAmenitiesList.map((a) => a.code));
+              const extraSelected = selectedAmenities.filter((c) => !registryCodes.has(c));
+              if (extraSelected.length === 0) return null;
+              return (
+                <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                    Additional Owner-Selected Amenities
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {extraSelected.map((code) => (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => handleToggleAmenity(code)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#CE0000]/10 border border-[#CE0000]/40 text-[#CE0000] text-xs font-bold cursor-pointer"
+                      >
+                        <span>✓ {code.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
 

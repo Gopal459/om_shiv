@@ -401,6 +401,15 @@ class SellerDraftCollector:
         prop.verified_status = 0
         prop.is_active = 0
 
+        # Auto-assign to available Salesperson if still unassigned
+        if not getattr(prop, "assigned_user_id", 0):
+            try:
+                from app.services.assignment_service import auto_assign_property_to_sales
+
+                await auto_assign_property_to_sales(prop, self.db)
+            except Exception as exc:
+                logger.warning("Auto-assignment skipped in SellerDraftCollector: %s", exc)
+
         await self.db.commit()
         await self.db.refresh(prop)
 

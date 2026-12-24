@@ -10,6 +10,75 @@ from app.services.settings_service import get_system_setting
 
 logger = logging.getLogger(__name__)
 
+SALES_PROPERTY_ROLE_CODES = {
+    "FIELD_EXECUTIVE",
+    "SALES_EXECUTIVE",
+    "SALES_MANAGER",
+    "TEAM_LEAD",
+    "TELECALLER",
+    "SALE",
+    "SALES",
+}
+
+
+async def auto_assign_property_to_sales(prop, db: AsyncSession) -> Optional[Employee]:
+    """Auto-assign an unassigned TblProperty to the least-loaded active Sales employee (round-robin)."""
+    from app.models.properties import TblProperty
+
+    if getattr(prop, "assigned_user_id", 0) and int(prop.assigned_user_id or 0) > 0:
+        return None
+
+    stmt = (
+        select(Employee, Role.code)
+        .join(Role, Employee.role_id == Role.id, isouter=True)
+        .where(Employee.is_active == True)
+    )
+    rows = (await db.execute(stmt)).all()
+    if not rows:
+        return None
+
+    # Filter out employees on leave; prefer Sales role codes first
+    sales_candidates: List[Employee] = []
+    fallback_candidates: List[Employee] = []
+    for emp, role_code in rows:
+        if getattr(emp, "is_on_leave", False):
+            continue
+        code_up = (role_code or "").upper()
+        if code_up in SALES_PROPERTY_ROLE_CODES:
+            sales_candidates.append(emp)
+        elif code_up not in ("FRANCHISEE_AGENT", "SUPER_ADMIN"):
+            fallback_candidates.append(emp)
+
+    candidates = sales_candidates or fallback_candidates
+    if not candidates:
+        return None
+
+    cand_ids = [c.id for c in candidates]
+    counts_rows = (
+        await db.execute(
+            select(TblProperty.assigned_user_id, func.count(TblProperty.property_id))
+            .where(
+                TblProperty.assigned_user_id.in_(cand_ids),
+                TblProperty.deleted_at.is_(None),
+                TblProperty.recyclebin_status == 0,
+            )
+            .group_by(TblProperty.assigned_user_id)
+        )
+    ).all()
+    counts_map = {int(uid): int(cnt) for uid, cnt in counts_rows if uid is not None}
+
+    candidates.sort(key=lambda e: (counts_map.get(e.id, 0), e.id))
+    selected = candidates[0]
+    prop.assigned_user_id = selected.id
+    prop.assigned_user_date_time = datetime.now(timezone.utc)
+    logger.info(
+        "Auto-assigned property %s to sales employee %s (id=%s)",
+        getattr(prop, "propertyid_no", getattr(prop, "property_id", "")),
+        selected.employee_id,
+        selected.id,
+    )
+    return selected
+
 
 async def assign_lead(
     lead: Lead,

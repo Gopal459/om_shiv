@@ -69,31 +69,44 @@ async def geocode_address_autocomplete(
     api_key = (settings.GOOGLE_MAPS_API_KEY or "").strip()
     async with httpx.AsyncClient(timeout=6.0) as client:
         if api_key:
+            # 1. Primary: Google Places API (New v1)
             try:
-                res = await client.get(
-                    "https://maps.googleapis.com/maps/api/place/autocomplete/json",
-                    params={
+                res = await client.post(
+                    "https://places.googleapis.com/v1/places:autocomplete",
+                    headers={
+                        "X-Goog-Api-Key": api_key,
+                        "Content-Type": "application/json",
+                    },
+                    json={
                         "input": search_input,
-                        "components": "country:in",
-                        "location": "27.5530,76.6346",
-                        "radius": "60000",
-                        "key": api_key,
+                        "includedRegionCodes": ["in"],
+                        "locationBias": {
+                            "circle": {
+                                "center": {"latitude": 27.5530, "longitude": 76.6346},
+                                "radius": 50000.0,
+                            }
+                        },
                     },
                 )
-                data = res.json()
-                if data.get("status") in ("OK", "ZERO_RESULTS"):
+                if res.status_code == 200:
+                    data = res.json()
                     suggestions = []
-                    for p in data.get("predictions", [])[:6]:
-                        sf = p.get("structured_formatting") or {}
-                        desc = p.get("description", "")
-                        suggestions.append(
-                            {
-                                "description": desc,
-                                "main_text": sf.get("main_text") or desc.split(",")[0].strip(),
-                                "secondary_text": sf.get("secondary_text") or "",
-                                "place_id": p.get("place_id", ""),
-                            }
-                        )
+                    for item in (data.get("suggestions") or [])[:6]:
+                        pred = item.get("placePrediction") or {}
+                        sf = pred.get("structuredFormat") or {}
+                        desc = (pred.get("text") or {}).get("text") or ""
+                        main_t = (sf.get("mainText") or {}).get("text") or (desc.split(",")[0].strip() if desc else "")
+                        sec_t = (sf.get("secondaryText") or {}).get("text") or ""
+                        pid = pred.get("placeId") or ""
+                        if desc:
+                            suggestions.append(
+                                {
+                                    "description": desc,
+                                    "main_text": main_t,
+                                    "secondary_text": sec_t,
+                                    "place_id": pid,
+                                }
+                            )
                     return {
                         "provider": "google",
                         "suggestions": suggestions,
@@ -150,38 +163,44 @@ async def geocode_resolve_address(
         if api_key and place_id:
             try:
                 res = await client.get(
-                    "https://maps.googleapis.com/maps/api/place/details/json",
-                    params={
-                        "place_id": place_id,
-                        "fields": "formatted_address,geometry,address_components",
-                        "key": api_key,
+                    f"https://places.googleapis.com/v1/places/{place_id}",
+                    headers={
+                        "X-Goog-Api-Key": api_key,
+                        "X-Goog-FieldMask": "formattedAddress,location,addressComponents",
                     },
                 )
-                data = res.json()
-                result = data.get("result") or {}
-                loc = (result.get("geometry") or {}).get("location") or {}
-                if loc.get("lat") is not None and loc.get("lng") is not None:
-                    comp_map = {}
-                    for c in result.get("address_components") or []:
-                        for t in c.get("types") or []:
-                            comp_map[t] = c.get("long_name", "")
-                    return {
-                        "provider": "google",
-                        "formatted_address": result.get("formatted_address", address or ""),
-                        "lat": f"{float(loc['lat']):.6f}",
-                        "lng": f"{float(loc['lng']):.6f}",
-                        "city": comp_map.get("locality") or comp_map.get("administrative_area_level_2") or "",
-                        "state": comp_map.get("administrative_area_level_1") or "",
-                        "pincode": comp_map.get("postal_code") or "",
-                        "landmark": (
-                            comp_map.get("sublocality_level_1")
-                            or comp_map.get("sublocality")
-                            or comp_map.get("neighborhood")
-                            or comp_map.get("route")
-                            or comp_map.get("point_of_interest")
-                            or ""
-                        ),
-                    }
+                if res.status_code == 200:
+                    data = res.json()
+                    loc = data.get("location") or {}
+                    if loc.get("latitude") is not None and loc.get("longitude") is not None:
+                        comp_map = {}
+                        for c in data.get("addressComponents") or []:
+                            for t in c.get("types") or []:
+                                comp_map[t] = c.get("longText") or ""
+                        fmt_addr = data.get("formattedAddress", address or "")
+                        pin_val = comp_map.get("postal_code") or ""
+                        if not pin_val and fmt_addr:
+                            import re as _re
+                            pin_m = _re.search(r"\b([1-9]\d{5})\b", fmt_addr)
+                            if pin_m:
+                                pin_val = pin_m.group(1)
+                        return {
+                            "provider": "google",
+                            "formatted_address": fmt_addr,
+                            "lat": f"{float(loc['latitude']):.6f}",
+                            "lng": f"{float(loc['longitude']):.6f}",
+                            "city": comp_map.get("locality") or comp_map.get("administrative_area_level_2") or "",
+                            "state": comp_map.get("administrative_area_level_1") or "",
+                            "pincode": pin_val,
+                            "landmark": (
+                                comp_map.get("sublocality_level_1")
+                                or comp_map.get("sublocality")
+                                or comp_map.get("neighborhood")
+                                or comp_map.get("route")
+                                or comp_map.get("point_of_interest")
+                                or ""
+                            ),
+                        }
             except Exception:
                 pass
 

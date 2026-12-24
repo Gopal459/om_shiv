@@ -83,6 +83,8 @@ class PublicPropertySubmitRequest(BaseModel):
     project_name: Optional[str] = None
     city: str = Field(default="Alwar")
     locality: str = Field(..., min_length=2)
+    state: Optional[str] = None
+    pincode: Optional[str] = None
     location_lat: Optional[str] = None
     location_long: Optional[str] = None
     noof_bhk: int = 0
@@ -1817,6 +1819,28 @@ async def public_upload_property_image(
     return await optimize_and_store_property_image(file)
 
 
+@router.get("/geocode/autocomplete", status_code=status.HTTP_200_OK)
+async def public_geocode_autocomplete(
+    q: str = Query(..., min_length=2, description="Address or locality search query"),
+    city: Optional[str] = Query(None, description="Optional city bias (e.g. Alwar, Bhiwadi)"),
+) -> Dict[str, Any]:
+    """Public Google Places API (New v1) address & landmark autocomplete for website HeroSearch."""
+    from app.api.v1.endpoints.properties import geocode_address_autocomplete
+
+    return await geocode_address_autocomplete(q=q, city=city)
+
+
+@router.get("/geocode/resolve", status_code=status.HTTP_200_OK)
+async def public_geocode_resolve(
+    place_id: Optional[str] = Query(None, description="Google Place ID"),
+    address: Optional[str] = Query(None, description="Address string to geocode"),
+) -> Dict[str, Any]:
+    """Public Google Places / Geocoding resolver for website map & property search."""
+    from app.api.v1.endpoints.properties import geocode_resolve_address
+
+    return await geocode_resolve_address(place_id=place_id, address=address)
+
+
 def _validate_expected_price_for_purpose(expected_price: float, purpose: int) -> None:
     """Enforce realistic minimum/maximum property price per purpose (Sale vs Rent/PG)."""
     min_price = 50_000 if purpose == 2 else 1_000
@@ -1967,9 +1991,12 @@ async def submit_public_property(
         prop.looking_type = 1 if payload.property_type == 3 else payload.looking_type
         prop.looking_subcat_type = payload.looking_subcat_type
         prop.project_name = payload.project_name or payload.pg_name or payload.sub_category_label
-        prop.location = f"{payload.locality.strip()}, {payload.city.strip()}"
+        loc_parts = [p for p in [payload.locality.strip(), payload.city.strip(), (payload.state or "").strip()] if p]
+        prop.location = ", ".join(dict.fromkeys(loc_parts))
         prop.sublocality_address = payload.locality.strip()
         prop.nearby_area = payload.city.strip()
+        if (payload.pincode or "").strip():
+            prop.pincode = payload.pincode.strip()
         prop.location_lat = payload.location_lat
         prop.location_long = payload.location_long
         prop.noof_bhk = payload.noof_bhk
@@ -2017,9 +2044,10 @@ async def submit_public_property(
             looking_type=1 if payload.property_type == 3 else payload.looking_type,
             looking_subcat_type=payload.looking_subcat_type,
             project_name=payload.project_name or payload.pg_name or payload.sub_category_label,
-            location=f"{payload.locality.strip()}, {payload.city.strip()}",
+            location=", ".join(dict.fromkeys([p for p in [payload.locality.strip(), payload.city.strip(), (payload.state or "").strip()] if p])),
             sublocality_address=payload.locality.strip(),
             nearby_area=payload.city.strip(),
+            pincode=(payload.pincode or "").strip() or "0",
             location_lat=payload.location_lat,
             location_long=payload.location_long,
             noof_bhk=payload.noof_bhk,
@@ -2061,6 +2089,15 @@ async def submit_public_property(
         )
         db.add(prop)
     await db.flush()
+
+    # Auto-assign newly submitted property to an available Sales employee (round-robin)
+    if not getattr(prop, "assigned_user_id", 0):
+        try:
+            from app.services.assignment_service import auto_assign_property_to_sales
+
+            await auto_assign_property_to_sales(prop, db)
+        except Exception as exc:
+            logger.warning("Auto-assignment skipped for %s: %s", prop.propertyid_no, exc)
 
     if payload.property_type == 3:
         pg = TblPayingGuest(
