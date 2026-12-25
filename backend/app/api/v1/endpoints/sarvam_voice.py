@@ -10,8 +10,12 @@ Mounted at `/v1/voice`:
 
 from __future__ import annotations
 
+import array
 import json
 import logging
+import math
+import time
+from collections import deque
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, status
@@ -141,17 +145,58 @@ async def get_voice_session(call_sid: str) -> Dict[str, Any]:
     }
 
 
+# Real-time 8 kHz 16-bit PCM Adaptive Voice Activity Detection (VAD) tuning
+_PCM_BYTES_PER_SEC = 16000  # 8000 samples/sec * 2 bytes/sample (16-bit mono)
+_MIN_ONSET_RMS = 900.0  # Minimum RMS to start speech (filters PSTN fan/office hum)
+_MIN_CONTINUE_RMS = 650.0  # Hysteresis threshold while user is mid-sentence
+_ONSET_NOISE_MULT = 2.4  # Speech must exceed adaptive noise floor by 2.4x
+_CONTINUE_NOISE_MULT = 1.7
+_ONSET_CONSECUTIVE_CHUNKS = 3  # Require ~300 ms sustained voice before entering speaking state
+_END_OF_SPEECH_SILENCE_BYTES = 14400  # ~900 ms of silence after speech triggers STT
+_MIN_SPEECH_BYTES = 8000  # ~500 ms minimum voiced audio
+_MAX_UTTERANCE_BYTES = 160000  # ~10 s hard cap per caller turn
+_PRE_ROLL_CHUNKS = 4  # Keep ~400 ms before speech onset
+
+
+def _pcm16_rms(pcm_bytes: bytes) -> float:
+    """Compute root-mean-square energy of 16-bit signed little-endian PCM bytes."""
+    n_bytes = len(pcm_bytes) - (len(pcm_bytes) % 2)
+    if n_bytes < 2:
+        return 0.0
+    samples = array.array("h")
+    samples.frombytes(pcm_bytes[:n_bytes])
+    if not samples:
+        return 0.0
+    mean_sq = sum(s * s for s in samples) / len(samples)
+    return math.sqrt(mean_sq)
+
+
 async def _stream_tts_audio(
     websocket: WebSocket,
     provider: str,
     stream_sid: str,
     audio_base64: str,
-) -> None:
-    """Stream synthesized TTS audio as Exotel/Twilio-compliant raw PCM chunks."""
+    mark_name: Optional[str] = None,
+) -> float:
+    """Stream synthesized TTS audio as Exotel/Twilio-compliant raw PCM chunks.
+
+    Also sends an Exotel/Twilio `mark` event after the last chunk so the carrier
+    notifies us at the exact moment playback completes on the caller's phone.
+    """
     chunks = TelephonyAdapter.wav_base64_to_pcm_chunks(audio_base64, chunk_size=3200)
+    total_pcm_bytes = 0
     for chunk_b64 in chunks:
         frame = TelephonyAdapter.build_ws_media_frame(provider, stream_sid, chunk_b64)
         await websocket.send_text(json.dumps(frame))
+        total_pcm_bytes += (len(chunk_b64) * 3) // 4
+
+    if mark_name and stream_sid:
+        mark_key = "streamSid" if (provider or "").lower() == "twilio" else "stream_sid"
+        await websocket.send_text(
+            json.dumps({"event": "mark", mark_key: stream_sid, "mark": {"name": mark_name}})
+        )
+
+    return total_pcm_bytes / _PCM_BYTES_PER_SEC
 
 
 @router.websocket("/ws/{provider}")
@@ -172,7 +217,27 @@ async def voice_media_websocket(
     orchestrator = SarvamCallOrchestrator(db=db)
     active_call_sid: Optional[str] = call_sid
     stream_sid: str = ""
+
+    # Adaptive VAD & echo-suppression state
     audio_buffer = bytearray()
+    pre_roll: deque[bytes] = deque(maxlen=_PRE_ROLL_CHUNKS)
+    is_user_speaking = False
+    onset_streak = 0
+    voiced_bytes = 0
+    silence_bytes = 0
+    noise_floor_rms = 400.0
+    ai_speaking_until = 0.0
+    pending_mark: Optional[str] = None
+    turn_counter = 0
+
+    def _reset_vad() -> None:
+        nonlocal is_user_speaking, onset_streak, voiced_bytes, silence_bytes
+        audio_buffer.clear()
+        pre_roll.clear()
+        is_user_speaking = False
+        onset_streak = 0
+        voiced_bytes = 0
+        silence_bytes = 0
 
     try:
         while True:
@@ -184,6 +249,15 @@ async def voice_media_websocket(
 
             parsed = TelephonyAdapter.parse_ws_event(normalized_provider, message)
             evt = parsed.get("event")
+
+            if evt == "mark":
+                # Exotel/Twilio notifies exact playback end -> release echo lock after short 250ms tail
+                mark_obj = message.get("mark") or {}
+                if pending_mark and mark_obj.get("name") == pending_mark:
+                    pending_mark = None
+                    ai_speaking_until = time.monotonic() + 0.25
+                    _reset_vad()
+                continue
 
             if evt == "start":
                 stream_sid = str(parsed.get("stream_sid") or "")
@@ -198,11 +272,17 @@ async def voice_media_websocket(
                     lead_id=resolved_lead,
                 )
                 active_call_sid = start_res["call_sid"]
+                _reset_vad()
 
                 if start_res.get("audio_base64"):
-                    await _stream_tts_audio(
-                        websocket, normalized_provider, stream_sid, start_res["audio_base64"]
+                    turn_counter += 1
+                    mark_id = f"ai_turn_{turn_counter}"
+                    pending_mark = mark_id
+                    dur_sec = await _stream_tts_audio(
+                        websocket, normalized_provider, stream_sid, start_res["audio_base64"], mark_name=mark_id
                     )
+                    # Fallback safety window in case carrier doesn't echo mark
+                    ai_speaking_until = time.monotonic() + dur_sec + 1.2
 
             elif evt == "media":
                 if not active_call_sid:
@@ -214,30 +294,108 @@ async def voice_media_websocket(
 
                 chunk = parsed.get("audio_bytes") or b""
                 text_input = parsed.get("text")
-                if chunk:
-                    audio_buffer.extend(chunk)
 
-                # Trigger STT->LLM->TTS turn when text simulator message arrives or >= ~1.5s of 8kHz PCM (~24KB) buffered
-                if text_input or len(audio_buffer) >= 24000:
-                    pcm_payload = bytes(audio_buffer)
-                    audio_buffer.clear()
-
+                # Simulator text shortcut (used in automated tests & dry-runs)
+                if text_input:
                     turn_res = await orchestrator.process_turn(
                         call_sid=active_call_sid,
                         user_text=text_input,
-                        audio_bytes=pcm_payload if not text_input else None,
-                        audio_mime="audio/pcm",
                         synthesize_audio=True,
                     )
                     if turn_res.get("audio_base64"):
                         await _stream_tts_audio(
                             websocket, normalized_provider, stream_sid, turn_res["audio_base64"]
                         )
-
                     if turn_res.get("should_end_call"):
                         await orchestrator.finalize_call(call_sid=active_call_sid, call_status="COMPLETED")
                         await websocket.close(code=1000)
                         return
+                    continue
+
+                if not chunk:
+                    continue
+
+                # Ignore incoming echo/line-noise while Exotel is still playing AI's speech
+                if time.monotonic() < ai_speaking_until:
+                    continue
+                pending_mark = None
+
+                rms = _pcm16_rms(chunk)
+                onset_thresh = max(_MIN_ONSET_RMS, noise_floor_rms * _ONSET_NOISE_MULT)
+                continue_thresh = max(_MIN_CONTINUE_RMS, noise_floor_rms * _CONTINUE_NOISE_MULT)
+
+                if not is_user_speaking:
+                    if rms >= onset_thresh:
+                        onset_streak += 1
+                        pre_roll.append(chunk)
+                        if onset_streak >= _ONSET_CONSECUTIVE_CHUNKS:
+                            is_user_speaking = True
+                            for prev in pre_roll:
+                                audio_buffer.extend(prev)
+                            voiced_bytes = len(audio_buffer)
+                            silence_bytes = 0
+                            pre_roll.clear()
+                    else:
+                        onset_streak = 0
+                        # Adapt noise floor slowly to room/PSTN ambient level (capped at 1200)
+                        noise_floor_rms = min(1200.0, (noise_floor_rms * 0.92) + (rms * 0.08))
+                        pre_roll.append(chunk)
+                    continue
+
+                # Already in speaking state
+                audio_buffer.extend(chunk)
+                if rms >= continue_thresh:
+                    voiced_bytes += len(chunk)
+                    silence_bytes = 0
+                else:
+                    silence_bytes += len(chunk)
+
+                # End-of-turn: user spoke enough AND paused ~900ms (or hit 10s cap)
+                turn_ready = (
+                    voiced_bytes >= _MIN_SPEECH_BYTES
+                    and (
+                        silence_bytes >= _END_OF_SPEECH_SILENCE_BYTES
+                        or len(audio_buffer) >= _MAX_UTTERANCE_BYTES
+                    )
+                )
+                if not turn_ready:
+                    if silence_bytes >= _END_OF_SPEECH_SILENCE_BYTES and voiced_bytes < _MIN_SPEECH_BYTES:
+                        _reset_vad()
+                    continue
+
+                pcm_payload = bytes(audio_buffer)
+                _reset_vad()
+
+                turn_res = await orchestrator.process_turn(
+                    call_sid=active_call_sid,
+                    audio_bytes=pcm_payload,
+                    audio_mime="audio/pcm",
+                    synthesize_audio=True,
+                )
+                caller_text = str(turn_res.get("caller_text") or "").strip()
+                logger.info(
+                    "[sarvam_voice] call=%s floor=%.0f bytes=%d caller=%r",
+                    active_call_sid,
+                    noise_floor_rms,
+                    len(pcm_payload),
+                    caller_text[:120],
+                )
+                if not turn_res.get("success") or len(caller_text) < 3:
+                    continue
+
+                if turn_res.get("audio_base64"):
+                    turn_counter += 1
+                    mark_id = f"ai_turn_{turn_counter}"
+                    pending_mark = mark_id
+                    dur_sec = await _stream_tts_audio(
+                        websocket, normalized_provider, stream_sid, turn_res["audio_base64"], mark_name=mark_id
+                    )
+                    ai_speaking_until = time.monotonic() + dur_sec + 1.2
+
+                if turn_res.get("should_end_call"):
+                    await orchestrator.finalize_call(call_sid=active_call_sid, call_status="COMPLETED")
+                    await websocket.close(code=1000)
+                    return
 
             elif evt == "stop":
                 if active_call_sid:

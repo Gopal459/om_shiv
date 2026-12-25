@@ -133,6 +133,10 @@ def test_voice_health_and_websocket_stream():
         assert greeting_frame["stream_sid"] == "stream-001"
         assert greeting_frame["media"]["payload"]
 
+        mark_frame = json.loads(ws.receive_text())
+        assert mark_frame["event"] == "mark"
+        assert mark_frame["stream_sid"] == "stream-001"
+
         # Send simulated caller utterance
         ws.send_text(
             json.dumps(
