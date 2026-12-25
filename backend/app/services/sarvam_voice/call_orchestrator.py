@@ -134,6 +134,13 @@ class SarvamCallOrchestrator:
 
         lead_name: Optional[str] = None
         resolved_lead_id = lead_id
+        resolved_mobile = (mobile or "").strip()
+
+        # Exotel AgentStream start events sometimes omit caller 'from'; fetch via Call Details API
+        if not resolved_mobile and resolved_sid and provider.lower() == "exotel":
+            meta = await self.telephony.fetch_exotel_call_metadata(resolved_sid)
+            resolved_mobile = str(meta.get("from") or "").strip()
+
         if self.db is not None:
             if resolved_lead_id:
                 lead = (
@@ -141,14 +148,14 @@ class SarvamCallOrchestrator:
                 ).scalar_one_or_none()
                 if lead:
                     lead_name = getattr(lead, "name", None) or getattr(lead, "full_name", None)
-            elif mobile:
-                lead = await find_lead_by_mobile(self.db, mobile)
+            elif resolved_mobile:
+                lead = await find_lead_by_mobile(self.db, resolved_mobile)
                 if lead:
                     resolved_lead_id = lead.lead_id
                     lead_name = getattr(lead, "name", None) or getattr(lead, "full_name", None)
                 else:
                     resolved_lead_id = await self._ensure_inbound_lead(
-                        mobile=mobile,
+                        mobile=resolved_mobile,
                         call_sid=resolved_sid,
                         provider=provider,
                     )
@@ -157,7 +164,7 @@ class SarvamCallOrchestrator:
         session = CallSessionState(
             call_sid=resolved_sid,
             lead_id=resolved_lead_id,
-            mobile=mobile,
+            mobile=resolved_mobile,
             lead_name=lead_name,
             direction="INBOUND",
             provider=provider,
@@ -270,6 +277,15 @@ class SarvamCallOrchestrator:
         session.ended_at = datetime.now(timezone.utc).isoformat()
         if recording_url:
             session.recording_url = recording_url
+
+        # Backfill mobile & recording_url from Exotel Call Details API if missing
+        if session.provider.lower() == "exotel" and (not session.mobile or not session.recording_url):
+            meta = await self.telephony.fetch_exotel_call_metadata(call_sid)
+            if not session.mobile and meta.get("from"):
+                session.mobile = str(meta["from"])
+            if not session.recording_url and meta.get("recording_url"):
+                session.recording_url = str(meta["recording_url"])
+
         await self.session_store.save(session)
 
         full_transcript = session.build_transcript_text()

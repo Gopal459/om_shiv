@@ -57,6 +57,14 @@ async def test_sarvam_llm_signals_opt_out_and_escalation():
     assert esc_res["should_end_call"] is True
     assert esc_res["signals"]["escalate_human"] is True
 
+    # Goodbye & feminine grammar enforcement
+    from app.services.sarvam_voice.sarvam_llm import _sanitize_spoken_reply
+
+    bye_res = await llm.generate_reply([], "Haan sab bata diya thank you")
+    assert bye_res["should_end_call"] is True
+    assert _sanitize_spoken_reply("Main check kar raha hoon [END_CALL]") == "Main check kar rahi hoon"
+    assert _sanitize_spoken_reply("मैं आपकी मदद कर सकता हूँ") == "मैं आपकी मदद कर सकती हूँ"
+
 
 @pytest.mark.asyncio
 async def test_sarvam_call_orchestrator_full_lifecycle():

@@ -228,3 +228,31 @@ class TelephonyAdapter:
             "stream_sid": stream_sid,
             "media": {"payload": audio_base64},
         }
+
+    async def fetch_exotel_call_metadata(self, call_sid: str) -> Dict[str, Any]:
+        """Fetch caller mobile ('From') and RecordingUrl from Exotel Call Details API."""
+        if not call_sid or self.mock:
+            return {}
+        sid = self.exotel_client.account_sid
+        api_key = self.exotel_client.api_key
+        api_token = self.exotel_client.api_token
+        subdomain = getattr(self.exotel_client, "subdomain", "api.exotel.com")
+        if not (sid and api_key and api_token):
+            return {}
+
+        url = f"https://{subdomain}/v1/Accounts/{sid}/Calls/{call_sid}.json"
+        try:
+            async with httpx.AsyncClient(timeout=6.0) as client:
+                resp = await client.get(url, auth=(api_key, api_token))
+                if resp.status_code == 200:
+                    call_obj = (resp.json() or {}).get("Call") or {}
+                    return {
+                        "from": str(call_obj.get("From") or ""),
+                        "to": str(call_obj.get("To") or ""),
+                        "recording_url": call_obj.get("RecordingUrl"),
+                        "duration": call_obj.get("Duration"),
+                        "status": call_obj.get("Status"),
+                    }
+        except Exception as exc:
+            logger.debug("Exotel call metadata lookup skipped for %s: %s", call_sid, exc)
+        return {}

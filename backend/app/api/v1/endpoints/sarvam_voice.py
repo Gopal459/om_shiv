@@ -11,6 +11,7 @@ Mounted at `/v1/voice`:
 from __future__ import annotations
 
 import array
+import asyncio
 import json
 import logging
 import math
@@ -392,8 +393,13 @@ async def voice_media_websocket(
                         websocket, normalized_provider, stream_sid, turn_res["audio_base64"], mark_name=mark_id
                     )
                     ai_speaking_until = time.monotonic() + dur_sec + 1.2
+                else:
+                    dur_sec = 0.0
 
                 if turn_res.get("should_end_call"):
+                    # Let Exotel finish playing the goodbye message before closing WS (triggers Hangup applet)
+                    if dur_sec > 0:
+                        await asyncio.sleep(min(dur_sec + 0.6, 7.0))
                     await orchestrator.finalize_call(call_sid=active_call_sid, call_status="COMPLETED")
                     await websocket.close(code=1000)
                     return

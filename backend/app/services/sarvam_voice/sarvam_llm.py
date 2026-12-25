@@ -29,9 +29,44 @@ _HUMAN_ESCALATION_RE = re.compile(
     re.IGNORECASE,
 )
 _GOODBYE_RE = re.compile(
-    r"^\s*(bye|goodbye|ok\s*bye|okay\s*bye|thanks|thank\s*you|dhanyavaad|shukriya|theek\s*hai\s*bye|rakh\s*raha\s*hoon|rakhta\s*hoon)[.!?\s]*$",
+    r"\b(bye|goodbye|ok\s*bye|okay\s*bye|thank\s*you|thanks|dhanyavaad|shukriya|rakh\s*raha|rakhta\s*hoon|baad\s*mein\s*baat|sab\s*bata\s*diya|bas\s*itna\s*hi|call\s*cut|phone\s*rakh)\b",
     re.IGNORECASE,
 )
+_MAX_USER_TURNS = 6
+
+# Deterministic Hindi / Hinglish feminine grammar enforcement for Priya (female TTS speaker)
+_FEMALE_GRAMMAR_SUBS = [
+    (re.compile(r"\braha\s+hoon\b", re.IGNORECASE), "rahi hoon"),
+    (re.compile(r"\braha\s+hu\b", re.IGNORECASE), "rahi hoon"),
+    (re.compile(r"\brha\s+hu\b", re.IGNORECASE), "rahi hoon"),
+    (re.compile(r"\brha\s+hoon\b", re.IGNORECASE), "rahi hoon"),
+    (re.compile(r"\bkarta\s+hoon\b", re.IGNORECASE), "karti hoon"),
+    (re.compile(r"\bkarta\s+hu\b", re.IGNORECASE), "karti hoon"),
+    (re.compile(r"\bsakta\s+hoon\b", re.IGNORECASE), "sakti hoon"),
+    (re.compile(r"\bsakta\s+hu\b", re.IGNORECASE), "sakti hoon"),
+    (re.compile(r"\bdeta\s+hoon\b", re.IGNORECASE), "deti hoon"),
+    (re.compile(r"\bdeta\s+hu\b", re.IGNORECASE), "deti hoon"),
+    (re.compile(r"\bleta\s+hoon\b", re.IGNORECASE), "leti hoon"),
+    (re.compile(r"\bbata\s+deta\s+hoon\b", re.IGNORECASE), "bata deti hoon"),
+    (re.compile(r"\bbhej\s+deta\s+hoon\b", re.IGNORECASE), "bhej deti hoon"),
+    (re.compile(r"रहा\s+हूँ"), "रही हूँ"),
+    (re.compile(r"रहा\s+हूं"), "रही हूं"),
+    (re.compile(r"करता\s+हूँ"), "करती हूँ"),
+    (re.compile(r"करता\s+हूं"), "करती हूं"),
+    (re.compile(r"सकता\s+हूँ"), "सकती हूँ"),
+    (re.compile(r"सकता\s+हूं"), "सकती हूं"),
+    (re.compile(r"देता\s+हूँ"), "देती हूँ"),
+    (re.compile(r"देता\s+हूं"), "देती हूं"),
+    (re.compile(r"लेता\s+हूँ"), "लेती हूँ"),
+    (re.compile(r"लेता\s+हूं"), "लेती हूं"),
+]
+
+
+def _enforce_female_hindi_grammar(text: str) -> str:
+    result = text or ""
+    for pattern, repl in _FEMALE_GRAMMAR_SUBS:
+        result = pattern.sub(repl, result)
+    return result
 _CREATOR_CODE_RE = re.compile(r"\b(PR-[A-Z0-9]{3,20})\b", re.IGNORECASE)
 _VISIT_INTENT_RE = re.compile(
     r"\b(visit|dekhna|site\s*visit|kal|tomorrow|aaj|today|subah|shaam|slot|book|schedule)\b",
@@ -58,9 +93,11 @@ def extract_voice_signals(user_text: str) -> Dict[str, Any]:
 
 
 def _sanitize_spoken_reply(text: str) -> str:
-    """Remove markdown symbols/bullets so Bulbul TTS reads clean natural speech."""
-    cleaned = re.sub(r"[*_`#>\[\]]+", "", text or "")
+    """Remove markdown symbols/bullets and enforce feminine Hindi/Hinglish grammar for Bulbul TTS."""
+    cleaned = re.sub(r"\[END_CALL\]", "", text or "", flags=re.IGNORECASE)
+    cleaned = re.sub(r"[*_`#>\[\]]+", "", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    cleaned = _enforce_female_hindi_grammar(cleaned)
     return cleaned[:420]
 
 
@@ -106,10 +143,20 @@ class SarvamLLMService:
         if signals["goodbye"]:
             return {
                 "success": True,
-                "reply": "Propira se baat karne ke liye bahut dhanyavaad! Hamari team aapse jaldi connect karegi. Namaste!",
+                "reply": "Propira se baat karne ke liye bahut dhanyavaad! Maine aapki saari details note kar li hain, hamari team aapko jaldi connect karegi. Namaste!",
                 "should_end_call": True,
                 "signals": signals,
                 "model": "guardrail-goodbye",
+            }
+
+        user_turn_count = sum(1 for t in conversation_history if t.get("role") == "user")
+        if user_turn_count >= _MAX_USER_TURNS:
+            return {
+                "success": True,
+                "reply": "Dhanyavaad ji, maine aapki saari details note kar li hain. Hamari Propira team aapko jaldi call aur WhatsApp par best options bhej degi. Namaste!",
+                "should_end_call": True,
+                "signals": signals,
+                "model": "guardrail-max-turns",
             }
 
         if self.mock:
@@ -158,12 +205,13 @@ class SarvamLLMService:
                         if choices
                         else ""
                     )
+                    llm_requested_end = "[END_CALL]" in raw_content.upper()
                     spoken = _sanitize_spoken_reply(raw_content)
                     if spoken:
                         return {
                             "success": True,
                             "reply": spoken,
-                            "should_end_call": False,
+                            "should_end_call": llm_requested_end,
                             "signals": signals,
                             "model": self.config.llm_model,
                         }
