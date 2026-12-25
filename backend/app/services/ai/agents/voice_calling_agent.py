@@ -50,39 +50,52 @@ class VoiceCallingAgent:
 
     async def trigger_outbound_call(
         self,
-        lead_id: str,
+        lead_id: Optional[str] = None,
         caller_reason: str = "NEW_LEAD_QUALIFICATION",
         bypass_quiet_hours: bool = False,
         check_time: Optional[datetime] = None,
+        mobile: Optional[str] = None,
+        lead_name: Optional[str] = None,
+        callback_id: Optional[int] = None,
+        inquiry_id: Optional[int] = None,
+        property_interest: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Evaluates 3 pre-dial gates and triggers outbound call if permitted.
+
+        Supports dialing either an existing CRM `lead_id` OR a pre-conversion
+        Website Callback (`callback_id`) / Website Inquiry (`inquiry_id`) by `mobile`.
 
         Gate 1: Check quiet hours (21:00 - 09:00 IST). Returns status="BLOCKED_QUIET_HOURS" if active.
         Gate 2: Check consent (guardrails.verify_consent(mobile, "VOICE")). Returns status="BLOCKED_NO_CONSENT" if False.
         Gate 3: Check feature flag mode:
           - DISABLED: Returns status="BLOCKED_FLAG", call_dispatched=False.
           - SHADOW: Logs intent with status="SHADOW_LOGGED", call_dispatched=False, no network call.
-          - LIVE: Dispatches via telephony_client and logs status="SUCCESS", call_dispatched=True.
-
-        Args:
-            lead_id: Target lead identifier.
-            caller_reason: Business justification for outbound call.
-            bypass_quiet_hours: Explicit bypass for internal testing/urgent overrides.
-            check_time: Optional explicit timestamp for quiet-hours evaluation.
-
-        Returns:
-            Dictionary with status, mode, call_dispatched, and execution details.
+          - LIVE: Dispatches via telephony_client/SarvamCallOrchestrator and logs status="SUCCESS", call_dispatched=True.
         """
-        # Fetch target lead
-        stmt = select(Lead).where(Lead.lead_id == lead_id)
-        res = await self.db.execute(stmt)
-        lead = res.scalar_one_or_none()
-        if not lead:
-            logger.warning("VoiceCallingAgent: Lead %s not found", lead_id)
+        lead = None
+        target_mobile = (mobile or "").strip()
+        target_name = lead_name
+
+        if lead_id:
+            stmt = select(Lead).where(Lead.lead_id == lead_id)
+            res = await self.db.execute(stmt)
+            lead = res.scalar_one_or_none()
+            if not lead:
+                logger.warning("VoiceCallingAgent: Lead %s not found", lead_id)
+                return {
+                    "status": "ERROR",
+                    "lead_id": lead_id,
+                    "error": f"Lead {lead_id} not found in database.",
+                    "call_dispatched": False,
+                }
+            target_mobile = lead.mobile
+            target_name = target_name or getattr(lead, "name", None) or getattr(lead, "full_name", None)
+
+        if not target_mobile:
             return {
                 "status": "ERROR",
                 "lead_id": lead_id,
-                "error": f"Lead {lead_id} not found in database.",
+                "error": "Target mobile number is required for outbound voice call.",
                 "call_dispatched": False,
             }
 
@@ -97,7 +110,7 @@ class VoiceCallingAgent:
                 channel="VOICE",
                 mode=mode,
                 trigger_event=caller_reason,
-                input_summary=f"Mobile: {lead.mobile}, Reason: {caller_reason}",
+                input_summary=f"Mobile: {target_mobile}, Reason: {caller_reason}, CB={callback_id}, INQ={inquiry_id}",
                 output_response="Call suppressed by TRAI quiet hours (21:00 to 09:00 IST).",
                 status="BLOCKED_QUIET_HOURS",
                 error_message="Quiet hours active (21:00 - 09:00 IST)",
@@ -110,7 +123,7 @@ class VoiceCallingAgent:
             }
 
         # Pre-Dial Gate 2: TRAI Consent Verification
-        has_consent = await self.guardrails.verify_consent(lead.mobile, channel="VOICE")
+        has_consent = await self.guardrails.verify_consent(target_mobile, channel="VOICE")
         if not has_consent:
             mode = await self.guardrails.get_agent_mode(self.agent_name)
             await self.guardrails.record_execution_log(
@@ -119,7 +132,7 @@ class VoiceCallingAgent:
                 channel="VOICE",
                 mode=mode,
                 trigger_event=caller_reason,
-                input_summary=f"Mobile: {lead.mobile}, Reason: {caller_reason}",
+                input_summary=f"Mobile: {target_mobile}, Reason: {caller_reason}, CB={callback_id}, INQ={inquiry_id}",
                 output_response="Call suppressed: customer has not provided opt-in consent for voice.",
                 status="BLOCKED_NO_CONSENT",
                 error_message="Missing or opted-out customer consent for channel VOICE",
@@ -140,7 +153,7 @@ class VoiceCallingAgent:
                 channel="VOICE",
                 mode=mode,
                 trigger_event=caller_reason,
-                input_summary=f"Mobile: {lead.mobile}, Reason: {caller_reason}",
+                input_summary=f"Mobile: {target_mobile}, Reason: {caller_reason}, CB={callback_id}, INQ={inquiry_id}",
                 output_response="Voice calling agent is disabled by configuration.",
                 status="BLOCKED_FLAG",
                 error_message="Agent mode is configured to DISABLED",
@@ -160,20 +173,22 @@ class VoiceCallingAgent:
                 channel="VOICE",
                 mode="SHADOW",
                 trigger_event=caller_reason,
-                input_summary=f"Mobile: {lead.mobile}, Reason: {caller_reason}",
-                output_response=f"[SHADOW] Outbound voice call simulation logged for lead {lead_id} ({lead.mobile}). Telephony gateway not invoked.",
+                input_summary=f"Mobile: {target_mobile}, Reason: {caller_reason}, CB={callback_id}, INQ={inquiry_id}",
+                output_response=f"[SHADOW] Outbound voice call simulation logged for {lead_id or callback_id or inquiry_id} ({target_mobile}). Telephony gateway not invoked.",
                 status="SHADOW_LOGGED",
             )
             return {
                 "status": "SHADOW_LOGGED",
                 "mode": "SHADOW",
                 "lead_id": lead_id,
+                "callback_id": callback_id,
+                "inquiry_id": inquiry_id,
                 "call_dispatched": False,
                 "reason": "Agent operating in SHADOW mode",
             }
 
         # LIVE mode: check sliding-window rate limit before dispatch
-        rate_ok = await self.guardrails.check_rate_limit(lead.mobile, channel="VOICE", max_per_hour=5)
+        rate_ok = await self.guardrails.check_rate_limit(target_mobile, channel="VOICE", max_per_hour=5)
         if not rate_ok:
             await self.guardrails.record_execution_log(
                 agent_name=self.agent_name,
@@ -181,7 +196,7 @@ class VoiceCallingAgent:
                 channel="VOICE",
                 mode=mode,
                 trigger_event=caller_reason,
-                input_summary=f"Mobile: {lead.mobile}, Reason: {caller_reason}",
+                input_summary=f"Mobile: {target_mobile}, Reason: {caller_reason}, CB={callback_id}, INQ={inquiry_id}",
                 output_response="Outbound voice call blocked by rate limit.",
                 status="RATE_LIMITED",
                 error_message="Hourly rate limit exceeded for mobile",
@@ -197,20 +212,22 @@ class VoiceCallingAgent:
         # Dispatch call via custom telephony client (if injected) or Sarvam Voice Orchestrator
         if self._custom_telephony_client:
             call_res = await self.telephony_client.dispatch_call(
-                to_mobile=lead.mobile,
-                custom_field=lead_id,
+                to_mobile=target_mobile,
+                custom_field=lead_id or (f"CB-{callback_id}" if callback_id else f"INQ-{inquiry_id}"),
                 lead_id=lead_id,
             )
         else:
             from app.services.sarvam_voice.call_orchestrator import SarvamCallOrchestrator
 
-            lead_name = getattr(lead, "name", None) or getattr(lead, "full_name", None)
             orchestrator = SarvamCallOrchestrator(db=self.db)
             call_res = await orchestrator.start_outbound_call(
-                to_mobile=lead.mobile,
+                to_mobile=target_mobile,
                 lead_id=lead_id,
-                lead_name=lead_name,
+                lead_name=target_name,
                 caller_reason=caller_reason,
+                callback_id=callback_id,
+                inquiry_id=inquiry_id,
+                property_interest=property_interest,
             )
 
         is_success = bool(call_res.get("success", True))
@@ -223,7 +240,7 @@ class VoiceCallingAgent:
             channel="VOICE",
             mode="LIVE",
             trigger_event=caller_reason,
-            input_summary=f"Mobile: {lead.mobile}, Reason: {caller_reason}",
+            input_summary=f"Mobile: {target_mobile}, Reason: {caller_reason}, CB={callback_id}, INQ={inquiry_id}",
             output_response=f"Outbound call result: {status_str} ({call_res.get('call_sid') or err_msg})",
             tools_called=[{"tool": "telephony_client.dispatch_call", "result": call_res}],
             status=status_str,
@@ -234,6 +251,8 @@ class VoiceCallingAgent:
             "status": status_str,
             "mode": "LIVE",
             "lead_id": lead_id,
+            "callback_id": callback_id,
+            "inquiry_id": inquiry_id,
             "call_dispatched": is_success,
             "call_details": call_res,
         }

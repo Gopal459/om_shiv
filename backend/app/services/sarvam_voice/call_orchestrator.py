@@ -69,11 +69,19 @@ class SarvamCallOrchestrator:
         caller_reason: str = "NEW_LEAD_QUALIFICATION",
         callback_url: Optional[str] = None,
         provider_override: Optional[str] = None,
+        callback_id: Optional[int] = None,
+        inquiry_id: Optional[int] = None,
+        property_interest: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Dispatch an outbound telephony call and initialize its Sarvam call session."""
+        tracking_field = (
+            lead_id
+            or (f"CB-{callback_id}" if callback_id else None)
+            or (f"INQ-{inquiry_id}" if inquiry_id else None)
+        )
         dispatch_res = await self.telephony.dispatch_outbound_call(
             to_mobile=to_mobile,
-            lead_id=lead_id,
+            lead_id=tracking_field,
             callback_url=callback_url,
             provider_override=provider_override,
         )
@@ -82,11 +90,15 @@ class SarvamCallOrchestrator:
         greeting_text = build_opening_greeting(
             lead_name=lead_name,
             caller_reason=caller_reason,
+            property_interest=property_interest,
         )
 
         session = CallSessionState(
             call_sid=call_sid,
             lead_id=lead_id,
+            callback_id=callback_id,
+            inquiry_id=inquiry_id,
+            property_interest=property_interest,
             mobile=to_mobile,
             lead_name=lead_name,
             direction="OUTBOUND",
@@ -100,6 +112,8 @@ class SarvamCallOrchestrator:
         return {
             **dispatch_res,
             "call_sid": call_sid,
+            "callback_id": callback_id,
+            "inquiry_id": inquiry_id,
             "opening_greeting": greeting_text,
             "engine": "sarvam_voice",
         }
@@ -310,14 +324,34 @@ class SarvamCallOrchestrator:
         duration = call_duration if call_duration is not None else session.duration_seconds()
 
         crm_sync_result: Optional[Dict[str, Any]] = None
+        conversion_result: Optional[Dict[str, Any]] = None
         if self.db is not None:
             from app.services.ai.agents.voice_calling_agent import VoiceCallingAgent
+            from app.services.sarvam_voice.conversion_service import apply_post_call_auto_conversion
 
             try:
                 # Clear any aborted/stale transaction state from long-lived WebSocket queries (critical on PostgreSQL)
                 await self.db.rollback()
 
-                if not session.lead_id and session.mobile:
+                # 1. For Callback / WebsiteInquiry / Existing Lead calls, run Option 1 auto-conversion
+                if session.callback_id or session.inquiry_id:
+                    conversion_result = await apply_post_call_auto_conversion(
+                        self.db,
+                        transcript=full_transcript,
+                        call_duration=duration,
+                        recording_url=session.recording_url,
+                        lead_id=session.lead_id,
+                        callback_id=session.callback_id,
+                        inquiry_id=session.inquiry_id,
+                        mobile=session.mobile,
+                        lead_name=session.lead_name,
+                        opted_out=session.opted_out,
+                    )
+                    if conversion_result.get("lead_id") and not session.lead_id:
+                        session.lead_id = str(conversion_result["lead_id"])
+                        await self.session_store.save(session)
+                elif not session.lead_id and session.mobile:
+                    # Pure inbound unknown caller -> create/dedup Lead directly
                     session.lead_id = await self._ensure_inbound_lead(
                         mobile=session.mobile,
                         call_sid=call_sid,
@@ -327,6 +361,7 @@ class SarvamCallOrchestrator:
                     if session.lead_id:
                         await self.session_store.save(session)
 
+                # 2. Persist VOICE_CALL transcript, recording, AI log & LeadQualificationAgent scoring
                 if session.lead_id:
                     agent = VoiceCallingAgent(self.db)
                     crm_sync_result = await agent.process_call_transcript(
@@ -335,11 +370,25 @@ class SarvamCallOrchestrator:
                         call_duration=duration,
                         recording_url=session.recording_url,
                     )
+                    # 3. For Meta / Direct Leads that became HOT on the call, auto-create Opportunity (Option 1)
+                    if not conversion_result:
+                        conversion_result = await apply_post_call_auto_conversion(
+                            self.db,
+                            transcript=full_transcript,
+                            call_duration=duration,
+                            recording_url=session.recording_url,
+                            lead_id=session.lead_id,
+                            mobile=session.mobile,
+                            lead_name=session.lead_name,
+                            opted_out=session.opted_out,
+                            qual_res=(crm_sync_result or {}).get("qualification"),
+                        )
                     logger.info(
-                        "[sarvam_voice] Finalized call %s -> Lead %s synced (success=%s)",
+                        "[sarvam_voice] Finalized call %s -> Lead %s synced (success=%s, conversion=%s)",
                         call_sid,
                         session.lead_id,
                         (crm_sync_result or {}).get("success"),
+                        (conversion_result or {}).get("action"),
                     )
             except Exception as exc:
                 logger.exception("[sarvam_voice] CRM sync failed on finalize_call %s: %s", call_sid, exc)
@@ -352,6 +401,8 @@ class SarvamCallOrchestrator:
             "success": True,
             "call_sid": call_sid,
             "lead_id": session.lead_id,
+            "callback_id": session.callback_id,
+            "inquiry_id": session.inquiry_id,
             "status": session.status,
             "call_duration": duration,
             "turn_count": len(session.turns),
@@ -360,6 +411,7 @@ class SarvamCallOrchestrator:
             "opted_out": session.opted_out,
             "escalated_to_human": session.escalated_to_human,
             "crm_sync": crm_sync_result,
+            "conversion": conversion_result,
         }
 
     async def _ensure_inbound_lead(

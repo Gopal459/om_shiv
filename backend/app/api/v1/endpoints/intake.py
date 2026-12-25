@@ -260,13 +260,24 @@ async def intake_lead(
     )
     if has_consent and payload.mobile:
         guardrails = SafetyGuardrailsService(db)
-        for ch in ("WHATSAPP", "CALL"):
+        for ch in ("WHATSAPP", "CALL", "VOICE"):
             await guardrails.register_consent(
                 mobile=payload.mobile,
                 channel=ch,
                 is_opted_in=True,
                 source="WEBSITE_LEAD_INTAKE",
             )
+
+    if result.get("lead_id") and payload.mobile and not result.get("is_test"):
+        from app.services.sarvam_voice.conversion_service import schedule_outbound_ai_call
+
+        schedule_outbound_ai_call(
+            mobile=payload.mobile,
+            full_name=payload.full_name,
+            lead_id=result.get("lead_id"),
+            caller_reason="WEBSITE_LEAD_INTAKE",
+            property_interest=payload.related_listing_id or payload.preferred_locality,
+        )
 
     if result.get("status") == "created":
         response.status_code = status.HTTP_201_CREATED
@@ -314,13 +325,24 @@ async def submit_callback_request(
     )
     if (payload.marketing_consent or payload.terms_accepted) and payload.mobile_number:
         guardrails = SafetyGuardrailsService(db)
-        for ch in ("WHATSAPP", "CALL"):
+        for ch in ("WHATSAPP", "CALL", "VOICE"):
             await guardrails.register_consent(
                 mobile=payload.mobile_number,
                 channel=ch,
                 is_opted_in=True,
                 source="WEBSITE_CALLBACK",
             )
+    if payload.mobile_number:
+        from app.services.sarvam_voice.conversion_service import schedule_outbound_ai_call
+
+        cb_id = callback.get("callback_id") if isinstance(callback, dict) else getattr(callback, "callback_id", None)
+        schedule_outbound_ai_call(
+            mobile=payload.mobile_number,
+            full_name=payload.name,
+            callback_id=cb_id,
+            caller_reason="WEBSITE_CALLBACK_REQUEST",
+            property_interest=payload.property_code or payload.message,
+        )
     return callback
 
 
@@ -358,13 +380,24 @@ async def submit_website_inquiry(
     )
     if (payload.marketing_consent or payload.terms_accepted) and payload.mobile:
         guardrails = SafetyGuardrailsService(db)
-        for ch in ("WHATSAPP", "CALL"):
+        for ch in ("WHATSAPP", "CALL", "VOICE"):
             await guardrails.register_consent(
                 mobile=payload.mobile,
                 channel=ch,
                 is_opted_in=True,
                 source=f"WEBSITE_{payload.inquiry_type}",
             )
+    if payload.mobile and (payload.inquiry_type or "").upper() != "PROBLEM_REPORT":
+        from app.services.sarvam_voice.conversion_service import schedule_outbound_ai_call
+
+        inq_id = inquiry.get("id") if isinstance(inquiry, dict) else getattr(inquiry, "id", None)
+        schedule_outbound_ai_call(
+            mobile=payload.mobile,
+            full_name=payload.full_name,
+            inquiry_id=inq_id,
+            caller_reason=f"WEBSITE_INQUIRY_{(payload.inquiry_type or 'CONTACT').upper()}",
+            property_interest=(payload.details or {}).get("property_title") if isinstance(payload.details, dict) else None,
+        )
     return inquiry
 
 

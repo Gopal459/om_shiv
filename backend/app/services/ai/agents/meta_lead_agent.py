@@ -322,8 +322,27 @@ class MetaLeadAgent:
             status="SUCCESS",
         )
 
+        # Ensure VOICE opt-in is also recorded for Meta/Instagram form submissions
+        await self.guardrails.register_consent(
+            mobile=mobile,
+            channel="VOICE",
+            is_opted_in=True,
+            source=f"META_{norm_channel}",
+        )
+
         await self.db.commit()
         await self.db.refresh(new_lead)
+
+        # Trigger non-blocking outbound AI qualification call (respects SHADOW/LIVE, TRAI quiet hours & consent)
+        from app.services.sarvam_voice.conversion_service import schedule_outbound_ai_call
+
+        schedule_outbound_ai_call(
+            mobile=new_lead.mobile,
+            full_name=new_lead.full_name,
+            lead_id=new_lead.lead_id,
+            caller_reason=f"META_{norm_channel}",
+            property_interest=new_lead.preferred_locality or new_lead.preferred_city,
+        )
 
         return {
             "created": True,

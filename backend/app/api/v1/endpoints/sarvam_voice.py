@@ -37,7 +37,11 @@ router = APIRouter(prefix="/v1/voice", tags=["sarvam-voice"])
 
 
 class OutboundCallRequest(BaseModel):
-    lead_id: str = Field(..., min_length=1, description="CRM Lead ID to dial")
+    lead_id: Optional[str] = Field(default=None, description="CRM Lead ID to dial")
+    callback_id: Optional[int] = Field(default=None, description="Open Website Callback ID to dial & auto-convert")
+    inquiry_id: Optional[int] = Field(default=None, description="Open Website Inquiry ID to dial & auto-convert")
+    mobile: Optional[str] = Field(default=None, description="Customer mobile (required if lead_id is omitted)")
+    lead_name: Optional[str] = Field(default=None)
     caller_reason: str = Field(default="NEW_LEAD_QUALIFICATION")
     bypass_quiet_hours: bool = Field(default=False, description="Internal test override only")
 
@@ -89,6 +93,10 @@ async def trigger_outbound_voice_call(
     agent = VoiceCallingAgent(db)
     return await agent.trigger_outbound_call(
         lead_id=payload.lead_id,
+        callback_id=payload.callback_id,
+        inquiry_id=payload.inquiry_id,
+        mobile=payload.mobile,
+        lead_name=payload.lead_name,
         caller_reason=payload.caller_reason,
         bypass_quiet_hours=payload.bypass_quiet_hours,
     )

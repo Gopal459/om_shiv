@@ -179,12 +179,14 @@ class SafetyGuardrailsService:
 
         phone_variants = _get_phone_variants(mobile)
         norm_channel = channel.upper()
+        # Treat explicit CALL consent from website forms as equivalent to VOICE unless a newer VOICE opt-out exists
+        allowed_channels = ("VOICE", "CALL") if norm_channel in ("VOICE", "CALL") else (norm_channel,)
 
         stmt = (
             select(CustomerConsent)
             .where(
                 CustomerConsent.mobile.in_(phone_variants),
-                func.upper(CustomerConsent.channel) == norm_channel,
+                func.upper(CustomerConsent.channel).in_(allowed_channels),
             )
             .order_by(CustomerConsent.updated_at.desc(), CustomerConsent.id.desc())
             .limit(1)

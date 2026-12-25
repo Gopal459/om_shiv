@@ -16,6 +16,9 @@ _KEY_PREFIX = "sarvam_voice:session:"
 class CallSessionState:
     call_sid: str
     lead_id: Optional[str] = None
+    callback_id: Optional[int] = None
+    inquiry_id: Optional[int] = None
+    property_interest: Optional[str] = None
     mobile: str = ""
     lead_name: Optional[str] = None
     direction: str = "OUTBOUND"  # OUTBOUND | INBOUND
@@ -64,6 +67,9 @@ class CallSessionState:
         return cls(
             call_sid=str(data.get("call_sid") or ""),
             lead_id=data.get("lead_id"),
+            callback_id=data.get("callback_id"),
+            inquiry_id=data.get("inquiry_id"),
+            property_interest=data.get("property_interest"),
             mobile=str(data.get("mobile") or ""),
             lead_name=data.get("lead_name"),
             direction=str(data.get("direction") or "OUTBOUND"),
