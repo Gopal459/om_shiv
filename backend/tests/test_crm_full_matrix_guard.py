@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import pytest
 from httpx import AsyncClient, ASGITransport
 from sqlalchemy import select
@@ -225,10 +226,11 @@ async def test_legacy_tbl_lead_log_action_and_stage_without_500(db_session: Asyn
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             stg = await client.patch(f"/v1/leads/LEAD-{legacy.leads_id}/stage", headers=sa_h, json={"lead_status": 1, "stage": 1})
             assert stg.status_code == 200
+            future_fu = (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%dT10:00:00Z")
             act = await client.post(
                 f"/v1/leads/LEAD-{legacy.leads_id}/log-action",
                 headers=sa_h,
-                json={"action_type": "CALL", "outcome": "Connected", "note": "Legacy note", "stage": "CONNECTED", "temperature": "HOT", "follow_up_date": "2026-12-25T10:00:00Z"},
+                json={"action_type": "CALL", "outcome": "Connected", "note": "Legacy note", "stage": "CONNECTED", "temperature": "HOT", "follow_up_date": future_fu},
             )
             assert act.status_code == 200
     finally:

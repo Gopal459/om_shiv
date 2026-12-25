@@ -206,15 +206,15 @@ DEFAULT_AI_AGENTS: List[Dict[str, Any]] = [
     },
     {
         "agent_name": "voice_calling_agent",
-        "display_name": "AI Voice Calling Agent (Exotel)",
+        "display_name": "AI Voice Calling Agent (Sarvam AI)",
         "mode": "SHADOW",
         "rate_limit_per_hour": 5,
         "requires_hitl": False,
         "is_customer_facing": True,
         "extra_config": {
             "category": "Scheduling",
-            "channel": "Exotel Telephony",
-            "description": "Places outbound calls under strict TRAI gates (09:00-21:00 IST, VOICE opt-in) and qualifies call transcripts.",
+            "channel": "Sarvam AI Voice (Exotel / Twilio)",
+            "description": "Real-time Hinglish AI calling powered by Sarvam Saaras STT, Sarvam LLM & Bulbul TTS under strict TRAI gates (09:00-21:00 IST, VOICE opt-in).",
         },
     },
     {

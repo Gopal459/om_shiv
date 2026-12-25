@@ -1,0 +1,296 @@
+"""End-to-End Call Orchestrator for Sarvam AI Voice Calling Service (Option A).
+
+Coordinates:
+1. Outbound & Inbound call session creation (Redis / memory store).
+2. Opening Hinglish greeting synthesis via Sarvam Bulbul TTS.
+3. Real-time turn processing:
+   - Audio -> Sarvam Saaras STT
+   - Live verified property lookup (crm_tools)
+   - Conversational reply -> Sarvam LLM
+   - Reply -> Sarvam Bulbul TTS
+4. Call completion -> automatic CRM sync via VoiceCallingAgent.process_call_transcript()
+   (LeadActivity, LeadQualificationAgent 0-100 score, PR-XXXX creator code attribution,
+    and opt-out recording when caller says STOP / BAND KARO).
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.leads import Lead
+from app.services.ai.safety_guardrails import SafetyGuardrailsService
+from app.services.sarvam_voice.config import SarvamVoiceConfig, get_sarvam_voice_config
+from app.services.sarvam_voice.crm_tools import (
+    find_lead_by_mobile,
+    format_properties_for_voice_context,
+)
+from app.services.sarvam_voice.prompts import build_opening_greeting
+from app.services.sarvam_voice.sarvam_llm import SarvamLLMService
+from app.services.sarvam_voice.sarvam_stt import SarvamSTTService
+from app.services.sarvam_voice.sarvam_tts import SarvamTTSService
+from app.services.sarvam_voice.session_store import CallSessionState, CallSessionStore
+from app.services.sarvam_voice.telephony_adapter import TelephonyAdapter
+
+logger = logging.getLogger(__name__)
+
+
+class SarvamCallOrchestrator:
+    """Main orchestrator inside backend/app/services/sarvam_voice/."""
+
+    def __init__(
+        self,
+        db: Optional[AsyncSession] = None,
+        config: Optional[SarvamVoiceConfig] = None,
+        stt: Optional[SarvamSTTService] = None,
+        tts: Optional[SarvamTTSService] = None,
+        llm: Optional[SarvamLLMService] = None,
+        telephony: Optional[TelephonyAdapter] = None,
+        session_store: Optional[CallSessionStore] = None,
+        mock: Optional[bool] = None,
+    ):
+        self.db = db
+        self.config = config or get_sarvam_voice_config()
+        self.stt = stt or SarvamSTTService(config=self.config, mock=mock)
+        self.tts = tts or SarvamTTSService(config=self.config, mock=mock)
+        self.llm = llm or SarvamLLMService(config=self.config, mock=mock)
+        self.telephony = telephony or TelephonyAdapter(config=self.config, mock=mock)
+        self.session_store = session_store or CallSessionStore()
+
+    async def start_outbound_call(
+        self,
+        to_mobile: str,
+        lead_id: Optional[str] = None,
+        lead_name: Optional[str] = None,
+        caller_reason: str = "NEW_LEAD_QUALIFICATION",
+        callback_url: Optional[str] = None,
+        provider_override: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Dispatch an outbound telephony call and initialize its Sarvam call session."""
+        dispatch_res = await self.telephony.dispatch_outbound_call(
+            to_mobile=to_mobile,
+            lead_id=lead_id,
+            callback_url=callback_url,
+            provider_override=provider_override,
+        )
+
+        call_sid = dispatch_res.get("call_sid") or f"sarvam-call-{uuid.uuid4().hex[:12]}"
+        greeting_text = build_opening_greeting(
+            lead_name=lead_name,
+            caller_reason=caller_reason,
+        )
+
+        session = CallSessionState(
+            call_sid=call_sid,
+            lead_id=lead_id,
+            mobile=to_mobile,
+            lead_name=lead_name,
+            direction="OUTBOUND",
+            provider=dispatch_res.get("provider") or self.config.telephony_provider,
+            caller_reason=caller_reason,
+            status="QUEUED" if dispatch_res.get("success") else "FAILED",
+        )
+        session.append_turn("assistant", greeting_text)
+        await self.session_store.save(session)
+
+        return {
+            **dispatch_res,
+            "call_sid": call_sid,
+            "opening_greeting": greeting_text,
+            "engine": "sarvam_voice",
+        }
+
+    async def start_inbound_session(
+        self,
+        call_sid: Optional[str] = None,
+        mobile: str = "",
+        provider: str = "exotel",
+        lead_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Start a live call session (inbound or WebSocket-connected outbound) and synthesize greeting."""
+        resolved_sid = call_sid or f"sarvam-in-{uuid.uuid4().hex[:12]}"
+        existing = await self.session_store.get(resolved_sid)
+        if existing:
+            existing.status = "IN_PROGRESS"
+            await self.session_store.save(existing)
+            greeting = (
+                existing.turns[0]["content"]
+                if existing.turns
+                else build_opening_greeting(lead_name=existing.lead_name, caller_reason=existing.caller_reason)
+            )
+            tts_res = await self.tts.synthesize_speech(greeting)
+            return {
+                "call_sid": resolved_sid,
+                "lead_id": existing.lead_id,
+                "greeting_text": greeting,
+                "audio_base64": tts_res.get("audio_base64", ""),
+                "session": existing.to_dict(),
+            }
+
+        lead_name: Optional[str] = None
+        resolved_lead_id = lead_id
+        if self.db is not None:
+            if resolved_lead_id:
+                lead = (
+                    await self.db.execute(select(Lead).where(Lead.lead_id == resolved_lead_id))
+                ).scalar_one_or_none()
+                if lead:
+                    lead_name = getattr(lead, "name", None) or getattr(lead, "full_name", None)
+            elif mobile:
+                lead = await find_lead_by_mobile(self.db, mobile)
+                if lead:
+                    resolved_lead_id = lead.lead_id
+                    lead_name = getattr(lead, "name", None) or getattr(lead, "full_name", None)
+
+        greeting = build_opening_greeting(lead_name=lead_name, caller_reason="INBOUND_CALL")
+        session = CallSessionState(
+            call_sid=resolved_sid,
+            lead_id=resolved_lead_id,
+            mobile=mobile,
+            lead_name=lead_name,
+            direction="INBOUND",
+            provider=provider,
+            caller_reason="INBOUND_CALL",
+            status="IN_PROGRESS",
+        )
+        session.append_turn("assistant", greeting)
+        await self.session_store.save(session)
+
+        tts_res = await self.tts.synthesize_speech(greeting)
+        return {
+            "call_sid": resolved_sid,
+            "lead_id": resolved_lead_id,
+            "greeting_text": greeting,
+            "audio_base64": tts_res.get("audio_base64", ""),
+            "session": session.to_dict(),
+        }
+
+    async def process_turn(
+        self,
+        call_sid: str,
+        user_text: Optional[str] = None,
+        audio_bytes: Optional[bytes] = None,
+        audio_mime: str = "audio/wav",
+        synthesize_audio: bool = True,
+    ) -> Dict[str, Any]:
+        """Process one caller turn: Audio -> Saaras STT -> Live CRM Lookup -> Sarvam LLM -> Bulbul TTS."""
+        session = await self.session_store.get(call_sid)
+        if not session:
+            session = CallSessionState(call_sid=call_sid, status="IN_PROGRESS")
+
+        transcript_text = (user_text or "").strip()
+        stt_meta: Optional[Dict[str, Any]] = None
+        if not transcript_text and audio_bytes:
+            stt_meta = await self.stt.transcribe_audio(audio_bytes, mime_type=audio_mime)
+            transcript_text = str(stt_meta.get("transcript") or "").strip()
+
+        if not transcript_text:
+            return {
+                "success": False,
+                "call_sid": call_sid,
+                "error": "No speech transcript detected in turn.",
+            }
+
+        # Live verified property lookup when caller mentions property/locality/budget
+        crm_context = ""
+        if self.db is not None:
+            crm_context = await format_properties_for_voice_context(self.db, transcript_text)
+
+        llm_res = await self.llm.generate_reply(
+            conversation_history=session.turns,
+            user_text=transcript_text,
+            crm_context=crm_context or None,
+        )
+        reply_text = str(llm_res.get("reply") or "")
+        signals = llm_res.get("signals") or {}
+        should_end_call = bool(llm_res.get("should_end_call", False))
+
+        session.status = "IN_PROGRESS"
+        session.append_turn("user", transcript_text)
+        session.append_turn("assistant", reply_text)
+
+        if signals.get("creator_code") and not session.creator_code:
+            session.creator_code = signals["creator_code"]
+        if signals.get("opt_out"):
+            session.opted_out = True
+        if signals.get("escalate_human"):
+            session.escalated_to_human = True
+
+        await self.session_store.save(session)
+
+        # Record instant TRAI opt-out in CustomerConsent if caller asked to stop
+        if session.opted_out and self.db is not None and session.mobile:
+            try:
+                guardrails = SafetyGuardrailsService(self.db)
+                await guardrails.record_opt_out(session.mobile, channel="VOICE", source="SARVAM_VOICE_CALL")
+            except Exception as exc:
+                logger.warning("Failed to persist voice opt-out for %s: %s", session.mobile, exc)
+
+        tts_res: Dict[str, Any] = {}
+        if synthesize_audio and reply_text:
+            tts_res = await self.tts.synthesize_speech(reply_text)
+
+        return {
+            "success": True,
+            "call_sid": call_sid,
+            "caller_text": transcript_text,
+            "reply_text": reply_text,
+            "audio_base64": tts_res.get("audio_base64", ""),
+            "should_end_call": should_end_call,
+            "signals": signals,
+            "stt": stt_meta,
+            "llm_model": llm_res.get("model"),
+            "tts_model": tts_res.get("model"),
+        }
+
+    async def finalize_call(
+        self,
+        call_sid: str,
+        call_status: str = "COMPLETED",
+        recording_url: Optional[str] = None,
+        call_duration: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Finalize call session and sync full transcript to existing VoiceCallingAgent & CRM."""
+        session = await self.session_store.get(call_sid)
+        if not session:
+            return {"success": False, "call_sid": call_sid, "error": "Call session not found"}
+
+        session.status = call_status
+        session.ended_at = datetime.now(timezone.utc).isoformat()
+        if recording_url:
+            session.recording_url = recording_url
+        await self.session_store.save(session)
+
+        full_transcript = session.build_transcript_text()
+        duration = call_duration if call_duration is not None else session.duration_seconds()
+
+        crm_sync_result: Optional[Dict[str, Any]] = None
+        if self.db is not None and session.lead_id:
+            from app.services.ai.agents.voice_calling_agent import VoiceCallingAgent
+
+            agent = VoiceCallingAgent(self.db)
+            crm_sync_result = await agent.process_call_transcript(
+                lead_id=session.lead_id,
+                transcript=full_transcript,
+                call_duration=duration,
+                recording_url=session.recording_url,
+            )
+
+        return {
+            "success": True,
+            "call_sid": call_sid,
+            "lead_id": session.lead_id,
+            "status": session.status,
+            "call_duration": duration,
+            "turn_count": len(session.turns),
+            "transcript": full_transcript,
+            "creator_code": session.creator_code,
+            "opted_out": session.opted_out,
+            "escalated_to_human": session.escalated_to_human,
+            "crm_sync": crm_sync_result,
+        }

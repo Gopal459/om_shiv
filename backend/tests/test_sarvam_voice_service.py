@@ -1,0 +1,165 @@
+"""Unit & Integration Tests for Isolated Sarvam AI Voice Service (Option A)."""
+
+from __future__ import annotations
+
+import base64
+import json
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.services.sarvam_voice.call_orchestrator import SarvamCallOrchestrator
+from app.services.sarvam_voice.prompts import build_opening_greeting
+from app.services.sarvam_voice.sarvam_llm import SarvamLLMService, extract_voice_signals
+from app.services.sarvam_voice.sarvam_stt import SarvamSTTService, pcm16_to_wav_bytes
+from app.services.sarvam_voice.sarvam_tts import SarvamTTSService
+from app.services.sarvam_voice.telephony_adapter import TelephonyAdapter
+
+
+@pytest.mark.asyncio
+async def test_sarvam_stt_and_tts_mock_roundtrip():
+    stt = SarvamSTTService(mock=True)
+    tts = SarvamTTSService(mock=True)
+
+    tts_res = await tts.synthesize_speech("Namaste Rahul ji! Propira mein aapka swagat hai.")
+    assert tts_res["success"] is True
+    assert tts_res["mock"] is True
+    wav_bytes = base64.b64decode(tts_res["audio_base64"])
+    assert wav_bytes[:4] == b"RIFF"
+
+    stt_res = await stt.transcribe_audio(
+        wav_bytes,
+        mock_transcript="Alwar mein 40 lakh mein 2BHK flat chahiye PR-AMIT21",
+    )
+    assert stt_res["success"] is True
+    assert "2BHK" in stt_res["transcript"]
+    assert "PR-AMIT21" in stt_res["transcript"]
+
+
+@pytest.mark.asyncio
+async def test_sarvam_llm_signals_opt_out_and_escalation():
+    llm = SarvamLLMService(mock=True)
+
+    # Creator code & property intent
+    signals = extract_voice_signals("Neemrana road par 2BHK flat chahiye code PR-RAHUL21")
+    assert signals["creator_code"] == "PR-RAHUL21"
+    assert signals["wants_property_search"] is True
+    assert signals["opt_out"] is False
+
+    # Opt-out guardrail
+    opt_out_res = await llm.generate_reply([], "Band karo mujhe call mat karo")
+    assert opt_out_res["should_end_call"] is True
+    assert opt_out_res["signals"]["opt_out"] is True
+    assert "opt-out" in opt_out_res["reply"].lower()
+
+    # Human escalation guardrail
+    esc_res = await llm.generate_reply([], "Mujhe kisi human manager se baat karni hai")
+    assert esc_res["should_end_call"] is True
+    assert esc_res["signals"]["escalate_human"] is True
+
+
+@pytest.mark.asyncio
+async def test_sarvam_call_orchestrator_full_lifecycle():
+    orchestrator = SarvamCallOrchestrator(db=None, mock=True)
+
+    # 1. Start outbound call
+    out = await orchestrator.start_outbound_call(
+        to_mobile="9876543210",
+        lead_id="LEAD-TEST-001",
+        lead_name="Rahul",
+        caller_reason="NEW_LEAD_QUALIFICATION",
+    )
+    assert out["success"] is True
+    assert out["engine"] == "sarvam_voice"
+    assert "record ki ja rahi hai" in out["opening_greeting"]
+    call_sid = out["call_sid"]
+
+    # 2. Process Hinglish buyer turn with creator code
+    turn1 = await orchestrator.process_turn(
+        call_sid=call_sid,
+        user_text="Mujhe Neemrana road par 38 lakh mein 2BHK flat dekhna hai. Code PR-AMIT21.",
+        synthesize_audio=True,
+    )
+    assert turn1["success"] is True
+    assert "PR-AMIT21" in turn1["reply_text"]
+    assert turn1["audio_base64"]
+
+    # 3. Process site visit turn
+    turn2 = await orchestrator.process_turn(
+        call_sid=call_sid,
+        user_text="Kal subah 11 baje site visit book kar dijiye.",
+        synthesize_audio=False,
+    )
+    assert turn2["success"] is True
+    assert "site visit" in turn2["reply_text"].lower()
+
+    # 4. Finalize call and check accumulated transcript
+    final = await orchestrator.finalize_call(call_sid=call_sid, call_status="COMPLETED", call_duration=85)
+    assert final["success"] is True
+    assert final["creator_code"] == "PR-AMIT21"
+    assert final["call_duration"] == 85
+    assert "Customer: Mujhe Neemrana road" in final["transcript"]
+    assert "AI Agent:" in final["transcript"]
+
+
+def test_voice_health_and_websocket_stream():
+    client = TestClient(app)
+
+    # Health endpoint
+    resp = client.get("/v1/voice/health")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "healthy"
+    assert body["service"] == "sarvam-voice-agent"
+    assert "stt" in body["models"]
+    assert "tts" in body["models"]
+
+    # WebSocket real-time Exotel stream simulation
+    with client.websocket_connect("/v1/voice/ws/exotel") as ws:
+        ws.send_text(
+            json.dumps(
+                {
+                    "event": "start",
+                    "stream_sid": "stream-001",
+                    "start": {
+                        "call_sid": "ws-call-001",
+                        "from": "9876543210",
+                    },
+                }
+            )
+        )
+        greeting_frame = json.loads(ws.receive_text())
+        assert greeting_frame["event"] == "media"
+        assert greeting_frame["stream_sid"] == "stream-001"
+        assert greeting_frame["media"]["payload"]
+
+        # Send simulated caller utterance
+        ws.send_text(
+            json.dumps(
+                {
+                    "event": "media",
+                    "stream_sid": "stream-001",
+                    "media": {"text": "Alwar mein 2BHK flat chahiye"},
+                }
+            )
+        )
+        reply_frame = json.loads(ws.receive_text())
+        assert reply_frame["event"] == "media"
+        assert reply_frame["media"]["payload"]
+
+        ws.send_text(json.dumps({"event": "stop", "stream_sid": "stream-001"}))
+
+
+def test_telephony_adapter_twilio_and_exotel_framing():
+    exotel_frame = TelephonyAdapter.build_ws_media_frame("exotel", "s1", "AAAA")
+    assert exotel_frame["stream_sid"] == "s1"
+
+    twilio_frame = TelephonyAdapter.build_ws_media_frame("twilio", "s2", "BBBB")
+    assert twilio_frame["streamSid"] == "s2"
+
+    greeting = build_opening_greeting(lead_name="Amit", caller_reason="INBOUND_CALL")
+    assert "Amit ji" in greeting
+    assert "record ki ja rahi hai" in greeting
+
+    wav = pcm16_to_wav_bytes(b"\x00\x00" * 160, sample_rate=8000)
+    assert wav[:4] == b"RIFF"

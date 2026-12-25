@@ -32,6 +32,10 @@ class ExotelTelephonyClient:
         status_callback_url: Optional[str] = None,
         mock: Optional[bool] = None,
     ):
+        self.subdomain = (
+            os.environ.get("EXOTEL_SUBDOMAIN", getattr(settings, "EXOTEL_SUBDOMAIN", "api.in.exotel.com"))
+            or "api.in.exotel.com"
+        ).replace("https://", "").replace("http://", "").strip("/")
         self.api_key = api_key or os.environ.get("EXOTEL_API_KEY", getattr(settings, "EXOTEL_API_KEY", ""))
         self.api_token = api_token or os.environ.get("EXOTEL_API_TOKEN", getattr(settings, "EXOTEL_API_TOKEN", ""))
         self.account_sid = account_sid or os.environ.get("EXOTEL_ACCOUNT_SID", getattr(settings, "EXOTEL_ACCOUNT_SID", ""))
@@ -105,14 +109,32 @@ class ExotelTelephonyClient:
                 "mock": True,
             }
 
-        url = f"https://api.exotel.com/v1/Accounts/{self.account_sid}/Calls/connect.json"
+        url = f"https://{self.subdomain}/v1/Accounts/{self.account_sid}/Calls/connect.json"
         auth = (self.api_key, self.api_token)
-        payload = {
-            "From": flow_number or self.flow_number,
-            "To": formatted_mobile,
-            "CallerId": caller_id or self.caller_id,
-            "StatusCallback": callback_url or self.status_callback_url,
-        }
+        target_flow = str(flow_number or self.flow_number or "").strip()
+        exoml_host = "my.exotel.in" if "api.in.exotel.com" in self.subdomain else "my.exotel.com"
+
+        # If target_flow is an App Bazaar numeric App ID or ExoML URL, use Connect-to-Flow API
+        if target_flow and (target_flow.isdigit() or target_flow.startswith("http")):
+            app_url = (
+                target_flow
+                if target_flow.startswith("http")
+                else f"http://{exoml_host}/{self.account_sid}/exoml/start_voice/{target_flow}"
+            )
+            payload = {
+                "From": formatted_mobile,
+                "CallerId": caller_id or self.caller_id,
+                "Url": app_url,
+                "CallType": "trans",
+            }
+        else:
+            payload = {
+                "From": target_flow,
+                "To": formatted_mobile,
+                "CallerId": caller_id or self.caller_id,
+            }
+        if callback_url or self.status_callback_url:
+            payload["StatusCallback"] = callback_url or self.status_callback_url
         if custom_field:
             payload["CustomField"] = custom_field
 

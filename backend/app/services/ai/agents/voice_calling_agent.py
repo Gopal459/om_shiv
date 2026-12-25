@@ -40,6 +40,7 @@ class VoiceCallingAgent:
     ):
         self.db = db
         self.guardrails = guardrails or SafetyGuardrailsService(db)
+        self._custom_telephony_client = telephony_client is not None
         self.telephony_client = telephony_client or ExotelTelephonyClient()
         self.lead_qualification_agent = (
             lead_qualification_agent
@@ -193,12 +194,24 @@ class VoiceCallingAgent:
                 "reason": "Rate limit exceeded",
             }
 
-        # Dispatch call via telephony client
-        call_res = await self.telephony_client.dispatch_call(
-            to_mobile=lead.mobile,
-            custom_field=lead_id,
-            lead_id=lead_id,
-        )
+        # Dispatch call via custom telephony client (if injected) or Sarvam Voice Orchestrator
+        if self._custom_telephony_client:
+            call_res = await self.telephony_client.dispatch_call(
+                to_mobile=lead.mobile,
+                custom_field=lead_id,
+                lead_id=lead_id,
+            )
+        else:
+            from app.services.sarvam_voice.call_orchestrator import SarvamCallOrchestrator
+
+            lead_name = getattr(lead, "name", None) or getattr(lead, "full_name", None)
+            orchestrator = SarvamCallOrchestrator(db=self.db)
+            call_res = await orchestrator.start_outbound_call(
+                to_mobile=lead.mobile,
+                lead_id=lead_id,
+                lead_name=lead_name,
+                caller_reason=caller_reason,
+            )
 
         is_success = bool(call_res.get("success", True))
         status_str = "SUCCESS" if is_success else "FAILED"
