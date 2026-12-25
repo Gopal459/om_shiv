@@ -81,6 +81,7 @@ class Settings(BaseSettings):
     VOICE_PUBLIC_WS_BASE_URL: str = os.environ.get("VOICE_PUBLIC_WS_BASE_URL", "")
 
     # Exotel / Twilio Telephony Credentials
+    EXOTEL_SUBDOMAIN: str = os.environ.get("EXOTEL_SUBDOMAIN", "api.in.exotel.com")
     EXOTEL_API_KEY: str = os.environ.get("EXOTEL_API_KEY", "")
     EXOTEL_API_TOKEN: str = os.environ.get("EXOTEL_API_TOKEN", "")
     EXOTEL_ACCOUNT_SID: str = os.environ.get("EXOTEL_ACCOUNT_SID", "")

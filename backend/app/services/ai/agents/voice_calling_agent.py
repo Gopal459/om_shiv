@@ -21,7 +21,6 @@ from app.models.leads import Lead, LeadActivity
 from app.services.ai.safety_guardrails import SafetyGuardrailsService
 from app.services.ai.telephony_client import ExotelTelephonyClient
 from app.services.ai.agents.lead_qualification_agent import LeadQualificationAgent
-from app.services.sarvam_voice.call_orchestrator import SarvamCallOrchestrator
 from app.workers.sla_worker import is_quiet_hours
 
 logger = logging.getLogger(__name__)
@@ -43,7 +42,6 @@ class VoiceCallingAgent:
         self.guardrails = guardrails or SafetyGuardrailsService(db)
         self._custom_telephony_client = telephony_client is not None
         self.telephony_client = telephony_client or ExotelTelephonyClient()
-        self.sarvam_orchestrator = SarvamCallOrchestrator(db=db)
         self.lead_qualification_agent = (
             lead_qualification_agent
             or LeadQualificationAgent(db, guardrails=self.guardrails)
@@ -204,8 +202,11 @@ class VoiceCallingAgent:
                 lead_id=lead_id,
             )
         else:
+            from app.services.sarvam_voice.call_orchestrator import SarvamCallOrchestrator
+
             lead_name = getattr(lead, "name", None) or getattr(lead, "full_name", None)
-            call_res = await self.sarvam_orchestrator.start_outbound_call(
+            orchestrator = SarvamCallOrchestrator(db=self.db)
+            call_res = await orchestrator.start_outbound_call(
                 to_mobile=lead.mobile,
                 lead_id=lead_id,
                 lead_name=lead_name,
