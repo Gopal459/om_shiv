@@ -143,7 +143,14 @@ class TelephonyAdapter:
                 "stream_sid": message.get("stream_sid") or message.get("streamSid") or start_data.get("stream_sid"),
                 "call_sid": start_data.get("call_sid") or start_data.get("callSid") or message.get("call_sid"),
                 "lead_id": custom_params.get("lead_id") or custom_params.get("custom_field"),
-                "mobile": start_data.get("from") or custom_params.get("mobile") or "",
+                "mobile": (
+                    start_data.get("from")
+                    or start_data.get("From")
+                    or start_data.get("caller")
+                    or custom_params.get("mobile")
+                    or message.get("from")
+                    or ""
+                ),
             }
 
         if event_type == "media":

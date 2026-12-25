@@ -28,6 +28,10 @@ _HUMAN_ESCALATION_RE = re.compile(
     r"\b(human|insaan|manager|executive|real\s*person|legal|court|fraud|dispute|case)\b",
     re.IGNORECASE,
 )
+_GOODBYE_RE = re.compile(
+    r"^\s*(bye|goodbye|ok\s*bye|okay\s*bye|thanks|thank\s*you|dhanyavaad|shukriya|theek\s*hai\s*bye|rakh\s*raha\s*hoon|rakhta\s*hoon)[.!?\s]*$",
+    re.IGNORECASE,
+)
 _CREATOR_CODE_RE = re.compile(r"\b(PR-[A-Z0-9]{3,20})\b", re.IGNORECASE)
 _VISIT_INTENT_RE = re.compile(
     r"\b(visit|dekhna|site\s*visit|kal|tomorrow|aaj|today|subah|shaam|slot|book|schedule)\b",
@@ -46,6 +50,7 @@ def extract_voice_signals(user_text: str) -> Dict[str, Any]:
     return {
         "opt_out": bool(_OPT_OUT_RE.search(text)),
         "escalate_human": bool(_HUMAN_ESCALATION_RE.search(text)),
+        "goodbye": bool(_GOODBYE_RE.search(text)),
         "creator_code": code_match.group(1).upper() if code_match else None,
         "wants_property_search": bool(_PROPERTY_QUERY_RE.search(text)),
         "wants_site_visit": bool(_VISIT_INTENT_RE.search(text)),
@@ -96,6 +101,15 @@ class SarvamLLMService:
                 "should_end_call": True,
                 "signals": signals,
                 "model": "guardrail-escalation",
+            }
+
+        if signals["goodbye"]:
+            return {
+                "success": True,
+                "reply": "Propira se baat karne ke liye bahut dhanyavaad! Hamari team aapse jaldi connect karegi. Namaste!",
+                "should_end_call": True,
+                "signals": signals,
+                "model": "guardrail-goodbye",
             }
 
         if self.mock:

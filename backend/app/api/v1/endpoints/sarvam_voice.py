@@ -147,14 +147,15 @@ async def get_voice_session(call_sid: str) -> Dict[str, Any]:
 
 # Real-time 8 kHz 16-bit PCM Adaptive Voice Activity Detection (VAD) tuning
 _PCM_BYTES_PER_SEC = 16000  # 8000 samples/sec * 2 bytes/sample (16-bit mono)
-_MIN_ONSET_RMS = 900.0  # Minimum RMS to start speech (filters PSTN fan/office hum)
-_MIN_CONTINUE_RMS = 650.0  # Hysteresis threshold while user is mid-sentence
-_ONSET_NOISE_MULT = 2.4  # Speech must exceed adaptive noise floor by 2.4x
-_CONTINUE_NOISE_MULT = 1.7
-_ONSET_CONSECUTIVE_CHUNKS = 3  # Require ~300 ms sustained voice before entering speaking state
-_END_OF_SPEECH_SILENCE_BYTES = 14400  # ~900 ms of silence after speech triggers STT
-_MIN_SPEECH_BYTES = 8000  # ~500 ms minimum voiced audio
-_MAX_UTTERANCE_BYTES = 160000  # ~10 s hard cap per caller turn
+_MIN_ONSET_RMS = 750.0  # Minimum RMS to start speech (filters PSTN fan/office hum)
+_MIN_CONTINUE_RMS = 520.0  # Hysteresis threshold while user is mid-sentence
+_ONSET_NOISE_MULT = 2.1  # Speech must exceed adaptive noise floor by 2.1x
+_CONTINUE_NOISE_MULT = 1.5
+_MAX_NOISE_FLOOR_RMS = 450.0  # Strict cap so threshold never drifts above ~950 RMS
+_ONSET_CONSECUTIVE_CHUNKS = 2  # Require ~200 ms sustained voice before entering speaking state
+_END_OF_SPEECH_SILENCE_BYTES = 11200  # ~700 ms of silence after speech triggers STT
+_MIN_SPEECH_BYTES = 6400  # ~400 ms minimum voiced audio
+_MAX_UTTERANCE_BYTES = 144000  # ~9 s hard cap per caller turn
 _PRE_ROLL_CHUNKS = 4  # Keep ~400 ms before speech onset
 
 
@@ -337,8 +338,8 @@ async def voice_media_websocket(
                             pre_roll.clear()
                     else:
                         onset_streak = 0
-                        # Adapt noise floor slowly to room/PSTN ambient level (capped at 1200)
-                        noise_floor_rms = min(1200.0, (noise_floor_rms * 0.92) + (rms * 0.08))
+                        # Adapt noise floor slowly to room/PSTN ambient level (strictly capped at 450 RMS)
+                        noise_floor_rms = min(_MAX_NOISE_FLOOR_RMS, (noise_floor_rms * 0.92) + (rms * 0.08))
                         pre_roll.append(chunk)
                     continue
 

@@ -146,6 +146,12 @@ class SarvamCallOrchestrator:
                 if lead:
                     resolved_lead_id = lead.lead_id
                     lead_name = getattr(lead, "name", None) or getattr(lead, "full_name", None)
+                else:
+                    resolved_lead_id = await self._ensure_inbound_lead(
+                        mobile=mobile,
+                        call_sid=resolved_sid,
+                        provider=provider,
+                    )
 
         greeting = build_opening_greeting(lead_name=lead_name, caller_reason="INBOUND_CALL")
         session = CallSessionState(
@@ -270,6 +276,16 @@ class SarvamCallOrchestrator:
         duration = call_duration if call_duration is not None else session.duration_seconds()
 
         crm_sync_result: Optional[Dict[str, Any]] = None
+        if self.db is not None and not session.lead_id and session.mobile:
+            session.lead_id = await self._ensure_inbound_lead(
+                mobile=session.mobile,
+                call_sid=call_sid,
+                provider=session.provider,
+                creator_code=session.creator_code,
+            )
+            if session.lead_id:
+                await self.session_store.save(session)
+
         if self.db is not None and session.lead_id:
             from app.services.ai.agents.voice_calling_agent import VoiceCallingAgent
 
@@ -294,3 +310,41 @@ class SarvamCallOrchestrator:
             "escalated_to_human": session.escalated_to_human,
             "crm_sync": crm_sync_result,
         }
+
+    async def _ensure_inbound_lead(
+        self,
+        mobile: str,
+        call_sid: str,
+        provider: str = "exotel",
+        creator_code: Optional[str] = None,
+    ) -> Optional[str]:
+        """Auto-create or deduplicate a CRM Lead for new inbound Sarvam voice callers."""
+        if self.db is None or not mobile:
+            return None
+        try:
+            import re as _re
+            from app.services.intake_service import intake_service
+
+            digits = _re.sub(r"\D", "", mobile)
+            clean_mobile = digits[-10:] if len(digits) >= 10 else digits
+            if len(clean_mobile) < 10:
+                return None
+
+            res = await intake_service.create_or_dedup_lead(
+                db=self.db,
+                source="AI_VOICE_CALL",
+                full_name=f"Voice Caller {clean_mobile[-4:]}",
+                mobile=clean_mobile,
+                preferred_city="Alwar",
+                idempotency_key=f"voice:{call_sid}",
+                referral_code=creator_code,
+                source_channel="VOICE",
+                source_detail=f"Inbound Sarvam AI Call ({provider})",
+                consent_flag=True,
+            )
+            lead_id = res.get("lead_id")
+            logger.info("[sarvam_voice] Inbound caller %s linked to CRM Lead %s", clean_mobile, lead_id)
+            return str(lead_id) if lead_id else None
+        except Exception as exc:
+            logger.warning("[sarvam_voice] Failed to auto-create CRM lead for %s: %s", mobile, exc)
+            return None
