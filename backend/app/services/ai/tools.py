@@ -282,7 +282,7 @@ class AIToolRegistry:
             temperature=lead.temperature,
             stage_before=lead.stage,
             stage_after=lead.stage,
-            performed_by="AI_AGENT",
+            performed_by=None,
             created_at=datetime.now(timezone.utc),
         )
         session.add(activity)

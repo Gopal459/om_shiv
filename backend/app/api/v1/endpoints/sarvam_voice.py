@@ -154,16 +154,17 @@ async def get_voice_session(call_sid: str) -> Dict[str, Any]:
 
 # Real-time 8 kHz 16-bit PCM Adaptive Voice Activity Detection (VAD) tuning
 _PCM_BYTES_PER_SEC = 16000  # 8000 samples/sec * 2 bytes/sample (16-bit mono)
-_MIN_ONSET_RMS = 750.0  # Minimum RMS to start speech (filters PSTN fan/office hum)
-_MIN_CONTINUE_RMS = 520.0  # Hysteresis threshold while user is mid-sentence
-_ONSET_NOISE_MULT = 2.1  # Speech must exceed adaptive noise floor by 2.1x
-_CONTINUE_NOISE_MULT = 1.5
-_MAX_NOISE_FLOOR_RMS = 450.0  # Strict cap so threshold never drifts above ~950 RMS
+_MIN_ONSET_RMS = 700.0  # Minimum RMS to start speech (filters PSTN fan/office hum)
+_MIN_CONTINUE_RMS = 480.0  # Hysteresis threshold while user is mid-sentence
+_ONSET_NOISE_MULT = 2.0  # Speech must exceed adaptive noise floor by 2.0x
+_CONTINUE_NOISE_MULT = 1.45
+_MAX_NOISE_FLOOR_RMS = 450.0  # Strict cap so threshold never drifts above ~900 RMS
 _ONSET_CONSECUTIVE_CHUNKS = 2  # Require ~200 ms sustained voice before entering speaking state
-_END_OF_SPEECH_SILENCE_BYTES = 11200  # ~700 ms of silence after speech triggers STT
-_MIN_SPEECH_BYTES = 6400  # ~400 ms minimum voiced audio
+_END_OF_SPEECH_SILENCE_BYTES = 8000  # ~500 ms of silence after speech triggers STT fast
+_MIN_SPEECH_BYTES = 4800  # ~300 ms minimum voiced audio (catches short replies like "Haan", "2BHK")
 _MAX_UTTERANCE_BYTES = 144000  # ~9 s hard cap per caller turn
-_PRE_ROLL_CHUNKS = 4  # Keep ~400 ms before speech onset
+_PRE_ROLL_CHUNKS = 3  # Keep ~300 ms before speech onset
+_POST_SPEECH_ECHO_BUFFER_SEC = 0.35  # Snappy echo release after AI finishes speaking
 
 
 def _pcm16_rms(pcm_bytes: bytes) -> float:
@@ -297,7 +298,7 @@ async def voice_media_websocket(
                         websocket, normalized_provider, stream_sid, start_res["audio_base64"], mark_name=mark_id
                     )
                     # Fallback safety window in case carrier doesn't echo mark
-                    ai_speaking_until = time.monotonic() + dur_sec + 1.2
+                    ai_speaking_until = time.monotonic() + dur_sec + _POST_SPEECH_ECHO_BUFFER_SEC
 
             elif evt == "media":
                 if not active_call_sid:
@@ -405,7 +406,7 @@ async def voice_media_websocket(
                     dur_sec = await _stream_tts_audio(
                         websocket, normalized_provider, stream_sid, turn_res["audio_base64"], mark_name=mark_id
                     )
-                    ai_speaking_until = time.monotonic() + dur_sec + 1.2
+                    ai_speaking_until = time.monotonic() + dur_sec + _POST_SPEECH_ECHO_BUFFER_SEC
                 else:
                     dur_sec = 0.0
 

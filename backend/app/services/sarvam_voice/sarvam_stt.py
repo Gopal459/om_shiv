@@ -15,6 +15,7 @@ from typing import Any, Dict, Optional
 import httpx
 
 from app.services.sarvam_voice.config import SarvamVoiceConfig, get_sarvam_voice_config
+from app.services.sarvam_voice.http_pool import get_voice_http_client
 
 logger = logging.getLogger(__name__)
 
@@ -124,24 +125,24 @@ class SarvamSTTService:
         files = {"file": (upload_name, payload_bytes, upload_mime)}
 
         try:
-            async with httpx.AsyncClient(timeout=self.config.request_timeout_seconds) as client:
-                resp = await client.post(url, headers=headers, data=form_data, files=files)
-                if resp.status_code in (200, 201):
-                    data = resp.json()
-                    return {
-                        "success": True,
-                        "transcript": str(data.get("transcript") or "").strip(),
-                        "language_code": data.get("language_code") or lang,
-                        "model": self.config.stt_model,
-                        "provider": "sarvam",
-                        "raw": data,
-                    }
-                logger.error("Sarvam STT error HTTP %s: %s", resp.status_code, resp.text[:300])
+            client = get_voice_http_client()
+            resp = await client.post(url, headers=headers, data=form_data, files=files, timeout=self.config.request_timeout_seconds)
+            if resp.status_code in (200, 201):
+                data = resp.json()
                 return {
-                    "success": False,
-                    "transcript": "",
-                    "error": f"Sarvam STT HTTP {resp.status_code}: {resp.text[:300]}",
+                    "success": True,
+                    "transcript": str(data.get("transcript") or "").strip(),
+                    "language_code": data.get("language_code") or lang,
+                    "model": self.config.stt_model,
+                    "provider": "sarvam",
+                    "raw": data,
                 }
+            logger.error("Sarvam STT error HTTP %s: %s", resp.status_code, resp.text[:300])
+            return {
+                "success": False,
+                "transcript": "",
+                "error": f"Sarvam STT HTTP {resp.status_code}: {resp.text[:300]}",
+            }
         except Exception as exc:
             logger.exception("Sarvam STT request failed: %s", exc)
             return {
@@ -172,21 +173,21 @@ class SarvamSTTService:
         }
         files = {"file": (filename, wav_bytes, mime_type)}
         try:
-            async with httpx.AsyncClient(timeout=self.config.request_timeout_seconds) as client:
-                resp = await client.post(url, headers=headers, data=form_data, files=files)
-                if resp.status_code in (200, 201):
-                    data = resp.json()
-                    return {
-                        "success": True,
-                        "transcript": str(data.get("text") or "").strip(),
-                        "language_code": language_code,
-                        "model": model,
-                        "provider": provider_label,
-                    }
+            client = get_voice_http_client()
+            resp = await client.post(url, headers=headers, data=form_data, files=files, timeout=self.config.request_timeout_seconds)
+            if resp.status_code in (200, 201):
+                data = resp.json()
                 return {
-                    "success": False,
-                    "transcript": "",
-                    "error": f"{provider_label} STT HTTP {resp.status_code}: {resp.text[:300]}",
+                    "success": True,
+                    "transcript": str(data.get("text") or "").strip(),
+                    "language_code": language_code,
+                    "model": model,
+                    "provider": provider_label,
                 }
+            return {
+                "success": False,
+                "transcript": "",
+                "error": f"{provider_label} STT HTTP {resp.status_code}: {resp.text[:300]}",
+            }
         except Exception as exc:
             return {"success": False, "transcript": "", "error": str(exc)}

@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from app.services.sarvam_voice.config import SarvamVoiceConfig, get_sarvam_voice_config
+from app.services.sarvam_voice.http_pool import get_voice_http_client
 from app.services.sarvam_voice.prompts import PROPIRA_VOICE_SYSTEM_PROMPT
 
 logger = logging.getLogger(__name__)
@@ -243,28 +244,28 @@ class SarvamLLMService:
             "max_tokens": 140,
         }
         try:
-            async with httpx.AsyncClient(timeout=self.config.request_timeout_seconds) as client:
-                resp = await client.post(url, headers=headers, json=payload)
-                if resp.status_code in (200, 201):
-                    data = resp.json()
-                    choices = data.get("choices") or []
-                    raw_content = (
-                        ((choices[0].get("message") or {}).get("content") or "")
-                        if choices
-                        else ""
-                    )
-                    llm_requested_end = "[END_CALL]" in raw_content.upper()
-                    spoken = _sanitize_spoken_reply(raw_content)
-                    if spoken:
-                        return {
-                            "success": True,
-                            "reply": spoken,
-                            "should_end_call": llm_requested_end,
-                            "signals": signals,
-                            "model": model,
-                            "provider": provider_label,
-                        }
-                logger.warning("%s LLM returned HTTP %s", provider_label, resp.status_code)
+            client = get_voice_http_client()
+            resp = await client.post(url, headers=headers, json=payload, timeout=self.config.request_timeout_seconds)
+            if resp.status_code in (200, 201):
+                data = resp.json()
+                choices = data.get("choices") or []
+                raw_content = (
+                    ((choices[0].get("message") or {}).get("content") or "")
+                    if choices
+                    else ""
+                )
+                llm_requested_end = "[END_CALL]" in raw_content.upper()
+                spoken = _sanitize_spoken_reply(raw_content)
+                if spoken:
+                    return {
+                        "success": True,
+                        "reply": spoken,
+                        "should_end_call": llm_requested_end,
+                        "signals": signals,
+                        "model": model,
+                        "provider": provider_label,
+                    }
+            logger.warning("%s LLM returned HTTP %s", provider_label, resp.status_code)
         except Exception as exc:
             logger.warning("%s LLM request failed: %s", provider_label, exc)
         return None

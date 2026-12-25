@@ -15,7 +15,9 @@ Coordinates:
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
@@ -26,10 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.leads import Lead
 from app.services.ai.safety_guardrails import SafetyGuardrailsService
 from app.services.sarvam_voice.config import SarvamVoiceConfig, get_sarvam_voice_config
-from app.services.sarvam_voice.crm_tools import (
-    find_lead_by_mobile,
-    format_properties_for_voice_context,
-)
+from app.services.sarvam_voice.crm_tools import find_lead_by_mobile
 from app.services.sarvam_voice.prompts import build_opening_greeting
 from app.services.sarvam_voice.sarvam_llm import SarvamLLMService
 from app.services.sarvam_voice.sarvam_stt import SarvamSTTService
@@ -196,11 +195,13 @@ class SarvamCallOrchestrator:
         if not session:
             session = CallSessionState(call_sid=call_sid, status="IN_PROGRESS")
 
+        t0 = time.perf_counter()
         transcript_text = (user_text or "").strip()
         stt_meta: Optional[Dict[str, Any]] = None
         if not transcript_text and audio_bytes:
             stt_meta = await self.stt.transcribe_audio(audio_bytes, mime_type=audio_mime)
             transcript_text = str(stt_meta.get("transcript") or "").strip()
+        t_stt = time.perf_counter() - t0
 
         if not transcript_text:
             return {
@@ -209,16 +210,14 @@ class SarvamCallOrchestrator:
                 "error": "No speech transcript detected in turn.",
             }
 
-        # Live verified property lookup when caller mentions property/locality/budget
-        crm_context = ""
-        if self.db is not None:
-            crm_context = await format_properties_for_voice_context(self.db, transcript_text)
-
+        # Fast lead-capture mode: no blocking DB property lookup during live voice turns
+        t1 = time.perf_counter()
         llm_res = await self.llm.generate_reply(
             conversation_history=session.turns,
             user_text=transcript_text,
-            crm_context=crm_context or None,
+            crm_context=None,
         )
+        t_llm = time.perf_counter() - t1
         reply_text = str(llm_res.get("reply") or "")
         signals = llm_res.get("signals") or {}
         should_end_call = bool(llm_res.get("should_end_call", False))
@@ -234,7 +233,17 @@ class SarvamCallOrchestrator:
         if signals.get("escalate_human"):
             session.escalated_to_human = True
 
-        await self.session_store.save(session)
+        # Run Redis session save and TTS synthesis in parallel so session I/O never delays audio
+        t2 = time.perf_counter()
+        tts_res: Dict[str, Any] = {}
+        if synthesize_audio and reply_text:
+            _, tts_res = await asyncio.gather(
+                self.session_store.save(session),
+                self.tts.synthesize_speech(reply_text),
+            )
+        else:
+            await self.session_store.save(session)
+        t_tts = time.perf_counter() - t2
 
         # Record instant TRAI opt-out in CustomerConsent if caller asked to stop
         if session.opted_out and self.db is not None and session.mobile:
@@ -244,9 +253,17 @@ class SarvamCallOrchestrator:
             except Exception as exc:
                 logger.warning("Failed to persist voice opt-out for %s: %s", session.mobile, exc)
 
-        tts_res: Dict[str, Any] = {}
-        if synthesize_audio and reply_text:
-            tts_res = await self.tts.synthesize_speech(reply_text)
+        logger.info(
+            "[sarvam_voice] TIMING call=%s stt=%.2fs(%s) llm=%.2fs(%s) tts=%.2fs(%s) total=%.2fs",
+            call_sid,
+            t_stt,
+            (stt_meta or {}).get("provider") or "text",
+            t_llm,
+            llm_res.get("provider") or llm_res.get("model"),
+            t_tts,
+            tts_res.get("provider") or "none",
+            time.perf_counter() - t0,
+        )
 
         return {
             "success": True,
@@ -259,6 +276,7 @@ class SarvamCallOrchestrator:
             "stt": stt_meta,
             "llm_model": llm_res.get("model"),
             "tts_model": tts_res.get("model"),
+            "timing": {"stt": round(t_stt, 2), "llm": round(t_llm, 2), "tts": round(t_tts, 2)},
         }
 
     async def finalize_call(

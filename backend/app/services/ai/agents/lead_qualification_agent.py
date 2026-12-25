@@ -299,6 +299,10 @@ class LeadQualificationAgent:
 
         except Exception as exc:
             logger.exception("Error executing lead qualification for %s: %s", lead_id, exc)
+            try:
+                await self.db.rollback()
+            except Exception:
+                pass
             await self.guardrails.record_execution_log(
                 agent_name=self.agent_name,
                 lead_id=lead_id,

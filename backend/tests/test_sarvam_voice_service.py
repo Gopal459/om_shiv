@@ -111,55 +111,63 @@ async def test_sarvam_call_orchestrator_full_lifecycle():
 
 
 def test_voice_health_and_websocket_stream():
+    from app.core.database import get_db
+
+    async def _no_db():
+        yield None
+
+    app.dependency_overrides[get_db] = _no_db
     client = TestClient(app)
+    try:
+        # Health endpoint
+        resp = client.get("/v1/voice/health")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["status"] == "healthy"
+        assert body["service"] == "sarvam-voice-agent"
+        assert "stt" in body["models"]
+        assert "tts" in body["models"]
 
-    # Health endpoint
-    resp = client.get("/v1/voice/health")
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["status"] == "healthy"
-    assert body["service"] == "sarvam-voice-agent"
-    assert "stt" in body["models"]
-    assert "tts" in body["models"]
-
-    # WebSocket real-time Exotel stream simulation
-    with client.websocket_connect("/v1/voice/ws/exotel") as ws:
-        ws.send_text(
-            json.dumps(
-                {
-                    "event": "start",
-                    "stream_sid": "stream-001",
-                    "start": {
-                        "call_sid": "ws-call-001",
-                        "from": "9876543210",
-                    },
-                }
+        # WebSocket real-time Exotel stream simulation
+        with client.websocket_connect("/v1/voice/ws/exotel") as ws:
+            ws.send_text(
+                json.dumps(
+                    {
+                        "event": "start",
+                        "stream_sid": "stream-001",
+                        "start": {
+                            "call_sid": "ws-call-001",
+                            "from": "9876543210",
+                        },
+                    }
+                )
             )
-        )
-        greeting_frame = json.loads(ws.receive_text())
-        assert greeting_frame["event"] == "media"
-        assert greeting_frame["stream_sid"] == "stream-001"
-        assert greeting_frame["media"]["payload"]
+            greeting_frame = json.loads(ws.receive_text())
+            assert greeting_frame["event"] == "media"
+            assert greeting_frame["stream_sid"] == "stream-001"
+            assert greeting_frame["media"]["payload"]
 
-        mark_frame = json.loads(ws.receive_text())
-        assert mark_frame["event"] == "mark"
-        assert mark_frame["stream_sid"] == "stream-001"
+            mark_frame = json.loads(ws.receive_text())
+            assert mark_frame["event"] == "mark"
+            assert mark_frame["stream_sid"] == "stream-001"
 
-        # Send simulated caller utterance
-        ws.send_text(
-            json.dumps(
-                {
-                    "event": "media",
-                    "stream_sid": "stream-001",
-                    "media": {"text": "Alwar mein 2BHK flat chahiye"},
-                }
+            # Send simulated caller utterance
+            ws.send_text(
+                json.dumps(
+                    {
+                        "event": "media",
+                        "stream_sid": "stream-001",
+                        "media": {"text": "Alwar mein 2BHK flat chahiye"},
+                    }
+                )
             )
-        )
-        reply_frame = json.loads(ws.receive_text())
-        assert reply_frame["event"] == "media"
-        assert reply_frame["media"]["payload"]
+            reply_frame = json.loads(ws.receive_text())
+            assert reply_frame["event"] == "media"
+            assert reply_frame["media"]["payload"]
 
-        ws.send_text(json.dumps({"event": "stop", "stream_sid": "stream-001"}))
+            ws.send_text(json.dumps({"event": "stop", "stream_sid": "stream-001"}))
+    finally:
+        app.dependency_overrides.pop(get_db, None)
 
 
 def test_telephony_adapter_twilio_and_exotel_framing():

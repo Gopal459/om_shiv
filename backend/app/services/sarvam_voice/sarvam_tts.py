@@ -16,6 +16,7 @@ from typing import Any, Dict, Optional
 import httpx
 
 from app.services.sarvam_voice.config import SarvamVoiceConfig, get_sarvam_voice_config
+from app.services.sarvam_voice.http_pool import get_voice_http_client
 from app.services.sarvam_voice.sarvam_stt import pcm16_to_wav_bytes
 
 logger = logging.getLogger(__name__)
@@ -89,27 +90,27 @@ class SarvamTTSService:
         }
 
         try:
-            async with httpx.AsyncClient(timeout=self.config.request_timeout_seconds) as client:
-                resp = await client.post(url, headers=headers, json=payload)
-                if resp.status_code in (200, 201):
-                    data = resp.json()
-                    audios = data.get("audios") or []
-                    audio_b64 = str(audios[0]) if audios else ""
-                    return {
-                        "success": bool(audio_b64),
-                        "audio_base64": audio_b64,
-                        "sample_rate": rate,
-                        "speaker": voice_speaker,
-                        "model": self.config.tts_model,
-                        "provider": "sarvam",
-                        "language_code": lang,
-                    }
-                logger.error("Sarvam TTS error HTTP %s: %s", resp.status_code, resp.text[:300])
+            client = get_voice_http_client()
+            resp = await client.post(url, headers=headers, json=payload, timeout=self.config.request_timeout_seconds)
+            if resp.status_code in (200, 201):
+                data = resp.json()
+                audios = data.get("audios") or []
+                audio_b64 = str(audios[0]) if audios else ""
                 return {
-                    "success": False,
-                    "audio_base64": "",
-                    "error": f"Sarvam TTS HTTP {resp.status_code}: {resp.text[:300]}",
+                    "success": bool(audio_b64),
+                    "audio_base64": audio_b64,
+                    "sample_rate": rate,
+                    "speaker": voice_speaker,
+                    "model": self.config.tts_model,
+                    "provider": "sarvam",
+                    "language_code": lang,
                 }
+            logger.error("Sarvam TTS error HTTP %s: %s", resp.status_code, resp.text[:300])
+            return {
+                "success": False,
+                "audio_base64": "",
+                "error": f"Sarvam TTS HTTP {resp.status_code}: {resp.text[:300]}",
+            }
         except Exception as exc:
             logger.exception("Sarvam TTS request failed: %s", exc)
             return {
