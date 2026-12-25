@@ -8,11 +8,13 @@ Provides:
 from __future__ import annotations
 
 import base64
+import io
 import logging
 import os
 import uuid
+import wave
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import httpx
 
@@ -167,6 +169,42 @@ class TelephonyAdapter:
             }
 
         return {"event": event_type or "unknown", "raw": message}
+
+    @staticmethod
+    def wav_base64_to_pcm_chunks(audio_base64: str, chunk_size: int = 3200) -> List[str]:
+        """Strip WAV header if present and split raw 16-bit PCM into Exotel-compliant chunks.
+
+        Exotel AgentStream expects raw 16-bit linear PCM (8 kHz mono, no RIFF header)
+        in chunks whose byte length is a multiple of 320 bytes (3200 bytes = 200ms).
+        """
+        if not audio_base64:
+            return []
+        try:
+            raw = base64.b64decode(audio_base64)
+        except Exception:
+            return []
+
+        pcm = raw
+        if raw[:4] == b"RIFF":
+            try:
+                with wave.open(io.BytesIO(raw), "rb") as wf:
+                    pcm = wf.readframes(wf.getnframes())
+            except Exception:
+                pcm = raw[44:] if len(raw) > 44 else raw
+
+        if not pcm:
+            return []
+
+        # Pad to a multiple of 320 bytes (Exotel AgentStream requirement)
+        rem = len(pcm) % 320
+        if rem:
+            pcm += b"\x00" * (320 - rem)
+
+        step = max(320, (chunk_size // 320) * 320)
+        return [
+            base64.b64encode(pcm[i : i + step]).decode("ascii")
+            for i in range(0, len(pcm), step)
+        ]
 
     @staticmethod
     def build_ws_media_frame(provider: str, stream_sid: str, audio_base64: str) -> Dict[str, Any]:

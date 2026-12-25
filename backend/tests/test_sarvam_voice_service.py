@@ -163,3 +163,9 @@ def test_telephony_adapter_twilio_and_exotel_framing():
 
     wav = pcm16_to_wav_bytes(b"\x00\x00" * 160, sample_rate=8000)
     assert wav[:4] == b"RIFF"
+
+    chunks = TelephonyAdapter.wav_base64_to_pcm_chunks(base64.b64encode(wav).decode("ascii"))
+    assert len(chunks) == 1
+    raw_chunk = base64.b64decode(chunks[0])
+    assert raw_chunk[:4] != b"RIFF"
+    assert len(raw_chunk) % 320 == 0

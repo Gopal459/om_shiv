@@ -141,6 +141,19 @@ async def get_voice_session(call_sid: str) -> Dict[str, Any]:
     }
 
 
+async def _stream_tts_audio(
+    websocket: WebSocket,
+    provider: str,
+    stream_sid: str,
+    audio_base64: str,
+) -> None:
+    """Stream synthesized TTS audio as Exotel/Twilio-compliant raw PCM chunks."""
+    chunks = TelephonyAdapter.wav_base64_to_pcm_chunks(audio_base64, chunk_size=3200)
+    for chunk_b64 in chunks:
+        frame = TelephonyAdapter.build_ws_media_frame(provider, stream_sid, chunk_b64)
+        await websocket.send_text(json.dumps(frame))
+
+
 @router.websocket("/ws/{provider}")
 async def voice_media_websocket(
     websocket: WebSocket,
@@ -187,10 +200,9 @@ async def voice_media_websocket(
                 active_call_sid = start_res["call_sid"]
 
                 if start_res.get("audio_base64"):
-                    frame = TelephonyAdapter.build_ws_media_frame(
-                        normalized_provider, stream_sid, start_res["audio_base64"]
+                    await _stream_tts_audio(
+                        websocket, normalized_provider, stream_sid, start_res["audio_base64"]
                     )
-                    await websocket.send_text(json.dumps(frame))
 
             elif evt == "media":
                 if not active_call_sid:
@@ -218,10 +230,9 @@ async def voice_media_websocket(
                         synthesize_audio=True,
                     )
                     if turn_res.get("audio_base64"):
-                        frame = TelephonyAdapter.build_ws_media_frame(
-                            normalized_provider, stream_sid, turn_res["audio_base64"]
+                        await _stream_tts_audio(
+                            websocket, normalized_provider, stream_sid, turn_res["audio_base64"]
                         )
-                        await websocket.send_text(json.dumps(frame))
 
                     if turn_res.get("should_end_call"):
                         await orchestrator.finalize_call(call_sid=active_call_sid, call_status="COMPLETED")
