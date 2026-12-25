@@ -68,7 +68,14 @@ class Settings(BaseSettings):
     # Google Maps / Places / Geocoding API
     GOOGLE_MAPS_API_KEY: str = os.environ.get("GOOGLE_MAPS_API_KEY", "")
 
-    # Sarvam AI Voice Calling Service (Option A: Direct Saaras STT + Sarvam LLM + Bulbul TTS)
+    # Sarvam AI Voice Calling Service (Supports: full_sarvam | hybrid_low_cost | hybrid_best_balance)
+    VOICE_AI_PROFILE: str = os.environ.get("VOICE_AI_PROFILE", "full_sarvam")
+    VOICE_STT_PROVIDER: str = os.environ.get("VOICE_STT_PROVIDER", "")
+    VOICE_LLM_PROVIDER: str = os.environ.get("VOICE_LLM_PROVIDER", "")
+    VOICE_TTS_PROVIDER: str = os.environ.get("VOICE_TTS_PROVIDER", "")
+    GROQ_API_KEY: str = os.environ.get("GROQ_API_KEY", "")
+    GROQ_STT_MODEL: str = os.environ.get("GROQ_STT_MODEL", "whisper-large-v3-turbo")
+    EDGE_TTS_VOICE: str = os.environ.get("EDGE_TTS_VOICE", "hi-IN-SwaraNeural")
     SARVAM_API_KEY: str = os.environ.get("SARVAM_API_KEY", "")
     SARVAM_API_BASE_URL: str = os.environ.get("SARVAM_API_BASE_URL", "https://api.sarvam.ai")
     SARVAM_STT_MODEL: str = os.environ.get("SARVAM_STT_MODEL", "saaras:v4")

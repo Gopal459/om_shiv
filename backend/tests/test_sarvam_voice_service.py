@@ -181,3 +181,37 @@ def test_telephony_adapter_twilio_and_exotel_framing():
     raw_chunk = base64.b64decode(chunks[0])
     assert raw_chunk[:4] != b"RIFF"
     assert len(raw_chunk) % 320 == 0
+
+
+def test_voice_ai_profile_env_switching(monkeypatch):
+    from app.services.sarvam_voice.config import get_sarvam_voice_config
+
+    monkeypatch.delenv("VOICE_STT_PROVIDER", raising=False)
+    monkeypatch.delenv("VOICE_LLM_PROVIDER", raising=False)
+    monkeypatch.delenv("VOICE_TTS_PROVIDER", raising=False)
+
+    # 1. Full Sarvam AI
+    monkeypatch.setenv("VOICE_AI_PROFILE", "full_sarvam")
+    cfg1 = get_sarvam_voice_config()
+    assert (cfg1.profile, cfg1.stt_provider, cfg1.llm_provider, cfg1.tts_provider) == (
+        "full_sarvam", "sarvam", "sarvam", "sarvam"
+    )
+
+    # 2. Hybrid Low-Cost
+    monkeypatch.setenv("VOICE_AI_PROFILE", "hybrid_low_cost")
+    cfg2 = get_sarvam_voice_config()
+    assert (cfg2.profile, cfg2.stt_provider, cfg2.llm_provider, cfg2.tts_provider) == (
+        "hybrid_low_cost", "groq", "openai", "edge"
+    )
+
+    # 3. Hybrid Best-Balance
+    monkeypatch.setenv("VOICE_AI_PROFILE", "hybrid_best_balance")
+    cfg3 = get_sarvam_voice_config()
+    assert (cfg3.profile, cfg3.stt_provider, cfg3.llm_provider, cfg3.tts_provider) == (
+        "hybrid_best_balance", "groq", "openai", "sarvam"
+    )
+
+    # 4. Individual override on top of profile
+    monkeypatch.setenv("VOICE_TTS_PROVIDER", "edge")
+    cfg4 = get_sarvam_voice_config()
+    assert cfg4.tts_provider == "edge"

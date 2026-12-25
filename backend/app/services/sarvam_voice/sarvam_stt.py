@@ -68,7 +68,8 @@ class SarvamSTTService:
                 "success": True,
                 "transcript": transcript,
                 "language_code": lang,
-                "model": self.config.stt_model,
+                "model": self.config.groq_stt_model if self.config.stt_provider == "groq" else self.config.stt_model,
+                "provider": self.config.stt_provider,
                 "mock": True,
             }
 
@@ -79,6 +80,39 @@ class SarvamSTTService:
             payload_bytes = pcm16_to_wav_bytes(audio_bytes, sample_rate=self.config.sample_rate)
             upload_mime = "audio/wav"
             upload_name = "utterance.wav"
+
+        # Route to Groq Whisper when GROQ_API_KEY is set, or OpenAI Whisper (whisper-1) using existing OPENAI_API_KEY
+        if self.config.stt_provider == "groq" and self.config.groq_api_key:
+            groq_res = await self._transcribe_whisper_compatible(
+                url="https://api.groq.com/openai/v1/audio/transcriptions",
+                api_key=self.config.groq_api_key,
+                model=self.config.groq_stt_model,
+                provider_label="groq",
+                wav_bytes=payload_bytes,
+                filename=upload_name,
+                mime_type=upload_mime,
+                language_code=lang,
+            )
+            if groq_res.get("success"):
+                return groq_res
+            logger.warning("Groq Whisper failed (%s); checking OpenAI/Sarvam fallback.", groq_res.get("error"))
+
+        if self.config.stt_provider in ("openai", "groq") and self.config.openai_api_key:
+            openai_res = await self._transcribe_whisper_compatible(
+                url=f"{self.config.openai_base_url}/audio/transcriptions",
+                api_key=self.config.openai_api_key,
+                model="whisper-1",
+                provider_label="openai",
+                wav_bytes=payload_bytes,
+                filename=upload_name,
+                mime_type=upload_mime,
+                language_code=lang,
+            )
+            if openai_res.get("success"):
+                return openai_res
+            if not self.config.api_key:
+                return openai_res
+            logger.warning("OpenAI Whisper failed (%s); falling back to Sarvam Saaras STT.", openai_res.get("error"))
 
         url = f"{self.config.api_base_url}/speech-to-text"
         headers = {"api-subscription-key": self.config.api_key}
@@ -99,6 +133,7 @@ class SarvamSTTService:
                         "transcript": str(data.get("transcript") or "").strip(),
                         "language_code": data.get("language_code") or lang,
                         "model": self.config.stt_model,
+                        "provider": "sarvam",
                         "raw": data,
                     }
                 logger.error("Sarvam STT error HTTP %s: %s", resp.status_code, resp.text[:300])
@@ -114,3 +149,44 @@ class SarvamSTTService:
                 "transcript": "",
                 "error": str(exc),
             }
+
+    async def _transcribe_whisper_compatible(
+        self,
+        url: str,
+        api_key: str,
+        model: str,
+        provider_label: str,
+        wav_bytes: bytes,
+        filename: str,
+        mime_type: str,
+        language_code: str,
+    ) -> Dict[str, Any]:
+        """Transcribe audio via Groq Whisper or OpenAI Whisper API."""
+        iso_lang = (language_code or "hi-IN").split("-")[0].lower()
+        headers = {"Authorization": f"Bearer {api_key}"}
+        form_data = {
+            "model": model,
+            "language": iso_lang if iso_lang in ("hi", "en") else "hi",
+            "response_format": "json",
+            "temperature": "0",
+        }
+        files = {"file": (filename, wav_bytes, mime_type)}
+        try:
+            async with httpx.AsyncClient(timeout=self.config.request_timeout_seconds) as client:
+                resp = await client.post(url, headers=headers, data=form_data, files=files)
+                if resp.status_code in (200, 201):
+                    data = resp.json()
+                    return {
+                        "success": True,
+                        "transcript": str(data.get("text") or "").strip(),
+                        "language_code": language_code,
+                        "model": model,
+                        "provider": provider_label,
+                    }
+                return {
+                    "success": False,
+                    "transcript": "",
+                    "error": f"{provider_label} STT HTTP {resp.status_code}: {resp.text[:300]}",
+                }
+        except Exception as exc:
+            return {"success": False, "transcript": "", "error": str(exc)}

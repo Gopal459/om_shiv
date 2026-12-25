@@ -161,12 +161,16 @@ class SarvamLLMService:
 
         if self.mock:
             reply = self._deterministic_hinglish_reply(user_text, signals, crm_context)
+            active_model = (
+                self.config.openai_model if self.config.llm_provider == "openai" else self.config.llm_model
+            )
             return {
                 "success": True,
                 "reply": reply,
                 "should_end_call": False,
                 "signals": signals,
-                "model": self.config.llm_model,
+                "model": active_model,
+                "provider": self.config.llm_provider,
                 "mock": True,
             }
 
@@ -182,18 +186,62 @@ class SarvamLLMService:
                 messages.append({"role": role, "content": content})
         messages.append({"role": "user", "content": user_text})
 
-        url = f"{self.config.api_base_url}/v2/chat/completions"
-        headers = {
-            "api-subscription-key": self.config.api_key,
-            "Content-Type": "application/json",
-        }
-        payload = {
-            "model": self.config.llm_model,
-            "messages": messages,
-            "temperature": 0.4,
-            "max_tokens": 140,
+        # Route to OpenAI (gpt-4o-mini) when profile uses OpenAI LLM
+        if self.config.llm_provider == "openai" and self.config.openai_api_key:
+            openai_res = await self._call_chat_api(
+                url=f"{self.config.openai_base_url}/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {self.config.openai_api_key}",
+                    "Content-Type": "application/json",
+                },
+                model=self.config.openai_model,
+                messages=messages,
+                signals=signals,
+                provider_label="openai",
+            )
+            if openai_res is not None:
+                return openai_res
+            logger.warning("OpenAI LLM failed; falling back to Sarvam LLM / Hinglish fallback.")
+
+        if self.config.api_key:
+            sarvam_res = await self._call_chat_api(
+                url=f"{self.config.api_base_url}/v2/chat/completions",
+                headers={
+                    "api-subscription-key": self.config.api_key,
+                    "Content-Type": "application/json",
+                },
+                model=self.config.llm_model,
+                messages=messages,
+                signals=signals,
+                provider_label="sarvam",
+            )
+            if sarvam_res is not None:
+                return sarvam_res
+
+        return {
+            "success": True,
+            "reply": self._deterministic_hinglish_reply(user_text, signals, crm_context),
+            "should_end_call": False,
+            "signals": signals,
+            "model": "hinglish-fallback",
+            "provider": "fallback",
         }
 
+    async def _call_chat_api(
+        self,
+        url: str,
+        headers: Dict[str, str],
+        model: str,
+        messages: List[Dict[str, str]],
+        signals: Dict[str, Any],
+        provider_label: str,
+    ) -> Optional[Dict[str, Any]]:
+        payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": 0.35,
+            "max_tokens": 140,
+        }
         try:
             async with httpx.AsyncClient(timeout=self.config.request_timeout_seconds) as client:
                 resp = await client.post(url, headers=headers, json=payload)
@@ -213,19 +261,13 @@ class SarvamLLMService:
                             "reply": spoken,
                             "should_end_call": llm_requested_end,
                             "signals": signals,
-                            "model": self.config.llm_model,
+                            "model": model,
+                            "provider": provider_label,
                         }
-                logger.warning("Sarvam LLM fallback triggered (HTTP %s)", resp.status_code)
+                logger.warning("%s LLM returned HTTP %s", provider_label, resp.status_code)
         except Exception as exc:
-            logger.warning("Sarvam LLM request failed, using Hinglish fallback: %s", exc)
-
-        return {
-            "success": True,
-            "reply": self._deterministic_hinglish_reply(user_text, signals, crm_context),
-            "should_end_call": False,
-            "signals": signals,
-            "model": "hinglish-fallback",
-        }
+            logger.warning("%s LLM request failed: %s", provider_label, exc)
+        return None
 
     @staticmethod
     def _deterministic_hinglish_reply(
