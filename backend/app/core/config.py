@@ -68,5 +68,28 @@ class Settings(BaseSettings):
     # Google Maps / Places / Geocoding API
     GOOGLE_MAPS_API_KEY: str = os.environ.get("GOOGLE_MAPS_API_KEY", "")
 
+    # Sarvam AI Voice Calling Service (Option A: Direct Saaras STT + Sarvam LLM + Bulbul TTS)
+    SARVAM_API_KEY: str = os.environ.get("SARVAM_API_KEY", "")
+    SARVAM_API_BASE_URL: str = os.environ.get("SARVAM_API_BASE_URL", "https://api.sarvam.ai")
+    SARVAM_STT_MODEL: str = os.environ.get("SARVAM_STT_MODEL", "saaras:v4")
+    SARVAM_TTS_MODEL: str = os.environ.get("SARVAM_TTS_MODEL", "bulbul:v4-flash")
+    SARVAM_TTS_SPEAKER: str = os.environ.get("SARVAM_TTS_SPEAKER", "simran_en_customer")
+    SARVAM_LLM_MODEL: str = os.environ.get("SARVAM_LLM_MODEL", "sarvam-105b-conversations")
+    SARVAM_LANGUAGE_CODE: str = os.environ.get("SARVAM_LANGUAGE_CODE", "hi-IN")
+    VOICE_TELEPHONY_PROVIDER: str = os.environ.get("VOICE_TELEPHONY_PROVIDER", "exotel")
+    VOICE_WEBHOOK_SECRET: str = os.environ.get("VOICE_WEBHOOK_SECRET", "")
+    VOICE_PUBLIC_WS_BASE_URL: str = os.environ.get("VOICE_PUBLIC_WS_BASE_URL", "")
+
+    # Exotel / Twilio Telephony Credentials
+    EXOTEL_API_KEY: str = os.environ.get("EXOTEL_API_KEY", "")
+    EXOTEL_API_TOKEN: str = os.environ.get("EXOTEL_API_TOKEN", "")
+    EXOTEL_ACCOUNT_SID: str = os.environ.get("EXOTEL_ACCOUNT_SID", "")
+    EXOTEL_CALLER_ID: str = os.environ.get("EXOTEL_CALLER_ID", "")
+    EXOTEL_FLOW_NUMBER: str = os.environ.get("EXOTEL_FLOW_NUMBER", "")
+    EXOTEL_STATUS_CALLBACK_URL: str = os.environ.get("EXOTEL_STATUS_CALLBACK_URL", "")
+    TWILIO_ACCOUNT_SID: str = os.environ.get("TWILIO_ACCOUNT_SID", "")
+    TWILIO_AUTH_TOKEN: str = os.environ.get("TWILIO_AUTH_TOKEN", "")
+    TWILIO_PHONE_NUMBER: str = os.environ.get("TWILIO_PHONE_NUMBER", "")
+
 
 settings = Settings()
