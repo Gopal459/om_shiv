@@ -59,6 +59,7 @@ class VoiceCallingAgent:
         callback_id: Optional[int] = None,
         inquiry_id: Optional[int] = None,
         property_interest: Optional[str] = None,
+        allow_recall: bool = False,
     ) -> Dict[str, Any]:
         """Evaluates 3 pre-dial gates and triggers outbound call if permitted.
 
@@ -99,6 +100,102 @@ class VoiceCallingAgent:
                 "call_dispatched": False,
             }
 
+        # Helper to persist every outbound call attempt (dialed, blocked, shadow, failed) in voice_call_logs
+        async def _track(
+            call_status: str,
+            *,
+            call_sid: Optional[str] = None,
+            reason: Optional[str] = None,
+        ) -> None:
+            from app.services.sarvam_voice.call_tracker import record_voice_call_attempt
+
+            await record_voice_call_attempt(
+                self.db,
+                mobile=target_mobile,
+                status=call_status,
+                direction="OUTBOUND",
+                call_sid=call_sid,
+                lead_id=lead_id,
+                callback_id=callback_id,
+                inquiry_id=inquiry_id,
+                customer_name=target_name,
+                caller_reason=caller_reason,
+                block_reason=reason,
+            )
+
+        # Pre-Dial Gate 0: Already-Called Duplicate Guard (skip if same callback/inquiry already called, or same mobile completed within 24h)
+        if not allow_recall:
+            from app.models.voice_calls import VoiceCallLog
+
+            already_reason: Optional[str] = None
+            if callback_id is not None:
+                prev_cb = (
+                    await self.db.execute(
+                        select(VoiceCallLog.id)
+                        .where(
+                            VoiceCallLog.callback_id == callback_id,
+                            VoiceCallLog.status.in_(("COMPLETED", "IN_PROGRESS", "QUEUED")),
+                        )
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                if prev_cb:
+                    already_reason = f"Callback #{callback_id} already has an active/completed AI call."
+
+            if not already_reason and inquiry_id is not None:
+                prev_inq = (
+                    await self.db.execute(
+                        select(VoiceCallLog.id)
+                        .where(
+                            VoiceCallLog.inquiry_id == inquiry_id,
+                            VoiceCallLog.status.in_(("COMPLETED", "IN_PROGRESS", "QUEUED")),
+                        )
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                if prev_inq:
+                    already_reason = f"Inquiry #{inquiry_id} already has an active/completed AI call."
+
+            if not already_reason:
+                digits10 = "".join(ch for ch in target_mobile if ch.isdigit())[-10:]
+                if digits10:
+                    cutoff_24h = datetime.now(timezone.utc) - timedelta(hours=24)
+                    prev_mobile = (
+                        await self.db.execute(
+                            select(VoiceCallLog.id)
+                            .where(
+                                VoiceCallLog.mobile.ilike(f"%{digits10}"),
+                                VoiceCallLog.status == "COMPLETED",
+                                VoiceCallLog.created_at >= cutoff_24h,
+                            )
+                            .limit(1)
+                        )
+                    ).scalar_one_or_none()
+                    if prev_mobile:
+                        already_reason = "Customer already received a completed AI call within the last 24 hours."
+
+            if already_reason:
+                mode = await self.guardrails.get_agent_mode(self.agent_name)
+                await self.guardrails.record_execution_log(
+                    agent_name=self.agent_name,
+                    lead_id=lead_id,
+                    channel="VOICE",
+                    mode=mode,
+                    trigger_event=caller_reason,
+                    input_summary=f"Mobile: {target_mobile}, Reason: {caller_reason}, CB={callback_id}, INQ={inquiry_id}",
+                    output_response=f"Duplicate call suppressed: {already_reason}",
+                    status="BLOCKED_ALREADY_CALLED",
+                    error_message=already_reason,
+                )
+                return {
+                    "status": "BLOCKED_ALREADY_CALLED",
+                    "lead_id": lead_id,
+                    "callback_id": callback_id,
+                    "inquiry_id": inquiry_id,
+                    "call_dispatched": False,
+                    "reason": already_reason,
+                }
+
         # Pre-Dial Gate 1: TRAI Quiet Hours (21:00 - 09:00 IST)
         now_ist = check_time or datetime.now(IST)
         in_quiet = is_quiet_hours("21:00", "09:00", check_time=now_ist)
@@ -115,6 +212,7 @@ class VoiceCallingAgent:
                 status="BLOCKED_QUIET_HOURS",
                 error_message="Quiet hours active (21:00 - 09:00 IST)",
             )
+            await _track("BLOCKED_QUIET_HOURS", reason="Quiet hours active (21:00 - 09:00 IST)")
             return {
                 "status": "BLOCKED_QUIET_HOURS",
                 "lead_id": lead_id,
@@ -137,6 +235,7 @@ class VoiceCallingAgent:
                 status="BLOCKED_NO_CONSENT",
                 error_message="Missing or opted-out customer consent for channel VOICE",
             )
+            await _track("BLOCKED_NO_CONSENT", reason="Missing or opted-out customer consent for channel VOICE")
             return {
                 "status": "BLOCKED_NO_CONSENT",
                 "lead_id": lead_id,
@@ -158,6 +257,7 @@ class VoiceCallingAgent:
                 status="BLOCKED_FLAG",
                 error_message="Agent mode is configured to DISABLED",
             )
+            await _track("BLOCKED_FLAG", reason="Voice calling agent is disabled by configuration")
             return {
                 "status": "BLOCKED_FLAG",
                 "mode": "DISABLED",
@@ -177,6 +277,7 @@ class VoiceCallingAgent:
                 output_response=f"[SHADOW] Outbound voice call simulation logged for {lead_id or callback_id or inquiry_id} ({target_mobile}). Telephony gateway not invoked.",
                 status="SHADOW_LOGGED",
             )
+            await _track("SHADOW_LOGGED", reason="Agent operating in SHADOW mode")
             return {
                 "status": "SHADOW_LOGGED",
                 "mode": "SHADOW",
@@ -201,6 +302,7 @@ class VoiceCallingAgent:
                 status="RATE_LIMITED",
                 error_message="Hourly rate limit exceeded for mobile",
             )
+            await _track("RATE_LIMITED", reason="Hourly rate limit exceeded for mobile")
             return {
                 "status": "RATE_LIMITED",
                 "mode": mode,
@@ -245,6 +347,11 @@ class VoiceCallingAgent:
             tools_called=[{"tool": "telephony_client.dispatch_call", "result": call_res}],
             status=status_str,
             error_message=err_msg,
+        )
+        await _track(
+            "QUEUED" if is_success else "FAILED",
+            call_sid=call_res.get("call_sid"),
+            reason=err_msg,
         )
 
         return {

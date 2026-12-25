@@ -44,6 +44,7 @@ class OutboundCallRequest(BaseModel):
     lead_name: Optional[str] = Field(default=None)
     caller_reason: str = Field(default="NEW_LEAD_QUALIFICATION")
     bypass_quiet_hours: bool = Field(default=False, description="Internal test override only")
+    allow_recall: bool = Field(default=False, description="Set true to manually re-call an already-called customer")
 
 
 class SimulateVoiceTurnRequest(BaseModel):
@@ -99,6 +100,7 @@ async def trigger_outbound_voice_call(
         lead_name=payload.lead_name,
         caller_reason=payload.caller_reason,
         bypass_quiet_hours=payload.bypass_quiet_hours,
+        allow_recall=payload.allow_recall,
     )
 
 
@@ -157,6 +159,228 @@ async def get_voice_session(call_sid: str) -> Dict[str, Any]:
         **session.to_dict(),
         "transcript": session.build_transcript_text(),
         "duration_seconds": session.duration_seconds(),
+    }
+
+
+@router.get(
+    "/logs",
+    summary="List All AI Voice Call Logs & Summary Metrics (Who Was Called / Blocked / Failed / Converted)",
+    dependencies=[Depends(get_current_employee)],
+)
+async def list_voice_call_logs(
+    call_status: Optional[str] = Query(default=None, alias="status"),
+    direction: Optional[str] = Query(default=None),
+    source_type: Optional[str] = Query(default=None),
+    lead_id: Optional[str] = Query(default=None),
+    callback_id: Optional[int] = Query(default=None),
+    inquiry_id: Optional[int] = Query(default=None),
+    mobile: Optional[str] = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    from sqlalchemy import desc, func, select
+    from app.models.voice_calls import VoiceCallLog
+
+    stmt = select(VoiceCallLog)
+    if call_status:
+        stmt = stmt.where(VoiceCallLog.status == call_status.strip().upper())
+    if direction:
+        stmt = stmt.where(VoiceCallLog.direction == direction.strip().upper())
+    if source_type:
+        stmt = stmt.where(VoiceCallLog.source_type == source_type.strip().upper())
+    if lead_id:
+        stmt = stmt.where(VoiceCallLog.lead_id == lead_id.strip())
+    if callback_id is not None:
+        stmt = stmt.where(VoiceCallLog.callback_id == callback_id)
+    if inquiry_id is not None:
+        stmt = stmt.where(VoiceCallLog.inquiry_id == inquiry_id)
+    if mobile:
+        clean_m = "".join(ch for ch in mobile if ch.isdigit())[-10:]
+        if clean_m:
+            stmt = stmt.where(VoiceCallLog.mobile.ilike(f"%{clean_m}%"))
+
+    rows = (
+        await db.execute(stmt.order_by(desc(VoiceCallLog.created_at), desc(VoiceCallLog.id)).offset(offset).limit(limit))
+    ).scalars().all()
+
+    # Global summary counts for Admin visibility
+    status_counts_rows = (
+        await db.execute(select(VoiceCallLog.status, func.count(VoiceCallLog.id)).group_by(VoiceCallLog.status))
+    ).all()
+    counts = {str(s): int(c) for s, c in status_counts_rows}
+    opp_converted = (
+        await db.execute(
+            select(func.count(VoiceCallLog.id)).where(VoiceCallLog.opportunity_code.is_not(None))
+        )
+    ).scalar() or 0
+
+    return {
+        "summary": {
+            "total": sum(counts.values()),
+            "completed": counts.get("COMPLETED", 0),
+            "in_progress": counts.get("IN_PROGRESS", 0),
+            "queued": counts.get("QUEUED", 0),
+            "failed": counts.get("FAILED", 0),
+            "shadow": counts.get("SHADOW_LOGGED", 0),
+            "blocked": (
+                counts.get("BLOCKED_QUIET_HOURS", 0)
+                + counts.get("BLOCKED_NO_CONSENT", 0)
+                + counts.get("BLOCKED_FLAG", 0)
+                + counts.get("RATE_LIMITED", 0)
+            ),
+            "by_status": counts,
+            "opportunities_created": int(opp_converted),
+        },
+        "items": [
+            {
+                "id": r.id,
+                "call_sid": r.call_sid,
+                "direction": r.direction,
+                "source_type": r.source_type,
+                "lead_id": r.lead_id,
+                "callback_id": r.callback_id,
+                "inquiry_id": r.inquiry_id,
+                "opportunity_id": r.opportunity_id,
+                "opportunity_code": r.opportunity_code,
+                "customer_name": r.customer_name,
+                "mobile": r.mobile,
+                "status": r.status,
+                "caller_reason": r.caller_reason,
+                "block_reason": r.block_reason,
+                "provider": r.provider,
+                "ai_profile": r.ai_profile,
+                "llm_provider": r.llm_provider,
+                "duration_seconds": r.duration_seconds,
+                "recording_url": r.recording_url,
+                "transcript": r.transcript,
+                "lead_tier": r.lead_tier,
+                "conversion_action": r.conversion_action,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+                "ended_at": r.ended_at.isoformat() if r.ended_at else None,
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.get(
+    "/uncalled",
+    summary="List Open Callbacks & Website Inquiries That Have NOT Received a Completed AI Call Yet",
+    dependencies=[Depends(get_current_employee)],
+)
+async def list_uncalled_records(
+    limit: int = Query(default=50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    from sqlalchemy import desc, select
+    from app.models.callbacks import TblCallback
+    from app.models.inquiries import WebsiteInquiry
+    from app.models.voice_calls import VoiceCallLog
+
+    called_cb_ids = set(
+        (
+            await db.execute(
+                select(VoiceCallLog.callback_id).where(
+                    VoiceCallLog.callback_id.is_not(None),
+                    VoiceCallLog.status.in_(("COMPLETED", "IN_PROGRESS", "QUEUED")),
+                )
+            )
+        ).scalars().all()
+    )
+    called_inq_ids = set(
+        (
+            await db.execute(
+                select(VoiceCallLog.inquiry_id).where(
+                    VoiceCallLog.inquiry_id.is_not(None),
+                    VoiceCallLog.status.in_(("COMPLETED", "IN_PROGRESS", "QUEUED")),
+                )
+            )
+        ).scalars().all()
+    )
+
+    # Latest attempt status per callback/inquiry so Admin knows WHY it wasn't called (e.g. BLOCKED_QUIET_HOURS)
+    latest_cb_attempt: Dict[int, VoiceCallLog] = {}
+    for row in (
+        await db.execute(
+            select(VoiceCallLog)
+            .where(VoiceCallLog.callback_id.is_not(None))
+            .order_by(desc(VoiceCallLog.id))
+            .limit(500)
+        )
+    ).scalars().all():
+        if row.callback_id not in latest_cb_attempt:
+            latest_cb_attempt[row.callback_id] = row
+
+    latest_inq_attempt: Dict[int, VoiceCallLog] = {}
+    for row in (
+        await db.execute(
+            select(VoiceCallLog)
+            .where(VoiceCallLog.inquiry_id.is_not(None))
+            .order_by(desc(VoiceCallLog.id))
+            .limit(500)
+        )
+    ).scalars().all():
+        if row.inquiry_id not in latest_inq_attempt:
+            latest_inq_attempt[row.inquiry_id] = row
+
+    open_cbs = (
+        await db.execute(
+            select(TblCallback)
+            .where(TblCallback.deleted_at.is_(None), TblCallback.lead_open == 1)
+            .order_by(desc(TblCallback.callback_id))
+            .limit(limit)
+        )
+    ).scalars().all()
+    uncalled_callbacks = []
+    for cb in open_cbs:
+        if cb.callback_id in called_cb_ids:
+            continue
+        last_try = latest_cb_attempt.get(cb.callback_id)
+        uncalled_callbacks.append(
+            {
+                "callback_id": cb.callback_id,
+                "name": cb.name,
+                "mobile": cb.mobile_number,
+                "created_date": cb.created_date.isoformat() if cb.created_date else None,
+                "last_attempt_status": last_try.status if last_try else "NEVER_ATTEMPTED",
+                "last_block_reason": last_try.block_reason if last_try else None,
+            }
+        )
+
+    open_inqs = (
+        await db.execute(
+            select(WebsiteInquiry)
+            .where(
+                WebsiteInquiry.is_converted.is_(False),
+                WebsiteInquiry.inquiry_type != "PROBLEM_REPORT",
+            )
+            .order_by(desc(WebsiteInquiry.id))
+            .limit(limit)
+        )
+    ).scalars().all()
+    uncalled_inquiries = []
+    for inq in open_inqs:
+        if inq.id in called_inq_ids:
+            continue
+        last_try = latest_inq_attempt.get(inq.id)
+        uncalled_inquiries.append(
+            {
+                "inquiry_id": inq.id,
+                "inquiry_type": inq.inquiry_type,
+                "full_name": inq.full_name,
+                "mobile": inq.mobile,
+                "created_at": inq.created_at.isoformat() if inq.created_at else None,
+                "last_attempt_status": last_try.status if last_try else "NEVER_ATTEMPTED",
+                "last_block_reason": last_try.block_reason if last_try else None,
+            }
+        )
+
+    return {
+        "uncalled_callbacks_count": len(uncalled_callbacks),
+        "uncalled_inquiries_count": len(uncalled_inquiries),
+        "uncalled_callbacks": uncalled_callbacks,
+        "uncalled_inquiries": uncalled_inquiries,
     }
 
 

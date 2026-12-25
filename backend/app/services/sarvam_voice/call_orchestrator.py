@@ -187,6 +187,21 @@ class SarvamCallOrchestrator:
         session.append_turn("assistant", greeting)
         await self.session_store.save(session)
 
+        if self.db is not None:
+            from app.services.sarvam_voice.call_tracker import upsert_voice_call_progress
+
+            await upsert_voice_call_progress(
+                self.db,
+                call_sid=resolved_sid,
+                mobile=resolved_mobile,
+                status="IN_PROGRESS",
+                direction="INBOUND",
+                lead_id=resolved_lead_id,
+                customer_name=lead_name,
+                caller_reason="INBOUND_CALL",
+                provider=provider,
+            )
+
         tts_res = await self.tts.synthesize_speech(greeting)
         return {
             "call_sid": resolved_sid,
@@ -390,6 +405,31 @@ class SarvamCallOrchestrator:
                         (crm_sync_result or {}).get("success"),
                         (conversion_result or {}).get("action"),
                     )
+
+                # 4. Always update persistent VoiceCallLog with final status, duration, recording, transcript & conversion
+                from app.services.sarvam_voice.call_tracker import upsert_voice_call_progress
+
+                await upsert_voice_call_progress(
+                    self.db,
+                    call_sid=call_sid,
+                    mobile=session.mobile,
+                    status=session.status,
+                    direction=session.direction,
+                    lead_id=session.lead_id,
+                    callback_id=session.callback_id,
+                    inquiry_id=session.inquiry_id,
+                    customer_name=session.lead_name,
+                    caller_reason=session.caller_reason,
+                    provider=session.provider,
+                    duration_seconds=duration,
+                    recording_url=session.recording_url,
+                    transcript=full_transcript,
+                    lead_tier=(conversion_result or {}).get("tier"),
+                    conversion_action=(conversion_result or {}).get("action"),
+                    opportunity_id=(conversion_result or {}).get("opportunity_id"),
+                    opportunity_code=(conversion_result or {}).get("opportunity_code"),
+                    ended=True,
+                )
             except Exception as exc:
                 logger.exception("[sarvam_voice] CRM sync failed on finalize_call %s: %s", call_sid, exc)
                 try:

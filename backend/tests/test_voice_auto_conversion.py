@@ -179,3 +179,76 @@ async def test_cold_callback_does_not_convert(db_session: AsyncSession):
     assert cb_row.lead_converted == 0
     assert cb_row.lead_open == 1
     assert "AI Voice Call - COLD" in (cb_row.last_remark or "")
+
+
+@pytest.mark.asyncio
+async def test_voice_call_log_tracks_called_and_uncalled(db_session: AsyncSession):
+    from datetime import datetime, timezone, timedelta
+    from app.models.voice_calls import VoiceCallLog
+    from app.services.ai.agents.voice_calling_agent import VoiceCallingAgent
+    from app.api.v1.endpoints.sarvam_voice import list_voice_call_logs, list_uncalled_records
+
+    await _seed_admin_actor(db_session)
+
+    # Create 2 open callbacks: CB1 will be blocked (no consent), CB2 never attempted
+    cb1 = await callback_service.create_callback(
+        db_session, name="Blocked Caller", mobile_number="9829077788", phone_code="+91", message="Test"
+    )
+    cb2 = await callback_service.create_callback(
+        db_session, name="Never Called", mobile_number="9829088899", phone_code="+91", message="Test"
+    )
+
+    # Attempt outbound call on CB1 during daytime (no consent -> BLOCKED_NO_CONSENT)
+    ist = timezone(timedelta(hours=5, minutes=30))
+    daytime = datetime(2026, 12, 26, 14, 0, tzinfo=ist)
+    agent = VoiceCallingAgent(db_session)
+    res = await agent.trigger_outbound_call(
+        mobile="9829077788",
+        lead_name="Blocked Caller",
+        callback_id=cb1.callback_id,
+        caller_reason="WEBSITE_CALLBACK_REQUEST",
+        check_time=daytime,
+    )
+    assert res["status"] == "BLOCKED_NO_CONSENT"
+
+    # Verify /v1/voice/logs reports the blocked attempt
+    logs_res = await list_voice_call_logs(
+        call_status=None, direction=None, source_type=None, lead_id=None,
+        callback_id=None, inquiry_id=None, mobile=None, limit=50, offset=0, db=db_session
+    )
+    assert logs_res["summary"]["blocked"] == 1
+    assert logs_res["items"][0]["callback_id"] == cb1.callback_id
+    assert logs_res["items"][0]["status"] == "BLOCKED_NO_CONSENT"
+
+    # Verify /v1/voice/uncalled reports BOTH CB1 (with BLOCKED_NO_CONSENT reason) and CB2 (NEVER_ATTEMPTED)
+    uncalled_res = await list_uncalled_records(limit=50, db=db_session)
+    by_id = {c["callback_id"]: c for c in uncalled_res["uncalled_callbacks"]}
+    assert by_id[cb1.callback_id]["last_attempt_status"] == "BLOCKED_NO_CONSENT"
+    assert by_id[cb2.callback_id]["last_attempt_status"] == "NEVER_ATTEMPTED"
+
+    # Mark CB2 as COMPLETED in VoiceCallLog -> duplicate auto-call must be BLOCKED_ALREADY_CALLED
+    db_session.add(
+        VoiceCallLog(
+            call_sid="done-cb2-001",
+            direction="OUTBOUND",
+            source_type="CALLBACK",
+            callback_id=cb2.callback_id,
+            mobile="9829088899",
+            status="COMPLETED",
+        )
+    )
+    await db_session.commit()
+
+    dup_res = await agent.trigger_outbound_call(
+        mobile="9829088899",
+        lead_name="Never Called",
+        callback_id=cb2.callback_id,
+        caller_reason="WEBSITE_CALLBACK_REQUEST",
+        check_time=daytime,
+    )
+    assert dup_res["status"] == "BLOCKED_ALREADY_CALLED"
+    assert dup_res["call_dispatched"] is False
+
+    # And CB2 should no longer appear in /v1/voice/uncalled
+    uncalled_after = await list_uncalled_records(limit=50, db=db_session)
+    assert cb2.callback_id not in {c["callback_id"] for c in uncalled_after["uncalled_callbacks"]}
