@@ -297,11 +297,11 @@ class VoiceCallingAgent:
                 lead.source_owner_type = "CREATOR"
                 lead.source_owner_id = str(creator.id)
 
-        note_parts = [f"Voice Call Transcript processed ({call_duration}s)"]
+        note_parts = [f"AI Voice Call ({call_duration}s)"]
         if recording_url:
             note_parts.append(f"Recording: {recording_url}")
         if transcript:
-            note_parts.append(f"Transcript: {transcript[:300]}")
+            note_parts.append(f"Transcript: {transcript[:1200]}")
         activity_note = " | ".join(note_parts)
 
         activity = LeadActivity(
@@ -316,6 +316,16 @@ class VoiceCallingAgent:
             created_at=datetime.now(timezone.utc),
         )
         self.db.add(activity)
+        await self.guardrails.record_execution_log(
+            agent_name=self.agent_name,
+            lead_id=lead_id,
+            channel="VOICE",
+            mode=await self.guardrails.get_agent_mode(self.agent_name),
+            trigger_event="VOICE_CALL_TRANSCRIPT",
+            input_summary=(transcript or "")[:500],
+            output_response=f"Voice call processed ({call_duration}s). Qualification: {qual_res.get('temperature') or 'LOGGED'}",
+            status="SUCCESS",
+        )
         await self.db.commit()
         await self.db.refresh(lead)
 

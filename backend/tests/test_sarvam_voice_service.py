@@ -197,21 +197,23 @@ def test_voice_ai_profile_env_switching(monkeypatch):
         "full_sarvam", "sarvam", "sarvam", "sarvam"
     )
 
-    # 2. Hybrid Low-Cost
+    # 2. Hybrid Low-Cost (Groq STT + Sarvam-105B LLM + free edge-tts)
     monkeypatch.setenv("VOICE_AI_PROFILE", "hybrid_low_cost")
     cfg2 = get_sarvam_voice_config()
     assert (cfg2.profile, cfg2.stt_provider, cfg2.llm_provider, cfg2.tts_provider) == (
-        "hybrid_low_cost", "groq", "openai", "edge"
+        "hybrid_low_cost", "groq", "sarvam", "edge"
     )
 
-    # 3. Hybrid Best-Balance
+    # 3. Hybrid Best-Balance (Groq STT + Sarvam-105B LLM + Sarvam Bulbul TTS)
     monkeypatch.setenv("VOICE_AI_PROFILE", "hybrid_best_balance")
     cfg3 = get_sarvam_voice_config()
     assert (cfg3.profile, cfg3.stt_provider, cfg3.llm_provider, cfg3.tts_provider) == (
-        "hybrid_best_balance", "groq", "openai", "sarvam"
+        "hybrid_best_balance", "groq", "sarvam", "sarvam"
     )
 
     # 4. Individual override on top of profile
+    monkeypatch.setenv("VOICE_LLM_PROVIDER", "openai")
     monkeypatch.setenv("VOICE_TTS_PROVIDER", "edge")
     cfg4 = get_sarvam_voice_config()
+    assert cfg4.llm_provider == "openai"
     assert cfg4.tts_provider == "edge"

@@ -2,8 +2,8 @@
 
 Supports 3 ready-made `.env` presets via `VOICE_AI_PROFILE`:
   - `full_sarvam`         : Sarvam Saaras STT + Sarvam-105B LLM + Sarvam Bulbul TTS
-  - `hybrid_low_cost`     : Groq Whisper STT + OpenAI gpt-4o-mini LLM + edge-tts (Sarvam fallback)
-  - `hybrid_best_balance` : Groq Whisper STT + OpenAI gpt-4o-mini LLM + Sarvam Bulbul TTS
+  - `hybrid_low_cost`     : Groq Whisper STT + Sarvam-105B LLM + edge-tts (Sarvam fallback)
+  - `hybrid_best_balance` : Groq Whisper STT + Sarvam-105B LLM + Sarvam Bulbul TTS
 
 Optional per-component overrides: `VOICE_STT_PROVIDER`, `VOICE_LLM_PROVIDER`, `VOICE_TTS_PROVIDER`.
 """
@@ -17,8 +17,8 @@ from app.core.config import settings
 
 VOICE_PROFILES = {
     "full_sarvam": ("sarvam", "sarvam", "sarvam"),
-    "hybrid_low_cost": ("groq", "openai", "edge"),
-    "hybrid_best_balance": ("groq", "openai", "sarvam"),
+    "hybrid_low_cost": ("groq", "sarvam", "edge"),
+    "hybrid_best_balance": ("groq", "sarvam", "sarvam"),
 }
 
 

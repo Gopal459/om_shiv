@@ -292,26 +292,43 @@ class SarvamCallOrchestrator:
         duration = call_duration if call_duration is not None else session.duration_seconds()
 
         crm_sync_result: Optional[Dict[str, Any]] = None
-        if self.db is not None and not session.lead_id and session.mobile:
-            session.lead_id = await self._ensure_inbound_lead(
-                mobile=session.mobile,
-                call_sid=call_sid,
-                provider=session.provider,
-                creator_code=session.creator_code,
-            )
-            if session.lead_id:
-                await self.session_store.save(session)
-
-        if self.db is not None and session.lead_id:
+        if self.db is not None:
             from app.services.ai.agents.voice_calling_agent import VoiceCallingAgent
 
-            agent = VoiceCallingAgent(self.db)
-            crm_sync_result = await agent.process_call_transcript(
-                lead_id=session.lead_id,
-                transcript=full_transcript,
-                call_duration=duration,
-                recording_url=session.recording_url,
-            )
+            try:
+                # Clear any aborted/stale transaction state from long-lived WebSocket queries (critical on PostgreSQL)
+                await self.db.rollback()
+
+                if not session.lead_id and session.mobile:
+                    session.lead_id = await self._ensure_inbound_lead(
+                        mobile=session.mobile,
+                        call_sid=call_sid,
+                        provider=session.provider,
+                        creator_code=session.creator_code,
+                    )
+                    if session.lead_id:
+                        await self.session_store.save(session)
+
+                if session.lead_id:
+                    agent = VoiceCallingAgent(self.db)
+                    crm_sync_result = await agent.process_call_transcript(
+                        lead_id=session.lead_id,
+                        transcript=full_transcript,
+                        call_duration=duration,
+                        recording_url=session.recording_url,
+                    )
+                    logger.info(
+                        "[sarvam_voice] Finalized call %s -> Lead %s synced (success=%s)",
+                        call_sid,
+                        session.lead_id,
+                        (crm_sync_result or {}).get("success"),
+                    )
+            except Exception as exc:
+                logger.exception("[sarvam_voice] CRM sync failed on finalize_call %s: %s", call_sid, exc)
+                try:
+                    await self.db.rollback()
+                except Exception:
+                    pass
 
         return {
             "success": True,

@@ -237,6 +237,13 @@ async def voice_media_websocket(
     ai_speaking_until = 0.0
     pending_mark: Optional[str] = None
     turn_counter = 0
+    finalized = False
+
+    async def _finalize_once(call_status: str = "COMPLETED") -> None:
+        nonlocal finalized
+        if not finalized and active_call_sid:
+            finalized = True
+            await orchestrator.finalize_call(call_sid=active_call_sid, call_status=call_status)
 
     def _reset_vad() -> None:
         nonlocal is_user_speaking, onset_streak, voiced_bytes, silence_bytes
@@ -403,23 +410,20 @@ async def voice_media_websocket(
                     dur_sec = 0.0
 
                 if turn_res.get("should_end_call"):
-                    # Let Exotel finish playing the full goodbye message before closing WS (triggers Hangup applet)
+                    # Persist lead, transcript & AI log immediately so hangup mid-goodbye never loses CRM data
+                    await _finalize_once("COMPLETED")
                     if dur_sec > 0:
                         await asyncio.sleep(min(dur_sec + 1.2, 14.0))
-                    await orchestrator.finalize_call(call_sid=active_call_sid, call_status="COMPLETED")
                     await websocket.close(code=1000)
                     return
 
             elif evt == "stop":
-                if active_call_sid:
-                    await orchestrator.finalize_call(call_sid=active_call_sid, call_status="COMPLETED")
+                await _finalize_once("COMPLETED")
                 break
 
     except WebSocketDisconnect:
         logger.info("Voice WebSocket disconnected (provider=%s, call_sid=%s)", normalized_provider, active_call_sid)
-        if active_call_sid:
-            await orchestrator.finalize_call(call_sid=active_call_sid, call_status="COMPLETED")
+        await _finalize_once("COMPLETED")
     except Exception as exc:
         logger.exception("Voice WebSocket error (call_sid=%s): %s", active_call_sid, exc)
-        if active_call_sid:
-            await orchestrator.finalize_call(call_sid=active_call_sid, call_status="FAILED")
+        await _finalize_once("FAILED")

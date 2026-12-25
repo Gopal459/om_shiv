@@ -92,6 +92,10 @@ async def search_verified_properties_for_voice(
         return results
     except Exception as exc:
         logger.debug("Voice property lookup skipped/fallback: %s", exc)
+        try:
+            await db.rollback()
+        except Exception:
+            pass
         return []
 
 
