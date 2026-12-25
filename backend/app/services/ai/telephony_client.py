@@ -33,8 +33,8 @@ class ExotelTelephonyClient:
         mock: Optional[bool] = None,
     ):
         self.subdomain = (
-            os.environ.get("EXOTEL_SUBDOMAIN", getattr(settings, "EXOTEL_SUBDOMAIN", "api.in.exotel.com"))
-            or "api.in.exotel.com"
+            os.environ.get("EXOTEL_SUBDOMAIN", getattr(settings, "EXOTEL_SUBDOMAIN", "api.exotel.com"))
+            or "api.exotel.com"
         ).replace("https://", "").replace("http://", "").strip("/")
         self.api_key = api_key or os.environ.get("EXOTEL_API_KEY", getattr(settings, "EXOTEL_API_KEY", ""))
         self.api_token = api_token or os.environ.get("EXOTEL_API_TOKEN", getattr(settings, "EXOTEL_API_TOKEN", ""))
