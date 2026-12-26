@@ -252,3 +252,103 @@ async def test_voice_call_log_tracks_called_and_uncalled(db_session: AsyncSessio
     # And CB2 should no longer appear in /v1/voice/uncalled
     uncalled_after = await list_uncalled_records(limit=50, db=db_session)
     assert cb2.callback_id not in {c["callback_id"] for c in uncalled_after["uncalled_callbacks"]}
+
+
+@pytest.mark.asyncio
+async def test_migration_0057_voice_call_logs_registered_and_idempotent(db_session: AsyncSession):
+    from app.db.migrations.runner import MIGRATION_STEPS
+    from app.db.migrations import __name__ as _mig_pkg  # noqa: F401
+    import importlib
+
+    assert "app.db.migrations.0057_voice_call_logs" in MIGRATION_STEPS
+    mod = importlib.import_module("app.db.migrations.0057_voice_call_logs")
+    # Calling upgrade against an existing engine must succeed idempotently
+    await mod.upgrade(db_session.bind)
+
+
+@pytest.mark.asyncio
+async def test_active_queued_call_blocks_duplicate_dial_same_mobile(db_session: AsyncSession):
+    from datetime import datetime, timezone, timedelta
+    from app.models.voice_calls import VoiceCallLog
+    from app.services.ai.agents.voice_calling_agent import VoiceCallingAgent
+
+    await _seed_admin_actor(db_session)
+    db_session.add(
+        VoiceCallLog(
+            call_sid="queued-mob-001",
+            direction="OUTBOUND",
+            source_type="WEBSITE_LEAD",
+            lead_id="OB-2026-009999",
+            mobile="9829099911",
+            status="QUEUED",
+        )
+    )
+    await db_session.commit()
+
+    ist = timezone(timedelta(hours=5, minutes=30))
+    daytime = datetime(2026, 12, 26, 14, 0, tzinfo=ist)
+    agent = VoiceCallingAgent(db_session)
+    res = await agent.trigger_outbound_call(
+        mobile="9829099911",
+        lead_name="Double Form User",
+        callback_id=999,
+        caller_reason="WEBSITE_CALLBACK_REQUEST",
+        check_time=daytime,
+    )
+    assert res["status"] == "BLOCKED_ALREADY_CALLED"
+    assert res["call_dispatched"] is False
+
+
+@pytest.mark.asyncio
+async def test_schedule_outbound_ai_call_coalesces_lead_and_callback(monkeypatch):
+    import asyncio
+    from app.services.sarvam_voice import conversion_service
+
+    # Temporarily bypass pytest suppression to exercise coalescing scheduler
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.delenv("TESTING", raising=False)
+    conversion_service._PENDING_OUTBOUND_CALLS.clear()
+
+    dispatched = []
+
+    class _FakeAgent:
+        def __init__(self, db):
+            self.db = db
+
+        async def trigger_outbound_call(self, **kwargs):
+            dispatched.append(kwargs)
+            return {"status": "SUCCESS"}
+
+    class _FakeSessionCtx:
+        async def __aenter__(self):
+            return object()
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr("app.db.session.AsyncSessionLocal", lambda: _FakeSessionCtx())
+    monkeypatch.setattr("app.services.ai.agents.voice_calling_agent.VoiceCallingAgent", _FakeAgent)
+
+    # Simulate Book Site Visit firing /intake/lead then /intake/callback back-to-back
+    conversion_service.schedule_outbound_ai_call(
+        mobile="7742544602",
+        full_name="Gopal Saini",
+        lead_id="OB-2026-000055",
+        caller_reason="WEBSITE_LEAD_INTAKE",
+        property_interest="OP-2026-00010",
+        delay_seconds=0.05,
+    )
+    conversion_service.schedule_outbound_ai_call(
+        mobile="7742544602",
+        full_name="Gopal Saini",
+        callback_id=37,
+        caller_reason="WEBSITE_CALLBACK_REQUEST",
+        property_interest="OP-2026-00010 - Plot in Alwar",
+        delay_seconds=0.05,
+    )
+
+    await asyncio.sleep(0.15)
+    assert len(dispatched) == 1
+    assert dispatched[0]["lead_id"] == "OB-2026-000055"
+    assert dispatched[0]["callback_id"] == 37
+    assert dispatched[0]["property_interest"] == "OP-2026-00010 - Plot in Alwar"

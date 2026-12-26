@@ -377,6 +377,12 @@ async def apply_post_call_auto_conversion(
     return result
 
 
+# In-process pending call coalescer keyed by 10-digit mobile.
+# Prevents duplicate concurrent calls when a single website form (e.g. Book Site Visit)
+# fires both /v1/intake/lead and /v1/intake/callback back-to-back.
+_PENDING_OUTBOUND_CALLS: Dict[str, Dict[str, Any]] = {}
+
+
 def schedule_outbound_ai_call(
     *,
     mobile: str,
@@ -390,44 +396,84 @@ def schedule_outbound_ai_call(
 ) -> None:
     """Fire-and-forget non-blocking outbound AI call trigger after form submission.
 
+    Automatically coalesces rapid back-to-back triggers for the same mobile (e.g.
+    Book Site Visit submitting both /intake/lead and /intake/callback) into a single
+    call carrying the merged lead_id/callback_id/property_interest context.
+
     Automatically suppressed during pytest runs unless explicitly invoked via
     VoiceCallingAgent so existing intake/callback/meta tests remain deterministic.
     """
     if not mobile or os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("TESTING", "").lower() in ("true", "1"):
         return
 
+    digits10 = "".join(ch for ch in str(mobile) if ch.isdigit())[-10:] or str(mobile).strip()
+    existing_ctx = _PENDING_OUTBOUND_CALLS.get(digits10)
+    if existing_ctx is not None:
+        # Merge richer metadata from the follow-up request into the already-scheduled task
+        if full_name and not existing_ctx.get("full_name"):
+            existing_ctx["full_name"] = full_name
+        if lead_id and not existing_ctx.get("lead_id"):
+            existing_ctx["lead_id"] = lead_id
+        if callback_id is not None and existing_ctx.get("callback_id") is None:
+            existing_ctx["callback_id"] = callback_id
+        if inquiry_id is not None and existing_ctx.get("inquiry_id") is None:
+            existing_ctx["inquiry_id"] = inquiry_id
+        if property_interest:
+            existing_ctx["property_interest"] = property_interest
+        logger.info(
+            "[voice_auto_trigger] Coalesced duplicate trigger for mobile=***%s (lead=%s, cb=%s, inq=%s)",
+            digits10[-4:],
+            existing_ctx.get("lead_id"),
+            existing_ctx.get("callback_id"),
+            existing_ctx.get("inquiry_id"),
+        )
+        return
+
+    ctx: Dict[str, Any] = {
+        "mobile": mobile,
+        "full_name": full_name,
+        "lead_id": lead_id,
+        "callback_id": callback_id,
+        "inquiry_id": inquiry_id,
+        "caller_reason": caller_reason,
+        "property_interest": property_interest,
+    }
+    _PENDING_OUTBOUND_CALLS[digits10] = ctx
+
     async def _run() -> None:
         try:
             if delay_seconds > 0:
                 await asyncio.sleep(delay_seconds)
+            payload = _PENDING_OUTBOUND_CALLS.pop(digits10, ctx)
             from app.db.session import AsyncSessionLocal
             from app.services.ai.agents.voice_calling_agent import VoiceCallingAgent
 
             async with AsyncSessionLocal() as db:
                 agent = VoiceCallingAgent(db)
                 res = await agent.trigger_outbound_call(
-                    lead_id=lead_id,
-                    mobile=mobile,
-                    lead_name=full_name,
-                    callback_id=callback_id,
-                    inquiry_id=inquiry_id,
-                    caller_reason=caller_reason,
-                    property_interest=property_interest,
+                    lead_id=payload.get("lead_id"),
+                    mobile=payload["mobile"],
+                    lead_name=payload.get("full_name"),
+                    callback_id=payload.get("callback_id"),
+                    inquiry_id=payload.get("inquiry_id"),
+                    caller_reason=payload.get("caller_reason") or caller_reason,
+                    property_interest=payload.get("property_interest"),
                 )
                 logger.info(
                     "[voice_auto_trigger] reason=%s mobile=%s cb=%s inq=%s lead=%s -> status=%s",
-                    caller_reason,
-                    mobile[-4:],
-                    callback_id,
-                    inquiry_id,
-                    lead_id,
+                    payload.get("caller_reason"),
+                    str(payload["mobile"])[-4:],
+                    payload.get("callback_id"),
+                    payload.get("inquiry_id"),
+                    payload.get("lead_id"),
                     res.get("status"),
                 )
         except Exception as exc:
+            _PENDING_OUTBOUND_CALLS.pop(digits10, None)
             logger.warning("[voice_auto_trigger] Background outbound call failed: %s", exc)
 
     try:
         loop = asyncio.get_running_loop()
         loop.create_task(_run())
     except RuntimeError:
-        pass
+        _PENDING_OUTBOUND_CALLS.pop(digits10, None)

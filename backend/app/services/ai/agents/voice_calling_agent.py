@@ -159,20 +159,36 @@ class VoiceCallingAgent:
             if not already_reason:
                 digits10 = "".join(ch for ch in target_mobile if ch.isdigit())[-10:]
                 if digits10:
-                    cutoff_24h = datetime.now(timezone.utc) - timedelta(hours=24)
-                    prev_mobile = (
+                    now_utc = datetime.now(timezone.utc)
+                    cutoff_24h = now_utc - timedelta(hours=24)
+                    cutoff_active = now_utc - timedelta(minutes=10)
+                    prev_active = (
                         await self.db.execute(
                             select(VoiceCallLog.id)
                             .where(
                                 VoiceCallLog.mobile.ilike(f"%{digits10}"),
-                                VoiceCallLog.status == "COMPLETED",
-                                VoiceCallLog.created_at >= cutoff_24h,
+                                VoiceCallLog.status.in_(("QUEUED", "IN_PROGRESS")),
+                                VoiceCallLog.created_at >= cutoff_active,
                             )
                             .limit(1)
                         )
                     ).scalar_one_or_none()
-                    if prev_mobile:
-                        already_reason = "Customer already received a completed AI call within the last 24 hours."
+                    if prev_active:
+                        already_reason = "Customer already has an active/queued AI call in progress."
+                    else:
+                        prev_mobile = (
+                            await self.db.execute(
+                                select(VoiceCallLog.id)
+                                .where(
+                                    VoiceCallLog.mobile.ilike(f"%{digits10}"),
+                                    VoiceCallLog.status == "COMPLETED",
+                                    VoiceCallLog.created_at >= cutoff_24h,
+                                )
+                                .limit(1)
+                            )
+                        ).scalar_one_or_none()
+                        if prev_mobile:
+                            already_reason = "Customer already received a completed AI call within the last 24 hours."
 
             if already_reason:
                 mode = await self.guardrails.get_agent_mode(self.agent_name)
