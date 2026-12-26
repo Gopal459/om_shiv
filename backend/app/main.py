@@ -73,8 +73,8 @@ async def lifespan(app: FastAPI):
 
         async def _prewarm_voice() -> None:
             try:
-                await SarvamCallOrchestrator(db=None).get_instant_cached_greeting()
-                logger.info("Sarvam/Voice opening greeting pre-warmed in RAM.")
+                await SarvamCallOrchestrator(db=None).prewarm_audio_cache()
+                logger.info("Sarvam/Voice opening greeting & micro-fillers pre-warmed in RAM.")
             except Exception as exc:
                 logger.debug("Voice greeting pre-warm skipped: %s", exc)
 

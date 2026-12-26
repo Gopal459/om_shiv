@@ -392,7 +392,7 @@ _ONSET_NOISE_MULT = 2.0  # Speech must exceed adaptive noise floor by 2.0x
 _CONTINUE_NOISE_MULT = 1.45
 _MAX_NOISE_FLOOR_RMS = 450.0  # Strict cap so threshold never drifts above ~900 RMS
 _ONSET_CONSECUTIVE_CHUNKS = 2  # Require ~200 ms sustained voice before entering speaking state
-_END_OF_SPEECH_SILENCE_BYTES = 6400  # ~400 ms of silence after speech triggers STT fast
+_END_OF_SPEECH_SILENCE_BYTES = 10400  # ~650 ms pause prevents cutting mid-sentence thinking pauses (e.g. "Alwar mein ... 50 lakh")
 _MIN_SPEECH_BYTES = 4800  # ~300 ms minimum voiced audio (catches short replies like "Haan", "2BHK")
 _MAX_UTTERANCE_BYTES = 144000  # ~9 s hard cap per caller turn
 _PRE_ROLL_CHUNKS = 3  # Keep ~300 ms before speech onset
@@ -646,6 +646,15 @@ async def voice_media_websocket(
                 pcm_payload = bytes(audio_buffer)
                 _reset_vad()
 
+                # Instantly play pre-cached micro-filler ("Ji, main note kar rahi hoon...") while STT+LLM+TTS run!
+                filler_b64 = orchestrator.get_cached_filler_audio(turn_counter)
+                filler_dur = 0.0
+                if filler_b64:
+                    filler_dur = await _stream_tts_audio(
+                        websocket, normalized_provider, stream_sid, filler_b64
+                    )
+                    ai_speaking_until = time.monotonic() + filler_dur + 0.15
+
                 turn_res = await orchestrator.process_turn(
                     call_sid=active_call_sid,
                     audio_bytes=pcm_payload,
@@ -664,13 +673,14 @@ async def voice_media_websocket(
                     continue
 
                 if turn_res.get("audio_base64"):
+                    remaining_filler = max(0.0, ai_speaking_until - time.monotonic())
                     turn_counter += 1
                     mark_id = f"ai_turn_{turn_counter}"
                     pending_mark = mark_id
                     dur_sec = await _stream_tts_audio(
                         websocket, normalized_provider, stream_sid, turn_res["audio_base64"], mark_name=mark_id
                     )
-                    ai_speaking_until = time.monotonic() + dur_sec + _POST_SPEECH_ECHO_BUFFER_SEC
+                    ai_speaking_until = time.monotonic() + remaining_filler + dur_sec + _POST_SPEECH_ECHO_BUFFER_SEC
                 else:
                     dur_sec = 0.0
 

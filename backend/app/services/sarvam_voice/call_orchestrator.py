@@ -39,8 +39,14 @@ from app.services.sarvam_voice.telephony_adapter import TelephonyAdapter
 logger = logging.getLogger(__name__)
 
 
-# In-process cache for instant (<50ms) greeting audio keyed by (tts_provider, speaker, greeting_text)
+# In-process cache for instant (<50ms) greeting & micro-filler audio keyed by (tts_provider, speaker, text)
 _GREETING_AUDIO_CACHE: Dict[tuple[str, str, str], str] = {}
+
+_INSTANT_FILLER_PHRASES = [
+    "Ji, main note kar rahi hoon.",
+    "Ji bilkul, ek second.",
+    "Achha ji, note kar rahi hoon.",
+]
 
 
 class SarvamCallOrchestrator:
@@ -280,6 +286,23 @@ class SarvamCallOrchestrator:
         if audio_b64:
             _GREETING_AUDIO_CACHE[cache_key] = audio_b64
         return greeting, audio_b64
+
+    async def prewarm_audio_cache(self) -> None:
+        """Pre-synthesize opening greeting and short natural fillers into RAM at startup."""
+        await self.get_instant_cached_greeting()
+        speaker = self.config.edge_tts_voice if self.config.tts_provider == "edge" else self.config.tts_speaker
+        for phrase in _INSTANT_FILLER_PHRASES:
+            ck = (self.config.tts_provider, speaker, phrase)
+            if ck not in _GREETING_AUDIO_CACHE:
+                t_res = await self.tts.synthesize_speech(phrase)
+                if t_res.get("audio_base64"):
+                    _GREETING_AUDIO_CACHE[ck] = t_res["audio_base64"]
+
+    def get_cached_filler_audio(self, turn_index: int = 0) -> str:
+        """Return pre-cached filler WAV base64 synchronously (<1ms) if warmed, else empty string."""
+        speaker = self.config.edge_tts_voice if self.config.tts_provider == "edge" else self.config.tts_speaker
+        phrase = _INSTANT_FILLER_PHRASES[turn_index % len(_INSTANT_FILLER_PHRASES)]
+        return _GREETING_AUDIO_CACHE.get((self.config.tts_provider, speaker, phrase), "")
 
     async def enrich_session_background(
         self,
