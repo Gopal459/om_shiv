@@ -105,10 +105,8 @@ async def exotel_dynamic_inbound_url(request: Request) -> Dict[str, Any]:
                     `{DOGRAH_API_BASE_URL}/api/v1/telephony/inbound/run` and returns
                     Dograh's `{"url": "wss://api.dograh.com/api/v1/telephony/ws/..."}`.
     """
-    import os
-    import httpx
-    from app.core.config import settings
-    from app.services.dograh_voice.config import get_active_voice_engine, get_dograh_voice_config
+    from app.services.dograh_voice.config import get_active_voice_engine
+    from app.services.dograh_voice.ws_bridge import resolve_dograh_inbound_ws_url
 
     sarvam_cfg = get_sarvam_voice_config()
     ws_base = (sarvam_cfg.public_ws_base_url or "wss://api.propira.com").rstrip("/")
@@ -117,17 +115,6 @@ async def exotel_dynamic_inbound_url(request: Request) -> Dict[str, Any]:
     active_engine = get_active_voice_engine()
     if active_engine != "dograh":
         return {"url": sarvam_ws_url}
-
-    dograh_cfg = get_dograh_voice_config()
-    exotel_key = (
-        os.environ.get("EXOTEL_API_KEY") or getattr(settings, "EXOTEL_API_KEY", "") or ""
-    ).strip()
-    exotel_token = (
-        os.environ.get("EXOTEL_API_TOKEN") or getattr(settings, "EXOTEL_API_TOKEN", "") or ""
-    ).strip()
-    exotel_sid = (
-        os.environ.get("EXOTEL_ACCOUNT_SID") or getattr(settings, "EXOTEL_ACCOUNT_SID", "") or ""
-    ).strip()
 
     params: Dict[str, Any] = dict(request.query_params)
     if request.method == "POST":
@@ -141,30 +128,11 @@ async def exotel_dynamic_inbound_url(request: Request) -> Dict[str, Any]:
                 params.update(dict(form_data))
             except Exception:
                 pass
-    if exotel_sid and "AccountSid" not in params:
-        params["AccountSid"] = exotel_sid
 
-    target_url = f"{dograh_cfg.api_base_url.rstrip('/')}/api/v1/telephony/inbound/run"
-    try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            resp = await client.get(
-                target_url,
-                auth=(exotel_key, exotel_token) if (exotel_key and exotel_token) else None,
-                params=params,
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                ws_url = data.get("url") if isinstance(data, dict) else None
-                if ws_url:
-                    logger.info("[exotel_inbound] Routed inbound call to Dograh WS: %s", ws_url[:80])
-                    return {"url": ws_url}
-            logger.warning(
-                "[exotel_inbound] Dograh inbound/run returned HTTP %s: %s — falling back to Sarvam",
-                resp.status_code,
-                resp.text[:200],
-            )
-    except Exception as exc:
-        logger.warning("[exotel_inbound] Dograh inbound/run failed (%s) — falling back to Sarvam", exc)
+    ws_url = await resolve_dograh_inbound_ws_url(params=params)
+    if ws_url:
+        logger.info("[exotel_inbound] Routed inbound call to Dograh WS: %s", ws_url[:80])
+        return {"url": ws_url}
 
     return {"url": sarvam_ws_url}
 
@@ -542,6 +510,22 @@ async def voice_media_websocket(
         return
 
     await websocket.accept()
+
+    # If VOICE_CALL_ENGINE=dograh is active, transparently bridge Exotel WebSocket calls to Dograh
+    if normalized_provider == "exotel":
+        from app.services.dograh_voice.config import get_active_voice_engine
+
+        if get_active_voice_engine() == "dograh":
+            from app.services.dograh_voice.ws_bridge import bridge_exotel_websocket_to_dograh
+
+            bridged = await bridge_exotel_websocket_to_dograh(
+                websocket,
+                db=db,
+                initial_call_sid=call_sid,
+            )
+            if bridged:
+                return
+
     orchestrator = SarvamCallOrchestrator(db=db)
     active_call_sid: Optional[str] = call_sid
     stream_sid: str = ""

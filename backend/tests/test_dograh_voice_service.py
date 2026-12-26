@@ -391,3 +391,68 @@ def test_exotel_dynamic_inbound_switches_between_sarvam_and_dograh(monkeypatch):
     assert captured["url"] == "https://api.dograh.com/api/v1/telephony/inbound/run"
     assert captured["auth"] == ("test_key", "test_token")
     assert captured["params"]["AccountSid"] == "propira1"
+
+
+def test_exotel_ws_transparently_bridges_to_dograh_when_engine_is_dograh(monkeypatch):
+    import json
+
+    monkeypatch.setenv("VOICE_CALL_ENGINE", "dograh")
+    monkeypatch.setenv("DOGRAH_API_BASE_URL", "https://api.dograh.com")
+    monkeypatch.setenv("EXOTEL_API_KEY", "k")
+    monkeypatch.setenv("EXOTEL_API_TOKEN", "t")
+    monkeypatch.setenv("EXOTEL_ACCOUNT_SID", "propira1")
+
+    forwarded_to_dograh = []
+
+    async def _fake_resolve(params=None, timeout=8.0):
+        assert params["CallSid"] == "exo-bridge-001"
+        assert params["From"] == "07742544602"
+        return "wss://api.dograh.com/api/v1/telephony/ws/17071/1/2/mock"
+
+    class _FakeDograhWS:
+        def __init__(self):
+            self._replies = [json.dumps({"event": "media", "stream_sid": "s1", "media": {"payload": "AAAA"}})]
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def send(self, msg):
+            forwarded_to_dograh.append(json.loads(msg))
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            if self._replies:
+                return self._replies.pop(0)
+            raise StopAsyncIteration
+
+    monkeypatch.setattr(
+        "app.services.dograh_voice.ws_bridge.resolve_dograh_inbound_ws_url",
+        _fake_resolve,
+    )
+    monkeypatch.setattr(
+        "app.services.dograh_voice.ws_bridge.websockets.connect",
+        lambda *args, **kwargs: _FakeDograhWS(),
+    )
+
+    client = TestClient(app)
+    with client.websocket_connect("/v1/voice/ws/exotel") as ws:
+        ws.send_text(json.dumps({"event": "connected"}))
+        ws.send_text(
+            json.dumps(
+                {
+                    "event": "start",
+                    "stream_sid": "s1",
+                    "start": {"call_sid": "exo-bridge-001", "from": "07742544602", "to": "01414946113"},
+                }
+            )
+        )
+        reply = json.loads(ws.receive_text())
+        assert reply["event"] == "media"
+        assert reply["media"]["payload"] == "AAAA"
+
+    assert [f["event"] for f in forwarded_to_dograh[:2]] == ["connected", "start"]
