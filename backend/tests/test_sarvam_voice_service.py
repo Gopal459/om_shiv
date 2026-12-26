@@ -57,13 +57,29 @@ async def test_sarvam_llm_signals_opt_out_and_escalation():
     assert esc_res["should_end_call"] is True
     assert esc_res["signals"]["escalate_human"] is True
 
-    # Goodbye & feminine grammar enforcement
+    # Goodbye, feminine AI grammar & gender-neutral caller grammar enforcement
     from app.services.sarvam_voice.sarvam_llm import _sanitize_spoken_reply
+    from app.services.sarvam_voice.sarvam_tts import _prepare_edge_tts_text
+    from app.services.sarvam_voice.prompts import PROPIRA_VOICE_SYSTEM_PROMPT
 
     bye_res = await llm.generate_reply([], "Haan sab bata diya thank you")
     assert bye_res["should_end_call"] is True
     assert _sanitize_spoken_reply("Main check kar raha hoon [END_CALL]") == "Main check kar rahi hoon"
     assert _sanitize_spoken_reply("मैं आपकी मदद कर सकता हूँ") == "मैं आपकी मदद कर सकती हूँ"
+    assert (
+        _sanitize_spoken_reply("Aap plot bechne ke liye bol rahi hain, kya aap bata sakti hain?")
+        == "Aap plot bechne ke liye bol rahe hain, kya aap bata sakte hain?"
+    )
+    assert _sanitize_spoken_reply("Kya aap site visit chahengi?") == "Kya aap site visit chahenge?"
+
+    # Edge-TTS phonetic normalization keeps "main Alwar" vs Hindi "मैं" / "में" / "दूँ" / "हूँ" crisp
+    assert _prepare_edge_tts_text("Plot main Alwar mein hai") == "Plot मेन Alwar में hai"
+    assert (
+        _prepare_edge_tts_text("Main WhatsApp par details bhej doon? Main Priya bol rahi hoon.")
+        == "मैं WhatsApp par details bhej दूँ? मैं Priya bol rahi हूँ."
+    )
+    assert "IF SELLER" in PROPIRA_VOICE_SYSTEM_PROMPT
+    assert 'NEVER say the word "budget" to a seller' in PROPIRA_VOICE_SYSTEM_PROMPT
 
 
 @pytest.mark.asyncio
@@ -192,11 +208,15 @@ def test_telephony_adapter_twilio_and_exotel_framing():
 
 
 def test_voice_ai_profile_env_switching(monkeypatch):
+    from app.core.config import settings
     from app.services.sarvam_voice.config import get_sarvam_voice_config
 
     monkeypatch.delenv("VOICE_STT_PROVIDER", raising=False)
     monkeypatch.delenv("VOICE_LLM_PROVIDER", raising=False)
     monkeypatch.delenv("VOICE_TTS_PROVIDER", raising=False)
+    monkeypatch.setattr(settings, "VOICE_STT_PROVIDER", "", raising=False)
+    monkeypatch.setattr(settings, "VOICE_LLM_PROVIDER", "", raising=False)
+    monkeypatch.setattr(settings, "VOICE_TTS_PROVIDER", "", raising=False)
 
     # 1. Full Sarvam AI
     monkeypatch.setenv("VOICE_AI_PROFILE", "full_sarvam")

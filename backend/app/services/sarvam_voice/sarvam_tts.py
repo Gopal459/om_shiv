@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import re
 import shutil
 from typing import Any, Dict, Optional
 
@@ -20,6 +21,32 @@ from app.services.sarvam_voice.http_pool import get_voice_http_client
 from app.services.sarvam_voice.sarvam_stt import pcm16_to_wav_bytes
 
 logger = logging.getLogger(__name__)
+
+# Phonetic normalizations specifically for Microsoft edge-tts (hi-IN-SwaraNeural)
+# so ambiguous Roman Hinglish words ("main", "mein", "doon", "hoon") sound 100% natural
+_EDGE_TTS_PHONETIC_SUBS = [
+    # English "main <place>" -> Devanagari "मेन <place>" so SwaraNeural doesn't read it as Hindi "मैं" (I)
+    (re.compile(r"\bmain\s+(alwar|road|city|market|bazaar|chowk|highway|sector|town)\b", re.IGNORECASE), r"मेन \1"),
+    # Hindi first-person "main <verb/object>" -> Devanagari "मैं"
+    (
+        re.compile(
+            r"\bmain\s+(?=(?:aapki|aapko|aapke|aapka|note|priya|abhi|details|whatsapp|check|bhej|bata|kar|turant|jaldi|propira)\b)",
+            re.IGNORECASE,
+        ),
+        "मैं ",
+    ),
+    (re.compile(r"\bmein\b", re.IGNORECASE), "में"),
+    (re.compile(r"\bdoon\b", re.IGNORECASE), "दूँ"),
+    (re.compile(r"\bhoon\b", re.IGNORECASE), "हूँ"),
+]
+
+
+def _prepare_edge_tts_text(text: str) -> str:
+    """Normalize ambiguous Roman Hinglish words into clean Devanagari for hi-IN-SwaraNeural."""
+    result = (text or "").strip()
+    for pattern, repl in _EDGE_TTS_PHONETIC_SUBS:
+        result = pattern.sub(repl, result)
+    return result
 
 
 class SarvamTTSService:
@@ -136,8 +163,9 @@ class SarvamTTSService:
             import edge_tts
 
             voice = self.config.edge_tts_voice or "hi-IN-SwaraNeural"
+            spoken_text = _prepare_edge_tts_text(text[:500])
             # Slightly brisker (+10%) pace sounds natural on Indian phone calls and avoids slow robotic pauses
-            communicate = edge_tts.Communicate(text[:500], voice=voice, rate="+10%")
+            communicate = edge_tts.Communicate(spoken_text, voice=voice, rate="+10%")
             mp3_buf = bytearray()
             async for chunk in communicate.stream():
                 if chunk.get("type") == "audio" and chunk.get("data"):

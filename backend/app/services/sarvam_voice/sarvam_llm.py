@@ -53,6 +53,14 @@ _FEMALE_GRAMMAR_SUBS = [
     (re.compile(r"\bdhundhne\b", re.IGNORECASE), "dhoondne"),
     (re.compile(r"\bdhoondhne\b", re.IGNORECASE), "dhoondne"),
     (re.compile(r"\blakhs\b", re.IGNORECASE), "lakh"),
+    # Caller gender-neutral guard: never address caller with feminine verbs
+    (re.compile(r"\b(bol|dekh|bech|kharid|kar|puch|puchh|bata|soch)\s+rahi\s+hain\b", re.IGNORECASE), r"\1 rahe hain"),
+    (re.compile(r"\bchahengi\b", re.IGNORECASE), "chahenge"),
+    (re.compile(r"\bchahti\s+hain\b", re.IGNORECASE), "chahte hain"),
+    (re.compile(r"\b(bata|kar|de)\s+sakti\s+hain\b", re.IGNORECASE), r"\1 sakte hain"),
+    (re.compile(r"(बोल|देख|बेच|खरीद|कर|पूछ|बता)\s+रही\s+हैं"), r"\1 रहे हैं"),
+    (re.compile(r"चाहेंगी"), "चाहेंगे"),
+    (re.compile(r"चाहती\s+हैं"), "चाहते हैं"),
     (re.compile(r"रहा\s+हूँ"), "रही हूँ"),
     (re.compile(r"रहा\s+हूं"), "रही हूं"),
     (re.compile(r"करता\s+हूँ"), "करती हूँ"),
@@ -157,7 +165,7 @@ class SarvamLLMService:
         if user_turn_count >= _MAX_USER_TURNS:
             return {
                 "success": True,
-                "reply": "Dhanyavaad ji, maine aapki saari details note kar li hain. Hamari Propira team aapko jaldi call aur WhatsApp par best options bhej degi. Namaste!",
+                "reply": "Dhanyavaad ji, maine aapki saari details note kar li hain. Hamari Propira team aapko jaldi call aur WhatsApp par contact karegi. Namaste!",
                 "should_end_call": True,
                 "signals": signals,
                 "model": "guardrail-max-turns",

@@ -43,9 +43,9 @@ logger = logging.getLogger(__name__)
 _GREETING_AUDIO_CACHE: Dict[tuple[str, str, str], str] = {}
 
 _INSTANT_FILLER_PHRASES = [
-    "Ji, main note kar rahi hoon.",
-    "Ji bilkul, ek second.",
-    "Achha ji, note kar rahi hoon.",
+    "जी, मैं नोट कर रही हूँ।",
+    "जी, एक सेकंड।",
+    "अच्छा जी, नोट कर रही हूँ।",
 ]
 
 
