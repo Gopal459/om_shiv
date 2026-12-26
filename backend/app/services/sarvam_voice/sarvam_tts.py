@@ -153,7 +153,7 @@ class SarvamTTSService:
                 "-i",
                 "pipe:0",
                 "-af",
-                "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-45dB:stop_periods=1:stop_silence=0.1:stop_threshold=-45dB",
+                "silenceremove=start_periods=1:start_silence=0.02:start_threshold=-45dB",
                 "-ar",
                 str(sample_rate),
                 "-ac",

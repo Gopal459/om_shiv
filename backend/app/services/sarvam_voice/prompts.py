@@ -50,12 +50,11 @@ def build_opening_greeting(
 
     if caller_reason == "INBOUND_CALL":
         return (
-            f"Namaste{name_part}! Main Priya bol rahi hoon Propira AI Assistant ki taraf se. "
-            "Quality ke liye yeh call record ki ja rahi hai. Batayiye, main Alwar mein property ke liye aapki kya madad kar sakti hoon?"
+            f"Namaste{name_part}, main Priya bol rahi hoon Propira AI Assistant ki taraf se, aur yeh call quality ke liye record ki ja rahi hai. "
+            "Batayiye, Alwar mein property ke liye main aapki kya madad kar sakti hoon?"
         )
 
     return (
-        f"Namaste{name_part}! Main Priya bol rahi hoon Propira AI Assistant ki taraf se. "
-        f"Quality ke liye yeh call record ki ja rahi hai.{interest_part} "
+        f"Namaste{name_part}, main Priya bol rahi hoon Propira AI Assistant ki taraf se, aur yeh call quality ke liye record ki ja rahi hai.{interest_part} "
         "Kya aap abhi do minute baat kar sakte hain?"
     )
