@@ -338,3 +338,56 @@ def test_dograh_health_and_webhook_secret_guard(monkeypatch):
         json={"workflow_run_id": "x"},
     )
     assert wrong.status_code == 403
+
+
+def test_exotel_dynamic_inbound_switches_between_sarvam_and_dograh(monkeypatch):
+    client = TestClient(app)
+
+    # 1. Sarvam mode -> returns Propira Sarvam WebSocket URL directly
+    monkeypatch.setenv("VOICE_CALL_ENGINE", "sarvam")
+    monkeypatch.setenv("VOICE_PUBLIC_WS_BASE_URL", "wss://api.propira.com")
+    r_sarvam = client.get("/v1/voice/exotel/inbound?CallSid=abc&From=07742544602&To=01414946113")
+    assert r_sarvam.status_code == 200
+    assert r_sarvam.json() == {"url": "wss://api.propira.com/v1/voice/ws/exotel"}
+
+    # 2. Dograh mode -> proxies to Dograh /api/v1/telephony/inbound/run and returns Dograh WS URL
+    monkeypatch.setenv("VOICE_CALL_ENGINE", "dograh")
+    monkeypatch.setenv("DOGRAH_API_BASE_URL", "https://api.dograh.com")
+    monkeypatch.setenv("EXOTEL_API_KEY", "test_key")
+    monkeypatch.setenv("EXOTEL_API_TOKEN", "test_token")
+    monkeypatch.setenv("EXOTEL_ACCOUNT_SID", "propira1")
+
+    captured = {}
+
+    class _FakeResp:
+        status_code = 200
+        text = '{"url":"wss://api.dograh.com/api/v1/telephony/ws/17071/1/2/tok"}'
+
+        def json(self):
+            return {"url": "wss://api.dograh.com/api/v1/telephony/ws/17071/1/2/tok"}
+
+    class _FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, auth=None, params=None):
+            captured["url"] = url
+            captured["auth"] = auth
+            captured["params"] = params
+            return _FakeResp()
+
+    import httpx as _httpx
+    monkeypatch.setattr(_httpx, "AsyncClient", _FakeAsyncClient)
+
+    r_dograh = client.get("/v1/voice/exotel/inbound?CallSid=abc&From=07742544602&To=01414946113")
+    assert r_dograh.status_code == 200
+    assert r_dograh.json() == {"url": "wss://api.dograh.com/api/v1/telephony/ws/17071/1/2/tok"}
+    assert captured["url"] == "https://api.dograh.com/api/v1/telephony/inbound/run"
+    assert captured["auth"] == ("test_key", "test_token")
+    assert captured["params"]["AccountSid"] == "propira1"
