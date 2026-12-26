@@ -76,7 +76,7 @@ async def test_sarvam_llm_signals_opt_out_and_escalation():
     assert _prepare_edge_tts_text("Plot main Alwar mein hai") == "Plot मेन Alwar में hai"
     assert (
         _prepare_edge_tts_text("Main WhatsApp par details bhej doon? Main Priya bol rahi hoon.")
-        == "मैं WhatsApp par details bhej दूँ? मैं Priya bol rahi हूँ."
+        == "मैं WhatsApp पर details bhej दूँ? मैं Priya bol rahi हूँ."
     )
     assert "IF SELLER" in PROPIRA_VOICE_SYSTEM_PROMPT
     assert 'NEVER say the word "budget" to a seller' in PROPIRA_VOICE_SYSTEM_PROMPT

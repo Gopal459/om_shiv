@@ -44,6 +44,7 @@ class SarvamVoiceConfig:
     telephony_provider: str
     webhook_secret: str
     public_ws_base_url: str
+    edge_tts_rate: str = "+18%"
     sample_rate: int = 8000
     request_timeout_seconds: float = 20.0
 
@@ -114,6 +115,9 @@ def get_sarvam_voice_config() -> SarvamVoiceConfig:
         ).rstrip("/"),
         edge_tts_voice=os.environ.get(
             "EDGE_TTS_VOICE", getattr(settings, "EDGE_TTS_VOICE", "hi-IN-SwaraNeural")
+        ),
+        edge_tts_rate=os.environ.get(
+            "EDGE_TTS_RATE", getattr(settings, "EDGE_TTS_RATE", "+18%")
         ),
         telephony_provider=os.environ.get(
             "VOICE_TELEPHONY_PROVIDER", getattr(settings, "VOICE_TELEPHONY_PROVIDER", "exotel")

@@ -44,7 +44,7 @@ _GREETING_AUDIO_CACHE: Dict[tuple[str, str, str], str] = {}
 
 _INSTANT_FILLER_PHRASES = [
     "जी, मैं नोट कर रही हूँ।",
-    "जी, एक सेकंड।",
+    "जी, बिल्कुल।",
     "अच्छा जी, नोट कर रही हूँ।",
 ]
 

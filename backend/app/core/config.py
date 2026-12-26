@@ -76,6 +76,7 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str = os.environ.get("GROQ_API_KEY", "")
     GROQ_STT_MODEL: str = os.environ.get("GROQ_STT_MODEL", "whisper-large-v3-turbo")
     EDGE_TTS_VOICE: str = os.environ.get("EDGE_TTS_VOICE", "hi-IN-SwaraNeural")
+    EDGE_TTS_RATE: str = os.environ.get("EDGE_TTS_RATE", "+18%")
     SARVAM_API_KEY: str = os.environ.get("SARVAM_API_KEY", "")
     SARVAM_API_BASE_URL: str = os.environ.get("SARVAM_API_BASE_URL", "https://api.sarvam.ai")
     SARVAM_STT_MODEL: str = os.environ.get("SARVAM_STT_MODEL", "saaras:v4")

@@ -170,6 +170,11 @@ class SarvamSTTService:
             "language": iso_lang if iso_lang in ("hi", "en") else "hi",
             "response_format": "json",
             "temperature": "0",
+            "prompt": (
+                "Alwar, Neemrana, Bhiwadi, Tijara, Highway Road, Scheme 2, Scheme 10, "
+                "plot, 100 gaj, 150 varg gaj, 200 varg gaj, dedh sau varg gaj, 2BHK, 3BHK, flat, "
+                "lakh, crore, hazaar, kharidna, bechna, kiraye par, WhatsApp, Propira."
+            ),
         }
         files = {"file": (filename, wav_bytes, mime_type)}
         try:

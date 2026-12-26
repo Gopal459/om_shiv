@@ -36,6 +36,7 @@ _EDGE_TTS_PHONETIC_SUBS = [
         "मैं ",
     ),
     (re.compile(r"\bmein\b", re.IGNORECASE), "में"),
+    (re.compile(r"\bpar\b", re.IGNORECASE), "पर"),
     (re.compile(r"\bdoon\b", re.IGNORECASE), "दूँ"),
     (re.compile(r"\bhoon\b", re.IGNORECASE), "हूँ"),
 ]
@@ -163,9 +164,10 @@ class SarvamTTSService:
             import edge_tts
 
             voice = self.config.edge_tts_voice or "hi-IN-SwaraNeural"
+            tts_rate = self.config.edge_tts_rate or "+18%"
             spoken_text = _prepare_edge_tts_text(text[:500])
-            # Slightly brisker (+10%) pace sounds natural on Indian phone calls and avoids slow robotic pauses
-            communicate = edge_tts.Communicate(spoken_text, voice=voice, rate="+10%")
+            # Natural Indian phone-call cadence (+18% default, configurable via EDGE_TTS_RATE)
+            communicate = edge_tts.Communicate(spoken_text, voice=voice, rate=tts_rate)
             mp3_buf = bytearray()
             async for chunk in communicate.stream():
                 if chunk.get("type") == "audio" and chunk.get("data"):
