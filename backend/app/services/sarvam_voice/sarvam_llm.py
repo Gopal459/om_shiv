@@ -243,8 +243,8 @@ class SarvamLLMService:
         payload = {
             "model": model,
             "messages": messages,
-            "temperature": 0.35,
-            "max_tokens": 140,
+            "temperature": 0.3,
+            "max_tokens": 90,
         }
         try:
             client = get_voice_http_client()

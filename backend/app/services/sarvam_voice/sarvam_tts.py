@@ -136,7 +136,8 @@ class SarvamTTSService:
             import edge_tts
 
             voice = self.config.edge_tts_voice or "hi-IN-SwaraNeural"
-            communicate = edge_tts.Communicate(text[:500], voice=voice)
+            # Slightly brisker (+10%) pace sounds natural on Indian phone calls and avoids slow robotic pauses
+            communicate = edge_tts.Communicate(text[:500], voice=voice, rate="+10%")
             mp3_buf = bytearray()
             async for chunk in communicate.stream():
                 if chunk.get("type") == "audio" and chunk.get("data"):
@@ -151,6 +152,8 @@ class SarvamTTSService:
                 "error",
                 "-i",
                 "pipe:0",
+                "-af",
+                "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-45dB:stop_periods=1:stop_silence=0.1:stop_threshold=-45dB",
                 "-ar",
                 str(sample_rate),
                 "-ac",

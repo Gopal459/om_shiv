@@ -39,6 +39,10 @@ from app.services.sarvam_voice.telephony_adapter import TelephonyAdapter
 logger = logging.getLogger(__name__)
 
 
+# In-process cache for instant (<50ms) greeting audio keyed by (tts_provider, speaker, greeting_text)
+_GREETING_AUDIO_CACHE: Dict[tuple[str, str, str], str] = {}
+
+
 class SarvamCallOrchestrator:
     """Main orchestrator inside backend/app/services/sarvam_voice/."""
 
@@ -109,6 +113,27 @@ class SarvamCallOrchestrator:
         session.append_turn("assistant", greeting_text)
         await self.session_store.save(session)
 
+        # Pre-synthesize outbound greeting while phone is ringing so playback is instant (<50ms) on pickup
+        if dispatch_res.get("success") and not self.tts.mock:
+            async def _warm_outbound() -> None:
+                try:
+                    ck = (
+                        self.config.tts_provider,
+                        self.config.edge_tts_voice if self.config.tts_provider == "edge" else self.config.tts_speaker,
+                        greeting_text,
+                    )
+                    if ck not in _GREETING_AUDIO_CACHE:
+                        t_res = await self.tts.synthesize_speech(greeting_text)
+                        if t_res.get("audio_base64"):
+                            _GREETING_AUDIO_CACHE[ck] = t_res["audio_base64"]
+                except Exception:
+                    pass
+
+            try:
+                asyncio.get_running_loop().create_task(_warm_outbound())
+            except RuntimeError:
+                pass
+
         return {
             **dispatch_res,
             "call_sid": call_sid,
@@ -136,12 +161,20 @@ class SarvamCallOrchestrator:
                 if existing.turns
                 else build_opening_greeting(lead_name=existing.lead_name, caller_reason=existing.caller_reason)
             )
-            tts_res = await self.tts.synthesize_speech(greeting)
+            ck = (
+                self.config.tts_provider,
+                self.config.edge_tts_voice if self.config.tts_provider == "edge" else self.config.tts_speaker,
+                greeting,
+            )
+            audio_b64 = _GREETING_AUDIO_CACHE.pop(ck, None)
+            if not audio_b64:
+                tts_res = await self.tts.synthesize_speech(greeting)
+                audio_b64 = tts_res.get("audio_base64", "")
             return {
                 "call_sid": resolved_sid,
                 "lead_id": existing.lead_id,
                 "greeting_text": greeting,
-                "audio_base64": tts_res.get("audio_base64", ""),
+                "audio_base64": audio_b64,
                 "session": existing.to_dict(),
             }
 
@@ -187,29 +220,143 @@ class SarvamCallOrchestrator:
         session.append_turn("assistant", greeting)
         await self.session_store.save(session)
 
-        if self.db is not None:
-            from app.services.sarvam_voice.call_tracker import upsert_voice_call_progress
+        # Synthesize (or serve cached) greeting and record IN_PROGRESS log in parallel
+        cache_key = (
+            self.config.tts_provider,
+            self.config.edge_tts_voice if self.config.tts_provider == "edge" else self.config.tts_speaker,
+            greeting,
+        )
+        cached_b64 = _GREETING_AUDIO_CACHE.get(cache_key)
 
-            await upsert_voice_call_progress(
-                self.db,
-                call_sid=resolved_sid,
-                mobile=resolved_mobile,
-                status="IN_PROGRESS",
-                direction="INBOUND",
-                lead_id=resolved_lead_id,
-                customer_name=lead_name,
-                caller_reason="INBOUND_CALL",
-                provider=provider,
+        async def _log_in_progress() -> None:
+            if self.db is not None:
+                from app.services.sarvam_voice.call_tracker import upsert_voice_call_progress
+
+                await upsert_voice_call_progress(
+                    self.db,
+                    call_sid=resolved_sid,
+                    mobile=resolved_mobile,
+                    status="IN_PROGRESS",
+                    direction="INBOUND",
+                    lead_id=resolved_lead_id,
+                    customer_name=lead_name,
+                    caller_reason="INBOUND_CALL",
+                    provider=provider,
+                )
+
+        if cached_b64:
+            await _log_in_progress()
+            audio_b64 = cached_b64
+        else:
+            tts_res, _ = await asyncio.gather(
+                self.tts.synthesize_speech(greeting),
+                _log_in_progress(),
             )
+            audio_b64 = tts_res.get("audio_base64", "")
+            if audio_b64 and not lead_name and len(_GREETING_AUDIO_CACHE) < 16:
+                _GREETING_AUDIO_CACHE[cache_key] = audio_b64
 
-        tts_res = await self.tts.synthesize_speech(greeting)
         return {
             "call_sid": resolved_sid,
             "lead_id": resolved_lead_id,
             "greeting_text": greeting,
-            "audio_base64": tts_res.get("audio_base64", ""),
+            "audio_base64": audio_b64,
             "session": session.to_dict(),
         }
+
+    async def get_instant_cached_greeting(self) -> tuple[str, str]:
+        """Return (greeting_text, audio_base64) for generic inbound greeting, cached in memory for <50ms start."""
+        greeting = build_opening_greeting(lead_name=None, caller_reason="INBOUND_CALL")
+        cache_key = (
+            self.config.tts_provider,
+            self.config.edge_tts_voice if self.config.tts_provider == "edge" else self.config.tts_speaker,
+            greeting,
+        )
+        cached = _GREETING_AUDIO_CACHE.get(cache_key)
+        if cached:
+            return greeting, cached
+        tts_res = await self.tts.synthesize_speech(greeting)
+        audio_b64 = tts_res.get("audio_base64", "")
+        if audio_b64:
+            _GREETING_AUDIO_CACHE[cache_key] = audio_b64
+        return greeting, audio_b64
+
+    async def enrich_session_background(
+        self,
+        *,
+        call_sid: str,
+        mobile: str = "",
+        provider: str = "exotel",
+        lead_id: Optional[str] = None,
+    ) -> None:
+        """Resolve Exotel caller ID, CRM lead, and VoiceCallLog AFTER instant greeting starts playing."""
+        try:
+            session = await self.session_store.get(call_sid)
+            if not session:
+                return
+
+            resolved_mobile = (mobile or session.mobile or "").strip()
+            if not resolved_mobile and call_sid and provider.lower() == "exotel":
+                meta = await self.telephony.fetch_exotel_call_metadata(call_sid)
+                resolved_mobile = str(meta.get("from") or "").strip()
+
+            resolved_lead_id = lead_id or session.lead_id
+            lead_name = session.lead_name
+
+            if self.db is not None:
+                from app.db.session import AsyncSessionLocal
+                from app.services.sarvam_voice.call_tracker import upsert_voice_call_progress
+
+                async with AsyncSessionLocal() as bg_db:
+                    if resolved_lead_id:
+                        lead = (
+                            await bg_db.execute(select(Lead).where(Lead.lead_id == resolved_lead_id))
+                        ).scalar_one_or_none()
+                        if lead:
+                            lead_name = getattr(lead, "name", None) or getattr(lead, "full_name", None)
+                    elif resolved_mobile:
+                        lead = await find_lead_by_mobile(bg_db, resolved_mobile)
+                        if lead:
+                            resolved_lead_id = lead.lead_id
+                            lead_name = getattr(lead, "name", None) or getattr(lead, "full_name", None)
+                        else:
+                            # Create new inbound lead cleanly on bg_db
+                            orig_db = self.db
+                            self.db = bg_db
+                            try:
+                                resolved_lead_id = await self._ensure_inbound_lead(
+                                    mobile=resolved_mobile,
+                                    call_sid=call_sid,
+                                    provider=provider,
+                                )
+                            finally:
+                                self.db = orig_db
+
+                    await upsert_voice_call_progress(
+                        bg_db,
+                        call_sid=call_sid,
+                        mobile=resolved_mobile,
+                        status="IN_PROGRESS",
+                        direction=session.direction,
+                        lead_id=resolved_lead_id,
+                        callback_id=session.callback_id,
+                        inquiry_id=session.inquiry_id,
+                        customer_name=lead_name,
+                        caller_reason=session.caller_reason,
+                        provider=provider,
+                    )
+
+            # Re-read latest session before updating so we never clobber caller turns
+            latest = await self.session_store.get(call_sid) or session
+            if resolved_mobile:
+                latest.mobile = resolved_mobile
+            if resolved_lead_id:
+                latest.lead_id = resolved_lead_id
+            if lead_name:
+                latest.lead_name = lead_name
+            await self.session_store.save(latest)
+        except Exception as exc:
+            logger.warning("[sarvam_voice] Background session enrichment failed for %s: %s", call_sid, exc)
 
     async def process_turn(
         self,

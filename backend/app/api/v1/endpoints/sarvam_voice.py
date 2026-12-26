@@ -392,11 +392,11 @@ _ONSET_NOISE_MULT = 2.0  # Speech must exceed adaptive noise floor by 2.0x
 _CONTINUE_NOISE_MULT = 1.45
 _MAX_NOISE_FLOOR_RMS = 450.0  # Strict cap so threshold never drifts above ~900 RMS
 _ONSET_CONSECUTIVE_CHUNKS = 2  # Require ~200 ms sustained voice before entering speaking state
-_END_OF_SPEECH_SILENCE_BYTES = 8000  # ~500 ms of silence after speech triggers STT fast
+_END_OF_SPEECH_SILENCE_BYTES = 6400  # ~400 ms of silence after speech triggers STT fast
 _MIN_SPEECH_BYTES = 4800  # ~300 ms minimum voiced audio (catches short replies like "Haan", "2BHK")
 _MAX_UTTERANCE_BYTES = 144000  # ~9 s hard cap per caller turn
 _PRE_ROLL_CHUNKS = 3  # Keep ~300 ms before speech onset
-_POST_SPEECH_ECHO_BUFFER_SEC = 0.35  # Snappy echo release after AI finishes speaking
+_POST_SPEECH_ECHO_BUFFER_SEC = 0.25  # Snappy echo release after AI finishes speaking
 
 
 def _pcm16_rms(pcm_bytes: bytes) -> float:
@@ -513,21 +513,53 @@ async def voice_media_websocket(
                 resolved_lead = parsed.get("lead_id") or lead_id
                 mobile = str(parsed.get("mobile") or "")
 
-                start_res = await orchestrator.start_inbound_session(
-                    call_sid=active_call_sid or None,
-                    mobile=mobile,
-                    provider=normalized_provider,
-                    lead_id=resolved_lead,
-                )
-                active_call_sid = start_res["call_sid"]
+                # Fast path for inbound calls: play pre-cached greeting in <50ms, resolve Exotel/CRM lead in background!
+                existing_sess = await orchestrator.session_store.get(active_call_sid) if active_call_sid else None
+                if existing_sess:
+                    start_res = await orchestrator.start_inbound_session(
+                        call_sid=active_call_sid,
+                        mobile=mobile,
+                        provider=normalized_provider,
+                        lead_id=resolved_lead,
+                    )
+                    active_call_sid = start_res["call_sid"]
+                    greeting_b64 = start_res.get("audio_base64", "")
+                else:
+                    import uuid as _uuid
+                    from app.services.sarvam_voice.session_store import CallSessionState
+
+                    active_call_sid = active_call_sid or f"sarvam-in-{_uuid.uuid4().hex[:12]}"
+                    greeting_text, greeting_b64 = await orchestrator.get_instant_cached_greeting()
+                    fast_session = CallSessionState(
+                        call_sid=active_call_sid,
+                        lead_id=resolved_lead,
+                        mobile=mobile,
+                        direction="INBOUND",
+                        provider=normalized_provider,
+                        caller_reason="INBOUND_CALL",
+                        status="IN_PROGRESS",
+                    )
+                    fast_session.append_turn("assistant", greeting_text)
+                    await orchestrator.session_store.save(fast_session)
+
+                    # Enrich Exotel caller mobile, CRM Lead & VoiceCallLog concurrently while greeting plays
+                    asyncio.create_task(
+                        orchestrator.enrich_session_background(
+                            call_sid=active_call_sid,
+                            mobile=mobile,
+                            provider=normalized_provider,
+                            lead_id=resolved_lead,
+                        )
+                    )
+
                 _reset_vad()
 
-                if start_res.get("audio_base64"):
+                if greeting_b64:
                     turn_counter += 1
                     mark_id = f"ai_turn_{turn_counter}"
                     pending_mark = mark_id
                     dur_sec = await _stream_tts_audio(
-                        websocket, normalized_provider, stream_sid, start_res["audio_base64"], mark_name=mark_id
+                        websocket, normalized_provider, stream_sid, greeting_b64, mark_name=mark_id
                     )
                     # Fallback safety window in case carrier doesn't echo mark
                     ai_speaking_until = time.monotonic() + dur_sec + _POST_SPEECH_ECHO_BUFFER_SEC

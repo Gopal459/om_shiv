@@ -66,9 +66,24 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         logger.warning(f"Startup database initialization notice: {exc}")
     scheduler_task = start_background_scheduler()
+    # Pre-warm AI voice opening greeting audio in memory so live calls speak in <100ms (zero 5s startup gap)
+    if not os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("TESTING", "").lower() not in ("true", "1"):
+        import asyncio as _asyncio
+        from app.services.sarvam_voice.call_orchestrator import SarvamCallOrchestrator
+
+        async def _prewarm_voice() -> None:
+            try:
+                await SarvamCallOrchestrator(db=None).get_instant_cached_greeting()
+                logger.info("Sarvam/Voice opening greeting pre-warmed in RAM.")
+            except Exception as exc:
+                logger.debug("Voice greeting pre-warm skipped: %s", exc)
+
+        _asyncio.create_task(_prewarm_voice())
     yield
     await stop_background_scheduler(scheduler_task)
     await close_shared_http_client()
+    from app.services.sarvam_voice.http_pool import close_voice_http_client
+    await close_voice_http_client()
     await close_redis()
 
 
