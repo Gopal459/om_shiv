@@ -59,10 +59,15 @@ class SimulateVoiceTurnRequest(BaseModel):
 
 @router.get("/health", summary="Sarvam AI Voice Service Health & Configuration")
 async def voice_health() -> Dict[str, Any]:
+    from app.services.dograh_voice.config import get_active_voice_engine
+
     cfg = get_sarvam_voice_config()
+    active_engine = get_active_voice_engine()
     return {
         "status": "healthy",
         "service": "sarvam-voice-agent",
+        "active_engine": active_engine,
+        "is_active_engine": active_engine == "sarvam",
         "mode": "live" if not cfg.use_mock else "mock",
         "profile": cfg.profile,
         "providers": {

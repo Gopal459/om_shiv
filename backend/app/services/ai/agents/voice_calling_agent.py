@@ -60,6 +60,7 @@ class VoiceCallingAgent:
         inquiry_id: Optional[int] = None,
         property_interest: Optional[str] = None,
         allow_recall: bool = False,
+        engine_override: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Evaluates 3 pre-dial gates and triggers outbound call if permitted.
 
@@ -106,6 +107,7 @@ class VoiceCallingAgent:
             *,
             call_sid: Optional[str] = None,
             reason: Optional[str] = None,
+            provider: Optional[str] = None,
         ) -> None:
             from app.services.sarvam_voice.call_tracker import record_voice_call_attempt
 
@@ -121,6 +123,7 @@ class VoiceCallingAgent:
                 customer_name=target_name,
                 caller_reason=caller_reason,
                 block_reason=reason,
+                provider=provider,
             )
 
         # Pre-Dial Gate 0: Already-Called Duplicate Guard (skip if same callback/inquiry already called, or same mobile completed within 24h)
@@ -327,12 +330,34 @@ class VoiceCallingAgent:
                 "reason": "Rate limit exceeded",
             }
 
-        # Dispatch call via custom telephony client (if injected) or Sarvam Voice Orchestrator
+        # Dispatch call via custom telephony client (if injected), Dograh Voice, or Sarvam Voice
+        from app.services.dograh_voice.config import get_active_voice_engine
+
+        active_engine = get_active_voice_engine(engine_override)
+        dispatch_tool_name = "telephony_client.dispatch_call"
+        dispatch_provider: Optional[str] = None
+
         if self._custom_telephony_client:
             call_res = await self.telephony_client.dispatch_call(
                 to_mobile=target_mobile,
                 custom_field=lead_id or (f"CB-{callback_id}" if callback_id else f"INQ-{inquiry_id}"),
                 lead_id=lead_id,
+            )
+            dispatch_provider = call_res.get("provider")
+        elif active_engine == "dograh":
+            from app.services.dograh_voice.orchestrator import DograhCallOrchestrator
+
+            dispatch_tool_name = "dograh_voice.start_outbound_call"
+            dispatch_provider = "dograh"
+            dograh_orchestrator = DograhCallOrchestrator(db=self.db)
+            call_res = await dograh_orchestrator.start_outbound_call(
+                to_mobile=target_mobile,
+                lead_id=lead_id,
+                lead_name=target_name,
+                caller_reason=caller_reason,
+                callback_id=callback_id,
+                inquiry_id=inquiry_id,
+                property_interest=property_interest,
             )
         else:
             from app.services.sarvam_voice.call_orchestrator import SarvamCallOrchestrator
@@ -347,6 +372,7 @@ class VoiceCallingAgent:
                 inquiry_id=inquiry_id,
                 property_interest=property_interest,
             )
+            dispatch_provider = call_res.get("provider")
 
         is_success = bool(call_res.get("success", True))
         status_str = "SUCCESS" if is_success else "FAILED"
@@ -358,9 +384,9 @@ class VoiceCallingAgent:
             channel="VOICE",
             mode="LIVE",
             trigger_event=caller_reason,
-            input_summary=f"Mobile: {target_mobile}, Reason: {caller_reason}, CB={callback_id}, INQ={inquiry_id}",
-            output_response=f"Outbound call result: {status_str} ({call_res.get('call_sid') or err_msg})",
-            tools_called=[{"tool": "telephony_client.dispatch_call", "result": call_res}],
+            input_summary=f"Engine: {active_engine}, Mobile: {target_mobile}, Reason: {caller_reason}, CB={callback_id}, INQ={inquiry_id}",
+            output_response=f"Outbound call result ({active_engine}): {status_str} ({call_res.get('call_sid') or err_msg})",
+            tools_called=[{"tool": dispatch_tool_name, "result": call_res}],
             status=status_str,
             error_message=err_msg,
         )
@@ -368,11 +394,13 @@ class VoiceCallingAgent:
             "QUEUED" if is_success else "FAILED",
             call_sid=call_res.get("call_sid"),
             reason=err_msg,
+            provider=dispatch_provider,
         )
 
         return {
             "status": status_str,
             "mode": "LIVE",
+            "engine": active_engine,
             "lead_id": lead_id,
             "callback_id": callback_id,
             "inquiry_id": inquiry_id,

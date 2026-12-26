@@ -68,6 +68,18 @@ class Settings(BaseSettings):
     # Google Maps / Places / Geocoding API
     GOOGLE_MAPS_API_KEY: str = os.environ.get("GOOGLE_MAPS_API_KEY", "")
 
+    # Voice Calling Engine Switch (Choose one: sarvam | dograh)
+    VOICE_CALL_ENGINE: str = os.environ.get("VOICE_CALL_ENGINE", "sarvam")
+
+    # Isolated Dograh AI Voice Calling Service (https://app.dograh.com)
+    DOGRAH_API_BASE_URL: str = os.environ.get("DOGRAH_API_BASE_URL", "https://api.dograh.com")
+    DOGRAH_API_KEY: str = os.environ.get("DOGRAH_API_KEY", "")
+    DOGRAH_WORKFLOW_ID: str = os.environ.get("DOGRAH_WORKFLOW_ID", "17071")
+    DOGRAH_AGENT_UUID: str = os.environ.get("DOGRAH_AGENT_UUID", "")
+    DOGRAH_TRIGGER_UUID: str = os.environ.get("DOGRAH_TRIGGER_UUID", "")
+    DOGRAH_TRIGGER_MODE: str = os.environ.get("DOGRAH_TRIGGER_MODE", "live")
+    DOGRAH_WEBHOOK_SECRET: str = os.environ.get("DOGRAH_WEBHOOK_SECRET", "")
+
     # Sarvam AI Voice Calling Service (Supports: full_sarvam | hybrid_low_cost | hybrid_best_balance)
     VOICE_AI_PROFILE: str = os.environ.get("VOICE_AI_PROFILE", "full_sarvam")
     VOICE_STT_PROVIDER: str = os.environ.get("VOICE_STT_PROVIDER", "")

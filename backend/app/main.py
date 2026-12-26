@@ -33,6 +33,7 @@ from app.api.v1.endpoints import (
     ai_cron,
     ai_admin,
     sarvam_voice,
+    dograh_voice,
     guide_admin,
     franchise,
     callbacks,
@@ -66,8 +67,13 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         logger.warning(f"Startup database initialization notice: {exc}")
     scheduler_task = start_background_scheduler()
-    # Pre-warm AI voice opening greeting audio in memory so live calls speak in <100ms (zero 5s startup gap)
-    if not os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("TESTING", "").lower() not in ("true", "1"):
+    # Pre-warm Sarvam AI voice opening greeting audio in memory only when Sarvam engine is active
+    from app.services.dograh_voice.config import get_active_voice_engine
+    if (
+        get_active_voice_engine() == "sarvam"
+        and not os.environ.get("PYTEST_CURRENT_TEST")
+        and os.environ.get("TESTING", "").lower() not in ("true", "1")
+    ):
         import asyncio as _asyncio
         from app.services.sarvam_voice.call_orchestrator import SarvamCallOrchestrator
 
@@ -157,6 +163,7 @@ app.include_router(ai_webhooks.router, prefix="/v1/ai/webhooks", tags=["ai-webho
 app.include_router(ai_cron.router)  # prefix="/v1/ai/cron" defined in the router itself
 app.include_router(ai_admin.router, dependencies=_crm_auth)  # prefix="/v1/ai" defined in the router itself
 app.include_router(sarvam_voice.router)  # prefix="/v1/voice" (Sarvam AI Voice Calling Service)
+app.include_router(dograh_voice.router)  # prefix="/v1/dograh-voice" (Isolated Dograh AI Voice Calling Service)
 app.include_router(guide_admin.router, dependencies=_crm_auth)  # prefix="/v1/admin/guide"
 app.include_router(franchise.router, dependencies=_crm_auth)  # prefix="/v1/franchise" defined in the router itself
 app.include_router(callbacks.router)  # prefix="/v1/callbacks" defined in the router itself
