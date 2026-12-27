@@ -17,11 +17,11 @@ from dataclasses import dataclass
 
 from app.core.config import settings
 
-VALID_VOICE_ENGINES = ("sarvam", "dograh")
+VALID_VOICE_ENGINES = ("sarvam", "dograh", "omnidim")
 
 
 def get_active_voice_engine(override: str | None = None) -> str:
-    """Resolve active voice calling engine (`sarvam` or `dograh`) from override or env."""
+    """Resolve active voice calling engine (`sarvam`, `dograh`, or `omnidim`) from override or env."""
     raw = (
         override
         or os.environ.get("VOICE_CALL_ENGINE")

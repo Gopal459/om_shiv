@@ -1,0 +1,365 @@
+"""Tests for the Isolated OmniDimension AI Voice Calling Service & Env Engine Switch."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.main import app
+from app.models.ai_agents import CustomerConsent
+from app.models.identity import Department, Employee, Role
+from app.models.opportunities import TblOpportunity
+from app.models.voice_calls import VoiceCallLog
+from app.services.ai.agents.voice_calling_agent import VoiceCallingAgent
+from app.services.ai.safety_guardrails import SafetyGuardrailsService
+from app.services.callback_service import callback_service
+from app.services.dograh_voice.config import get_active_voice_engine
+from app.services.identity_seed import seed_departments_and_roles
+from app.services.omnidim_voice.client import OmniDimVoiceClient, format_omnidim_transcript
+from app.services.omnidim_voice.config import OmniDimVoiceConfig, get_omnidim_voice_config
+from app.services.omnidim_voice.orchestrator import OmniDimCallOrchestrator
+
+
+async def _seed_admin(db: AsyncSession) -> Employee:
+    await seed_departments_and_roles(db)
+    role = (await db.execute(select(Role).where(Role.code == "SUPER_ADMIN"))).scalar_one()
+    dept = (await db.execute(select(Department).where(Department.id == role.department_id))).scalar_one()
+    emp = Employee(
+        employee_id="EMP-OMNIDIM-ADMIN",
+        name="OmniDim Admin",
+        username="omnidim_admin",
+        email="omnidim_admin@propira.test",
+        mobile="919000066666",
+        department_id=dept.id,
+        role_id=role.id,
+        is_active=True,
+    )
+    db.add(emp)
+    await db.commit()
+    await db.refresh(emp)
+    return emp
+
+
+def test_omnidim_config_recording_url_and_engine_switch(monkeypatch):
+    monkeypatch.setenv("VOICE_CALL_ENGINE", "omnidim")
+    assert get_active_voice_engine() == "omnidim"
+    assert get_active_voice_engine("dograh") == "dograh"
+    assert get_active_voice_engine("sarvam") == "sarvam"
+
+    monkeypatch.setenv("OMNIDIM_API_BASE_URL", "https://backend.omnidim.io/api/v1/")
+    monkeypatch.setenv("OMNIDIM_API_KEY", "test_key_123")
+    monkeypatch.setenv("OMNIDIM_AGENT_ID", "297956")
+    cfg = get_omnidim_voice_config()
+    assert cfg.is_configured is True
+    assert cfg.dispatch_url == "https://backend.omnidim.io/api/v1/calls/dispatch"
+    assert (
+        cfg.resolve_recording_url("/api/v1/recording/14328328?token=abc")
+        == "https://backend.omnidim.io/api/v1/recording/14328328?token=abc"
+    )
+    assert (
+        cfg.resolve_recording_url("https://cdn.omnidim.io/r.mp3")
+        == "https://cdn.omnidim.io/r.mp3"
+    )
+
+
+def test_format_omnidim_transcript_interactions_and_fallback():
+    payload = {
+        "call_report": {
+            "interactions": [
+                {"sequence": 1, "user_query": False, "bot_response": "Namaste!"},
+                {"sequence": 2, "user_query": "Mujhe 2BHK flat chahiye.", "bot_response": "Budget kya hai?"},
+            ]
+        }
+    }
+    txt = format_omnidim_transcript(payload)
+    assert "AI Agent: Namaste!" in txt
+    assert "Customer: Mujhe 2BHK flat chahiye." in txt
+    assert "AI Agent: Budget kya hai?" in txt
+
+    assert format_omnidim_transcript({"call_conversation": "Direct transcript"}) == "Direct transcript"
+
+
+@pytest.mark.asyncio
+async def test_omnidim_client_live_http_contract(monkeypatch):
+    cfg = OmniDimVoiceConfig(
+        api_base_url="https://backend.omnidim.io/api/v1",
+        api_key="omnidim_live_secret",
+        agent_id="297956",
+        from_number_id="5544",
+        exotel_ws_url="wss://live.omnidim.io/media_exotel_community",
+        webhook_secret="",
+    )
+    captured = {}
+
+    class _FakeResp:
+        status_code = 200
+        text = '{"call_id": 14329999, "status": "dispatched"}'
+
+        def json(self):
+            return {"call_id": 14329999, "status": "dispatched"}
+
+    class _FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, headers=None, json=None):
+            captured["url"] = url
+            captured["headers"] = headers
+            captured["json"] = json
+            return _FakeResp()
+
+    monkeypatch.setattr("app.services.omnidim_voice.client.httpx.AsyncClient", _FakeAsyncClient)
+
+    client = OmniDimVoiceClient(config=cfg, mock=False)
+    res = await client.dispatch_outbound_call(
+        to_mobile="7742544602",
+        call_context={"customer_name": "Gopal Saini", "lead_id": "OB-2026-000055"},
+        metadata={"lead_id": "OB-2026-000055"},
+    )
+    assert res["success"] is True
+    assert res["call_sid"] == "14329999"
+    assert res["status"] == "QUEUED"
+    assert res["provider"] == "omnidim"
+    assert captured["url"] == "https://backend.omnidim.io/api/v1/calls/dispatch"
+    assert captured["headers"]["Authorization"] == "Bearer omnidim_live_secret"
+    assert captured["json"]["agent_id"] == 297956
+    assert captured["json"]["from_number_id"] == 5544
+    assert captured["json"]["to_number"] == "+917742544602"
+    assert captured["json"]["call_context"]["customer_name"] == "Gopal Saini"
+
+
+@pytest.mark.asyncio
+async def test_voice_calling_agent_routes_to_omnidim_when_env_switched(
+    db_session: AsyncSession, monkeypatch
+):
+    await _seed_admin(db_session)
+    guardrails = SafetyGuardrailsService(db_session)
+    await guardrails.set_agent_mode("voice_calling_agent", "LIVE")
+    await guardrails.register_consent("7742544602", channel="VOICE", is_opted_in=True, source="WEBSITE")
+
+    monkeypatch.setenv("VOICE_CALL_ENGINE", "omnidim")
+    monkeypatch.setenv("OMNIDIM_AGENT_ID", "297956")
+
+    cb = await callback_service.create_callback(
+        db_session,
+        name="Gopal Saini",
+        mobile_number="7742544602",
+        phone_code="+91",
+        message="Interested in Alwar Plot",
+    )
+
+    ist = timezone(timedelta(hours=5, minutes=30))
+    daytime = datetime(2026, 12, 27, 14, 0, tzinfo=ist)
+    agent = VoiceCallingAgent(db_session, guardrails=guardrails)
+    res = await agent.trigger_outbound_call(
+        mobile="7742544602",
+        lead_name="Gopal Saini",
+        callback_id=cb.callback_id,
+        caller_reason="WEBSITE_CALLBACK_REQUEST",
+        property_interest="Alwar Plot",
+        check_time=daytime,
+    )
+
+    assert res["status"] == "SUCCESS"
+    assert res["engine"] == "omnidim"
+    assert res["call_dispatched"] is True
+    assert res["call_details"]["provider"] == "omnidim"
+    assert res["call_details"]["call_sid"].startswith("mock-omnidim-")
+
+    log_row = (
+        await db_session.execute(
+            select(VoiceCallLog).where(VoiceCallLog.callback_id == cb.callback_id)
+        )
+    ).scalar_one()
+    assert log_row.provider == "omnidim"
+    assert log_row.ai_profile == "omnidim"
+    assert log_row.llm_provider == "omnidim"
+    assert log_row.status == "QUEUED"
+
+
+@pytest.mark.asyncio
+async def test_omnidim_webhook_converts_hot_callback_and_updates_voice_log(db_session: AsyncSession):
+    await _seed_admin(db_session)
+    cb = await callback_service.create_callback(
+        db_session,
+        name="Rajesh Gupta",
+        mobile_number="9829033445",
+        phone_code="+91",
+        message="Looking for 2BHK Flat",
+    )
+
+    db_session.add(
+        VoiceCallLog(
+            call_sid="14328999",
+            direction="OUTBOUND",
+            source_type="CALLBACK",
+            callback_id=cb.callback_id,
+            customer_name="Rajesh Gupta",
+            mobile="9829033445",
+            status="QUEUED",
+            provider="omnidim",
+            ai_profile="omnidim",
+            llm_provider="omnidim",
+        )
+    )
+    await db_session.commit()
+
+    orchestrator = OmniDimCallOrchestrator(db=db_session)
+    result = await orchestrator.process_webhook_payload(
+        {
+            "call_id": 14328999,
+            "bot_id": 297956,
+            "phone_number": "+919829033445",
+            "call_status": "completed",
+            "call_duration_in_seconds": 92,
+            "recording_url": "/api/v1/recording/14328999?token=xyz",
+            "call_report": {
+                "summary": "Interested in 2BHK flat on Neemrana Road",
+                "extracted_variables": {"name": "Rajesh Gupta", "locality": "Neemrana Road"},
+                "interactions": [
+                    {"sequence": 1, "user_query": False, "bot_response": "Namaste Rajesh ji!"},
+                    {
+                        "sequence": 2,
+                        "user_query": "Mujhe Neemrana Road par 2BHK flat kharidna hai, budget 50 lakh hai. Kal site visit karwa dijiye.",
+                        "bot_response": "Ji bilkul, main note kar rahi hoon.",
+                    },
+                ],
+            },
+        }
+    )
+
+    assert result["success"] is True
+    assert result["provider"] == "omnidim"
+    assert result["recording_url"] == "https://backend.omnidim.io/api/v1/recording/14328999?token=xyz"
+    assert result["conversion"]["tier"] == "HOT"
+    assert result["conversion"]["opportunity_code"].startswith("OPP-")
+
+    log_row = (
+        await db_session.execute(select(VoiceCallLog).where(VoiceCallLog.call_sid == "14328999"))
+    ).scalar_one()
+    assert log_row.status == "COMPLETED"
+    assert log_row.duration_seconds == 92
+    assert log_row.lead_tier == "HOT"
+    assert log_row.opportunity_code.startswith("OPP-")
+
+    opp = (
+        await db_session.execute(
+            select(TblOpportunity).where(TblOpportunity.opportunity_code == log_row.opportunity_code)
+        )
+    ).scalar_one()
+    assert opp.bhk == 2
+
+
+@pytest.mark.asyncio
+async def test_omnidim_webhook_opt_out_records_voice_consent(db_session: AsyncSession):
+    await _seed_admin(db_session)
+    orchestrator = OmniDimCallOrchestrator(db=db_session)
+    res = await orchestrator.process_webhook_payload(
+        {
+            "call_id": 14329000,
+            "phone_number": "+919829077889",
+            "call_duration_in_seconds": 14,
+            "call_report": {
+                "full_conversation": "Customer: Please band karo, mat call karna.",
+            },
+        }
+    )
+    assert res["opted_out"] is True
+    consent = (
+        await db_session.execute(
+            select(CustomerConsent).where(
+                CustomerConsent.mobile == "+919829077889",
+                CustomerConsent.channel == "VOICE",
+            )
+        )
+    ).scalar_one()
+    assert consent.is_opted_in is False
+
+
+def test_omnidim_health_webhook_guard_and_exotel_bridge(monkeypatch):
+    monkeypatch.setenv("VOICE_CALL_ENGINE", "omnidim")
+    monkeypatch.setenv("OMNIDIM_AGENT_ID", "297956")
+    monkeypatch.setenv("OMNIDIM_WEBHOOK_SECRET", "omnidim-secret-123")
+    monkeypatch.setenv("OMNIDIM_EXOTEL_WS_URL", "wss://live.omnidim.io/media_exotel_community")
+
+    client = TestClient(app)
+
+    h = client.get("/v1/omnidim-voice/health")
+    assert h.status_code == 200
+    body = h.json()
+    assert body["service"] == "omnidim-voice-agent"
+    assert body["active_engine"] == "omnidim"
+    assert body["is_active_engine"] is True
+    assert body["agent_id"] == "297956"
+
+    # Dynamic Exotel inbound endpoint returns OmniDim WS URL
+    inb = client.get("/v1/voice/exotel/inbound?CallSid=abc&From=07742544602&To=01414946113")
+    assert inb.status_code == 200
+    assert inb.json() == {"url": "wss://live.omnidim.io/media_exotel_community"}
+
+    # Missing/wrong webhook secret -> 403
+    assert client.post("/v1/omnidim-voice/webhook", json={"call_id": 1}).status_code == 403
+    assert (
+        client.post(
+            "/v1/omnidim-voice/webhook",
+            headers={"X-OmniDim-Webhook-Secret": "wrong"},
+            json={"call_id": 1},
+        ).status_code
+        == 403
+    )
+
+    # Transparent Exotel WS bridge to OmniDim
+    forwarded = []
+
+    class _FakeOmniWS:
+        def __init__(self):
+            self._replies = [json.dumps({"event": "media", "stream_sid": "s2", "media": {"payload": "BBBB"}})]
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def send(self, msg):
+            forwarded.append(json.loads(msg))
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            if self._replies:
+                return self._replies.pop(0)
+            raise StopAsyncIteration
+
+    monkeypatch.setattr(
+        "app.services.omnidim_voice.ws_bridge.websockets.connect",
+        lambda *args, **kwargs: _FakeOmniWS(),
+    )
+
+    with client.websocket_connect("/v1/voice/ws/exotel") as ws:
+        ws.send_text(json.dumps({"event": "connected"}))
+        ws.send_text(
+            json.dumps(
+                {
+                    "event": "start",
+                    "stream_sid": "s2",
+                    "start": {"call_sid": "exo-omni-001", "from": "07742544602"},
+                }
+            )
+        )
+        reply = json.loads(ws.receive_text())
+        assert reply["media"]["payload"] == "BBBB"
+
+    assert [f["event"] for f in forwarded[:2]] == ["connected", "start"]

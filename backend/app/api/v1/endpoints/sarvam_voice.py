@@ -113,6 +113,10 @@ async def exotel_dynamic_inbound_url(request: Request) -> Dict[str, Any]:
     sarvam_ws_url = f"{ws_base}/v1/voice/ws/exotel"
 
     active_engine = get_active_voice_engine()
+    if active_engine == "omnidim":
+        from app.services.omnidim_voice.config import get_omnidim_voice_config
+
+        return {"url": get_omnidim_voice_config().exotel_ws_url}
     if active_engine != "dograh":
         return {"url": sarvam_ws_url}
 
@@ -511,14 +515,25 @@ async def voice_media_websocket(
 
     await websocket.accept()
 
-    # If VOICE_CALL_ENGINE=dograh is active, transparently bridge Exotel WebSocket calls to Dograh
+    # If VOICE_CALL_ENGINE is dograh or omnidim, transparently bridge Exotel WebSocket calls
     if normalized_provider == "exotel":
         from app.services.dograh_voice.config import get_active_voice_engine
 
-        if get_active_voice_engine() == "dograh":
+        active_engine = get_active_voice_engine()
+        if active_engine == "dograh":
             from app.services.dograh_voice.ws_bridge import bridge_exotel_websocket_to_dograh
 
             bridged = await bridge_exotel_websocket_to_dograh(
+                websocket,
+                db=db,
+                initial_call_sid=call_sid,
+            )
+            if bridged:
+                return
+        elif active_engine == "omnidim":
+            from app.services.omnidim_voice.ws_bridge import bridge_exotel_websocket_to_omnidim
+
+            bridged = await bridge_exotel_websocket_to_omnidim(
                 websocket,
                 db=db,
                 initial_call_sid=call_sid,

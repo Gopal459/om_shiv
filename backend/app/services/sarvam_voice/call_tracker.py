@@ -59,7 +59,7 @@ async def record_voice_call_attempt(
     try:
         cfg = get_sarvam_voice_config()
         resolved_provider = (provider or cfg.telephony_provider or "exotel").lower()
-        is_dograh = resolved_provider == "dograh"
+        is_external_engine = resolved_provider in ("dograh", "omnidim")
         row = VoiceCallLog(
             call_sid=call_sid,
             direction=direction.upper(),
@@ -78,8 +78,8 @@ async def record_voice_call_attempt(
             caller_reason=caller_reason,
             block_reason=block_reason,
             provider=resolved_provider,
-            ai_profile="dograh" if is_dograh else cfg.profile,
-            llm_provider="dograh" if is_dograh else cfg.llm_provider,
+            ai_profile=resolved_provider if is_external_engine else cfg.profile,
+            llm_provider=resolved_provider if is_external_engine else cfg.llm_provider,
         )
         db.add(row)
         await db.commit()
@@ -133,7 +133,7 @@ async def upsert_voice_call_progress(
         now = datetime.now(timezone.utc)
         if not row:
             resolved_provider = (provider or cfg.telephony_provider or "exotel").lower()
-            is_dograh = resolved_provider == "dograh"
+            is_external_engine = resolved_provider in ("dograh", "omnidim")
             row = VoiceCallLog(
                 call_sid=call_sid,
                 direction=direction.upper(),
@@ -145,8 +145,8 @@ async def upsert_voice_call_progress(
                 ),
                 mobile=str(mobile or "unknown")[:32],
                 provider=resolved_provider,
-                ai_profile="dograh" if is_dograh else cfg.profile,
-                llm_provider="dograh" if is_dograh else cfg.llm_provider,
+                ai_profile=resolved_provider if is_external_engine else cfg.profile,
+                llm_provider=resolved_provider if is_external_engine else cfg.llm_provider,
                 created_at=now,
             )
             db.add(row)

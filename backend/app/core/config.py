@@ -68,8 +68,16 @@ class Settings(BaseSettings):
     # Google Maps / Places / Geocoding API
     GOOGLE_MAPS_API_KEY: str = os.environ.get("GOOGLE_MAPS_API_KEY", "")
 
-    # Voice Calling Engine Switch (Choose one: sarvam | dograh)
+    # Voice Calling Engine Switch (Choose one: sarvam | dograh | omnidim)
     VOICE_CALL_ENGINE: str = os.environ.get("VOICE_CALL_ENGINE", "sarvam")
+
+    # Isolated OmniDimension AI Voice Calling Service (https://omnidim.io)
+    OMNIDIM_API_BASE_URL: str = os.environ.get("OMNIDIM_API_BASE_URL", "https://backend.omnidim.io/api/v1")
+    OMNIDIM_API_KEY: str = os.environ.get("OMNIDIM_API_KEY", "")
+    OMNIDIM_AGENT_ID: str = os.environ.get("OMNIDIM_AGENT_ID", "297956")
+    OMNIDIM_FROM_NUMBER_ID: str = os.environ.get("OMNIDIM_FROM_NUMBER_ID", "")
+    OMNIDIM_EXOTEL_WS_URL: str = os.environ.get("OMNIDIM_EXOTEL_WS_URL", "wss://live.omnidim.io/media_exotel_community")
+    OMNIDIM_WEBHOOK_SECRET: str = os.environ.get("OMNIDIM_WEBHOOK_SECRET", "")
 
     # Isolated Dograh AI Voice Calling Service (https://app.dograh.com)
     DOGRAH_API_BASE_URL: str = os.environ.get("DOGRAH_API_BASE_URL", "https://api.dograh.com")

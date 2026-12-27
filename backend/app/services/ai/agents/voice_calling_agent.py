@@ -344,6 +344,21 @@ class VoiceCallingAgent:
                 lead_id=lead_id,
             )
             dispatch_provider = call_res.get("provider")
+        elif active_engine == "omnidim":
+            from app.services.omnidim_voice.orchestrator import OmniDimCallOrchestrator
+
+            dispatch_tool_name = "omnidim_voice.start_outbound_call"
+            dispatch_provider = "omnidim"
+            omnidim_orchestrator = OmniDimCallOrchestrator(db=self.db)
+            call_res = await omnidim_orchestrator.start_outbound_call(
+                to_mobile=target_mobile,
+                lead_id=lead_id,
+                lead_name=target_name,
+                caller_reason=caller_reason,
+                callback_id=callback_id,
+                inquiry_id=inquiry_id,
+                property_interest=property_interest,
+            )
         elif active_engine == "dograh":
             from app.services.dograh_voice.orchestrator import DograhCallOrchestrator
 

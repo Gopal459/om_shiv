@@ -34,6 +34,7 @@ from app.api.v1.endpoints import (
     ai_admin,
     sarvam_voice,
     dograh_voice,
+    omnidim_voice,
     guide_admin,
     franchise,
     callbacks,
@@ -164,6 +165,7 @@ app.include_router(ai_cron.router)  # prefix="/v1/ai/cron" defined in the router
 app.include_router(ai_admin.router, dependencies=_crm_auth)  # prefix="/v1/ai" defined in the router itself
 app.include_router(sarvam_voice.router)  # prefix="/v1/voice" (Sarvam AI Voice Calling Service)
 app.include_router(dograh_voice.router)  # prefix="/v1/dograh-voice" (Isolated Dograh AI Voice Calling Service)
+app.include_router(omnidim_voice.router)  # prefix="/v1/omnidim-voice" (Isolated OmniDimension AI Voice Calling Service)
 app.include_router(guide_admin.router, dependencies=_crm_auth)  # prefix="/v1/admin/guide"
 app.include_router(franchise.router, dependencies=_crm_auth)  # prefix="/v1/franchise" defined in the router itself
 app.include_router(callbacks.router)  # prefix="/v1/callbacks" defined in the router itself
