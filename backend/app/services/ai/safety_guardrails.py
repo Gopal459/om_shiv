@@ -198,6 +198,39 @@ class SafetyGuardrailsService:
 
         return bool(record.is_opted_in)
 
+    async def is_dnd_or_opted_out(
+        self,
+        mobile: str,
+        channels: Optional[tuple[str, ...]] = None,
+    ) -> bool:
+        """Return True if the customer has explicitly opted out / DND on any relevant channel."""
+        if self.db is None:
+            return False
+
+        phone_variants = _get_phone_variants(mobile)
+        if not phone_variants:
+            return False
+
+        target_channels = tuple(
+            ch.upper()
+            for ch in (channels or ("WHATSAPP", "VOICE", "CALL", "SMS", "DND", "ALL"))
+        )
+        stmt = (
+            select(CustomerConsent)
+            .where(
+                CustomerConsent.mobile.in_(phone_variants),
+                func.upper(CustomerConsent.channel).in_(target_channels),
+            )
+            .order_by(CustomerConsent.updated_at.desc(), CustomerConsent.id.desc())
+        )
+        rows = (await self.db.execute(stmt)).scalars().all()
+        latest_by_channel: dict[str, bool] = {}
+        for row in rows:
+            ch = (row.channel or "").upper()
+            if ch not in latest_by_channel:
+                latest_by_channel[ch] = bool(row.is_opted_in)
+        return any(opted_in is False for opted_in in latest_by_channel.values())
+
     async def register_consent(
         self,
         mobile: str,

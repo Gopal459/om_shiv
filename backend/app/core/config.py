@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     WHATSAPP_OTP_TEMPLATE: str = os.environ.get("WHATSAPP_OTP_TEMPLATE", "auth_otp")
     WHATSAPP_API_TIMEOUT_SECONDS: float = float(os.environ.get("WHATSAPP_API_TIMEOUT_SECONDS", "10.0"))
     WHATSAPP_LIVE_TEST_NUMBERS: str = os.environ.get("WHATSAPP_LIVE_TEST_NUMBERS", "")
+    # Explicit approval gate for automated Follow-Up nurturing WhatsApp dispatches (keep false until approved)
+    FOLLOWUP_LIVE_WHATSAPP_SEND_ENABLED: bool = (
+        os.environ.get("FOLLOWUP_LIVE_WHATSAPP_SEND_ENABLED", "false").lower() in ("true", "1", "yes")
+    )
     # Deprecated legacy fields kept empty for backward compatibility
     DOUBLETICK_API_KEY: str = os.environ.get("DOUBLETICK_API_KEY", "")
     DOUBLETICK_API_URL: str = os.environ.get("DOUBLETICK_API_URL", "")

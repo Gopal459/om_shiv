@@ -30,8 +30,8 @@ from app.workers.ai_scheduler import (
     run_pii_retention_purge,
     _PII_PURGE_PLACEHOLDER,
 )
-from app.models.ai_agents import AIAgentConfig, AIAgentExecutionLog, PropertyAlertHistory
-from app.models.leads import Lead
+from app.models.ai_agents import AIAgentConfig, AIAgentExecutionLog, CustomerConsent, PropertyAlertHistory
+from app.models.leads import Lead, LeadActivity, TblLead
 
 
 # ---------------------------------------------------------------------------
@@ -169,6 +169,53 @@ class TestRunNurturingCycle:
             result = await run_nurturing_cycle(db_session)
 
         assert result["succeeded"] == 0  # No live dispatch in SHADOW
+
+    @pytest.mark.asyncio
+    async def test_disqualified_and_dnd_leads_skipped_by_scheduler(self, db_session):
+        """DISQUALIFIED, DND, and legacy tbl_leads.lead_status=2 leads must be excluded."""
+        db_session.add(_make_config("ai_scheduler", "SHADOW"))
+        db_session.add(_make_lead("OB-DISQ-1", stage="DISQUALIFIED", days_ago=3.0))
+        db_session.add(_make_lead("OB-DND-1", stage="DND", days_ago=3.0))
+        db_session.add(_make_lead("OB-TBL-DISQ-1", stage="CONNECTED", days_ago=3.0))
+        db_session.add(
+            TblLead(
+                lead_unique_id="OB-TBL-DISQ-1",
+                contact_name="Legacy Disq",
+                mobile="919829000001",
+                lead_status=2,
+            )
+        )
+        await db_session.commit()
+
+        with patch("app.workers.ai_scheduler.is_quiet_hours", return_value=False):
+            result = await run_nurturing_cycle(db_session)
+
+        assert result["processed_leads"] == 0
+
+    @pytest.mark.asyncio
+    async def test_scheduler_shadow_overrides_followup_live_and_wires_whatsapp(self, db_session):
+        """When ai_scheduler=SHADOW and followup_journey_agent=LIVE, no SENT activity may be created."""
+        from sqlalchemy import select
+
+        db_session.add_all([
+            _make_config("ai_scheduler", "SHADOW"),
+            _make_config("followup_journey_agent", "LIVE"),
+            _make_lead("OB-SCHED-SH-1", stage="CONNECTED", days_ago=3.0, mobile="919829000999"),
+            CustomerConsent(mobile="919829000999", channel="WHATSAPP", is_opted_in=True),
+        ])
+        await db_session.commit()
+
+        with patch("app.workers.ai_scheduler.is_quiet_hours", return_value=False):
+            result = await run_nurturing_cycle(db_session)
+
+        assert result["succeeded"] == 0
+        assert result["shadow_logged"] >= 1
+        act = (
+            await db_session.execute(
+                select(LeadActivity).where(LeadActivity.lead_id == "OB-SCHED-SH-1")
+            )
+        ).scalar_one_or_none()
+        assert act is None
 
 
 # ===========================================================================

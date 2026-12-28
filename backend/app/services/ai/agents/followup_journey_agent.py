@@ -1,19 +1,45 @@
 from __future__ import annotations
 import logging
+import os
+import re
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Dict, Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.leads import Lead, LeadActivity
+from app.core.config import settings
+from app.models.leads import Lead, LeadActivity, TblLead
 from app.models.ai_agents import AIAgentConfig
 from app.services.ai.safety_guardrails import SafetyGuardrailsService
 from app.services.ai.llm_client import AIClientService
 
 logger = logging.getLogger(__name__)
 
-TERMINAL_LEAD_STAGES = {"WON", "CLOSED_WON", "LOST", "CLOSED_LOST", "BOOKED", "JUNK", "DROPPED"}
+DND_MARKERS = {"DND", "DO_NOT_DISTURB", "OPTED_OUT", "OPT_OUT"}
+_DND_TEXT_RE = re.compile(
+    r"\b(dnd|do\s*not\s*disturb|opt[\s_-]*out|opted[\s_-]*out|unsubscribe)\b",
+    re.IGNORECASE,
+)
+
+TERMINAL_LEAD_STAGES = {
+    "WON",
+    "CLOSED_WON",
+    "CONVERTED",
+    "SOLVED",
+    "REGISTERED",
+    "LOST",
+    "CLOSED_LOST",
+    "DISQUALIFIED",
+    "NOT_INTERESTED",
+    "BOOKED",
+    "JUNK",
+    "DROPPED",
+    "DND",
+    "DO_NOT_DISTURB",
+    "OPTED_OUT",
+    "OPT_OUT",
+}
 
 STEP_TEMPLATES: Dict[str, str] = {
     "DAY_0": (
@@ -62,6 +88,8 @@ class FollowupJourneyAgent:
         ai_client: Optional[AIClientService] = None,
         whatsapp_agent: Optional[Any] = None,
         default_mode: str = "LIVE",
+        allow_live_send: Optional[bool] = None,
+        force_shadow: bool = False,
     ):
         self.db = db
         self.guardrails = guardrails or SafetyGuardrailsService(db)
@@ -69,15 +97,57 @@ class FollowupJourneyAgent:
         self.whatsapp_agent = whatsapp_agent
         self.agent_name = "followup_journey_agent"
         self.default_mode = default_mode
+        self.allow_live_send = allow_live_send
+        self.force_shadow = force_shadow
+
+    def _is_live_send_enabled(self) -> bool:
+        """Return True only when real Follow-Up WhatsApp sending is explicitly enabled."""
+        if self.allow_live_send is not None:
+            return bool(self.allow_live_send)
+        raw_env = os.environ.get("FOLLOWUP_LIVE_WHATSAPP_SEND_ENABLED")
+        if raw_env is not None:
+            return raw_env.strip().lower() in ("true", "1", "yes")
+        return bool(getattr(settings, "FOLLOWUP_LIVE_WHATSAPP_SEND_ENABLED", False))
 
     async def _get_mode(self) -> str:
         """Resolves agent operating mode from AIAgentConfig or falls back to default."""
         stmt = select(AIAgentConfig).where(AIAgentConfig.agent_name == self.agent_name)
         res = await self.db.execute(stmt)
         config = res.scalar_one_or_none()
-        if config and config.mode:
-            return config.mode.upper()
-        return self.default_mode.upper()
+        resolved = config.mode.upper() if (config and config.mode) else self.default_mode.upper()
+        if self.force_shadow and resolved == "LIVE":
+            return "SHADOW"
+        return resolved
+
+    @staticmethod
+    def _is_lead_marked_dnd(lead: Lead) -> bool:
+        """Return True if the lead record itself carries a DND / opt-out marker."""
+        stage_upper = (lead.stage or "").strip().upper()
+        temp_upper = (lead.temperature or "").strip().upper()
+        if stage_upper in DND_MARKERS or temp_upper in DND_MARKERS:
+            return True
+        if lead.lost_reason and _DND_TEXT_RE.search(str(lead.lost_reason)):
+            return True
+        return False
+
+    async def _is_legacy_tbl_lead_disqualified(self, lead_id: str) -> bool:
+        """Return True if paired legacy tbl_leads record is Disqualified (2) or Converted (5)."""
+        try:
+            stmt = (
+                select(TblLead.lead_status, TblLead.disqualified_reason)
+                .where(
+                    TblLead.lead_unique_id == lead_id,
+                    TblLead.deleted_at.is_(None),
+                )
+                .limit(1)
+            )
+            row = (await self.db.execute(stmt)).first()
+            if row is None:
+                return False
+            lead_status, disqualified_reason = row
+            return int(lead_status or 0) in (2, 5) or int(disqualified_reason or 0) > 0
+        except Exception:
+            return False
 
     async def evaluate_nurturing_step(self, lead_id: str) -> Dict[str, Any]:
         """Evaluates and dispatches the appropriate lifecycle nurturing step for a lead.
@@ -104,19 +174,29 @@ class FollowupJourneyAgent:
         if getattr(lead, "is_test", False):
             return {"success": True, "action": "SKIPPED_TEST_LEAD"}
 
-        # 2. Check Terminal Stage
-        if lead.stage and lead.stage.upper() in TERMINAL_LEAD_STAGES:
-            return {"success": True, "action": "SKIPPED_TERMINAL_STAGE"}
+        # 2. Check DND markers on lead record
+        if self._is_lead_marked_dnd(lead):
+            return {"success": True, "action": "SKIPPED_DND", "reason": "DND", "sent": False}
 
-        # 3. Check Agent Mode
+        # 3. Check Terminal / Disqualified Stage (modern Lead + paired legacy TblLead)
+        if (lead.stage and lead.stage.strip().upper() in TERMINAL_LEAD_STAGES) or (
+            await self._is_legacy_tbl_lead_disqualified(lead.lead_id)
+        ):
+            return {"success": True, "action": "SKIPPED_TERMINAL_STAGE", "sent": False}
+
+        # 4. Check Agent Mode
         mode = await self._get_mode()
         if mode == "DISABLED":
-            return {"success": False, "reason": "AGENT_DISABLED"}
+            return {"success": False, "reason": "AGENT_DISABLED", "sent": False}
 
-        # 4. Check Consent
+        # 5. Check DND / Explicit Opt-Out across communication channels
+        if await self.guardrails.is_dnd_or_opted_out(lead.mobile):
+            return {"success": True, "action": "SKIPPED_DND", "reason": "DND_OPTED_OUT", "sent": False}
+
+        # 6. Check Explicit WhatsApp Consent
         has_consent = await self.guardrails.verify_consent(lead.mobile, channel="WHATSAPP")
         if not has_consent:
-            return {"success": False, "reason": "NO_CONSENT"}
+            return {"success": False, "reason": "NO_CONSENT", "sent": False}
 
         # 5. Anti-spam & Cooldown Check (LeadActivity OR AIAgentExecutionLog within last 24 hours)
         from app.models.ai_agents import AIAgentExecutionLog
@@ -178,8 +258,15 @@ class FollowupJourneyAgent:
         template = STEP_TEMPLATES.get(step_name, STEP_TEMPLATES["DAY_0"])
         message_text = template.format(name=client_name, city=city_name)
 
-        # 7. SHADOW Mode Execution
-        if mode == "SHADOW":
+        # 7. SHADOW Mode or Live-Send Approval Gate (never send or mark SENT until explicitly approved)
+        live_send_enabled = self._is_live_send_enabled()
+        if mode == "SHADOW" or not live_send_enabled:
+            gate_reason = "SHADOW_MODE" if mode == "SHADOW" else "LIVE_SEND_DISABLED"
+            log_prefix = (
+                f"Shadow nurture {step_name}"
+                if mode == "SHADOW"
+                else f"Live send disabled (awaiting approval) — {step_name} not sent"
+            )
             await self.guardrails.record_execution_log(
                 agent_name=self.agent_name,
                 lead_id=lead.lead_id,
@@ -187,32 +274,135 @@ class FollowupJourneyAgent:
                 mode="SHADOW",
                 trigger_event="EVALUATE_NURTURING_STEP",
                 input_summary=f"Evaluated nurturing for lead {lead.lead_id} (days={days_since})",
-                output_response=f"Shadow nurture {step_name}: {message_text}",
+                output_response=f"{log_prefix}: {message_text}",
                 status="SHADOW_LOGGED",
             )
             return {
                 "success": True,
                 "mode": "SHADOW",
+                "sent": False,
+                "reason": gate_reason,
                 "step": step_name,
                 "message": message_text,
             }
 
-        # 8. LIVE Mode Execution
-        if self.whatsapp_agent and hasattr(self.whatsapp_agent, "dispatch_outbound_message"):
-            try:
-                await self.whatsapp_agent.dispatch_outbound_message(
-                    mobile=lead.mobile,
-                    text=message_text,
-                    lead_id=lead.lead_id,
-                )
-            except Exception as exc:
-                logger.warning(f"Error dispatching via injected whatsapp_agent: {exc}")
+        # 8. LIVE Mode Execution — mark SENT ONLY after WhatsApp Cloud API confirms delivery
+        if not (self.whatsapp_agent and hasattr(self.whatsapp_agent, "dispatch_outbound_message")):
+            await self.guardrails.record_execution_log(
+                agent_name=self.agent_name,
+                lead_id=lead.lead_id,
+                channel="WHATSAPP",
+                mode="LIVE",
+                trigger_event="EVALUATE_NURTURING_STEP",
+                input_summary=f"Evaluated nurturing for lead {lead.lead_id} (days={days_since})",
+                output_response=f"Not sent ({step_name}): No WhatsApp dispatcher configured.",
+                status="DELIVERY_FAILED",
+                error_message="NO_WHATSAPP_DISPATCHER",
+            )
+            return {
+                "success": False,
+                "sent": False,
+                "mode": "LIVE",
+                "reason": "NO_WHATSAPP_DISPATCHER",
+                "step": step_name,
+                "message": message_text,
+            }
+
+        try:
+            dispatch_res = await self.whatsapp_agent.dispatch_outbound_message(
+                mobile=lead.mobile,
+                text=message_text,
+                lead_id=lead.lead_id,
+            )
+        except Exception as exc:
+            logger.warning(f"Error dispatching via whatsapp_agent: {exc}")
+            await self.guardrails.record_execution_log(
+                agent_name=self.agent_name,
+                lead_id=lead.lead_id,
+                channel="WHATSAPP",
+                mode="LIVE",
+                trigger_event="EVALUATE_NURTURING_STEP",
+                input_summary=f"Evaluated nurturing for lead {lead.lead_id} (days={days_since})",
+                output_response=f"Not sent ({step_name}): WhatsApp dispatch error.",
+                status="DELIVERY_FAILED",
+                error_message=str(exc),
+            )
+            return {
+                "success": False,
+                "sent": False,
+                "mode": "LIVE",
+                "reason": "WHATSAPP_DISPATCH_ERROR",
+                "error": str(exc),
+                "step": step_name,
+                "message": message_text,
+            }
+
+        if isinstance(dispatch_res, dict) and str(dispatch_res.get("mode") or "").upper() == "SHADOW":
+            await self.guardrails.record_execution_log(
+                agent_name=self.agent_name,
+                lead_id=lead.lead_id,
+                channel="WHATSAPP",
+                mode="SHADOW",
+                trigger_event="EVALUATE_NURTURING_STEP",
+                input_summary=f"Evaluated nurturing for lead {lead.lead_id} (days={days_since})",
+                output_response=f"WhatsApp agent in SHADOW — {step_name} not sent: {message_text}",
+                status="SHADOW_LOGGED",
+            )
+            return {
+                "success": True,
+                "sent": False,
+                "mode": "SHADOW",
+                "reason": "WHATSAPP_AGENT_SHADOW",
+                "step": step_name,
+                "message": message_text,
+            }
+
+        wamid = dispatch_res.get("wamid") if isinstance(dispatch_res, dict) else None
+        is_mock = bool(dispatch_res.get("mock")) if isinstance(dispatch_res, dict) else False
+        explicit_confirmed = dispatch_res.get("confirmed") if isinstance(dispatch_res, dict) else None
+        confirmed = (
+            isinstance(dispatch_res, dict)
+            and dispatch_res.get("status") == "SUCCESS"
+            and dispatch_res.get("dispatched_live") is True
+            and bool(wamid)
+            and not is_mock
+            and (explicit_confirmed is None or explicit_confirmed is True)
+        )
+
+        if not confirmed:
+            fail_reason = (
+                (dispatch_res.get("status") if isinstance(dispatch_res, dict) else None)
+                or "WHATSAPP_NOT_CONFIRMED"
+            )
+            if fail_reason == "SUCCESS":
+                fail_reason = "WHATSAPP_NOT_CONFIRMED"
+            fail_error = dispatch_res.get("error") if isinstance(dispatch_res, dict) else None
+            await self.guardrails.record_execution_log(
+                agent_name=self.agent_name,
+                lead_id=lead.lead_id,
+                channel="WHATSAPP",
+                mode="LIVE",
+                trigger_event="EVALUATE_NURTURING_STEP",
+                input_summary=f"Evaluated nurturing for lead {lead.lead_id} (days={days_since})",
+                output_response=f"Not sent ({step_name}): WhatsApp confirmation missing ({fail_reason}).",
+                status="DELIVERY_FAILED",
+                error_message=fail_error or fail_reason,
+            )
+            return {
+                "success": False,
+                "sent": False,
+                "mode": "LIVE",
+                "reason": fail_reason,
+                "error": fail_error,
+                "step": step_name,
+                "message": message_text,
+            }
 
         activity = LeadActivity(
             lead_id=lead.lead_id,
             action_type="FOLLOW_UP_NURTURE",
             outcome="SENT",
-            note=f"Nurturing step {step_name} sent: {message_text}",
+            note=f"Nurturing step {step_name} sent (wamid: {wamid}): {message_text}",
             created_at=datetime.now(timezone.utc),
         )
         self.db.add(activity)
@@ -225,15 +415,18 @@ class FollowupJourneyAgent:
             mode="LIVE",
             trigger_event="EVALUATE_NURTURING_STEP",
             input_summary=f"Evaluated nurturing for lead {lead.lead_id} (days={days_since})",
-            output_response=f"Live nurture {step_name}: {message_text}",
+            output_response=f"Live nurture {step_name} confirmed (wamid={wamid}): {message_text}",
+            tools_called=[{"tool": "whatsapp_outbound", "wamid": wamid, "step": step_name}],
             status="SUCCESS",
         )
 
         return {
             "success": True,
+            "sent": True,
             "mode": "LIVE",
             "step": step_name,
             "message": message_text,
+            "wamid": wamid,
         }
 
     async def process_post_visit_feedback(

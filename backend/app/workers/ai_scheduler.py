@@ -24,15 +24,16 @@ import logging
 from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, Optional, List
 
-from sqlalchemy import select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.ai_agents import AIAgentConfig, AIAgentExecutionLog, PropertyAlertHistory
-from app.models.leads import Lead, LeadActivity
+from app.models.leads import Lead, LeadActivity, TblLead
 from app.services.ai.safety_guardrails import SafetyGuardrailsService
 from app.services.ai.agents.followup_journey_agent import FollowupJourneyAgent, TERMINAL_LEAD_STAGES
 from app.services.ai.agents.new_property_alert_agent import NewPropertyAlertAgent
 from app.services.ai.agents.voice_calling_agent import VoiceCallingAgent
+from app.services.ai.agents.whatsapp_agent import WhatsAppAgent
 from app.workers.sla_worker import is_quiet_hours
 
 logger = logging.getLogger(__name__)
@@ -148,15 +149,25 @@ async def run_nurturing_cycle(db: AsyncSession) -> Dict[str, Any]:
         .where(
             Lead.deleted_at.is_(None),
             Lead.is_test.is_(False),
-            Lead.stage.notin_(terminal_stages_tuple),
+            func.upper(Lead.stage).notin_(terminal_stages_tuple),
         )
     )
     rows = (await db.execute(stmt)).all()
 
+    # Also exclude leads whose paired legacy tbl_leads record is Disqualified (2) or Converted (5)
+    legacy_disq_res = await db.execute(
+        select(TblLead.lead_unique_id).where(
+            TblLead.deleted_at.is_(None),
+            TblLead.lead_unique_id.is_not(None),
+            or_(TblLead.lead_status.in_([2, 5]), TblLead.disqualified_reason > 0),
+        )
+    )
+    legacy_disq_ids = {r[0] for r in legacy_disq_res.all()}
+
     recent_cutoff = now - timedelta(hours=24)
     recent_logs_res = await db.execute(
         select(AIAgentExecutionLog.lead_id).where(
-            AIAgentExecutionLog.agent_name == "lead_nurturing",
+            AIAgentExecutionLog.agent_name.in_(["followup_journey_agent", "lead_nurturing"]),
             AIAgentExecutionLog.created_at >= recent_cutoff,
             AIAgentExecutionLog.lead_id.is_not(None),
         )
@@ -165,6 +176,9 @@ async def run_nurturing_cycle(db: AsyncSession) -> Dict[str, Any]:
 
     eligible_lead_ids: List[str] = []
     for lead_id, stage, created_at in rows:
+        if lead_id in legacy_disq_ids:
+            summary["skipped_terminal"] += 1
+            continue
         if lead_id in recently_evaluated_ids:
             summary["skipped_cooldown"] += 1
             continue
@@ -183,10 +197,13 @@ async def run_nurturing_cycle(db: AsyncSession) -> Dict[str, Any]:
     )
 
     guardrails = SafetyGuardrailsService(db)
+    whatsapp_agent = WhatsAppAgent(db=db, guardrails=guardrails)
     agent = FollowupJourneyAgent(
         db=db,
         guardrails=guardrails,
+        whatsapp_agent=whatsapp_agent,
         default_mode=mode,
+        force_shadow=(mode == "SHADOW"),
     )
 
     for lead_id in eligible_lead_ids:
@@ -195,18 +212,21 @@ async def run_nurturing_cycle(db: AsyncSession) -> Dict[str, Any]:
             result = await agent.evaluate_nurturing_step(lead_id)
             action = result.get("action", "")
             reason = result.get("reason", "")
+            res_mode = str(result.get("mode") or "").upper()
 
             if reason in ("AGENT_DISABLED", "NO_CONSENT", "LEAD_NOT_FOUND"):
                 summary["skipped_terminal"] += 1
-            elif action in ("SKIPPED_TERMINAL_STAGE", "SKIPPED_TEST_LEAD"):
+            elif action in ("SKIPPED_TERMINAL_STAGE", "SKIPPED_TEST_LEAD", "SKIPPED_DND"):
                 summary["skipped_terminal"] += 1
             elif action == "COOLDOWN_ACTIVE":
                 summary["skipped_cooldown"] += 1
-            elif mode == "SHADOW":
+            elif mode == "SHADOW" or res_mode == "SHADOW" or action == "SHADOW_LOGGED":
                 # FollowupJourneyAgent already logged SHADOW_LOGGED to AIAgentExecutionLog
                 summary["shadow_logged"] += 1
-            else:
+            elif result.get("sent") is True:
                 summary["succeeded"] += 1
+            else:
+                summary["errors"] += 1
 
         except Exception as exc:
             logger.error("[ai_scheduler] nurturing_cycle error for %s: %s", lead_id, exc)

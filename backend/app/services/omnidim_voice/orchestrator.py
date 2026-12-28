@@ -53,8 +53,10 @@ def _parse_duration_seconds(payload: Dict[str, Any], report: Dict[str, Any]) -> 
         payload.get("total_call_duration_seconds"),
         payload.get("duration_seconds"),
         payload.get("duration"),
+        payload.get("call_duration"),
         report.get("call_duration_in_seconds"),
         report.get("duration_seconds"),
+        report.get("call_duration"),
     ):
         val = _safe_int(candidate)
         if val is not None:
@@ -151,8 +153,13 @@ class OmniDimCallOrchestrator:
         # Combine context dictionaries for CRM ID resolution
         merged_ctx: Dict[str, Any] = {**custom_vars, **call_ctx, **meta}
 
+        raw_call_req = payload.get("call_request_id")
+        if isinstance(raw_call_req, bool):
+            raw_call_req = None
+
         call_sid = str(
-            payload.get("call_request_id")
+            payload.get("call_sid")
+            or raw_call_req
             or payload.get("request_id")
             or payload.get("call_id")
             or payload.get("id")
@@ -191,25 +198,35 @@ class OmniDimCallOrchestrator:
         if direction == "INBOUND" and payload.get("from_number"):
             mobile = str(payload.get("from_number")).strip()
 
-        customer_name = str(
+        raw_name = str(
             payload.get("customer_name")
             or merged_ctx.get("customer_name")
+            or extracted.get("caller_name")
             or extracted.get("name")
             or extracted.get("customer_name")
             or ""
-        ).strip() or None
+        ).strip()
+        customer_name = (
+            None if raw_name.lower() in ("", "na", "n/a", "none", "null", "unknown") else raw_name
+        )
         caller_reason = str(
             payload.get("caller_reason")
             or merged_ctx.get("caller_reason")
             or ("INBOUND_CALL" if direction == "INBOUND" else "OMNIDIM_VOICE_CALL")
         ).strip()
 
-        # Backfill identifiers from VoiceCallLog by call_sid (or by matching call_id)
+        # Backfill identifiers from VoiceCallLog by Exotel call_sid, request_id, or call_id
         if self.db is not None:
             candidate_sids = [
                 str(x).strip()
-                for x in (payload.get("call_request_id"), payload.get("request_id"), payload.get("call_id"), call_sid)
-                if x is not None and str(x).strip()
+                for x in (
+                    payload.get("call_sid"),
+                    raw_call_req,
+                    payload.get("request_id"),
+                    payload.get("call_id"),
+                    call_sid,
+                )
+                if x is not None and not isinstance(x, bool) and str(x).strip()
             ]
             existing_log = None
             if candidate_sids:

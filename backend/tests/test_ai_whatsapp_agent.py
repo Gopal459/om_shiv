@@ -1,6 +1,8 @@
 import pytest
+from sqlalchemy import select
 from app.services.ai.agents.whatsapp_agent import WhatsAppAgent
 from app.models.ai_agents import AIAgentConfig, AIAgentExecutionLog, CustomerConsent
+from app.models.whatsapp import WhatsAppMessage
 from app.models.properties import Property, PropResidentialFlat
 from app.services.ai.safety_guardrails import SafetyGuardrailsService
 from app.services.notifications.whatsapp_gateway import WhatsAppGateway
@@ -216,3 +218,63 @@ async def test_whatsapp_webhook_post_incoming(test_client, db_session):
     data = res.json()
     assert data["status"] in ("SUCCESS", "SHADOW_LOGGED")
     assert data["dispatched_live"] is False  # Default mode is SHADOW
+
+
+@pytest.mark.asyncio
+async def test_whatsapp_outbound_logs_to_whatsapp_messages_and_reports_confirmation(db_session):
+    """dispatch_outbound_message must persist to tbl_whatsapp_messages and distinguish confirmed vs failed."""
+    db_session.add(AIAgentConfig(agent_name="whatsapp_agent", display_name="WhatsApp", mode="LIVE"))
+    db_session.add(CustomerConsent(mobile="9829012345", channel="WHATSAPP", is_opted_in=True))
+    await db_session.commit()
+
+    class _RealConfirmGateway:
+        async def send_message_detailed(self, mobile: str, text: str, preview_url: bool = False):
+            return {
+                "ok": True,
+                "mock": False,
+                "wamid": "wamid.real.outbound.1",
+                "status_code": 200,
+                "response": {"messages": [{"id": "wamid.real.outbound.1"}]},
+                "error": None,
+            }
+
+    class _FailingGateway:
+        async def send_message_detailed(self, mobile: str, text: str, preview_url: bool = False):
+            return {
+                "ok": False,
+                "mock": False,
+                "wamid": None,
+                "status_code": 400,
+                "response": {"error": {"message": "Outside 24h window"}},
+                "error": "HTTP 400: Outside 24h window",
+            }
+
+    agent_ok = WhatsAppAgent(db_session, gateway=_RealConfirmGateway())
+    res_ok = await agent_ok.dispatch_outbound_message("9829012345", "Follow-up test", lead_id="OB-2026-000010")
+    assert res_ok["status"] == "SUCCESS"
+    assert res_ok["dispatched_live"] is True
+    assert res_ok["confirmed"] is True
+    assert res_ok["wamid"] == "wamid.real.outbound.1"
+
+    saved_ok = (
+        await db_session.execute(
+            select(WhatsAppMessage).where(WhatsAppMessage.wamid == "wamid.real.outbound.1")
+        )
+    ).scalar_one_or_none()
+    assert saved_ok is not None
+    assert saved_ok.lead_id == "OB-2026-000010"
+    assert saved_ok.status == "sent"
+
+    agent_fail = WhatsAppAgent(db_session, gateway=_FailingGateway())
+    res_fail = await agent_fail.dispatch_outbound_message("9829012345", "Follow-up fail", lead_id="OB-2026-000043")
+    assert res_fail["status"] == "DELIVERY_FAILED"
+    assert res_fail["dispatched_live"] is False
+    assert res_fail["confirmed"] is False
+
+    saved_fail = (
+        await db_session.execute(
+            select(WhatsAppMessage).where(WhatsAppMessage.lead_id == "OB-2026-000043")
+        )
+    ).scalar_one_or_none()
+    assert saved_fail is not None
+    assert saved_fail.status == "failed"

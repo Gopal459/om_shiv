@@ -533,7 +533,26 @@ class WhatsAppAgent:
                 "error": "WhatsApp agent is disabled by configuration.",
             }
 
-        # 2. TRAI Consent Check (Outbound marketing REQUIRES prior explicit opt-in)
+        # 2. TRAI / DND Consent Check (Outbound marketing REQUIRES prior explicit opt-in and no DND opt-out)
+        if await self.guardrails.is_dnd_or_opted_out(clean_mobile):
+            await self.guardrails.record_execution_log(
+                agent_name=self.agent_name,
+                lead_id=lead_id,
+                channel="WHATSAPP",
+                mode=mode,
+                trigger_event="OUTBOUND_DISPATCH",
+                input_summary=clean_text,
+                output_response="Blocked: Customer is DND / opted out.",
+                status="BLOCKED_CONSENT",
+                error_message="Recipient is DND or explicitly opted out",
+            )
+            return {
+                "status": "BLOCKED_CONSENT",
+                "dispatched_live": False,
+                "confirmed": False,
+                "error": "Customer is DND or has opted out of communication.",
+            }
+
         is_opted_in = await self.guardrails.verify_consent(clean_mobile, "WHATSAPP")
         if not is_opted_in:
             await self.guardrails.record_execution_log(
@@ -550,6 +569,7 @@ class WhatsAppAgent:
             return {
                 "status": "BLOCKED_CONSENT",
                 "dispatched_live": False,
+                "confirmed": False,
                 "error": "Customer has not consented to WhatsApp communication.",
             }
 
@@ -574,6 +594,7 @@ class WhatsAppAgent:
             return {
                 "status": "RATE_LIMITED",
                 "dispatched_live": False,
+                "confirmed": False,
                 "error": "Rate limit exceeded for this mobile number.",
             }
 
@@ -593,11 +614,44 @@ class WhatsAppAgent:
                 "status": "SUCCESS",
                 "mode": "SHADOW",
                 "dispatched_live": False,
+                "confirmed": False,
                 "text": clean_text,
             }
 
         # LIVE Mode
-        gateway_success = await self.gateway.send_message(mobile=clean_mobile, text=clean_text)
+        from app.services.notifications.whatsapp_message_store import record_whatsapp_message
+
+        if hasattr(self.gateway, "send_message_detailed"):
+            gw_res = await self.gateway.send_message_detailed(mobile=clean_mobile, text=clean_text)
+            gateway_success = bool(gw_res.get("ok"))
+            wamid = gw_res.get("wamid")
+            is_mock = bool(gw_res.get("mock"))
+            gw_error = gw_res.get("error")
+        else:
+            gateway_success = bool(await self.gateway.send_message(mobile=clean_mobile, text=clean_text))
+            wamid = getattr(self.gateway, "last_wamid", None)
+            is_mock = bool(wamid and str(wamid).startswith("wamid.mock."))
+            gw_error = getattr(self.gateway, "last_error", None)
+
+        confirmed = bool(gateway_success and wamid and not is_mock)
+
+        await record_whatsapp_message(
+            self.db,
+            direction="OUTBOUND",
+            mobile=clean_mobile,
+            lead_id=lead_id,
+            message_type="text",
+            body_preview=clean_text,
+            wamid=wamid,
+            status="sent" if gateway_success else "failed",
+            error_message=gw_error,
+            raw_metadata={
+                "sent_by": "AI_AGENT",
+                "trigger_event": "OUTBOUND_DISPATCH",
+                "mock": is_mock,
+            },
+        )
+
         await self.guardrails.record_execution_log(
             agent_name=self.agent_name,
             lead_id=lead_id,
@@ -607,11 +661,16 @@ class WhatsAppAgent:
             input_summary=clean_text,
             output_response=clean_text,
             status="SUCCESS" if gateway_success else "DELIVERY_FAILED",
+            error_message=gw_error,
         )
         return {
             "status": "SUCCESS" if gateway_success else "DELIVERY_FAILED",
             "mode": "LIVE",
-            "dispatched_live": True,
+            "dispatched_live": bool(gateway_success),
+            "confirmed": confirmed,
+            "mock": is_mock,
+            "wamid": wamid,
+            "error": gw_error,
             "text": clean_text,
         }
 

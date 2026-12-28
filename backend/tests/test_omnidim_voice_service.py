@@ -363,3 +363,68 @@ def test_omnidim_health_webhook_guard_and_exotel_bridge(monkeypatch):
         assert reply["media"]["payload"] == "BBBB"
 
     assert [f["event"] for f in forwarded[:2]] == ["connected", "start"]
+
+
+@pytest.mark.asyncio
+async def test_omnidim_real_inbound_payload_matches_exotel_call_sid_and_ignores_na_name(
+    db_session: AsyncSession,
+):
+    await _seed_admin(db_session)
+    # Seed INBOUND log created by Exotel WS bridge with Exotel call_sid
+    db_session.add(
+        VoiceCallLog(
+            call_sid="b756aa9106c71d1ef972cf08aa951acr",
+            direction="INBOUND",
+            source_type="INBOUND_CALL",
+            mobile="+918949634719",
+            status="COMPLETED",
+            provider="omnidim",
+            ai_profile="omnidim",
+            llm_provider="omnidim",
+        )
+    )
+    await db_session.commit()
+
+    orchestrator = OmniDimCallOrchestrator(db=db_session)
+    res = await orchestrator.process_webhook_payload(
+        {
+            "call_id": 14412622,
+            "call_sid": "b756aa9106c71d1ef972cf08aa951acr",
+            "bot_id": 297956,
+            "phone_number": "+918949634719",
+            "call_direction": "inbound",
+            "to_number": "+911414946113",
+            "call_request_id": False,
+            "from_number": "+918949634719",
+            "call_duration": 130,
+            "call_status": "completed",
+            "recording_url": "https://omnidim.io/api/v1/recording/14412622?token=abc",
+            "call_report": {
+                "summary": "User wants to buy a plot in Lajpat Nagar, Alwar around 100 lakh.",
+                "extracted_variables": {
+                    "enquiry_category": "buy",
+                    "requirements_or_listing_details": "Plot, budget around 100 lakh",
+                    "preferred_area": "Lajpat Nagar, Alwar",
+                    "caller_name": "NA",
+                    "phone_number": "NA",
+                },
+                "interactions": [
+                    {"sequence": 1, "user_query": "", "bot_response": "Namaste, Priya bol rahi hoon."},
+                    {"sequence": 2, "user_query": "Mujhe Lajpat Nagar Alwar mein plot kharidna hai, budget 100 lakh hai.", "bot_response": "Ji bilkul."},
+                ],
+            },
+        }
+    )
+
+    assert res["success"] is True
+    assert res["call_sid"] == "b756aa9106c71d1ef972cf08aa951acr"
+    assert res["duration_seconds"] == 130
+    assert res["lead_id"] is not None
+
+    # Verify it updated the SAME VoiceCallLog row (no duplicate row created)
+    rows = (await db_session.execute(select(VoiceCallLog))).scalars().all()
+    assert len(rows) == 1
+    assert rows[0].duration_seconds == 130
+    assert rows[0].recording_url == "https://omnidim.io/api/v1/recording/14412622?token=abc"
+    assert rows[0].customer_name is None
+    assert "Lajpat Nagar" in (rows[0].transcript or "")
