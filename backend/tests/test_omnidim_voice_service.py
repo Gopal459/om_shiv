@@ -54,8 +54,12 @@ def test_omnidim_config_recording_url_and_engine_switch(monkeypatch):
     monkeypatch.setenv("OMNIDIM_API_BASE_URL", "https://backend.omnidim.io/api/v1/")
     monkeypatch.setenv("OMNIDIM_API_KEY", "test_key_123")
     monkeypatch.setenv("OMNIDIM_AGENT_ID", "297956")
+    monkeypatch.setenv("OMNIDIM_OUTBOUND_AGENT_ID", "298369")
     cfg = get_omnidim_voice_config()
     assert cfg.is_configured is True
+    assert cfg.agent_id == "297956"
+    assert cfg.outbound_agent_id == "298369"
+    assert cfg.effective_outbound_agent_id == "298369"
     assert cfg.dispatch_url == "https://backend.omnidim.io/api/v1/calls/dispatch"
     assert (
         cfg.resolve_recording_url("/api/v1/recording/14328328?token=abc")
@@ -150,6 +154,7 @@ async def test_voice_calling_agent_routes_to_omnidim_when_env_switched(
 
     monkeypatch.setenv("VOICE_CALL_ENGINE", "omnidim")
     monkeypatch.setenv("OMNIDIM_AGENT_ID", "297956")
+    monkeypatch.setenv("OMNIDIM_OUTBOUND_AGENT_ID", "298369")
 
     cb = await callback_service.create_callback(
         db_session,
@@ -175,6 +180,7 @@ async def test_voice_calling_agent_routes_to_omnidim_when_env_switched(
     assert res["engine"] == "omnidim"
     assert res["call_dispatched"] is True
     assert res["call_details"]["provider"] == "omnidim"
+    assert res["call_details"]["agent_id"] == "298369"
     assert res["call_details"]["call_sid"].startswith("mock-omnidim-")
 
     log_row = (
@@ -290,6 +296,7 @@ async def test_omnidim_webhook_opt_out_records_voice_consent(db_session: AsyncSe
 def test_omnidim_health_webhook_guard_and_exotel_bridge(monkeypatch):
     monkeypatch.setenv("VOICE_CALL_ENGINE", "omnidim")
     monkeypatch.setenv("OMNIDIM_AGENT_ID", "297956")
+    monkeypatch.setenv("OMNIDIM_OUTBOUND_AGENT_ID", "298369")
     monkeypatch.setenv("OMNIDIM_WEBHOOK_SECRET", "omnidim-secret-123")
     monkeypatch.setenv("OMNIDIM_EXOTEL_WS_URL", "wss://live.omnidim.io/media_exotel_community")
 
@@ -302,6 +309,8 @@ def test_omnidim_health_webhook_guard_and_exotel_bridge(monkeypatch):
     assert body["active_engine"] == "omnidim"
     assert body["is_active_engine"] is True
     assert body["agent_id"] == "297956"
+    assert body["inbound_agent_id"] == "297956"
+    assert body["outbound_agent_id"] == "298369"
 
     # Dynamic Exotel inbound endpoint returns OmniDim WS URL
     inb = client.get("/v1/voice/exotel/inbound?CallSid=abc&From=07742544602&To=01414946113")
@@ -428,3 +437,145 @@ async def test_omnidim_real_inbound_payload_matches_exotel_call_sid_and_ignores_
     assert rows[0].recording_url == "https://omnidim.io/api/v1/recording/14412622?token=abc"
     assert rows[0].customer_name is None
     assert "Lajpat Nagar" in (rows[0].transcript or "")
+
+
+@pytest.mark.asyncio
+async def test_omnidim_webhook_call_result_dnd_and_voicemail_status(db_session: AsyncSession):
+    await _seed_admin(db_session)
+    orchestrator = OmniDimCallOrchestrator(db=db_session)
+
+    dnd_res = await orchestrator.process_webhook_payload(
+        {
+            "call_id": 14419901,
+            "bot_id": 298369,
+            "phone_number": "+919829088990",
+            "call_status": "completed",
+            "call_duration_in_seconds": 18,
+            "call_report": {
+                "extracted_variables": {"call_result": "dnd"},
+                "full_conversation": "Customer: कृपया दोबारा कॉल मत कीजिए।",
+            },
+        }
+    )
+    assert dnd_res["opted_out"] is True
+    consent = (
+        await db_session.execute(
+            select(CustomerConsent).where(
+                CustomerConsent.mobile == "+919829088990",
+                CustomerConsent.channel == "VOICE",
+            )
+        )
+    ).scalar_one()
+    assert consent.is_opted_in is False
+
+    vm_res = await orchestrator.process_webhook_payload(
+        {
+            "call_id": 14419902,
+            "bot_id": 298369,
+            "phone_number": "+919829088991",
+            "call_status": "voicemail_detected",
+            "call_duration_in_seconds": 5,
+            "call_report": {"summary": "Reached voicemail"},
+        }
+    )
+    assert vm_res["status"] == "FAILED"
+
+
+@pytest.mark.asyncio
+async def test_outbound_call_resolves_property_code_to_spoken_villa_location_price(
+    db_session: AsyncSession, monkeypatch
+):
+    from app.models.properties import TblProperty
+    from app.services.sarvam_voice.crm_tools import resolve_spoken_property_details
+    from app.services.sarvam_voice.prompts import build_opening_greeting
+
+    await _seed_admin(db_session)
+    guardrails = SafetyGuardrailsService(db_session)
+    await guardrails.set_agent_mode("voice_calling_agent", "LIVE")
+    await guardrails.register_consent("9829055441", channel="VOICE", is_opted_in=True, source="WEBSITE")
+    await guardrails.register_consent("9829055442", channel="VOICE", is_opted_in=True, source="WEBSITE")
+
+    villa = TblProperty(
+        propertyid_no="OP-2026-00777",
+        property_type=2,  # Sale
+        looking_type=1,  # Residential
+        looking_subcat_type=2,  # House / Villa
+        noof_bhk=3,
+        sublocality_address="Lajpat Nagar",
+        area="180",
+        area_unit=2,  # Gaj
+        expected_price=8500000,
+        is_active=1,
+        verified_status=1,
+    )
+    rent_flat = TblProperty(
+        propertyid_no="OP-2026-00778",
+        property_type=1,  # Rent
+        looking_type=1,
+        looking_subcat_type=1,  # Flat
+        noof_bhk=2,
+        sublocality_address="Scheme 2",
+        area="1100",
+        area_unit=1,
+        expected_price=12000,
+        is_active=1,
+        verified_status=1,
+    )
+    db_session.add_all([villa, rent_flat])
+    await db_session.commit()
+
+    # 1. Direct resolver checks
+    v_det = await resolve_spoken_property_details(db_session, property_code="OP-2026-00777")
+    assert "OP-2026-00777" not in v_det["summary"]
+    assert "Lajpat Nagar, Alwar" in v_det["summary"]
+    assert "3 BHK" in v_det["summary"]
+    assert "Villa" in v_det["summary"]
+    assert "85 Lakh" in v_det["summary"]
+
+    r_det = await resolve_spoken_property_details(db_session, property_code="OP-2026-00778")
+    assert "OP-2026-00778" not in r_det["summary"]
+    assert "Scheme 2, Alwar" in r_det["summary"]
+    assert "2 BHK Flat" in r_det["summary"]
+    assert "rent 12 Hazaar" in r_det["summary"]
+
+    # 2. Unknown raw property code must NEVER be spoken in opening greeting
+    fallback_greet = build_opening_greeting(lead_name="Amit", property_interest="OP-2026-99999")
+    assert "OP-2026-99999" not in fallback_greet
+    assert "Propira par property inquiry" in fallback_greet
+
+    # 3. OmniDim outbound call receives spoken Villa/Location/Price instead of raw OP code
+    monkeypatch.setenv("VOICE_CALL_ENGINE", "omnidim")
+    monkeypatch.setenv("OMNIDIM_OUTBOUND_AGENT_ID", "298369")
+    ist = timezone(timedelta(hours=5, minutes=30))
+    daytime = datetime(2026, 12, 27, 14, 0, tzinfo=ist)
+
+    agent = VoiceCallingAgent(db_session, guardrails=guardrails)
+    omni_res = await agent.trigger_outbound_call(
+        mobile="9829055441",
+        lead_name="Amit Sharma",
+        caller_reason="WEBSITE_LEAD_INTAKE",
+        property_interest="OP-2026-00777",
+        check_time=daytime,
+    )
+    ctx = omni_res["call_details"]["call_context"]
+    assert "OP-2026-00777" not in ctx["property_interest"]
+    assert "Lajpat Nagar, Alwar" in ctx["property_interest"]
+    assert "Villa" in ctx["property_interest"]
+    assert "85 Lakh" in ctx["property_interest"]
+    assert ctx["property_location"] == "Lajpat Nagar, Alwar"
+    assert ctx["property_price"] == "price 85 Lakh"
+
+    # 4. Sarvam outbound call greeting speaks Villa/Location/Price instead of raw OP code
+    monkeypatch.setenv("VOICE_CALL_ENGINE", "sarvam")
+    sarvam_res = await agent.trigger_outbound_call(
+        mobile="9829055442",
+        lead_name="Amit Sharma",
+        caller_reason="WEBSITE_LEAD_INTAKE",
+        property_interest="OP-2026-00777",
+        check_time=daytime,
+    )
+    greeting = sarvam_res["call_details"]["opening_greeting"]
+    assert "OP-2026-00777" not in greeting
+    assert "Lajpat Nagar, Alwar" in greeting
+    assert "Villa" in greeting
+    assert "85 Lakh" in greeting

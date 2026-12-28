@@ -84,11 +84,24 @@ class DograhCallOrchestrator:
         callback_id: Optional[int] = None,
         inquiry_id: Optional[int] = None,
         property_interest: Optional[str] = None,
+        property_details: Optional[Dict[str, str]] = None,
         trigger_uuid_override: Optional[str] = None,
         trigger_mode_override: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Dispatch an outbound voice call through Dograh's API Trigger Node."""
         e164_mobile = normalize_e164_indian_mobile(to_mobile)
+        details = property_details or {}
+        if not details and self.db is not None and (property_interest or callback_id or inquiry_id):
+            from app.services.sarvam_voice.crm_tools import resolve_spoken_property_details
+
+            details = await resolve_spoken_property_details(
+                self.db,
+                property_interest=property_interest,
+                callback_id=callback_id,
+                inquiry_id=inquiry_id,
+            )
+        spoken_interest = (details.get("summary") or property_interest or "").strip()
+
         initial_context: Dict[str, Any] = {
             "customer_name": (lead_name or "").strip() or "Customer",
             "mobile": e164_mobile,
@@ -96,7 +109,11 @@ class DograhCallOrchestrator:
             "callback_id": callback_id,
             "inquiry_id": inquiry_id,
             "caller_reason": caller_reason,
-            "property_interest": (property_interest or "").strip(),
+            "property_interest": spoken_interest,
+            "property_type": details.get("property_type", ""),
+            "property_location": details.get("location", ""),
+            "property_price": details.get("price", ""),
+            "property_size": details.get("size", ""),
             "workflow_id": self.config.workflow_id,
             "source_system": "propira_crm",
         }

@@ -97,10 +97,22 @@ class SarvamCallOrchestrator:
         )
 
         call_sid = dispatch_res.get("call_sid") or f"sarvam-call-{uuid.uuid4().hex[:12]}"
+        resolved_interest = property_interest
+        if self.db is not None and (property_interest or callback_id or inquiry_id):
+            from app.services.sarvam_voice.crm_tools import resolve_spoken_property_details
+
+            prop_details = await resolve_spoken_property_details(
+                self.db,
+                property_interest=property_interest,
+                callback_id=callback_id,
+                inquiry_id=inquiry_id,
+            )
+            resolved_interest = prop_details.get("summary") or property_interest
+
         greeting_text = build_opening_greeting(
             lead_name=lead_name,
             caller_reason=caller_reason,
-            property_interest=property_interest,
+            property_interest=resolved_interest,
         )
 
         session = CallSessionState(
@@ -108,7 +120,7 @@ class SarvamCallOrchestrator:
             lead_id=lead_id,
             callback_id=callback_id,
             inquiry_id=inquiry_id,
-            property_interest=property_interest,
+            property_interest=resolved_interest,
             mobile=to_mobile,
             lead_name=lead_name,
             direction="OUTBOUND",
@@ -409,12 +421,17 @@ class SarvamCallOrchestrator:
                 "error": "No speech transcript detected in turn.",
             }
 
-        # Fast lead-capture mode: no blocking DB property lookup during live voice turns
+        # Fast lead-capture mode: zero blocking DB lookup; pass in-memory inquired property details if available
         t1 = time.perf_counter()
+        in_mem_ctx = (
+            f"INQUIRED_PROPERTY: {session.property_interest}"
+            if session.property_interest
+            else None
+        )
         llm_res = await self.llm.generate_reply(
             conversation_history=session.turns,
             user_text=transcript_text,
-            crm_context=None,
+            crm_context=in_mem_ctx,
         )
         t_llm = time.perf_counter() - t1
         reply_text = str(llm_res.get("reply") or "")

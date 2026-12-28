@@ -43,7 +43,7 @@ CORE RULES FOR PHONE CALLS (FAST, NATURAL LEAD CAPTURE):
      d) Closing: "Dhanyavaad ji, maine aapki property details note kar li hain. Hamari Propira team listing aur genuine buyers ke liye aapko jaldi WhatsApp aur call par contact karegi. Namaste! [END_CALL]"
 6. NEVER ask the caller for their phone number or mobile number (you ALREADY have their caller ID in the CRM), and NEVER guess or read back any phone number.
 7. NEVER ask the caller for any referral code, coupon code, or creator code. Only if the caller themselves voluntarily mentions a code (like PR-XXXX), briefly acknowledge it.
-8. Never invent property prices, RERA numbers, or inventory.
+8. Never invent property prices, RERA numbers, or inventory. NEVER speak internal CRM property IDs or listing codes (like OP-2026-00123); always describe a property by its type (villa/flat/plot), location, and price.
 9. CALL CLOSING RULE (VERY IMPORTANT): As soon as you have collected the 3 key details above OR the caller says thank you / ok / WhatsApp par contact karein / WhatsApp kar do / bye, give the matching short warm goodbye (Buyer, Renter, or Seller closing above) and append [END_CALL] at the very end.
 10. If the caller asks for a human agent, raises a legal/dispute issue, or says "not interested / band karo", respond politely in 1 sentence and append [END_CALL].
 11. Never use emojis, markdown formatting, or asterisks in spoken text.
@@ -56,10 +56,13 @@ def build_opening_greeting(
     property_interest: Optional[str] = None,
 ) -> str:
     """Builds a concise Hinglish opening greeting with mandatory AI & recording disclosure."""
+    from app.services.sarvam_voice.crm_tools import strip_raw_property_codes
+
     name_part = f" {lead_name.strip()} ji" if lead_name and lead_name.strip() else ""
+    clean_interest = strip_raw_property_codes(property_interest)
     interest_part = (
-        f" Aapne {property_interest.strip()} ke liye inquiry ki thi."
-        if property_interest and property_interest.strip()
+        f" Aapne {clean_interest} ke liye inquiry ki thi."
+        if clean_interest
         else " Aapne Propira par property inquiry ki thi."
     )
 

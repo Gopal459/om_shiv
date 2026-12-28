@@ -72,6 +72,8 @@ async def omnidim_voice_health() -> Dict[str, Any]:
         "omnidim_configured": cfg.is_configured,
         "api_base_url": cfg.api_base_url,
         "agent_id": cfg.agent_id or None,
+        "inbound_agent_id": cfg.agent_id or None,
+        "outbound_agent_id": cfg.effective_outbound_agent_id or None,
         "from_number_id": cfg.from_number_id or None,
         "exotel_ws_url": cfg.exotel_ws_url,
         "webhook_secret_configured": bool(cfg.webhook_secret),

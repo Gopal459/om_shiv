@@ -270,13 +270,19 @@ async def intake_lead(
 
     if result.get("lead_id") and payload.mobile and not result.get("is_test"):
         from app.services.sarvam_voice.conversion_service import schedule_outbound_ai_call
+        from app.services.sarvam_voice.crm_tools import resolve_spoken_property_details
 
+        prop_details = await resolve_spoken_property_details(
+            db,
+            property_code=payload.related_listing_id,
+            property_interest=payload.preferred_locality,
+        )
         schedule_outbound_ai_call(
             mobile=payload.mobile,
             full_name=payload.full_name,
             lead_id=result.get("lead_id"),
             caller_reason="WEBSITE_LEAD_INTAKE",
-            property_interest=payload.related_listing_id or payload.preferred_locality,
+            property_interest=prop_details.get("summary") or payload.preferred_locality,
         )
 
     if result.get("status") == "created":
@@ -334,14 +340,21 @@ async def submit_callback_request(
             )
     if payload.mobile_number:
         from app.services.sarvam_voice.conversion_service import schedule_outbound_ai_call
+        from app.services.sarvam_voice.crm_tools import resolve_spoken_property_details
 
         cb_id = callback.get("callback_id") if isinstance(callback, dict) else getattr(callback, "callback_id", None)
+        prop_details = await resolve_spoken_property_details(
+            db,
+            property_id=payload.property_id,
+            property_code=payload.property_code,
+            property_interest=payload.message,
+        )
         schedule_outbound_ai_call(
             mobile=payload.mobile_number,
             full_name=payload.name,
             callback_id=cb_id,
             caller_reason="WEBSITE_CALLBACK_REQUEST",
-            property_interest=payload.property_code or payload.message,
+            property_interest=prop_details.get("summary") or None,
         )
     return callback
 
@@ -389,14 +402,23 @@ async def submit_website_inquiry(
             )
     if payload.mobile and (payload.inquiry_type or "").upper() != "PROBLEM_REPORT":
         from app.services.sarvam_voice.conversion_service import schedule_outbound_ai_call
+        from app.services.sarvam_voice.crm_tools import resolve_spoken_property_details
 
         inq_id = inquiry.get("id") if isinstance(inquiry, dict) else getattr(inquiry, "id", None)
+        det = payload.details if isinstance(payload.details, dict) else {}
+        prop_details = await resolve_spoken_property_details(
+            db,
+            property_id=det.get("property_id") if isinstance(det.get("property_id"), int) else None,
+            property_code=det.get("property_code") or det.get("related_property_code"),
+            property_interest=det.get("property_title") or det.get("locality"),
+            inquiry_id=inq_id,
+        )
         schedule_outbound_ai_call(
             mobile=payload.mobile,
             full_name=payload.full_name,
             inquiry_id=inq_id,
             caller_reason=f"WEBSITE_INQUIRY_{(payload.inquiry_type or 'CONTACT').upper()}",
-            property_interest=(payload.details or {}).get("property_title") if isinstance(payload.details, dict) else None,
+            property_interest=prop_details.get("summary") or None,
         )
     return inquiry
 

@@ -79,6 +79,7 @@ class Settings(BaseSettings):
     OMNIDIM_API_BASE_URL: str = os.environ.get("OMNIDIM_API_BASE_URL", "https://backend.omnidim.io/api/v1")
     OMNIDIM_API_KEY: str = os.environ.get("OMNIDIM_API_KEY", "")
     OMNIDIM_AGENT_ID: str = os.environ.get("OMNIDIM_AGENT_ID", "297956")
+    OMNIDIM_OUTBOUND_AGENT_ID: str = os.environ.get("OMNIDIM_OUTBOUND_AGENT_ID", "")
     OMNIDIM_FROM_NUMBER_ID: str = os.environ.get("OMNIDIM_FROM_NUMBER_ID", "")
     OMNIDIM_EXOTEL_WS_URL: str = os.environ.get("OMNIDIM_EXOTEL_WS_URL", "wss://live.omnidim.io/media_exotel_community")
     OMNIDIM_WEBHOOK_SECRET: str = os.environ.get("OMNIDIM_WEBHOOK_SECRET", "")

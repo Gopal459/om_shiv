@@ -106,7 +106,7 @@ class OmniDimVoiceClient:
                 "error": "Invalid or empty destination mobile number.",
             }
 
-        target_agent = (agent_id_override or self.config.agent_id or "").strip()
+        target_agent = (agent_id_override or self.config.effective_outbound_agent_id or "").strip()
         target_from = (from_number_id_override or self.config.from_number_id or "").strip()
         clean_ctx = {k: v for k, v in (call_context or {}).items() if v is not None}
         clean_meta = {k: v for k, v in (metadata or {}).items() if v is not None}

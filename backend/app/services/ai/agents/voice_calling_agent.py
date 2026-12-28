@@ -330,7 +330,19 @@ class VoiceCallingAgent:
                 "reason": "Rate limit exceeded",
             }
 
-        # Dispatch call via custom telephony client (if injected), Dograh Voice, or Sarvam Voice
+        # Resolve human-friendly property details (type, location, price) so AI NEVER speaks raw listing IDs
+        from app.services.sarvam_voice.crm_tools import resolve_spoken_property_details
+
+        resolved_prop = await resolve_spoken_property_details(
+            self.db,
+            property_interest=property_interest,
+            lead=lead,
+            callback_id=callback_id,
+            inquiry_id=inquiry_id,
+        )
+        spoken_property_interest = resolved_prop.get("summary") or None
+
+        # Dispatch call via custom telephony client (if injected), OmniDim Voice, Dograh Voice, or Sarvam Voice
         from app.services.dograh_voice.config import get_active_voice_engine
 
         active_engine = get_active_voice_engine(engine_override)
@@ -357,7 +369,8 @@ class VoiceCallingAgent:
                 caller_reason=caller_reason,
                 callback_id=callback_id,
                 inquiry_id=inquiry_id,
-                property_interest=property_interest,
+                property_interest=spoken_property_interest,
+                property_details=resolved_prop,
             )
         elif active_engine == "dograh":
             from app.services.dograh_voice.orchestrator import DograhCallOrchestrator
@@ -372,7 +385,8 @@ class VoiceCallingAgent:
                 caller_reason=caller_reason,
                 callback_id=callback_id,
                 inquiry_id=inquiry_id,
-                property_interest=property_interest,
+                property_interest=spoken_property_interest,
+                property_details=resolved_prop,
             )
         else:
             from app.services.sarvam_voice.call_orchestrator import SarvamCallOrchestrator
@@ -385,7 +399,7 @@ class VoiceCallingAgent:
                 caller_reason=caller_reason,
                 callback_id=callback_id,
                 inquiry_id=inquiry_id,
-                property_interest=property_interest,
+                property_interest=spoken_property_interest,
             )
             dispatch_provider = call_res.get("provider")
 

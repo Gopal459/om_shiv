@@ -1,13 +1,14 @@
 """Configuration container for the isolated OmniDimension AI Voice Calling service.
 
 Environment variables:
-  - VOICE_CALL_ENGINE      : Global switch (`sarvam` | `dograh` | `livekit` | `omnidim`).
-  - OMNIDIM_API_BASE_URL   : OmniDim REST API base URL (default: `https://backend.omnidim.io/api/v1`).
-  - OMNIDIM_API_KEY        : Bearer API key for OmniDimension.
-  - OMNIDIM_AGENT_ID       : OmniDimension Bot/Agent ID (e.g. `297956`).
-  - OMNIDIM_FROM_NUMBER_ID : Optional imported phone number ID (omit to use OmniDim default carrier).
-  - OMNIDIM_EXOTEL_WS_URL  : OmniDim Exotel inbound media WebSocket URL.
-  - OMNIDIM_WEBHOOK_SECRET : Optional shared secret to authenticate post-call webhooks.
+  - VOICE_CALL_ENGINE          : Global switch (`sarvam` | `dograh` | `livekit` | `omnidim`).
+  - OMNIDIM_API_BASE_URL       : OmniDim REST API base URL (default: `https://backend.omnidim.io/api/v1`).
+  - OMNIDIM_API_KEY            : Bearer API key for OmniDimension.
+  - OMNIDIM_AGENT_ID           : OmniDimension Inbound/Default Bot ID (e.g. `297956`).
+  - OMNIDIM_OUTBOUND_AGENT_ID  : Dedicated Outbound Bot ID (e.g. `298369`); falls back to `OMNIDIM_AGENT_ID`.
+  - OMNIDIM_FROM_NUMBER_ID     : Optional imported phone number ID (omit to use OmniDim default carrier).
+  - OMNIDIM_EXOTEL_WS_URL      : OmniDim Exotel inbound media WebSocket URL.
+  - OMNIDIM_WEBHOOK_SECRET     : Optional shared secret to authenticate post-call webhooks.
 """
 
 from __future__ import annotations
@@ -26,11 +27,17 @@ class OmniDimVoiceConfig:
     from_number_id: str
     exotel_ws_url: str
     webhook_secret: str
+    outbound_agent_id: str = ""
     request_timeout_seconds: float = 20.0
 
     @property
+    def effective_outbound_agent_id(self) -> str:
+        """Return dedicated outbound agent ID when configured, else fall back to default agent_id."""
+        return (self.outbound_agent_id or self.agent_id or "").strip()
+
+    @property
     def is_configured(self) -> bool:
-        return bool(self.api_key and self.agent_id)
+        return bool(self.api_key and self.effective_outbound_agent_id)
 
     @property
     def use_mock(self) -> bool:
@@ -68,6 +75,13 @@ def get_omnidim_voice_config() -> OmniDimVoiceConfig:
         api_key=os.environ.get("OMNIDIM_API_KEY", getattr(settings, "OMNIDIM_API_KEY", "")).strip(),
         agent_id=str(
             os.environ.get("OMNIDIM_AGENT_ID", getattr(settings, "OMNIDIM_AGENT_ID", "297956")) or ""
+        ).strip(),
+        outbound_agent_id=str(
+            os.environ.get(
+                "OMNIDIM_OUTBOUND_AGENT_ID",
+                getattr(settings, "OMNIDIM_OUTBOUND_AGENT_ID", ""),
+            )
+            or ""
         ).strip(),
         from_number_id=str(
             os.environ.get("OMNIDIM_FROM_NUMBER_ID", getattr(settings, "OMNIDIM_FROM_NUMBER_ID", "")) or ""

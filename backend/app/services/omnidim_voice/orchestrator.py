@@ -33,7 +33,8 @@ from app.services.omnidim_voice.config import OmniDimVoiceConfig, get_omnidim_vo
 logger = logging.getLogger(__name__)
 
 _OPT_OUT_RE = re.compile(
-    r"\b(band\s*karo|mat\s*call|do\s*not\s*call|dnd|stop\s*calling|opt\s*out|unsubscribe)\b",
+    r"(\b(band\s*karo|mat\s*call|do\s*not\s*call|dnd|stop\s*calling|opt\s*out|unsubscribe)\b|"
+    r"कॉल\s*मत\s*कर|दोबारा\s*कॉल\s*मत|कॉल\s*बंद\s*कर)",
     re.IGNORECASE,
 )
 
@@ -99,11 +100,24 @@ class OmniDimCallOrchestrator:
         callback_id: Optional[int] = None,
         inquiry_id: Optional[int] = None,
         property_interest: Optional[str] = None,
+        property_details: Optional[Dict[str, str]] = None,
         agent_id_override: Optional[str] = None,
         from_number_id_override: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Dispatch an outbound voice call through OmniDimension `/calls/dispatch`."""
         e164_mobile = normalize_e164_indian_mobile(to_mobile)
+        details = property_details or {}
+        if not details and self.db is not None and (property_interest or callback_id or inquiry_id):
+            from app.services.sarvam_voice.crm_tools import resolve_spoken_property_details
+
+            details = await resolve_spoken_property_details(
+                self.db,
+                property_interest=property_interest,
+                callback_id=callback_id,
+                inquiry_id=inquiry_id,
+            )
+        spoken_interest = (details.get("summary") or property_interest or "").strip()
+
         context_data: Dict[str, Any] = {
             "customer_name": (lead_name or "").strip() or "Customer",
             "mobile": e164_mobile,
@@ -111,7 +125,11 @@ class OmniDimCallOrchestrator:
             "callback_id": callback_id,
             "inquiry_id": inquiry_id,
             "caller_reason": caller_reason,
-            "property_interest": (property_interest or "").strip(),
+            "property_interest": spoken_interest,
+            "property_type": details.get("property_type", ""),
+            "property_location": details.get("location", ""),
+            "property_price": details.get("price", ""),
+            "property_size": details.get("size", ""),
             "source_system": "propira_crm",
         }
 
@@ -174,7 +192,11 @@ class OmniDimCallOrchestrator:
             or report.get("status")
             or "COMPLETED"
         ).strip().upper()
-        call_status = "FAILED" if raw_status in ("FAILED", "ERROR", "NO_ANSWER", "BUSY", "CANCELLED") else "COMPLETED"
+        call_status = (
+            "FAILED"
+            if raw_status in ("FAILED", "ERROR", "NO_ANSWER", "BUSY", "CANCELLED", "VOICEMAIL_DETECTED")
+            else "COMPLETED"
+        )
 
         direction = str(payload.get("call_direction") or payload.get("direction") or "OUTBOUND").strip().upper()
         lead_id = str(payload.get("lead_id") or merged_ctx.get("lead_id") or "").strip() or None
@@ -259,10 +281,12 @@ class OmniDimCallOrchestrator:
                 ext_line = "Customer: " + ", ".join(kv_parts)
                 transcript_text = f"{transcript_text}\n{ext_line}".strip() if transcript_text else ext_line
 
+        call_result_val = str(extracted.get("call_result") or "").strip().lower()
         opted_out = bool(
             payload.get("opted_out")
             or extracted.get("opt_out")
             or extracted.get("opted_out")
+            or call_result_val == "dnd"
             or bool(_OPT_OUT_RE.search(transcript_text or ""))
         )
 

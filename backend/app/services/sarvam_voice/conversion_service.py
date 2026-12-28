@@ -419,7 +419,14 @@ def schedule_outbound_ai_call(
         if inquiry_id is not None and existing_ctx.get("inquiry_id") is None:
             existing_ctx["inquiry_id"] = inquiry_id
         if property_interest:
-            existing_ctx["property_interest"] = property_interest
+            from app.services.sarvam_voice.crm_tools import is_raw_property_code
+
+            prev_interest = (existing_ctx.get("property_interest") or "").strip()
+            new_interest = property_interest.strip()
+            if not prev_interest or is_raw_property_code(prev_interest) or (
+                not is_raw_property_code(new_interest) and len(new_interest) > len(prev_interest)
+            ):
+                existing_ctx["property_interest"] = new_interest
         logger.info(
             "[voice_auto_trigger] Coalesced duplicate trigger for mobile=***%s (lead=%s, cb=%s, inq=%s)",
             digits10[-4:],
