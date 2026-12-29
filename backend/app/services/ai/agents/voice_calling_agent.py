@@ -17,7 +17,7 @@ from typing import Optional, Dict, Any, List
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.leads import Lead, LeadActivity
+from app.models.leads import Lead, LeadActivity, TblLead
 from app.services.ai.safety_guardrails import SafetyGuardrailsService
 from app.services.ai.telephony_client import ExotelTelephonyClient
 from app.services.ai.agents.lead_qualification_agent import LeadQualificationAgent
@@ -47,6 +47,34 @@ class VoiceCallingAgent:
             or LeadQualificationAgent(db, guardrails=self.guardrails)
         )
         self.agent_name = "voice_calling_agent"
+
+    async def _is_admin_created_lead(self, lead: Lead) -> bool:
+        """Return True if the lead was manually created or bulk-imported from Admin CRM."""
+        src_channel = (getattr(lead, "source_channel", None) or "").strip().upper()
+        if src_channel in ("ADMIN", "CRM_ADMIN", "ADMIN_IMPORT"):
+            return True
+
+        src = (getattr(lead, "source", None) or "").strip().upper()
+        if src in ("ADMIN", "CRM_ADMIN", "BULK_IMPORT") or src.startswith("SOURCE_"):
+            return True
+
+        try:
+            create_by = (
+                await self.db.execute(
+                    select(TblLead.create_by)
+                    .where(
+                        TblLead.lead_unique_id == lead.lead_id,
+                        TblLead.deleted_at.is_(None),
+                    )
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            actor = (str(create_by or "")).strip().upper()
+            if actor and actor not in ("SYSTEM", "WEBSITE", "AI", "META", "PUBLIC", "PORTAL", "AUTO"):
+                return True
+        except Exception:
+            pass
+        return False
 
     async def trigger_outbound_call(
         self,
@@ -125,6 +153,29 @@ class VoiceCallingAgent:
                 block_reason=reason,
                 provider=provider,
             )
+
+        # Pre-Dial Gate -1: Admin-created / Bulk-imported leads must NEVER receive AI outbound calls
+        if lead is not None and await self._is_admin_created_lead(lead):
+            admin_reason = "Admin-created or bulk-imported leads are excluded from AI voice calls."
+            mode = await self.guardrails.get_agent_mode(self.agent_name)
+            await self.guardrails.record_execution_log(
+                agent_name=self.agent_name,
+                lead_id=lead_id,
+                channel="VOICE",
+                mode=mode,
+                trigger_event=caller_reason,
+                input_summary=f"Mobile: {target_mobile}, Reason: {caller_reason}, Source={lead.source}, Channel={lead.source_channel}",
+                output_response=f"Call suppressed: {admin_reason}",
+                status="BLOCKED_ADMIN_LEAD",
+                error_message=admin_reason,
+            )
+            await _track("BLOCKED_ADMIN_LEAD", reason=admin_reason)
+            return {
+                "status": "BLOCKED_ADMIN_LEAD",
+                "lead_id": lead_id,
+                "call_dispatched": False,
+                "reason": admin_reason,
+            }
 
         # Pre-Dial Gate 0: Already-Called Duplicate Guard (skip if same callback/inquiry already called, or same mobile completed within 24h)
         if not allow_recall:

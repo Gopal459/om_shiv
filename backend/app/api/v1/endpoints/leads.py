@@ -830,6 +830,7 @@ async def create_manual_lead(
         customer_type=payload.customer_type,
         assigned_to=assigned_emp.employee_id if assigned_emp else None,
         source=f"SOURCE_{payload.lead_source_id or 1}",
+        source_channel="ADMIN",
         stage="NEW",
         temperature="HOT" if payload.rating == 1 else "WARM" if payload.rating == 2 else "COLD",
         preferred_locality=payload.indv_property_address,
@@ -947,6 +948,7 @@ async def import_bulk_leads(
             lead_type=lead_type,
             assigned_to=assigned_emp.employee_id if assigned_emp else None,
             source="BULK_IMPORT",
+            source_channel="ADMIN",
             stage="NEW",
             temperature="HOT" if tbl.rating == 1 else "WARM" if tbl.rating == 2 else "COLD",
         )

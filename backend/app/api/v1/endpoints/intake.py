@@ -223,6 +223,7 @@ async def intake_lead(
     payload: LeadIntakeRequest,
     response: Response,
     db: AsyncSession = Depends(get_db),
+    actor_id: Optional[str] = Depends(get_actor_employee_id),
 ):
     """Ingest inbound leads with phone normalization, test suppression, and 24h deduplication."""
     utm_parts = [
@@ -237,6 +238,15 @@ async def intake_lead(
         if v and v.strip()
     ]
     utm_detail = "; ".join(utm_parts) if utm_parts else None
+    src_upper = (payload.source or "").strip().upper()
+    is_admin_or_manual = bool(actor_id) or src_upper in (
+        "ADMIN",
+        "CRM_ADMIN",
+        "MANUAL",
+        "BULK_IMPORT",
+        "WALK_IN",
+        "OFFLINE",
+    ) or src_upper.startswith("SOURCE_")
     has_consent = bool(payload.marketing_consent or payload.terms_accepted)
     result = await intake_service.create_or_dedup_lead(
         db=db,
@@ -257,8 +267,9 @@ async def intake_lead(
         accompanied_by=payload.accompanied_by,
         consent_flag=has_consent,
         source_detail=utm_detail,
+        source_channel="ADMIN" if is_admin_or_manual else None,
     )
-    if has_consent and payload.mobile:
+    if has_consent and payload.mobile and not is_admin_or_manual:
         guardrails = SafetyGuardrailsService(db)
         for ch in ("WHATSAPP", "CALL", "VOICE"):
             await guardrails.register_consent(
@@ -268,7 +279,7 @@ async def intake_lead(
                 source="WEBSITE_LEAD_INTAKE",
             )
 
-    if result.get("lead_id") and payload.mobile and not result.get("is_test"):
+    if result.get("lead_id") and payload.mobile and not result.get("is_test") and not is_admin_or_manual:
         from app.services.sarvam_voice.conversion_service import schedule_outbound_ai_call
         from app.services.sarvam_voice.crm_tools import resolve_spoken_property_details
 

@@ -579,3 +579,60 @@ async def test_outbound_call_resolves_property_code_to_spoken_villa_location_pri
     assert "Lajpat Nagar, Alwar" in greeting
     assert "Villa" in greeting
     assert "85 Lakh" in greeting
+
+
+@pytest.mark.asyncio
+async def test_admin_created_and_bulk_imported_leads_never_get_ai_calls(
+    db_session: AsyncSession, monkeypatch
+):
+    from app.models.leads import Lead, TblLead
+
+    await _seed_admin(db_session)
+    guardrails = SafetyGuardrailsService(db_session)
+    await guardrails.set_agent_mode("voice_calling_agent", "LIVE")
+
+    # Even when VOICE consent already exists, admin-created leads must be blocked
+    for mobile in ("9829091111", "9829092222", "9829093333"):
+        await guardrails.register_consent(mobile, channel="VOICE", is_opted_in=True, source="WEBSITE")
+
+    admin_lead = Lead(
+        lead_id="OB-2026-091111",
+        full_name="Manual Admin Lead",
+        mobile="9829091111",
+        source="SOURCE_1",
+        source_channel="ADMIN",
+        stage="NEW",
+    )
+    bulk_lead = Lead(
+        lead_id="OB-2026-092222",
+        full_name="Bulk Imported Lead",
+        mobile="9829092222",
+        source="BULK_IMPORT",
+        source_channel="ADMIN",
+        stage="NEW",
+    )
+    legacy_admin_lead = Lead(
+        lead_id="OB-2026-093333",
+        full_name="Legacy Admin Lead",
+        mobile="9829093333",
+        source="MANUAL",
+        stage="NEW",
+    )
+    legacy_tbl = TblLead(
+        lead_unique_id="OB-2026-093333",
+        contact_name="Legacy Admin Lead",
+        mobile="919829093333",
+        create_by="EMP-OMNIDIM-ADMIN",
+    )
+    db_session.add_all([admin_lead, bulk_lead, legacy_admin_lead, legacy_tbl])
+    await db_session.commit()
+
+    monkeypatch.setenv("VOICE_CALL_ENGINE", "omnidim")
+    ist = timezone(timedelta(hours=5, minutes=30))
+    daytime = datetime(2026, 12, 29, 14, 0, tzinfo=ist)
+    agent = VoiceCallingAgent(db_session, guardrails=guardrails)
+
+    for lid in ("OB-2026-091111", "OB-2026-092222", "OB-2026-093333"):
+        res = await agent.trigger_outbound_call(lead_id=lid, check_time=daytime)
+        assert res["status"] == "BLOCKED_ADMIN_LEAD"
+        assert res["call_dispatched"] is False
