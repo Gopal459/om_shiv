@@ -678,7 +678,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                       : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
                   }`}
                 >
-                  {leadType} Requirement
+                  {leadType === 'BUY' ? 'BUYER' : leadType} Requirement
                 </span>
 
                 {/* Source Channel Pill */}

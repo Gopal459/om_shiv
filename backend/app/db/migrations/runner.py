@@ -59,6 +59,7 @@ MIGRATION_STEPS = [
     "app.db.migrations.0055_update_grievance_header",
     "app.db.migrations.0056_tbl_whatsapp_messages",
     "app.db.migrations.0057_voice_call_logs",
+    "app.db.migrations.0058_property_plot_dimensions",
 ]
 
 

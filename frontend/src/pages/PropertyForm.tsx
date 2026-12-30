@@ -280,8 +280,41 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
 
   // Property Details
   const [unitStreet, setUnitStreet] = useState('');
+  const [plotFront, setPlotFront] = useState('');
+  const [plotDepth, setPlotDepth] = useState('');
   const [area, setArea] = useState('');
   const [areaUnit, setAreaUnit] = useState('Sq.Ft');
+
+  const computeAreaFromDimensions = (frontStr: string, depthStr: string, unit: string): string | null => {
+    const f = parseFloat(frontStr);
+    const d = parseFloat(depthStr);
+    if (!Number.isFinite(f) || !Number.isFinite(d) || f <= 0 || d <= 0) return null;
+    const sqft = f * d;
+    let converted = sqft;
+    if (unit === 'Sq.Yd') converted = sqft / 9;
+    else if (unit === 'Ares') converted = sqft / 10.7639;
+    else if (unit === 'Bigha') converted = sqft / 27225;
+    else if (unit === 'Acre') converted = sqft / 43560;
+    return String(Number(converted.toFixed(2)));
+  };
+
+  const handlePlotFrontChange = (val: string) => {
+    setPlotFront(val);
+    const autoArea = computeAreaFromDimensions(val, plotDepth, areaUnit);
+    if (autoArea !== null) setArea(autoArea);
+  };
+
+  const handlePlotDepthChange = (val: string) => {
+    setPlotDepth(val);
+    const autoArea = computeAreaFromDimensions(plotFront, val, areaUnit);
+    if (autoArea !== null) setArea(autoArea);
+  };
+
+  const handleAreaUnitChange = (newUnit: string) => {
+    setAreaUnit(newUnit);
+    const autoArea = computeAreaFromDimensions(plotFront, plotDepth, newUnit);
+    if (autoArea !== null) setArea(autoArea);
+  };
   const [boundary, setBoundary] = useState(false);
   const [noofBhk, setNoofBhk] = useState(0);
   const [superArea, setSuperArea] = useState('');
@@ -314,11 +347,69 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
   const [pgAlcohol, setPgAlcohol] = useState(false);
 
   // Price
+  type PriceUnit = 'Lakh' | 'Crore' | 'Thousand' | 'Rupees';
+  const PRICE_UNIT_MULTIPLIER: Record<PriceUnit, number> = {
+    Crore: 10000000,
+    Lakh: 100000,
+    Thousand: 1000,
+    Rupees: 1,
+  };
   const [priceFormat, setPriceFormat] = useState('Total Price');
   const [pricePerUnit, setPricePerUnit] = useState('');
   const [expectedPrice, setExpectedPrice] = useState<string>('');
+  const [priceInput, setPriceInput] = useState<string>('');
+  const [priceUnit, setPriceUnit] = useState<PriceUnit>(initialType === 2 ? 'Lakh' : 'Thousand');
   const [priceNegotiable, setPriceNegotiable] = useState(false);
   const [extraCharge, setExtraCharge] = useState(false);
+
+  const syncPriceFromRupees = (rupees: number) => {
+    if (!Number.isFinite(rupees) || rupees <= 0) {
+      setExpectedPrice('');
+      setPriceInput('');
+      return;
+    }
+    const rounded = Math.round(rupees);
+    setExpectedPrice(String(rounded));
+    if (rounded >= 10000000) {
+      setPriceUnit('Crore');
+      setPriceInput(String(Number((rounded / 10000000).toFixed(4))));
+    } else if (rounded >= 100000) {
+      setPriceUnit('Lakh');
+      setPriceInput(String(Number((rounded / 100000).toFixed(4))));
+    } else if (rounded >= 1000 && rounded % 100 === 0) {
+      setPriceUnit('Thousand');
+      setPriceInput(String(Number((rounded / 1000).toFixed(2))));
+    } else {
+      setPriceUnit('Rupees');
+      setPriceInput(String(rounded));
+    }
+  };
+
+  const handlePriceInputChange = (val: string) => {
+    setPriceInput(val);
+    const num = parseFloat(val);
+    if (!val.trim() || !Number.isFinite(num) || num <= 0) {
+      setExpectedPrice('');
+      return;
+    }
+    setExpectedPrice(String(Math.round(num * PRICE_UNIT_MULTIPLIER[priceUnit])));
+  };
+
+  const handlePriceUnitChange = (nextUnit: PriceUnit) => {
+    setPriceUnit(nextUnit);
+    const num = parseFloat(priceInput);
+    if (priceInput.trim() && Number.isFinite(num) && num > 0) {
+      setExpectedPrice(String(Math.round(num * PRICE_UNIT_MULTIPLIER[nextUnit])));
+    }
+  };
+
+  const formattedShortPrice = useMemo(() => {
+    const val = parseFloat(expectedPrice) || 0;
+    if (val <= 0) return '₹ 0';
+    if (val >= 10000000) return `₹ ${Number((val / 10000000).toFixed(2))} Crore`;
+    if (val >= 100000) return `₹ ${Number((val / 100000).toFixed(2))} Lakh`;
+    return `₹ ${val.toLocaleString('en-IN')}`;
+  }, [expectedPrice]);
 
   // Features & DYNAMIC AMENITIES
   const [roadWidth, setRoadWidth] = useState('');
@@ -403,7 +494,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         }
         const priceCandidate = Number(data.deal_final_price || data.budget_max || 0);
         if (priceCandidate > 0) {
-          setExpectedPrice(String(priceCandidate));
+          syncPriceFromRupees(priceCandidate);
         }
         if (data.lead_remark && data.lead_remark !== 'N/A') {
           setDescription(data.lead_remark);
@@ -436,6 +527,12 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
     }
   }, [subcatType, lookingType, propertyId]);
 
+  // Auto-select sensible default price unit when switching between Sale and Rent/PG (if price not entered yet)
+  useEffect(() => {
+    if (propertyId || priceInput.trim()) return;
+    setPriceUnit(propertyType === 2 ? 'Lakh' : 'Thousand');
+  }, [propertyType, propertyId]);
+
   // Auto-calculate Expected Price when Per-Gaj / Per-Sq.Ft / Per-Sq.Meter / Per-Bigha rate is entered
   useEffect(() => {
     if (priceFormat === 'Total Price') return;
@@ -453,7 +550,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
     const divisor = unitToSqft[priceFormat] || 1;
     const computed = Math.round((sqft / divisor) * rate);
     if (computed > 0) {
-      setExpectedPrice(String(computed));
+      syncPriceFromRupees(computed);
     }
   }, [priceFormat, pricePerUnit, area, superArea, areaUnit]);
 
@@ -498,7 +595,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         setAreaUnit(mapInt[Number(d.area_unit)] || 'Sq.Ft');
       }
       if (d.expected_price && Number(d.expected_price) > 0) {
-        setExpectedPrice(String(Math.round(Number(d.expected_price))));
+        syncPriceFromRupees(Number(d.expected_price));
       }
       if (d.locality) {
         setSublocality(String(d.locality));
@@ -513,7 +610,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
       if (d.boundary != null) setBoundary(Boolean(d.boundary));
       if (d.corner != null) setIsCorner(Boolean(d.corner));
       if (d.description) setDescription(String(d.description));
-      setAiFillMsg('AI auto-filled property fields. Please review before saving.');
+      setAiFillMsg('AI auto-filled inventory fields. Please review before saving.');
     } catch {
       setAiFillMsg('Could not parse property text right now.');
     } finally {
@@ -589,6 +686,18 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         setArea(rawArea || rawSuperArea || '');
         setSuperArea(rawSuperArea || '');
         setCarpetArea(rawCarpetArea || '');
+        if (data.plot_front || data.plot_depth) {
+          setPlotFront(data.plot_front ? String(data.plot_front) : '');
+          setPlotDepth(data.plot_depth ? String(data.plot_depth) : '');
+        } else if (data.plot_size) {
+          const parts = String(data.plot_size)
+            .split(/[x×*]/i)
+            .map((p: string) => p.trim());
+          if (parts.length === 2) {
+            setPlotFront(parts[0] || '');
+            setPlotDepth(parts[1] || '');
+          }
+        }
         const unitIntToStr: Record<number, string> = {
           1: 'Sq.Ft',
           2: 'Sq.Yd',
@@ -600,7 +709,12 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         if (data.area_unit != null) {
           setAreaUnit(unitIntToStr[Number(data.area_unit)] || 'Sq.Ft');
         }
-        setExpectedPrice(data.expected_price != null ? String(data.expected_price) : '0');
+        if (data.expected_price != null && Number(data.expected_price) > 0) {
+          syncPriceFromRupees(Number(data.expected_price));
+        } else {
+          setExpectedPrice('0');
+          setPriceInput('');
+        }
         setPricePerUnit(data.priceper_unitvalue != null ? String(data.priceper_unitvalue) : '0');
         setPriceNegotiable(Number(data.price_negociable) === 1);
         setExtraCharge(Number(data.extra_charge_apply) === 1);
@@ -953,6 +1067,10 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
     setTimeout(() => setCopiedCoords(false), 2000);
   };
 
+  // Show Active Amenities only for Built-up Residential (Flat/Apartment, House/Villa, Builder Floor) & PG
+  const showActiveAmenities =
+    propertyType === 3 || (lookingType === 1 && [1, 2, 4].includes(subcatType));
+
   // Form Submission
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1008,8 +1126,8 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
 
     setLoading(true);
 
-    // Map dynamic amenities to specific columns
-    const hasAmenity = (code: string) => selectedAmenities.includes(code);
+    // Map dynamic amenities to specific columns (only when applicable to selected property type)
+    const hasAmenity = (code: string) => showActiveAmenities && selectedAmenities.includes(code);
 
     const payload: any = {
       property_type: propertyType,
@@ -1039,6 +1157,12 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
       super_area: isPlotSubcat ? '0' : (superArea || '0'),
       carpet_area: isPlotSubcat ? '0' : (carpetArea || '0'),
       area: area || (isPlotSubcat ? '0' : superArea) || '0',
+      plot_front: plotFront.trim() || null,
+      plot_depth: plotDepth.trim() || null,
+      plot_size:
+        plotFront.trim() && plotDepth.trim()
+          ? `${plotFront.trim()} x ${plotDepth.trim()}`
+          : null,
       area_unit:
         areaUnit === 'Sq.Yd'
           ? 2
@@ -1077,7 +1201,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
       feature_gatedcomm: hasAmenity('GATED_COMMUNITY') ? 1 : 0,
       feature_security: hasAmenity('SECURITY') ? 1 : 0,
       // Full dynamic list stored as JSON string
-      amenities: JSON.stringify(selectedAmenities),
+      amenities: showActiveAmenities ? JSON.stringify(selectedAmenities) : JSON.stringify([]),
       description: description.trim() || null,
       images: images.length > 0 ? JSON.stringify(images) : null,
       hide_images: hideImages ? 1 : 0,
@@ -1123,8 +1247,8 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
 
       setSuccess(
         fromLeadId
-          ? `Lead ${fromLeadId} converted to Property ${data.propertyid_no || ''} successfully!`
-          : `Property ${data.propertyid_no || 'listing'} successfully saved to inventory!`
+          ? `Lead ${fromLeadId} converted to Inventory ${data.propertyid_no || ''} successfully!`
+          : `Inventory ${data.propertyid_no || 'listing'} successfully saved!`
       );
       setTimeout(() => {
         onSuccess(data);
@@ -1139,7 +1263,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
   const steps = [
     { id: 'user', label: '1. Seller Profile', icon: User },
     { id: 'location', label: '2. Location & Geo', icon: MapPin },
-    { id: 'specs', label: '3. Property Specs', icon: Building },
+    { id: 'specs', label: '3. Inventory Specs', icon: Building },
     { id: 'price', label: '4. Commercials', icon: DollarSign },
     { id: 'features', label: '5. Amenities (Dynamic)', icon: Sparkles },
     { id: 'media', label: '6. Media Gallery', icon: Camera },
@@ -1149,7 +1273,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
     return (
       <div className="p-20 text-center">
         <div className="animate-spin w-10 h-10 border-4 border-rose-500 border-t-transparent rounded-full mx-auto mb-4"></div>
-        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Loading Property Dossier...</p>
+        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Loading Inventory Dossier...</p>
       </div>
     );
   }
@@ -1177,10 +1301,10 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex flex-wrap items-center gap-3">
               {propertyId
-                ? 'Edit Property Listing'
+                ? 'Edit Inventory Listing'
                 : fromLeadId
-                ? `Convert Lead ${fromLeadId} → Property`
-                : 'Register New Property'}
+                ? `Convert Lead ${fromLeadId} → Inventory`
+                : 'Register New Inventory'}
               <span className="text-xs px-3 py-1 rounded-full font-bold bg-[#E11D2E]/20 text-rose-200 border border-[#E11D2E]/40">
                 {propertyType === 2 ? 'For Sale' : propertyType === 1 ? 'For Rent' : 'PG Stay'}
               </span>
@@ -1191,7 +1315,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               )}
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 max-w-xl">
-              Enterprise property ingestion engine with real-time statutory validation, automatic Indian rupee conversion, and dual-layer database mapping.
+              Enterprise inventory ingestion engine with real-time statutory validation, automatic Indian rupee conversion, and dual-layer database mapping.
             </p>
           </div>
 
@@ -1219,7 +1343,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               }`}
             >
               <KeyRound className="w-3.5 h-3.5" />
-              Rent Property
+              Rent Inventory
             </button>
             <button
               type="button"
@@ -1274,7 +1398,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-[#CE0000]/20 shadow-sm p-5 space-y-2.5">
         <div className="flex items-center gap-2 text-xs font-extrabold text-[#CE0000]">
           <Sparkles className="w-4 h-4" />
-          <span>AI Auto-Fill Property (Paste 1-line description to auto-fill all fields)</span>
+          <span>AI Auto-Fill Inventory (Paste 1-line description to auto-fill all fields)</span>
         </div>
         <div className="flex flex-col sm:flex-row gap-2.5">
           <input
@@ -1461,7 +1585,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
             <div className="sm:col-span-2 relative">
               <div className="flex items-center justify-between gap-2 mb-2">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Search Location / Street Address <span className="text-rose-500">*</span>
+                  Property Address <span className="text-rose-500">*</span>
                 </label>
                 <button
                   type="button"
@@ -1520,8 +1644,8 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               />
             </div>
 
-            {/* Step 2: Auto-filled State, City, Pincode & Validity */}
-            <div>
+            {/* Step 2: Auto-filled State, City, Pincode & Validity (State, Pincode & Validity hidden from UI; auto-populated in background) */}
+            <div className="hidden">
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">State</label>
               <input
                 type="text"
@@ -1539,7 +1663,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               </datalist>
             </div>
 
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">City</label>
               <input
                 type="text"
@@ -1560,7 +1684,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               </datalist>
             </div>
 
-            <div>
+            <div className="hidden">
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">Pincode</label>
               <input
                 type="text"
@@ -1571,7 +1695,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               />
             </div>
 
-            <div>
+            <div className="hidden">
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">Listing Validity</label>
               <div className="flex items-center gap-2">
                 <input
@@ -1662,7 +1786,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">
-              Property Category
+              Inventory Category
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
@@ -1744,6 +1868,47 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
             </div>
 
             <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+                Plot Size / Dimensions (Front × Depth in ft)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={plotFront}
+                  onChange={(e) => handlePlotFrontChange(e.target.value)}
+                  placeholder="Front (e.g. 20)"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                />
+                <span className="text-xs font-extrabold text-slate-400">×</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={plotDepth}
+                  onChange={(e) => handlePlotDepthChange(e.target.value)}
+                  placeholder="Depth (e.g. 30)"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                />
+              </div>
+              {(() => {
+                const f = parseFloat(plotFront);
+                const d = parseFloat(plotDepth);
+                if (Number.isFinite(f) && Number.isFinite(d) && f > 0 && d > 0) {
+                  const sqft = Number((f * d).toFixed(2));
+                  const gaj = Number(((f * d) / 9).toFixed(2));
+                  return (
+                    <p className="mt-1.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      {plotFront.trim()} × {plotDepth.trim()} ft = {sqft} Sq.Ft ({gaj} Gaj)
+                    </p>
+                  );
+                }
+                return null;
+              })()}
+            </div>
+
+            <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">Total Area</label>
               <div className="flex gap-2">
                 <input
@@ -1754,7 +1919,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                 />
                 <select
                   value={areaUnit}
-                  onChange={(e) => setAreaUnit(e.target.value)}
+                  onChange={(e) => handleAreaUnitChange(e.target.value)}
                   className="w-1/3 px-2 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white"
                 >
                   <option value="Sq.Ft">Sq.Ft</option>
@@ -2111,19 +2276,36 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                Expected Price (₹) <span className="text-rose-500">*</span>
+                Expected Price <span className="text-rose-500">*</span>
               </label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-2.5 font-bold text-rose-500">₹</span>
-                <input
-                  type="number"
-                  required
-                  value={expectedPrice}
-                  onChange={(e) => setExpectedPrice(e.target.value)}
-                  placeholder="4500000"
-                  className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-rose-50/20 dark:bg-rose-950/10 text-sm font-extrabold text-rose-600 dark:text-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
-                />
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <span className="absolute left-3.5 top-2.5 font-bold text-rose-500">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    required
+                    value={priceInput}
+                    onChange={(e) => handlePriceInputChange(e.target.value)}
+                    placeholder={priceUnit === 'Lakh' ? 'e.g. 45' : priceUnit === 'Crore' ? 'e.g. 3' : priceUnit === 'Thousand' ? 'e.g. 15' : '4500000'}
+                    className="w-full pl-8 pr-3 py-2.5 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-rose-50/20 dark:bg-rose-950/10 text-sm font-extrabold text-rose-600 dark:text-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  />
+                </div>
+                <select
+                  value={priceUnit}
+                  onChange={(e) => handlePriceUnitChange(e.target.value as PriceUnit)}
+                  className="px-3 py-2.5 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-white dark:bg-slate-800 text-xs font-extrabold text-rose-600 dark:text-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                >
+                  <option value="Lakh">Lakh</option>
+                  <option value="Crore">Crore</option>
+                  <option value="Thousand">Thousand</option>
+                  <option value="Rupees">₹ Exact</option>
+                </select>
               </div>
+              <p className="mt-1 text-[11px] font-medium text-slate-400">
+                Type short value (e.g. 45 + Lakh = ₹ 45 Lakh, 3 + Crore = ₹ 3 Crore)
+              </p>
             </div>
           </div>
 
@@ -2138,8 +2320,11 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                   {amountInWords}
                 </p>
               </div>
-              <div className="text-right">
-                <span className="text-xs font-mono font-bold px-3 py-1 rounded-lg bg-white/10 text-slate-200">
+              <div className="text-right flex flex-col items-end gap-1">
+                <span className="text-sm sm:text-base font-extrabold px-3 py-1 rounded-lg bg-[#CE0000] text-white shadow-xs">
+                  {formattedShortPrice}
+                </span>
+                <span className="text-[11px] font-mono font-semibold text-slate-300">
                   ₹ {parseFloat(expectedPrice || '0').toLocaleString('en-IN')}
                 </span>
               </div>
@@ -2200,7 +2385,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                    Property Features & Community Amenities
+                    Inventory Features & Community Amenities
                   </h3>
                   <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                     100% Dynamic Master Sync
@@ -2271,7 +2456,8 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
             </div>
           </div>
 
-          {/* DYNAMIC AMENITIES GRID (LOADED FROM DB) */}
+          {/* DYNAMIC AMENITIES GRID (LOADED FROM DB) — Shown only for Flat/Apartment, House/Villa, Builder Floor & PG */}
+          {showActiveAmenities && (
           <div className="pt-2">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
@@ -2366,6 +2552,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               );
             })()}
           </div>
+          )}
         </div>
 
         {/* ========================================================= */}
@@ -2413,7 +2600,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
           <div className="flex items-center justify-between gap-4 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
             <div>
               <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                Hide Property Images on Public Website
+                Hide Inventory Images on Public Website
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 When enabled, property photos are hidden on the website and a blurred &ldquo;Request Photos&rdquo; card is shown instead.
@@ -2517,7 +2704,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
 
             <div>
               <h4 className="text-base font-bold text-slate-900 dark:text-white">
-                {uploadingImage ? 'Uploading & Processing Image...' : 'Click or Drag & Drop Property Photos Here'}
+                {uploadingImage ? 'Uploading & Processing Image...' : 'Click or Drag & Drop Inventory Photos Here'}
               </h4>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                 Select PNG, JPG, JPEG, or WEBP photos from your computer or phone.
@@ -2674,10 +2861,10 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                 <>
                   <Save className="w-4 h-4" />
                   {propertyId
-                    ? 'Update Property Dossier'
+                    ? 'Update Inventory Dossier'
                     : fromLeadId
-                    ? 'Convert Lead & Publish Property'
-                    : 'Save & Publish Property Listing'}
+                    ? 'Convert Lead & Publish Inventory'
+                    : 'Save & Publish Inventory Listing'}
                 </>
               )}
             </button>

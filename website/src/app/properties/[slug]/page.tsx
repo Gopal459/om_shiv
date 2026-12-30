@@ -325,6 +325,17 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
     ...(!isPG && prop.width_facing_road && prop.width_facing_road !== '0'
       ? [{ label: 'Road Width', value: `${prop.width_facing_road} Ft.` }]
       : []),
+    ...(!isPG && ((prop.plot_front && prop.plot_depth) || prop.plot_size)
+      ? [
+          {
+            label: 'Plot Size (Front × Depth)',
+            value:
+              prop.plot_front && prop.plot_depth
+                ? `${prop.plot_front} × ${prop.plot_depth} Ft.`
+                : `${String(prop.plot_size).replace(/\s*[x*]\s*/gi, ' × ')} Ft.`,
+          },
+        ]
+      : []),
     ...(!isPlotOrLand && !isPG && prop.super_area && prop.super_area !== '0'
       ? [{ label: 'Super Area', value: `${prop.super_area} Sq.Ft.` }]
       : []),

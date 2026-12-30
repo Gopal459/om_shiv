@@ -112,7 +112,7 @@ export const LeadTableView: React.FC<LeadTableViewProps> = ({
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
               }`}
             >
-              {t === 'ALL' ? 'All Types' : t}
+              {t === 'ALL' ? 'All Types' : t === 'BUY' ? 'BUYER' : t}
             </button>
           ))}
         </div>
@@ -173,7 +173,7 @@ export const LeadTableView: React.FC<LeadTableViewProps> = ({
                           : 'bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300'
                       }`}
                     >
-                      {lead.lead_type}
+                      {lead.lead_type === 'BUY' ? 'BUYER' : lead.lead_type}
                     </span>
                   </td>
                   <td className="p-3">{getStatusBadge(lead.lead_status, lead.stage)}</td>

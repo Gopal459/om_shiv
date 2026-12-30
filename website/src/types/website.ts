@@ -72,6 +72,9 @@ export interface PublicProperty {
   pets_allowed?: string | null;
   non_veg_allowed?: string | null;
   width_facing_road?: string;
+  plot_front?: string | null;
+  plot_depth?: string | null;
+  plot_size?: string | null;
   feature_furnished?: number;
   furnished_type?: string;
   featurepowerbackup?: number;

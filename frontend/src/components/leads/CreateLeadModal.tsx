@@ -230,7 +230,7 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
                       : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
-                  {type === 'BUY' ? 'Buy Property' : type === 'RENT' ? 'Rent Property' : 'Paying Guest (PG)'}
+                  {type === 'BUY' ? 'Buyer' : type === 'RENT' ? 'Rent Property' : 'Paying Guest (PG)'}
                 </button>
               ))}
             </div>

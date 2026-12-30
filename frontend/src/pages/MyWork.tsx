@@ -363,7 +363,7 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
         <div className="flex items-center gap-2">
           {[
             { id: 'ALL', label: 'All Inflows', count: countsList.length },
-            { id: 'BUY', label: 'Buy Properties', count: countsList.filter((l) => l.lead_type === 'BUY').length },
+            { id: 'BUY', label: 'Buyer', count: countsList.filter((l) => l.lead_type === 'BUY').length },
             { id: 'RENT', label: 'Rental Inquiries', count: countsList.filter((l) => l.lead_type === 'RENT').length },
             { id: 'PG', label: 'Paying Guest (PG)', count: countsList.filter((l) => l.lead_type === 'PG').length },
           ].map((tab) => (

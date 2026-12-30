@@ -422,7 +422,7 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
                                 : 'bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300'
                             }`}
                           >
-                            {lead.lead_type}
+                            {lead.lead_type === 'BUY' ? 'BUYER' : lead.lead_type}
                           </span>
                         </div>
                       </div>

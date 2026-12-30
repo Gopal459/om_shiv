@@ -71,6 +71,9 @@ class TblPropertyCreateRequest(BaseModel):
     # Dimensions & Structure
     area: str = Field(default="0")
     area_unit: int = Field(default=0)
+    plot_front: Optional[str] = None
+    plot_depth: Optional[str] = None
+    plot_size: Optional[str] = None
     constructed_area: Optional[str] = None
     constructed_areaunit: int = Field(default=0)
     super_area: Optional[str] = None
@@ -203,6 +206,10 @@ class TblPropertyUpdateRequest(BaseModel):
     super_area: Optional[str] = None
     carpet_area: Optional[str] = None
     area: Optional[str] = None
+    area_unit: Optional[int] = None
+    plot_front: Optional[str] = None
+    plot_depth: Optional[str] = None
+    plot_size: Optional[str] = None
     noof_bhk: Optional[int] = None
     constructed_floors: Optional[int] = None
     noof_floors: Optional[int] = None

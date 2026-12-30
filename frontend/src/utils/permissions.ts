@@ -32,7 +32,7 @@ export const MODULE_PERMISSION_SCHEMA: Record<string, ModulePermissionConfig> = 
   leads: {
     label: 'Leads & Inquiries Management',
     perms: [
-      { key: 'menu_buy', label: 'Menu: Buy Leads' },
+      { key: 'menu_buy', label: 'Menu: Buyer Leads' },
       { key: 'menu_rent', label: 'Menu: Rent Leads' },
       { key: 'menu_pg', label: 'Menu: PG Leads' },
       { key: 'view_all', label: 'View All Organization Leads' },
@@ -70,17 +70,17 @@ export const MODULE_PERMISSION_SCHEMA: Record<string, ModulePermissionConfig> = 
     ],
   },
   properties: {
-    label: 'Propira Property Engine & Listings',
+    label: 'Propira Inventory Engine & Listings',
     perms: [
-      { key: 'menu_new_assign', label: 'Menu: New & Assign Properties' },
-      { key: 'menu_verify_live', label: 'Menu: Verify & Live Properties' },
+      { key: 'menu_new_assign', label: 'Menu: New & Assign Inventory' },
+      { key: 'menu_verify_live', label: 'Menu: Verify & Live Inventory' },
       { key: 'menu_verification_done', label: 'Menu: Verification Done' },
-      { key: 'menu_expired', label: 'Menu: Expired Properties' },
-      { key: 'menu_deleted', label: 'Menu: Delete Property (Recycle Bin)' },
-      { key: 'menu_sold', label: 'Menu: Sell Property' },
-      { key: 'menu_request_live', label: 'Menu: Request Live Property' },
+      { key: 'menu_expired', label: 'Menu: Expired Inventory' },
+      { key: 'menu_deleted', label: 'Menu: Delete Inventory (Recycle Bin)' },
+      { key: 'menu_sold', label: 'Menu: Sold Inventory' },
+      { key: 'menu_request_live', label: 'Menu: Request Live Inventory' },
       { key: 'view_all', label: 'View All Property Inventory' },
-      { key: 'post_listing', label: 'Action: Post New Property / Edit Listing' },
+      { key: 'post_listing', label: 'Menu & Action: Add Inventory / Edit Listing' },
       { key: 'verify', label: 'Action: Perform 7-Step Verification & Assign' },
       { key: 'approve_reject', label: 'Action: Approve / Make Live / Offline' },
       { key: 'recycle_bin', label: 'Action: Delete & Restore (Recycle Bin)' },
@@ -345,6 +345,9 @@ export function canAccessSubItem(
       }
       return true;
     case 'PROPERTY':
+      if (subPath === '/properties/create') {
+        return hasPermission(user, 'properties', 'post_listing');
+      }
       if (subPath.includes('tab=new_assign')) {
         return hasSubmenuAccess(user, 'properties', 'menu_new_assign', ['view_all', 'post_listing']);
       }

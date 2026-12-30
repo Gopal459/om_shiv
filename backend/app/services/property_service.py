@@ -214,6 +214,16 @@ async def create_tbl_property(
         floor_torent=payload.floor_torent,
         area=payload.area,
         area_unit=payload.area_unit,
+        plot_front=(payload.plot_front or "").strip() or None,
+        plot_depth=(payload.plot_depth or "").strip() or None,
+        plot_size=(
+            (payload.plot_size or "").strip()
+            or (
+                f"{(payload.plot_front or '').strip()} x {(payload.plot_depth or '').strip()}"
+                if (payload.plot_front or "").strip() and (payload.plot_depth or "").strip()
+                else None
+            )
+        ),
         constructed_area=payload.constructed_area,
         constructed_areaunit=payload.constructed_areaunit,
         super_area=payload.super_area,
@@ -456,6 +466,9 @@ async def get_tbl_properties_hub(
             "placement": getattr(r, "placement", "NORMAL") or "NORMAL",
             "images": r.images,
             "hide_images": getattr(r, "hide_images", 0),
+            "plot_front": getattr(r, "plot_front", None),
+            "plot_depth": getattr(r, "plot_depth", None),
+            "plot_size": getattr(r, "plot_size", None),
         })
 
     return {
@@ -546,6 +559,13 @@ async def update_tbl_property(
     for k, v in update_dict.items():
         if hasattr(prop, k):
             setattr(prop, k, v)
+    if "plot_front" in update_dict or "plot_depth" in update_dict:
+        pf = (getattr(prop, "plot_front", None) or "").strip()
+        pd = (getattr(prop, "plot_depth", None) or "").strip()
+        prop.plot_front = pf or None
+        prop.plot_depth = pd or None
+        if "plot_size" not in update_dict:
+            prop.plot_size = f"{pf} x {pd}" if (pf and pd) else None
     prop.modified_date = datetime.now(timezone.utc)
 
     if payload.pg_details is not None:

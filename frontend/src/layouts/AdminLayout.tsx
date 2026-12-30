@@ -114,6 +114,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         prev.OPPORTUNITIES === true ? prev : { ...prev, OPPORTUNITIES: true }
       );
     }
+    if (location.pathname.startsWith('/properties')) {
+      setOpenSubmenus((prev) =>
+        prev.PROPERTY === true ? prev : { ...prev, PROPERTY: true }
+      );
+    }
     if (
       location.pathname.startsWith('/settings') ||
       location.pathname.startsWith('/masters') ||
@@ -153,7 +158,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       badge: 'Active',
       badgeColor: 'bg-[#E11D2E]/10 text-[#E11D2E] border border-[#E11D2E]/25',
       subItems: [
-        { label: 'Buy', path: '/leads?type=buy' },
+        { label: 'Buyer', path: '/leads?type=buy' },
         { label: 'Rent', path: '/leads?type=rent' },
         { label: 'PG', path: '/leads?type=pg' },
         { label: 'Create Lead', path: '/leads?action=create' },
@@ -180,16 +185,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     {
       id: 'PROPERTY',
       path: '/properties',
-      label: 'Property',
+      label: 'Inventory',
       icon: Building2,
       subItems: [
-        { label: 'New & Assign Properties', path: '/properties?tab=new_assign' },
-        { label: 'Verify & Live Properties', path: '/properties?tab=verify_live' },
+        { label: 'New & Assign Inventory', path: '/properties?tab=new_assign' },
+        { label: 'Verify & Live Inventory', path: '/properties?tab=verify_live' },
         { label: 'Verification Done', path: '/properties?tab=verification_done' },
-        { label: 'Expired Properties', path: '/properties?tab=expired' },
-        { label: 'Delete Property', path: '/properties?tab=deleted' },
-        { label: 'Sell Property', path: '/properties?tab=sold' },
-        { label: 'Request Live Property', path: '/properties?tab=request_live' },
+        { label: 'Expired Inventory', path: '/properties?tab=expired' },
+        { label: 'Delete Inventory', path: '/properties?tab=deleted' },
+        { label: 'Sold Inventory', path: '/properties?tab=sold' },
+        { label: 'Request Live Inventory', path: '/properties?tab=request_live' },
+        { label: 'Add Inventory', path: '/properties/create' },
       ],
     },
     // {
@@ -536,7 +542,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                             <span className="truncate">{sub.label}</span>
                           </div>
                           <div className="flex items-center gap-1.5">
-                            {(sub.label.includes('Delete Property') || sub.label.includes('Sell Property')) && (
+                            {(sub.label.includes('Delete Inventory') || sub.label.includes('Sold Inventory')) && (
                               <ChevronRight className="w-3 h-3 text-slate-400/70 group-hover/sub:text-slate-300" />
                             )}
                             {isSubActive && <span className="w-1.5 h-1.5 rounded-full bg-[#E11D2E]"></span>}

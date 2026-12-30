@@ -75,13 +75,13 @@ interface PropertyItem {
 
 const TAB_CONFIG: Record<string, { label: string; desc: string; badge: string; color: string }> = {
   new_assign: {
-    label: 'New & Assign Properties',
+    label: 'New & Assign Inventory',
     desc: 'Fresh property submissions pending telephonic assignment and staff verification.',
     badge: 'Pending Intake',
     color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
   },
   verify_live: {
-    label: 'Verify & Live Properties',
+    label: 'Verify & Live Inventory',
     desc: 'Active live inventory publicly accessible and visible to buyers on the portal.',
     badge: 'Portal Live',
     color: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
@@ -93,25 +93,25 @@ const TAB_CONFIG: Record<string, { label: string; desc: string; badge: string; c
     color: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
   },
   expired: {
-    label: 'Expired Properties',
+    label: 'Expired Inventory',
     desc: 'Listings that reached the end of their listing validity period (30/90 days).',
     badge: 'Listing Expired',
     color: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
   },
   deleted: {
-    label: 'Delete Property (Recycle Bin)',
+    label: 'Delete Inventory (Recycle Bin)',
     desc: 'Properties soft-deleted or with active deletion requests; can be restored or purged.',
     badge: 'Trash Bin',
     color: 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20',
   },
   sold: {
-    label: 'Sell Property (Sold Queue)',
+    label: 'Sold Inventory (Sold Queue)',
     desc: 'Successfully transacted and sold properties closed by franchise or agents.',
     badge: 'Deal Closed',
     color: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20',
   },
   request_live: {
-    label: 'Request Live Property',
+    label: 'Request Live Inventory',
     desc: 'Listings submitted by external sellers/agents requesting portal live activation.',
     badge: 'Live Requests',
     color: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20',
@@ -251,8 +251,8 @@ export const PropertyHub: React.FC = () => {
 
   const formatPrice = (price: number) => {
     if (!price) return '₹ 0';
-    if (price >= 10000000) return `₹ ${(price / 10000000).toFixed(2)} Cr`;
-    if (price >= 100000) return `₹ ${(price / 100000).toFixed(2)} L`;
+    if (price >= 10000000) return `₹ ${Number((price / 10000000).toFixed(2))} Crore`;
+    if (price >= 100000) return `₹ ${Number((price / 100000).toFixed(2))} Lakh`;
     return `₹ ${price.toLocaleString('en-IN')}`;
   };
 
@@ -347,7 +347,7 @@ export const PropertyHub: React.FC = () => {
               className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-bold text-xs shadow-md shadow-rose-500/20 flex items-center gap-2 transition-all"
             >
               <Plus className="w-4 h-4" />
-              Add Property
+              Add Inventory
             </button>
           )}
         </div>
@@ -432,17 +432,17 @@ export const PropertyHub: React.FC = () => {
               <Building2 className="w-6 h-6" />
             </div>
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              No Properties in {tabInfo.label}
+              No Inventory in {tabInfo.label}
             </h3>
             <p className="text-xs text-slate-400 max-w-md mx-auto">
-              There are currently no listings in this status queue. Click Add Property to register a new unit.
+              There are currently no listings in this status queue. Click Add Inventory to register a new unit.
             </p>
             <button
               onClick={() => setViewMode('CREATE')}
               className="mt-2 px-4 py-2 rounded-lg bg-[#CE0000] text-white text-xs font-bold hover:bg-[#A60000] transition-colors inline-flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" />
-              Add First Property
+              Add First Inventory
             </button>
           </div>
         ) : (
