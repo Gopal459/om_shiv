@@ -48,7 +48,14 @@ export const LeadTableView: React.FC<LeadTableViewProps> = ({
         </span>
       );
     }
-    if (status === 1 && stage in [2, 3]) {
+    if (status === 1 && stage === 3) {
+      return (
+        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-fuchsia-100 dark:bg-fuchsia-950 text-fuchsia-700 dark:text-fuchsia-300">
+          Re-Site Visit
+        </span>
+      );
+    }
+    if (status === 1 && stage === 2) {
       return (
         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300">
           Site Visit
@@ -189,10 +196,30 @@ export const LeadTableView: React.FC<LeadTableViewProps> = ({
                     )}
                   </td>
                   <td className="p-3 max-w-xs truncate text-slate-600 dark:text-slate-300">
-                    <div>{lead.property_address || 'Alwar / Jaipur'}</div>
+                    {lead.linked_property ? (
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/50 text-[#CE0000] dark:text-rose-300 shrink-0">
+                            {lead.linked_property.propertyid_no}
+                          </span>
+                          <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                            {lead.linked_property.title}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 truncate">
+                          {lead.linked_property.location || lead.property_address || 'Alwar'}
+                        </div>
+                      </div>
+                    ) : (
+                      <div>{lead.property_address || 'Alwar / Jaipur'}</div>
+                    )}
                     {lead.deal_final_price && lead.deal_final_price > 0 ? (
                       <div className="text-[10px] font-semibold text-emerald-600">
-                        ₹ {lead.deal_final_price.toLocaleString('en-IN')}
+                        {lead.deal_final_price >= 10_000_000
+                          ? `₹ ${Number((lead.deal_final_price / 10_000_000).toFixed(2))} Crore`
+                          : lead.deal_final_price >= 100_000
+                          ? `₹ ${Number((lead.deal_final_price / 100_000).toFixed(2))} Lakh`
+                          : `₹ ${lead.deal_final_price.toLocaleString('en-IN')}`}
                       </div>
                     ) : null}
                   </td>

@@ -47,6 +47,7 @@ const STAGE_OPTIONS = [
   { value: 'NEW', label: 'New Intake', statusNum: 0, stageNum: 1 },
   { value: 'CONNECTED', label: 'In Progress', statusNum: 1, stageNum: 1 },
   { value: 'SITE_VISIT', label: 'Site Visit / Inspection', statusNum: 1, stageNum: 2 },
+  { value: 'RESITE_VISIT', label: 'Re-Site Visit', statusNum: 1, stageNum: 3, buyOnly: true },
   { value: 'QUALIFIED', label: 'Qualified Deals', statusNum: 4, stageNum: 2 },
   { value: 'CONVERTED', label: 'Deal Closed / Won', statusNum: 5, stageNum: 4 },
   { value: 'LOST', label: 'Disqualified / Lost', statusNum: 2, stageNum: 1 },
@@ -70,13 +71,39 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
   >(null);
 
   // Form states for modals & quick inline log
+  type CallBudgetUnit = 'Lakh' | 'Crore' | 'Thousand' | 'Rupees';
+  const CALL_BUDGET_MULTIPLIER: Record<CallBudgetUnit, number> = {
+    Crore: 10000000,
+    Lakh: 100000,
+    Thousand: 1000,
+    Rupees: 1,
+  };
   const [actionType, setActionType] = useState('CALL');
   const [outcome, setOutcome] = useState('Connected');
   const [selectedStage, setSelectedStage] = useState('CONNECTED');
   const [temperature, setTemperature] = useState<'HOT' | 'WARM' | 'COLD'>('HOT');
   const [followUpDate, setFollowUpDate] = useState('');
+  const [callBudgetInput, setCallBudgetInput] = useState('');
+  const [callBudgetUnit, setCallBudgetUnit] = useState<CallBudgetUnit>('Lakh');
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const computedCallBudgetRupees = (() => {
+    const num = parseFloat(callBudgetInput);
+    if (!callBudgetInput.trim() || !Number.isFinite(num) || num <= 0) return 0;
+    return Math.round(num * CALL_BUDGET_MULTIPLIER[callBudgetUnit]);
+  })();
+
+  const formattedCallBudgetPreview = (() => {
+    if (computedCallBudgetRupees <= 0) return '';
+    if (computedCallBudgetRupees >= 10000000) {
+      return `₹ ${Number((computedCallBudgetRupees / 10000000).toFixed(2))} Crore`;
+    }
+    if (computedCallBudgetRupees >= 100000) {
+      return `₹ ${Number((computedCallBudgetRupees / 100000).toFixed(2))} Lakh`;
+    }
+    return `₹ ${computedCallBudgetRupees.toLocaleString('en-IN')}`;
+  })();
 
   // Reassignment state
   const [selectedAssignee, setSelectedAssignee] = useState('');
@@ -140,6 +167,24 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
       setActionType('CALL');
       setOutcome('Connected');
       if (!followUpDate) setFollowUpDate(getDefaultFollowUpDate());
+      const existingBudget = Number(lead?.deal_final_price || 0);
+      const isBuyLead = (lead?.lead_type || 'BUY').toUpperCase() === 'BUY';
+      if (existingBudget >= 10000000) {
+        setCallBudgetUnit('Crore');
+        setCallBudgetInput(String(Number((existingBudget / 10000000).toFixed(4))));
+      } else if (existingBudget >= 100000) {
+        setCallBudgetUnit('Lakh');
+        setCallBudgetInput(String(Number((existingBudget / 100000).toFixed(4))));
+      } else if (existingBudget >= 1000 && existingBudget % 100 === 0) {
+        setCallBudgetUnit('Thousand');
+        setCallBudgetInput(String(Number((existingBudget / 1000).toFixed(2))));
+      } else if (existingBudget > 0) {
+        setCallBudgetUnit('Rupees');
+        setCallBudgetInput(String(Math.round(existingBudget)));
+      } else {
+        setCallBudgetUnit(isBuyLead ? 'Lakh' : 'Thousand');
+        setCallBudgetInput('');
+      }
     } else if (type === 'FOLLOWUP') {
       setActionType('FOLLOW_UP');
       if (!followUpDate) setFollowUpDate(getDefaultFollowUpDate());
@@ -320,6 +365,9 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
             note: note || `Logged ${actionType} interaction`,
             temperature,
             follow_up_date: followUpDate ? new Date(followUpDate).toISOString() : null,
+            ...(activeModal === 'CALL' && computedCallBudgetRupees > 0
+              ? { deal_final_price: computedCallBudgetRupees }
+              : {}),
           };
 
       const res = await fetch(`/v1/leads/${leadId}/log-action`, {
@@ -363,7 +411,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
         },
         body: JSON.stringify({
           lead_status: targetOption.statusNum,
-          stage: targetOption.stageNum,
+          stage: targetOption.value,
           remark: `Stage changed to ${targetOption.label}`,
         }),
       });
@@ -463,10 +511,29 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
   const email = lead.email || '';
   const clientAddress = lead.preferred_city || lead.address || '';
   const propertyAddress = lead.indv_property_address || lead.preferred_locality || '';
-  const propertyCode = lead.property_idno || lead.related_listing_id || (lead.property_id > 0 ? `PROP-${lead.property_id}` : '');
-  const isPropertyLinked = Boolean(propertyCode);
+  const linkedProperty = lead.linked_property || null;
+  const propertyCode =
+    linkedProperty?.propertyid_no ||
+    lead.property_idno ||
+    lead.related_listing_id ||
+    (lead.property_id > 0 ? `PROP-${lead.property_id}` : '');
+  const isPropertyLinked = Boolean(propertyCode || linkedProperty);
+  const formatLinkedPrice = (val?: number | null) => {
+    const p = Number(val || 0);
+    if (!p || p <= 0) return 'Price on Request';
+    if (p >= 10_000_000) return `₹ ${Number((p / 10_000_000).toFixed(2))} Crore`;
+    if (p >= 100_000) return `₹ ${Number((p / 100_000).toFixed(2))} Lakh`;
+    return `₹ ${p.toLocaleString('en-IN')}`;
+  };
   const dealPrice = Number(lead.deal_final_price || 0);
-  const formattedDealPrice = dealPrice > 0 ? `₹ ${dealPrice.toLocaleString('en-IN')}` : 'Negotiable / Open';
+  const formattedDealPrice =
+    dealPrice >= 10_000_000
+      ? `₹ ${Number((dealPrice / 10_000_000).toFixed(2))} Crore`
+      : dealPrice >= 100_000
+      ? `₹ ${Number((dealPrice / 100_000).toFixed(2))} Lakh`
+      : dealPrice > 0
+      ? `₹ ${dealPrice.toLocaleString('en-IN')}`
+      : 'Negotiable / Open';
   const leadType = (lead.lead_type || 'BUY').toUpperCase();
   const isSellLead = leadType === 'SELL' || leadType === 'SELLER' || leadType === 'OWNER';
   const rawCustomerType = (lead.customer_type || '').toUpperCase();
@@ -827,9 +894,13 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
               (isPropertyLinked ? (
                 <button
                   type="button"
-                  onClick={() => navigate('/properties')}
+                  onClick={() =>
+                    linkedProperty?.property_id
+                      ? navigate(`/properties/${linkedProperty.property_id}/edit`)
+                      : navigate('/properties')
+                  }
                   className="group flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-                  title={`Linked Property: ${propertyCode}`}
+                  title={`Linked Inventory: ${linkedProperty?.title || propertyCode}`}
                 >
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span className="truncate">{propertyCode}</span>
@@ -1127,15 +1198,105 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Property Category</span>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Inventory Category</span>
                 <p className="font-bold text-slate-800 dark:text-slate-200 mt-0.5">
-                  {leadType === 'RENT'
+                  {linkedProperty
+                    ? `${linkedProperty.category_label} • ${linkedProperty.subcat_label}`
+                    : leadType === 'RENT'
                     ? 'Residential Rental Flat'
                     : leadType === 'PG'
                     ? 'Paying Guest Accommodation'
                     : 'Residential Apartment / Villa'}
                 </p>
               </div>
+
+              {linkedProperty && (
+                <div className="sm:col-span-2 p-3.5 rounded-2xl bg-gradient-to-br from-rose-50/70 via-white to-slate-50 dark:from-slate-800/90 dark:via-slate-900 dark:to-slate-900 border border-rose-200/80 dark:border-slate-700 shadow-xs space-y-3">
+                  <div className="flex items-start gap-3">
+                    {linkedProperty.thumbnail ? (
+                      <img
+                        src={linkedProperty.thumbnail}
+                        alt={linkedProperty.title}
+                        className="w-20 h-16 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-20 h-16 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
+                        <Building className="w-6 h-6 text-slate-400" />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#CE0000]/10 text-[#CE0000] dark:text-rose-300 border border-[#CE0000]/20">
+                          Enquired Inventory
+                        </span>
+                        <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                          {linkedProperty.propertyid_no}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            linkedProperty.status_label === 'Live'
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : linkedProperty.status_label === 'Sold'
+                              ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300'
+                              : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          }`}
+                        >
+                          {linkedProperty.status_label}
+                        </span>
+                      </div>
+                      <p className="text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
+                        {linkedProperty.title}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                        <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
+                          {formatLinkedPrice(linkedProperty.expected_price)}
+                        </span>
+                        {linkedProperty.area && (
+                          <span>
+                            • {linkedProperty.area} {linkedProperty.area_unit_label}
+                          </span>
+                        )}
+                        {linkedProperty.plot_front && linkedProperty.plot_depth && (
+                          <span>
+                            • Size: {linkedProperty.plot_front} × {linkedProperty.plot_depth} ft
+                          </span>
+                        )}
+                        {linkedProperty.location && <span>• {linkedProperty.location}</span>}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => openActionModal('PROPERTY')}
+                      className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Home className="w-3.5 h-3.5" />
+                      <span>Full Dossier</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/properties/${linkedProperty.property_id}/edit`)}
+                      className="px-3 py-1.5 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Building className="w-3.5 h-3.5" />
+                      <span>Open in CRM</span>
+                    </button>
+                    {linkedProperty.public_url && (
+                      <a
+                        href={linkedProperty.public_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold flex items-center gap-1.5 transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-[#CE0000]" />
+                        <span>Open on Website</span>
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div>
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Target Locality / Address</span>
@@ -1199,11 +1360,15 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
             {isSellLead ? (
               isPropertyLinked ? (
                 <button
-                  onClick={() => navigate('/properties')}
+                  onClick={() =>
+                    linkedProperty?.property_id
+                      ? navigate(`/properties/${linkedProperty.property_id}/edit`)
+                      : navigate('/properties')
+                  }
                   className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>View Property</span>
+                  <span>View Inventory</span>
                 </button>
               ) : (
                 <button
@@ -1541,7 +1706,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                   Select new stage for <strong className="text-slate-900 dark:text-white">{customerName}</strong>:
                 </p>
                 <div className="space-y-2">
-                  {STAGE_OPTIONS.map((st) => (
+                  {STAGE_OPTIONS.filter((st) => !st.buyOnly || leadType === 'BUY').map((st) => (
                     <button
                       key={st.value}
                       type="button"
@@ -1605,23 +1770,116 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                 )}
               </div>
             ) : activeModal === 'PROPERTY' ? (
-              <div className="space-y-3.5 text-xs">
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Property Reference</span>
-                  <p className="font-mono font-bold text-slate-900 dark:text-white text-sm">
-                    {propertyCode || 'Unassigned / Direct Inbound Inquiry'}
-                  </p>
-                  <p className="text-slate-600 dark:text-slate-300 font-medium">
-                    {propertyAddress || 'Customer has not linked a specific property code; general requirement in Alwar.'}
-                  </p>
-                  <div className="pt-2 flex items-center gap-3">
-                    <span className="font-bold text-emerald-600 dark:text-emerald-400">{formattedDealPrice}</span>
-                    <span className="text-slate-400">•</span>
-                    <span className="text-slate-600 dark:text-slate-300 font-medium">{leadType} Mode</span>
-                  </div>
-                </div>
+              <div className="space-y-4 text-xs">
+                {linkedProperty ? (
+                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 overflow-hidden">
+                    {linkedProperty.thumbnail && (
+                      <div className="relative h-44 w-full bg-slate-900">
+                        <img
+                          src={linkedProperty.thumbnail}
+                          alt={linkedProperty.title}
+                          className="w-full h-full object-cover"
+                        />
+                        <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/75 text-white font-mono text-[11px] font-bold">
+                          {linkedProperty.propertyid_no}
+                        </span>
+                        <span
+                          className={`absolute top-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                            linkedProperty.status_label === 'Live'
+                              ? 'bg-emerald-600 text-white'
+                              : linkedProperty.status_label === 'Sold'
+                              ? 'bg-purple-600 text-white'
+                              : 'bg-amber-500 text-slate-950'
+                          }`}
+                        >
+                          {linkedProperty.status_label}
+                        </span>
+                      </div>
+                    )}
+                    <div className="p-4 space-y-3">
+                      <div>
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                          {linkedProperty.category_label} • {linkedProperty.subcat_label} ({linkedProperty.property_type_label})
+                        </span>
+                        <p className="font-extrabold text-slate-900 dark:text-white text-base mt-0.5">
+                          {linkedProperty.title}
+                        </p>
+                        <p className="text-slate-600 dark:text-slate-300 mt-0.5">{linkedProperty.location}</p>
+                      </div>
 
-                <div className="flex items-center justify-end gap-2 pt-2">
+                      <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-700">
+                        <div>
+                          <span className="text-[10px] font-bold text-slate-400 uppercase">Listing Price</span>
+                          <p className="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm">
+                            {formatLinkedPrice(linkedProperty.expected_price)}
+                          </p>
+                        </div>
+                        {linkedProperty.area && (
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Total Area</span>
+                            <p className="font-bold text-slate-800 dark:text-slate-200">
+                              {linkedProperty.area} {linkedProperty.area_unit_label}
+                            </p>
+                          </div>
+                        )}
+                        {linkedProperty.plot_front && linkedProperty.plot_depth && (
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Plot Size</span>
+                            <p className="font-bold text-slate-800 dark:text-slate-200">
+                              {linkedProperty.plot_front} × {linkedProperty.plot_depth} ft
+                            </p>
+                          </div>
+                        )}
+                        {linkedProperty.facing_label && (
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Facing</span>
+                            <p className="font-bold text-slate-800 dark:text-slate-200">
+                              {linkedProperty.facing_label}
+                            </p>
+                          </div>
+                        )}
+                        {linkedProperty.width_facing_road && (
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Road Width</span>
+                            <p className="font-bold text-slate-800 dark:text-slate-200">
+                              {linkedProperty.width_facing_road} ft
+                            </p>
+                          </div>
+                        )}
+                        {(linkedProperty.owner_name || linkedProperty.owner_mobile) && (
+                          <div className="col-span-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-700/70">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Inventory Owner</span>
+                            <p className="font-bold text-slate-800 dark:text-slate-200">
+                              {linkedProperty.owner_name || 'Owner'}
+                              {linkedProperty.owner_mobile ? (
+                                <span className="ml-2 font-mono text-slate-500 dark:text-slate-400">
+                                  ({linkedProperty.owner_mobile})
+                                </span>
+                              ) : null}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Inventory Reference</span>
+                    <p className="font-mono font-bold text-slate-900 dark:text-white text-sm">
+                      {propertyCode || 'Unassigned / Direct Inbound Inquiry'}
+                    </p>
+                    <p className="text-slate-600 dark:text-slate-300 font-medium">
+                      {propertyAddress || 'Customer has not linked a specific inventory code; general requirement in Alwar.'}
+                    </p>
+                    <div className="pt-2 flex items-center gap-3">
+                      <span className="font-bold text-emerald-600 dark:text-emerald-400">{formattedDealPrice}</span>
+                      <span className="text-slate-400">•</span>
+                      <span className="text-slate-600 dark:text-slate-300 font-medium">{leadType} Mode</span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
                   <button
                     type="button"
                     onClick={() => setActiveModal(null)}
@@ -1629,17 +1887,32 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                   >
                     Close
                   </button>
+                  {linkedProperty?.public_url && (
+                    <a
+                      href={linkedProperty.public_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold flex items-center gap-1.5"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-[#CE0000]" />
+                      <span>Open on Website</span>
+                    </a>
+                  )}
                   {isPropertyLinked ? (
                     <button
                       type="button"
                       onClick={() => {
                         setActiveModal(null);
-                        navigate('/properties');
+                        navigate(
+                          linkedProperty?.property_id
+                            ? `/properties/${linkedProperty.property_id}/edit`
+                            : '/properties'
+                        );
                       }}
                       className="px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white font-bold flex items-center gap-1.5 cursor-pointer"
                     >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Open Property Hub</span>
+                      <Building className="w-3.5 h-3.5" />
+                      <span>{linkedProperty?.property_id ? 'Open in CRM' : 'Open Inventory Hub'}</span>
                     </button>
                   ) : (
                     <button
@@ -1651,7 +1924,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                       className="px-4 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
                     >
                       <Building className="w-3.5 h-3.5" />
-                      <span>Convert Lead → New Property</span>
+                      <span>Convert Lead → New Inventory</span>
                     </button>
                   )}
                 </div>
@@ -1771,6 +2044,56 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ leadId, onBack }) => {
                         <option value="Call Back Later">Call Back Later / Busy</option>
                         <option value="Not Interested">Not Interested / Disqualified</option>
                       </select>
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Customer Budget (Optional)
+                      </label>
+                      <div className="flex gap-2">
+                        <div className="relative flex-1">
+                          <span className="absolute left-3 top-2.5 text-xs font-bold text-rose-500">₹</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={callBudgetInput}
+                            onChange={(e) => setCallBudgetInput(e.target.value)}
+                            placeholder={
+                              callBudgetUnit === 'Lakh'
+                                ? 'e.g. 45'
+                                : callBudgetUnit === 'Crore'
+                                ? 'e.g. 3 or 0.45'
+                                : callBudgetUnit === 'Thousand'
+                                ? 'e.g. 15'
+                                : 'e.g. 4500000'
+                            }
+                            className="w-full pl-7 pr-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                          />
+                        </div>
+                        <select
+                          value={callBudgetUnit}
+                          onChange={(e) => setCallBudgetUnit(e.target.value as CallBudgetUnit)}
+                          className="px-2.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-rose-600 dark:text-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                        >
+                          <option value="Lakh">Lakh</option>
+                          <option value="Crore">Crore</option>
+                          <option value="Thousand">Thousand</option>
+                          <option value="Rupees">₹ Exact</option>
+                        </select>
+                      </div>
+                      {computedCallBudgetRupees > 0 ? (
+                        <p className="mt-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                          {formattedCallBudgetPreview}{' '}
+                          <span className="font-mono font-medium text-slate-400">
+                            (₹ {computedCallBudgetRupees.toLocaleString('en-IN')})
+                          </span>
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-[10.5px] text-slate-400">
+                          e.g. 45 + Lakh = ₹ 45 Lakh, 3 + Crore = ₹ 3 Crore
+                        </p>
+                      )}
                     </div>
                   </>
                 )}

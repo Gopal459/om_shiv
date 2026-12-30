@@ -227,8 +227,43 @@ class MetaLeadAgent:
             )
             self.db.add(consent)
 
-        # 5. Create new Lead
+        # 5. Create new Lead (and auto-assign via Lead Assign Rules for Facebook / Instagram / Meta leads)
         lead_id = await get_next_lead_id(self.db)
+        matched_assignee_id: Optional[str] = None
+        try:
+            from app.services.assignment_service import (
+                infer_property_category_from_text,
+                resolve_assignee_for_lead,
+            )
+
+            ad_context_text = " ".join(
+                str(v)
+                for v in (
+                    payload.get("ad_name"),
+                    payload.get("campaign_name"),
+                    payload.get("form_name"),
+                    payload.get("property_type"),
+                    payload.get("category"),
+                    payload.get("message"),
+                    locality,
+                )
+                if v
+            )
+            inferred_cat = infer_property_category_from_text(ad_context_text)
+            matched_emp = await resolve_assignee_for_lead(
+                self.db,
+                lead_type="BUY",
+                property_category=inferred_cat,
+                city=city,
+                locality=locality,
+                source=norm_channel,
+                budget=budget_max or budget_min,
+            )
+            if matched_emp:
+                matched_assignee_id = matched_emp.employee_id
+        except Exception as exc:
+            logger.warning("Lead Assign Rules lookup failed in process_meta_lead: %s", exc)
+
         new_lead = Lead(
             lead_id=lead_id,
             idempotency_key=idempotency_key,
@@ -237,6 +272,7 @@ class MetaLeadAgent:
             email=email,
             lead_type="BUYER",
             source=norm_channel,
+            assigned_to=matched_assignee_id,
             stage="NEW",
             is_untouched=True,
             is_duplicate=False,
@@ -307,6 +343,25 @@ class MetaLeadAgent:
                     conversation_transcript=transcript,
                     channel=norm_channel,
                 )
+                # Re-run Lead Assign Rules if qualification extracted budget/locality and lead was still unassigned
+                if not new_lead.assigned_to:
+                    from app.services.assignment_service import (
+                        infer_property_category_from_text,
+                        resolve_assignee_for_lead,
+                    )
+
+                    post_cat = infer_property_category_from_text(transcript)
+                    post_emp = await resolve_assignee_for_lead(
+                        self.db,
+                        lead_type=new_lead.lead_type or "BUY",
+                        property_category=post_cat,
+                        city=new_lead.preferred_city or city,
+                        locality=new_lead.preferred_locality or locality,
+                        source=norm_channel,
+                        budget=float(new_lead.budget_max or new_lead.budget_min or 0) or None,
+                    )
+                    if post_emp:
+                        new_lead.assigned_to = post_emp.employee_id
             except Exception as exc:
                 logger.warning("LeadQualificationAgent failed for %s: %s", new_lead.lead_id, exc)
 

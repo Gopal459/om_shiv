@@ -1,9 +1,9 @@
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Any, Dict, Optional
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.models.properties import (
     Property,
@@ -718,3 +718,212 @@ async def update_tbl_property_status(
     except Exception:
         pass
     return await get_tbl_property_by_id(property_id, db)
+
+
+_LINKED_SUBCAT_LABELS = {
+    1: "Flat / Apartment",
+    2: "Independent House / Villa",
+    3: "Residential Plot",
+    4: "Builder Floor",
+    5: "Commercial Office",
+    6: "Commercial Shop",
+    7: "Commercial Plot",
+    8: "Agricultural Land",
+    9: "Farmhouse Land",
+    10: "Industrial Factory / Shed",
+    11: "Industrial Plot",
+}
+_LINKED_LOOKING_LABELS = {
+    1: "Residential",
+    2: "Commercial",
+    3: "Agricultural",
+    4: "Industrial",
+}
+_LINKED_AREA_UNIT_LABELS = {
+    1: "Sq.Ft",
+    2: "Gaj",
+    3: "Gaj",
+    4: "Sq.Meter",
+    5: "Acre",
+    6: "Bigha",
+}
+_LINKED_FACING_LABELS = {
+    1: "East",
+    2: "West",
+    3: "North",
+    4: "South",
+    5: "North-East",
+    6: "North-West",
+    7: "South-East",
+    8: "South-West",
+}
+
+
+def build_linked_property_summary(
+    prop: Any,
+    *,
+    show_owner_phone: bool = False,
+) -> Dict[str, Any]:
+    """Build a compact, sales-ready property dossier card from a TblProperty row."""
+    import json as _json
+    from app.core.config import settings
+    from app.core.rbac import mask_phone
+
+    subcat_label = _LINKED_SUBCAT_LABELS.get(int(getattr(prop, "looking_subcat_type", 0) or 0), "Property")
+    category_label = _LINKED_LOOKING_LABELS.get(int(getattr(prop, "looking_type", 0) or 0), "Residential")
+    prop_type = int(getattr(prop, "property_type", 2) or 2)
+    prop_type_label = "Rent" if prop_type == 1 else ("PG" if prop_type == 3 else "Sale")
+    loc_text = (getattr(prop, "sublocality_address", None) or getattr(prop, "location", None) or "Alwar").strip()
+    bhk = int(getattr(prop, "noof_bhk", 0) or 0)
+    proj_name = (getattr(prop, "project_name", None) or "").strip()
+
+    if proj_name:
+        title = proj_name
+    elif prop_type == 3:
+        title = f"PG Stay in {loc_text}"
+    elif bhk > 0 and int(getattr(prop, "looking_subcat_type", 0) or 0) not in (3, 7, 8, 11):
+        title = f"{bhk} BHK {subcat_label} in {loc_text}"
+    else:
+        title = f"{subcat_label} in {loc_text}"
+
+    thumbnail: Optional[str] = None
+    raw_images = getattr(prop, "images", None)
+    if isinstance(raw_images, str) and raw_images.strip():
+        s = raw_images.strip()
+        if s.startswith("["):
+            try:
+                parsed = _json.loads(s)
+                if isinstance(parsed, list) and parsed:
+                    first = str(parsed[0]).strip()
+                    if first:
+                        thumbnail = first
+            except Exception:
+                pass
+        else:
+            first = s.split(",")[0].strip()
+            if first:
+                thumbnail = first
+
+    try:
+        from app.api.v1.endpoints.public_website import _sanitize_public_slug
+        safe_slug = _sanitize_public_slug(prop, title)
+    except Exception:
+        safe_slug = (getattr(prop, "slug", None) or getattr(prop, "propertyid_no", None) or f"prop-{prop.property_id}").strip().lower()
+
+    public_base = (settings.PUBLIC_WEBSITE_URL or "https://propira.com").rstrip("/")
+    public_url = f"{public_base}/properties/{safe_slug}"
+
+    if int(getattr(prop, "recyclebin_status", 0) or 0) == 1:
+        status_label = "Deleted"
+    elif int(getattr(prop, "sold_status", 0) or 0) == 1:
+        status_label = "Sold"
+    elif int(getattr(prop, "sold_status", 0) or 0) == 2:
+        status_label = "Expired"
+    elif int(getattr(prop, "is_active", 0) or 0) == 1:
+        status_label = "Live"
+    else:
+        status_label = "Offline / Pending"
+
+    owner_mobile_raw = getattr(prop, "source_owner_mobile", None)
+    owner_mobile = owner_mobile_raw if show_owner_phone else (mask_phone(owner_mobile_raw) if owner_mobile_raw else None)
+
+    area_raw = str(getattr(prop, "area", "") or "").strip()
+    if area_raw in ("", "0"):
+        area_raw = str(getattr(prop, "super_area", "") or "").strip()
+    area_unit_label = _LINKED_AREA_UNIT_LABELS.get(int(getattr(prop, "area_unit", 1) or 1), "Sq.Ft")
+
+    return {
+        "property_id": prop.property_id,
+        "propertyid_no": prop.propertyid_no,
+        "slug": safe_slug,
+        "public_url": public_url,
+        "title": title,
+        "property_type": prop_type,
+        "property_type_label": prop_type_label,
+        "category_label": category_label,
+        "subcat_label": subcat_label,
+        "expected_price": float(getattr(prop, "expected_price", 0) or 0.0),
+        "area": area_raw if area_raw not in ("", "0") else None,
+        "area_unit_label": area_unit_label,
+        "plot_front": getattr(prop, "plot_front", None),
+        "plot_depth": getattr(prop, "plot_depth", None),
+        "plot_size": getattr(prop, "plot_size", None),
+        "noof_bhk": bhk,
+        "facing_label": _LINKED_FACING_LABELS.get(int(getattr(prop, "facing", 0) or 0)),
+        "width_facing_road": getattr(prop, "width_facing_road", None)
+        if str(getattr(prop, "width_facing_road", "") or "").strip() not in ("", "0")
+        else None,
+        "location": loc_text,
+        "thumbnail": thumbnail,
+        "status_label": status_label,
+        "is_active": int(getattr(prop, "is_active", 0) or 0),
+        "owner_name": getattr(prop, "source_owner_name", None),
+        "owner_mobile": owner_mobile,
+    }
+
+
+async def resolve_linked_property(
+    db: AsyncSession,
+    *,
+    property_id: Optional[int] = None,
+    property_code: Optional[str] = None,
+    show_owner_phone: bool = False,
+) -> Optional[Dict[str, Any]]:
+    """Resolve a linked property from tbl_property by numeric ID or OP-YYYY-NNNNN code."""
+    from app.models.properties import TblProperty
+
+    prop = None
+    if property_id and int(property_id) > 0:
+        prop = (
+            await db.execute(select(TblProperty).where(TblProperty.property_id == int(property_id)).limit(1))
+        ).scalar_one_or_none()
+    if prop is None and property_code and str(property_code).strip():
+        code_clean = str(property_code).strip()
+        prop = (
+            await db.execute(select(TblProperty).where(TblProperty.propertyid_no == code_clean).limit(1))
+        ).scalar_one_or_none()
+        if prop is None and code_clean.upper().startswith("PROP-") and code_clean[5:].isdigit():
+            prop = (
+                await db.execute(
+                    select(TblProperty).where(TblProperty.property_id == int(code_clean[5:])).limit(1)
+                )
+            ).scalar_one_or_none()
+    if prop is None:
+        return None
+    return build_linked_property_summary(prop, show_owner_phone=show_owner_phone)
+
+
+async def resolve_linked_property_maps(
+    db: AsyncSession,
+    *,
+    property_ids: Optional[set[int]] = None,
+    property_codes: Optional[set[str]] = None,
+    show_owner_phone: bool = False,
+) -> tuple[Dict[int, Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+    """Batch-resolve TblProperty summaries indexed by both numeric property_id and propertyid_no."""
+    from app.models.properties import TblProperty
+
+    ids_clean = {int(pid) for pid in (property_ids or set()) if pid and int(pid) > 0}
+    codes_clean = {str(c).strip() for c in (property_codes or set()) if c and str(c).strip()}
+    for c in list(codes_clean):
+        if c.upper().startswith("PROP-") and c[5:].isdigit():
+            ids_clean.add(int(c[5:]))
+
+    by_id: Dict[int, Dict[str, Any]] = {}
+    by_code: Dict[str, Dict[str, Any]] = {}
+    if not ids_clean and not codes_clean:
+        return by_id, by_code
+
+    conds = []
+    if ids_clean:
+        conds.append(TblProperty.property_id.in_(sorted(ids_clean)))
+    if codes_clean:
+        conds.append(TblProperty.propertyid_no.in_(sorted(codes_clean)))
+
+    rows = (await db.execute(select(TblProperty).where(or_(*conds)))).scalars().all()
+    for p in rows:
+        summary = build_linked_property_summary(p, show_owner_phone=show_owner_phone)
+        by_id[p.property_id] = summary
+        if p.propertyid_no:
+            by_code[p.propertyid_no] = summary
+    return by_id, by_code

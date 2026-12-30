@@ -107,6 +107,15 @@ export const MODULE_PERMISSION_SCHEMA: Record<string, ModulePermissionConfig> = 
       { key: 'edit_permissions', label: 'Menu & Action: Permissions Matrix' },
     ],
   },
+  assignment_rules: {
+    label: 'Lead Assign Rules (Employee & CP Routing)',
+    perms: [
+      { key: 'view', label: 'Menu: View Lead Assign Rules' },
+      { key: 'create_edit', label: 'Action: Create & Edit Lead Assign Rules' },
+      { key: 'transfer', label: 'Action: Transfer Rules (Full / Partial)' },
+      { key: 'delete', label: 'Action: Delete Lead Assign Rules' },
+    ],
+  },
   blogs: {
     label: 'Blog & Market Insights',
     perms: [
@@ -240,7 +249,7 @@ export function canAccessNavItem(user: AuthUserLike | null | undefined, navId: s
     case 'PROJECTS':
       return hasPermission(user, 'projects');
     case 'STAFF':
-      return hasPermission(user, 'staff');
+      return hasPermission(user, 'staff') || hasPermission(user, 'assignment_rules');
     case 'BLOG':
       return hasPermission(user, 'blogs');
     case 'USERS':
@@ -385,6 +394,13 @@ export function canAccessSubItem(
       }
       return true;
     case 'STAFF':
+      if (subPath.includes('tab=rules')) {
+        return (
+          hasPermission(user, 'assignment_rules') ||
+          hasPermission(user, 'settings', 'view_settings') ||
+          hasPermission(user, 'settings', 'edit_settings')
+        );
+      }
       if (subPath.includes('tab=permissions')) {
         return hasPermission(user, 'staff', 'edit_permissions');
       }
@@ -469,7 +485,7 @@ export function canAccessRoute(user: AuthUserLike | null | undefined, pathname: 
     return hasPermission(user, 'projects', 'create');
   }
   if (pathname.startsWith('/projects')) return hasPermission(user, 'projects');
-  if (pathname.startsWith('/staff')) return hasPermission(user, 'staff');
+  if (pathname.startsWith('/staff')) return hasPermission(user, 'staff') || hasPermission(user, 'assignment_rules');
   if (pathname.startsWith('/blogs')) return hasPermission(user, 'blogs');
   if (pathname.startsWith('/users')) return hasPermission(user, 'users');
   if (pathname.startsWith('/franchise')) return hasPermission(user, 'franchise');

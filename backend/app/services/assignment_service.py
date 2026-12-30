@@ -188,10 +188,37 @@ async def assign_lead(
     return selected_emp
 
 
+def infer_property_category_from_looking_type(looking_type: Optional[int]) -> Optional[str]:
+    mapping = {
+        1: "RESIDENTIAL",
+        2: "COMMERCIAL",
+        3: "AGRICULTURAL",
+        4: "INDUSTRIAL",
+    }
+    return mapping.get(int(looking_type or 0))
+
+
+def infer_property_category_from_text(text: Optional[str]) -> Optional[str]:
+    """Infer RESIDENTIAL / COMMERCIAL / AGRICULTURAL / INDUSTRIAL from inquiry/call/ad text."""
+    if not text:
+        return None
+    low = text.lower()
+    if any(k in low for k in ("industrial", "factory", "warehouse", "shed", "godown", "riico", "mia")):
+        return "INDUSTRIAL"
+    if any(k in low for k in ("agricultural", "agri ", "farmland", "farm land", "bigha", "kheti", "acre")):
+        return "AGRICULTURAL"
+    if any(k in low for k in ("commercial", "shop", "showroom", "office", "mall", "sco", "booth")):
+        return "COMMERCIAL"
+    if any(k in low for k in ("residential", "flat", "apartment", "bhk", "house", "villa", "duplex", "kothi", "plot", "builder floor", "pg")):
+        return "RESIDENTIAL"
+    return None
+
+
 async def resolve_assignee_for_lead(
     db: AsyncSession,
     *,
     lead_type: Optional[str] = None,
+    property_category: Optional[str] = None,
     city: Optional[str] = None,
     locality: Optional[str] = None,
     source: Optional[str] = None,
@@ -215,9 +242,23 @@ async def resolve_assignee_for_lead(
         )
     ).scalars().all()
 
-    lt_norm = (lead_type or "").strip().upper()
+    lt_alias = {
+        "BUYER": "BUY",
+        "BUY": "BUY",
+        "TENANT": "RENT",
+        "RENT": "RENT",
+        "RENTAL": "RENT",
+        "SELLER": "SELL",
+        "OWNER": "SELL",
+        "SELL": "SELL",
+        "PG": "PG",
+    }
+    raw_lt = (lead_type or "").strip().upper()
+    lt_norm = lt_alias.get(raw_lt, raw_lt)
+    cat_norm = (property_category or "").strip().upper()
     city_norm = (city or "").strip().lower()
     loc_norm = (locality or "").strip().lower()
+    combined_loc = f"{city_norm} {loc_norm}".strip()
     src_norm = (source or "").strip().upper()
     ctype_norm = (customer_type or "").strip().upper()
 
@@ -280,12 +321,23 @@ async def resolve_assignee_for_lead(
         return None
 
     for rule in rules:
-        if rule.lead_type and rule.lead_type.strip().upper() != lt_norm:
-            continue
-        if rule.city and rule.city.strip().lower() not in city_norm:
-            continue
-        if rule.locality and rule.locality.strip().lower() not in loc_norm:
-            continue
+        if rule.lead_type:
+            rule_lts = {lt_alias.get(t.strip().upper(), t.strip().upper()) for t in rule.lead_type.split(",") if t.strip()}
+            if rule_lts and lt_norm not in rule_lts:
+                continue
+        rule_cat_raw = (getattr(rule, "property_category", None) or "").strip()
+        if rule_cat_raw:
+            rule_cats = {t.strip().upper() for t in rule_cat_raw.split(",") if t.strip()}
+            if rule_cats and cat_norm not in rule_cats:
+                continue
+        if rule.city:
+            city_tokens = [t.strip().lower() for t in rule.city.split(",") if t.strip()]
+            if city_tokens and not any(tok in combined_loc for tok in city_tokens):
+                continue
+        if rule.locality:
+            loc_tokens = [t.strip().lower() for t in rule.locality.split(",") if t.strip()]
+            if loc_tokens and not any(tok in combined_loc for tok in loc_tokens):
+                continue
         if rule.source and rule.source.strip().upper() != src_norm:
             continue
         if rule.customer_type and rule.customer_type.strip().upper() != ctype_norm:

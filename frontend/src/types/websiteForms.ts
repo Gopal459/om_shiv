@@ -115,6 +115,33 @@ export interface CallbackActivityItem {
   created_at: string;
 }
 
+export interface LinkedPropertySummary {
+  property_id: number;
+  propertyid_no: string;
+  slug: string;
+  public_url: string;
+  title: string;
+  property_type: number;
+  property_type_label: string;
+  category_label: string;
+  subcat_label: string;
+  expected_price: number;
+  area?: string | null;
+  area_unit_label: string;
+  plot_front?: string | null;
+  plot_depth?: string | null;
+  plot_size?: string | null;
+  noof_bhk?: number;
+  facing_label?: string | null;
+  width_facing_road?: string | null;
+  location?: string | null;
+  thumbnail?: string | null;
+  status_label: string;
+  is_active: number;
+  owner_name?: string | null;
+  owner_mobile?: string | null;
+}
+
 export interface CallbackSummary {
   callback_id: number;
   lead_unique_id: string | null;
@@ -125,6 +152,7 @@ export interface CallbackSummary {
   property_id: number | null;
   property_code: string | null;
   property_title?: string | null;
+  linked_property?: LinkedPropertySummary | null;
   assigned_user_id: string | null;
   assigned_user_name: string | null;
   lead_status: number;
@@ -207,6 +235,7 @@ export interface ProblemReportItem {
   assigned_to_name: string | null;
   related_property_code: string | null;
   property_title: string | null;
+  linked_property?: LinkedPropertySummary | null;
   resolution_remark: string | null;
   resolved_by: string | null;
   resolved_by_name: string | null;

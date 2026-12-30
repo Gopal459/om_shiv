@@ -76,6 +76,7 @@ class LeadActionCreate(BaseModel):
     temperature: Optional[str] = Field(None, description="Lead temperature: HOT, WARM, COLD")
     follow_up_date: Optional[datetime] = Field(None, description="Follow-up scheduled datetime (UTC)")
     lost_reason: Optional[str] = Field(None, description="Mandatory reason if transitioning to LOST")
+    deal_final_price: Optional[float] = Field(None, ge=0, description="Optional updated customer budget in INR")
 
 
 class LeadActivityResponse(BaseModel):
@@ -146,6 +147,7 @@ class LeadDetailResponse(BaseModel):
     deal_date: Optional[datetime] = None
     opportunity_converted: Optional[int] = 0
     opportunity_id: Optional[int] = 0
+    linked_property: Optional[Dict[str, Any]] = None
 
     model_config = {"from_attributes": True}
 
@@ -780,9 +782,15 @@ async def create_manual_lead(
         )
 
     if not assigned_emp:
+        from app.services.assignment_service import infer_property_category_from_text
+
+        inferred_manual_cat = infer_property_category_from_text(
+            f"{payload.indv_property_address or ''} {payload.lead_remark or ''}"
+        )
         assigned_emp = await resolve_assignee_for_lead(
             db,
             lead_type=lead_type,
+            property_category=inferred_manual_cat,
             city=payload.city or payload.address,
             locality=payload.indv_property_address,
             source=payload.source or f"SOURCE_{payload.lead_source_id or 1}",
@@ -913,12 +921,19 @@ async def import_bulk_leads(
 
         lead_type = (item.get("lead_type") or item.get("type") or "BUY").upper()
         lead_uid = await generate_lead_id(db)
+        from app.services.assignment_service import infer_property_category_from_text
+
+        inferred_imp_cat = infer_property_category_from_text(
+            f"{item.get('indv_property_address') or ''} {item.get('location') or ''} {item.get('lead_remark') or ''}"
+        )
         assigned_emp = await resolve_assignee_for_lead(
             db,
             lead_type=lead_type,
+            property_category=inferred_imp_cat,
             city=item.get("address"),
             locality=item.get("indv_property_address") or item.get("location"),
             source="BULK_IMPORT",
+            budget=float(item.get("deal_final_price") or item.get("budget") or 0) or None,
         )
 
         tbl = TblLead(
@@ -1025,8 +1040,18 @@ async def get_kanban_board(
         )
         if c
     }
+    from app.services.property_service import resolve_linked_property_maps
+
     prop_by_id: Dict[int, str] = {}
     prop_by_code: Dict[str, str] = {}
+    tbl_prop_by_id, tbl_prop_by_code = await resolve_linked_property_maps(
+        db, property_ids=prop_int_ids, property_codes=prop_codes
+    )
+    for pid, psummary in tbl_prop_by_id.items():
+        prop_by_id[pid] = psummary["title"]
+    for pcode, psummary in tbl_prop_by_code.items():
+        prop_by_code[pcode] = psummary["title"]
+
     if prop_int_ids or prop_codes:
         conds = []
         if prop_int_ids:
@@ -1035,8 +1060,8 @@ async def get_kanban_board(
             conds.append(Property.property_id.in_(prop_codes))
         p_res = await db.execute(select(Property.id, Property.property_id, Property.title).where(or_(*conds)))
         for pid, pcode, ptitle in p_res.all():
-            prop_by_id[pid] = ptitle
-            prop_by_code[pcode] = ptitle
+            prop_by_id.setdefault(pid, ptitle)
+            prop_by_code.setdefault(pcode, ptitle)
 
     board: Dict[str, List[Dict[str, Any]]] = {
         "new": [],
@@ -1054,7 +1079,9 @@ async def get_kanban_board(
             return "Converted"
         if lead_status_val == 4:
             return "Qualified"
-        if stage_val in (2, 3):
+        if stage_val == 3:
+            return "Re-Site Visit"
+        if stage_val == 2:
             return "Site Visit"
         if lead_status_val == 1:
             return "In Progress"
@@ -1068,8 +1095,14 @@ async def get_kanban_board(
         lead_type_upper = _normalize_lead_type(l.lead_table_name or (ml.lead_type if ml else None))
         if target_type and lead_type_upper != target_type:
             continue
+        linked_prop_summary = (
+            tbl_prop_by_id.get(l.property_id)
+            or (tbl_prop_by_code.get(l.property_idno) if l.property_idno else None)
+            or (tbl_prop_by_code.get(ml.related_listing_id) if (ml and ml.related_listing_id) else None)
+        )
         prop_title = (
-            prop_by_id.get(l.property_id)
+            (linked_prop_summary["title"] if linked_prop_summary else None)
+            or prop_by_id.get(l.property_id)
             or (prop_by_code.get(l.property_idno) if l.property_idno else None)
             or (prop_by_code.get(ml.related_listing_id) if (ml and ml.related_listing_id) else None)
         )
@@ -1120,6 +1153,7 @@ async def get_kanban_board(
             "followup_datetime": _iso_utc(followup_dt),
             "current_update": current_update,
             "status_label": _status_label(l.lead_status, l.stage),
+            "linked_property": linked_prop_summary,
         }
         _redact_lead_dict(card, restricted)
 
@@ -1166,11 +1200,15 @@ async def get_kanban_board(
 
         extra_codes = {ml.related_listing_id for ml in modern_only_leads if ml.related_listing_id and ml.related_listing_id not in prop_by_code}
         if extra_codes:
+            _, extra_tbl_by_code = await resolve_linked_property_maps(db, property_codes=extra_codes)
+            for pcode, psummary in extra_tbl_by_code.items():
+                tbl_prop_by_code[pcode] = psummary
+                prop_by_code[pcode] = psummary["title"]
             p2_res = await db.execute(
                 select(Property.property_id, Property.title).where(Property.property_id.in_(extra_codes))
             )
             for pcode, ptitle in p2_res.all():
-                prop_by_code[pcode] = ptitle
+                prop_by_code.setdefault(pcode, ptitle)
 
         stage_to_col = {
             "NEW": ("new", "New", 0, 1),
@@ -1184,6 +1222,8 @@ async def get_kanban_board(
             "NEGOTIATION": ("in_progress", "In Progress", 1, 1),
             "PROPOSAL": ("in_progress", "In Progress", 1, 1),
             "SITE_VISIT": ("site_visit", "Site Visit", 1, 2),
+            "RESITE_VISIT": ("site_visit", "Re-Site Visit", 1, 3),
+            "RE_SITE_VISIT": ("site_visit", "Re-Site Visit", 1, 3),
             "QUALIFIED": ("qualified", "Qualified", 4, 2),
             "CONVERTED": ("converted", "Converted", 5, 4),
             "WON": ("converted", "Converted", 5, 4),
@@ -1201,7 +1241,10 @@ async def get_kanban_board(
             col_key, status_lbl, lstatus_num, stage_num = stage_to_col.get(
                 (ml.stage or "NEW").upper(), ("new", "New", 0, 1)
             )
-            prop_title = prop_by_code.get(ml.related_listing_id) if ml.related_listing_id else None
+            linked_prop_summary = tbl_prop_by_code.get(ml.related_listing_id) if ml.related_listing_id else None
+            prop_title = (linked_prop_summary["title"] if linked_prop_summary else None) or (
+                prop_by_code.get(ml.related_listing_id) if ml.related_listing_id else None
+            )
             latest_outcome = ml.activities[0].outcome if (ml.activities and ml.activities[0].outcome) else None
             assigned_to_name = emp_map.get(ml.assigned_to, ml.assigned_to) if ml.assigned_to else "Propira Central Desk"
             card = {
@@ -1226,6 +1269,7 @@ async def get_kanban_board(
                 "followup_datetime": _iso_utc(ml.follow_up_date or ml.created_at),
                 "current_update": latest_outcome or "General Follow-Up",
                 "status_label": status_lbl,
+                "linked_property": linked_prop_summary,
             }
             _redact_lead_dict(card, restricted)
             board[col_key].append(card)
@@ -1296,6 +1340,8 @@ async def update_lead_stage(
         "NEGOTIATION": (1, 1),
         "PROPOSAL": (1, 1),
         "SITE_VISIT": (1, 2),
+        "RESITE_VISIT": (1, 3),
+        "RE_SITE_VISIT": (1, 3),
         "MEETING": (1, 3),
         "QUALIFIED": (4, 2),
         "CONVERTED": (5, 4),
@@ -1329,7 +1375,9 @@ async def update_lead_stage(
         stage_map = {0: "NEW", 1: "IN_PROGRESS", 2: "DISQUALIFIED", 3: "SOLVED", 4: "QUALIFIED", 5: "CONVERTED"}
         if isinstance(payload.stage, str) and not payload.stage.strip().isdigit():
             modern_lead.stage = payload.stage.strip().upper()
-        elif stage_int in [2, 3] and lead_status_val == 1:
+        elif stage_int == 3 and lead_status_val == 1:
+            modern_lead.stage = "RESITE_VISIT"
+        elif stage_int == 2 and lead_status_val == 1:
             modern_lead.stage = "SITE_VISIT"
         else:
             modern_lead.stage = stage_map.get(lead_status_val, modern_lead.stage)
@@ -1638,7 +1686,25 @@ def build_lead_detail_dict(lead: Optional[Lead], tbl_lead: Optional[TblLead]) ->
         temp = "WARM"
         rating_num = 2
 
-    stage_str = lead.stage if (lead and lead.stage) else ("NEW" if not tbl_lead else ("CONNECTED" if tbl_lead.lead_status == 1 else "NEW"))
+    if lead and lead.stage:
+        stage_str = lead.stage
+    elif tbl_lead:
+        if tbl_lead.lead_status == 5:
+            stage_str = "CONVERTED"
+        elif tbl_lead.lead_status == 4:
+            stage_str = "QUALIFIED"
+        elif tbl_lead.lead_status == 2:
+            stage_str = "LOST"
+        elif tbl_lead.lead_status == 1 and tbl_lead.stage == 3:
+            stage_str = "RESITE_VISIT"
+        elif tbl_lead.lead_status == 1 and tbl_lead.stage == 2:
+            stage_str = "SITE_VISIT"
+        elif tbl_lead.lead_status == 1:
+            stage_str = "CONNECTED"
+        else:
+            stage_str = "NEW"
+    else:
+        stage_str = "NEW"
     stage_num = tbl_lead.stage if (tbl_lead and tbl_lead.stage) else 1
 
     acts = []
@@ -1691,7 +1757,11 @@ def build_lead_detail_dict(lead: Optional[Lead], tbl_lead: Optional[TblLead]) ->
         "property_idno": tbl_lead.property_idno if tbl_lead else None,
         "related_listing_id": (lead.related_listing_id if lead else None) or (tbl_lead.property_idno if tbl_lead else None),
         "indv_property_address": tbl_lead.indv_property_address if (tbl_lead and tbl_lead.indv_property_address) else (lead.preferred_locality if lead else None),
-        "deal_final_price": float(tbl_lead.deal_final_price) if (tbl_lead and tbl_lead.deal_final_price) else 0.0,
+        "deal_final_price": (
+            float(tbl_lead.deal_final_price)
+            if (tbl_lead and tbl_lead.deal_final_price)
+            else (float(lead.budget_max) if (lead and lead.budget_max) else 0.0)
+        ),
         "dealer_have": tbl_lead.dealer_have if tbl_lead else 0,
         "customer_type": (
             (lead.customer_type if (lead and getattr(lead, "customer_type", None)) else None)
@@ -2227,6 +2297,15 @@ async def get_lead_detail(
             await db.execute(select(Employee.name).where(Employee.employee_id == emp_code))
         ).scalar_one_or_none()
         detail["assigned_to_name"] = emp_name or emp_code
+    from app.services.property_service import resolve_linked_property
+
+    can_see_owner_phone = is_super_admin(actor) or has_permission(actor, "properties", "view_all")
+    detail["linked_property"] = await resolve_linked_property(
+        db,
+        property_id=detail.get("property_id"),
+        property_code=detail.get("property_idno") or detail.get("related_listing_id"),
+        show_owner_phone=can_see_owner_phone,
+    )
     return _redact_lead_dict(detail, restricted)
 
 
@@ -2307,8 +2386,17 @@ async def log_sales_action(
         actor_id=actor_emp_id,
     )
 
-    # Sync tbl_leads if exists
+    # Sync budget & tbl_leads if exists
     tbl_lead = await find_tbl_lead_by_id_or_unique_id(db, lead.lead_id)
+    needs_commit = False
+    if payload.deal_final_price is not None and payload.deal_final_price > 0:
+        if updated_lead:
+            updated_lead.budget_max = payload.deal_final_price
+            needs_commit = True
+        if tbl_lead:
+            tbl_lead.deal_final_price = payload.deal_final_price
+            needs_commit = True
+
     if tbl_lead:
         if payload.follow_up_date:
             tbl_lead.nextfollowup_datetime = _to_naive_utc(payload.follow_up_date)
@@ -2317,6 +2405,9 @@ async def log_sales_action(
         if payload.temperature:
             tbl_lead.rating = 1 if payload.temperature == "HOT" else 2 if payload.temperature == "WARM" else 3
         tbl_lead.last_callstatus_updatetime = _to_naive_utc(datetime.now(timezone.utc))
+        needs_commit = True
+
+    if needs_commit:
         await db.commit()
 
     # Re-query lead with activities to ensure response serialization
@@ -2324,7 +2415,17 @@ async def log_sales_action(
     target_lead = fresh_lead or updated_lead
     if target_lead:
         target_lead.activities.sort(key=lambda a: (a.created_at, a.id or 0), reverse=True)
-    return build_lead_detail_dict(target_lead, tbl_lead)
+    result_detail = build_lead_detail_dict(target_lead, tbl_lead)
+    from app.services.property_service import resolve_linked_property
+
+    can_see_owner_phone = is_super_admin(actor) or has_permission(actor, "properties", "view_all")
+    result_detail["linked_property"] = await resolve_linked_property(
+        db,
+        property_id=result_detail.get("property_id"),
+        property_code=result_detail.get("property_idno") or result_detail.get("related_listing_id"),
+        show_owner_phone=can_see_owner_phone,
+    )
+    return result_detail
 
 
 @router.post(

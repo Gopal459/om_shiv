@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  ExternalLink,
   FileText,
   Mail,
   Phone,
@@ -726,22 +727,60 @@ export const ReportProblemPanel: React.FC<ReportProblemPanelProps> = ({
                     <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                       Related Property
                     </div>
-                    <div className="mt-1 flex items-center gap-2 text-xs text-slate-800 dark:text-slate-100">
-                      <Building2 className="w-4 h-4 text-[#CE0000] dark:text-indigo-400 shrink-0" />
-                      {selectedItem.related_property_code || selectedItem.property_title ? (
-                        <span>
-                          {selectedItem.related_property_code && (
-                            <strong className="font-mono">{selectedItem.related_property_code}</strong>
+                    {selectedItem.linked_property ? (
+                      <div className="mt-1.5 p-3 rounded-xl bg-rose-50/60 dark:bg-slate-800/80 border border-rose-200/70 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2.5">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-[10px] font-bold text-[#CE0000] dark:text-rose-300">
+                              {selectedItem.linked_property.propertyid_no}
+                            </span>
+                            <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {selectedItem.linked_property.title}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {selectedItem.linked_property.location}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Link
+                            to={`/properties/${selectedItem.linked_property.property_id}/edit`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-[10.5px] font-bold"
+                          >
+                            <Building2 className="w-3 h-3" />
+                            Open in CRM
+                          </Link>
+                          {selectedItem.linked_property.public_url && (
+                            <a
+                              href={selectedItem.linked_property.public_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-[10.5px] font-bold"
+                            >
+                              <ExternalLink className="w-3 h-3 text-[#CE0000]" />
+                              Website
+                            </a>
                           )}
-                          {selectedItem.related_property_code && selectedItem.property_title
-                            ? ' — '
-                            : ''}
-                          {selectedItem.property_title || ''}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400">General Portal / No Property Linked</span>
-                      )}
-                    </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mt-1 flex items-center gap-2 text-xs text-slate-800 dark:text-slate-100">
+                        <Building2 className="w-4 h-4 text-[#CE0000] dark:text-indigo-400 shrink-0" />
+                        {selectedItem.related_property_code || selectedItem.property_title ? (
+                          <span>
+                            {selectedItem.related_property_code && (
+                              <strong className="font-mono">{selectedItem.related_property_code}</strong>
+                            )}
+                            {selectedItem.related_property_code && selectedItem.property_title
+                              ? ' — '
+                              : ''}
+                            {selectedItem.property_title || ''}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">General Portal / No Property Linked</span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Primary Problem Description */}

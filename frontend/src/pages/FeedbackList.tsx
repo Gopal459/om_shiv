@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { MessageSquareHeart, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { Eye, MessageSquareHeart, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 
 interface FeedbackItem {
   feedback_id: number;
@@ -22,6 +22,7 @@ export const FeedbackList: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
+  const [selectedFeedback, setSelectedFeedback] = useState<FeedbackItem | null>(null);
 
   const fetchFeedbacks = useCallback(async () => {
     setLoading(true);
@@ -127,59 +128,139 @@ export const FeedbackList: React.FC = () => {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[780px] table-fixed text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 uppercase tracking-wider text-[11px]">
                 <tr>
-                  <th className="px-5 py-3.5 font-bold">S.No</th>
-                  <th className="px-5 py-3.5 font-bold">Mobile</th>
-                  <th className="px-5 py-3.5 font-bold">Email Id</th>
-                  <th className="px-5 py-3.5 font-bold">Rating</th>
-                  <th className="px-5 py-3.5 font-bold">Message</th>
-                  <th className="px-5 py-3.5 font-bold">Date / Time</th>
+                  <th className="w-16 px-4 py-3.5 font-bold">S.No</th>
+                  <th className="w-32 px-4 py-3.5 font-bold">Mobile</th>
+                  <th className="w-48 px-4 py-3.5 font-bold">Email Id</th>
+                  <th className="w-36 px-4 py-3.5 font-bold">Rating</th>
+                  <th className="px-4 py-3.5 font-bold">Message</th>
+                  <th className="w-44 px-4 py-3.5 font-bold">Date / Time</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {filteredItems.map((item, idx) => (
-                  <tr
-                    key={item.feedback_id}
-                    className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
-                  >
-                    <td className="px-5 py-4 font-bold text-slate-500 dark:text-slate-400">
-                      {idx + 1}
-                    </td>
-                    <td className="px-5 py-4 font-mono font-bold text-slate-800 dark:text-slate-200">
-                      {item.mobile}
-                    </td>
-                    <td className="px-5 py-4 font-medium text-slate-700 dark:text-slate-300">
-                      {item.email_id}
-                    </td>
-                    <td className="px-5 py-4">
-                      <span
-                        className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-                          RATING_BADGE[item.rating] ||
-                          'bg-slate-100 text-slate-700 border-slate-200'
-                        }`}
-                      >
-                        {item.rating}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 text-slate-700 dark:text-slate-300 max-w-md">
-                      {item.message}
-                    </td>
-                    <td className="px-5 py-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                      {item.modified_date
-                        ? new Date(item.modified_date).toLocaleString('en-IN')
-                        : item.created_date
-                        ? new Date(item.created_date).toLocaleString('en-IN')
-                        : '—'}
-                    </td>
-                  </tr>
-                ))}
+                {filteredItems.map((item, idx) => {
+                  const isLong = item.message.length > 140 || item.message.split('\n').length > 3;
+                  return (
+                    <tr
+                      key={item.feedback_id}
+                      className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                    >
+                      <td className="px-4 py-4 font-bold text-slate-500 dark:text-slate-400 align-top whitespace-nowrap">
+                        {idx + 1}
+                      </td>
+                      <td className="px-4 py-4 font-mono font-bold text-slate-800 dark:text-slate-200 align-top whitespace-nowrap">
+                        {item.mobile}
+                      </td>
+                      <td className="px-4 py-4 font-medium text-slate-700 dark:text-slate-300 align-top break-all">
+                        {item.email_id}
+                      </td>
+                      <td className="px-4 py-4 align-top whitespace-nowrap">
+                        <span
+                          className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                            RATING_BADGE[item.rating] ||
+                            'bg-slate-100 text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          {item.rating}
+                        </span>
+                      </td>
+                      <td className="px-4 py-4 text-slate-700 dark:text-slate-300 align-top">
+                        <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed line-clamp-3">
+                          {item.message}
+                        </p>
+                        {isLong && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedFeedback(item)}
+                            className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#CE0000] dark:text-indigo-400 hover:underline cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>View Full Message</span>
+                          </button>
+                        )}
+                      </td>
+                      <td className="px-4 py-4 text-slate-500 dark:text-slate-400 align-top whitespace-nowrap">
+                        {item.modified_date
+                          ? new Date(item.modified_date).toLocaleString('en-IN')
+                          : item.created_date
+                          ? new Date(item.created_date).toLocaleString('en-IN')
+                          : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
+
+      {/* Full Feedback Message Modal */}
+      {selectedFeedback && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setSelectedFeedback(null)}
+        >
+          <div
+            className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 ${
+                    RATING_BADGE[selectedFeedback.rating] ||
+                    'bg-slate-100 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  {selectedFeedback.rating}
+                </span>
+                <span className="font-mono text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
+                  {selectedFeedback.mobile}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedFeedback(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="px-6 py-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="break-all font-medium">{selectedFeedback.email_id}</span>
+                <span className="whitespace-nowrap">
+                  {selectedFeedback.modified_date
+                    ? new Date(selectedFeedback.modified_date).toLocaleString('en-IN')
+                    : selectedFeedback.created_date
+                    ? new Date(selectedFeedback.created_date).toLocaleString('en-IN')
+                    : '—'}
+                </span>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 max-h-[55vh] overflow-y-auto">
+                <p className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
+                  {selectedFeedback.message}
+                </p>
+              </div>
+            </div>
+
+            <div className="px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectedFeedback(null)}
+                className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-700 text-white text-xs font-bold hover:bg-slate-800 dark:hover:bg-slate-600 transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

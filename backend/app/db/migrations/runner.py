@@ -60,6 +60,8 @@ MIGRATION_STEPS = [
     "app.db.migrations.0056_tbl_whatsapp_messages",
     "app.db.migrations.0057_voice_call_logs",
     "app.db.migrations.0058_property_plot_dimensions",
+    "app.db.migrations.0059_assignment_rule_category_and_access",
+    "app.db.migrations.0060_widen_assignment_rule_multiselect",
 ]
 
 

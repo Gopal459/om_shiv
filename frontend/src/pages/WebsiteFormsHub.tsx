@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  ExternalLink,
   History,
   Lock,
   LockOpen,
@@ -1537,23 +1538,93 @@ export const WebsiteFormsHub: React.FC = () => {
 
                       <div className="sm:col-span-2">
                         <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                          Linked Property
+                          Linked Inventory
                         </div>
-                        <div className="mt-1 flex items-center gap-2 text-slate-800 dark:text-slate-200">
-                          <Building2 className="w-4 h-4 text-[#CE0000] dark:text-indigo-400 shrink-0" />
-                          {detail.property_code || detail.property_title || detail.property_id ? (
-                            <span>
-                              {detail.property_code ? (
-                                <strong className="font-mono">{detail.property_code}</strong>
+                        {detail.linked_property ? (
+                          <div className="mt-1.5 p-3 rounded-2xl bg-rose-50/60 dark:bg-slate-800/80 border border-rose-200/70 dark:border-slate-700 space-y-2.5">
+                            <div className="flex items-start gap-3">
+                              {detail.linked_property.thumbnail ? (
+                                <img
+                                  src={detail.linked_property.thumbnail}
+                                  alt={detail.linked_property.title}
+                                  className="w-16 h-14 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                                />
                               ) : (
-                                `Property #${detail.property_id}`
+                                <div className="w-16 h-14 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
+                                  <Building2 className="w-5 h-5 text-[#CE0000]" />
+                                </div>
                               )}
-                              {detail.property_title ? ` — ${detail.property_title}` : ''}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400">General Website Inquiry</span>
-                          )}
-                        </div>
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 text-[#CE0000] dark:text-rose-300 border border-rose-200/80 dark:border-slate-700">
+                                    {detail.linked_property.propertyid_no}
+                                  </span>
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                    {detail.linked_property.status_label}
+                                  </span>
+                                </div>
+                                <p className="text-xs font-extrabold text-slate-900 dark:text-white leading-snug">
+                                  {detail.linked_property.title}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-slate-600 dark:text-slate-300">
+                                  {detail.linked_property.expected_price > 0 && (
+                                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                                      {detail.linked_property.expected_price >= 10_000_000
+                                        ? `₹ ${Number((detail.linked_property.expected_price / 10_000_000).toFixed(2))} Crore`
+                                        : detail.linked_property.expected_price >= 100_000
+                                        ? `₹ ${Number((detail.linked_property.expected_price / 100_000).toFixed(2))} Lakh`
+                                        : `₹ ${detail.linked_property.expected_price.toLocaleString('en-IN')}`}
+                                    </span>
+                                  )}
+                                  {detail.linked_property.area && (
+                                    <span>
+                                      • {detail.linked_property.area} {detail.linked_property.area_unit_label}
+                                    </span>
+                                  )}
+                                  {detail.linked_property.location && (
+                                    <span>• {detail.linked_property.location}</span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-rose-200/50 dark:border-slate-700">
+                              <Link
+                                to={`/properties/${detail.linked_property.property_id}/edit`}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-[11px] font-bold transition-colors"
+                              >
+                                <Building2 className="w-3.5 h-3.5" />
+                                Open in CRM
+                              </Link>
+                              {detail.linked_property.public_url && (
+                                <a
+                                  href={detail.linked_property.public_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition-colors"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5 text-[#CE0000]" />
+                                  Open on Website
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="mt-1 flex items-center gap-2 text-slate-800 dark:text-slate-200">
+                            <Building2 className="w-4 h-4 text-[#CE0000] dark:text-indigo-400 shrink-0" />
+                            {detail.property_code || detail.property_title || detail.property_id ? (
+                              <span>
+                                {detail.property_code ? (
+                                  <strong className="font-mono">{detail.property_code}</strong>
+                                ) : (
+                                  `Property #${detail.property_id}`
+                                )}
+                                {detail.property_title ? ` — ${detail.property_title}` : ''}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">General Website Inquiry</span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>

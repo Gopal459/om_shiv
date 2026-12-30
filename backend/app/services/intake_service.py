@@ -325,6 +325,52 @@ class IntakeService:
             if cp_obj and cp_obj.cp_type == "ACTIVE_CP" and cp_obj.active_level == "L1" and not accompanied_by:
                 logger.info("L1 Active CP lead created; visit requires accompanied Omshiv staff.")
 
+        # Auto-assign via Lead Assign Rules when no explicit assignee was passed
+        # (Covers AI Calls: Sarvam/Omnidim/Dograh, WhatsApp AI, Website Intake, CP Intake)
+        if not assigned_to:
+            try:
+                from app.models.properties import TblProperty
+                from app.services.assignment_service import (
+                    infer_property_category_from_looking_type,
+                    infer_property_category_from_text,
+                    resolve_assignee_for_lead,
+                )
+
+                inferred_cat: Optional[str] = None
+                inferred_loc = preferred_locality
+                inferred_budget = budget_max or budget_min
+                if related_listing_id:
+                    lp = (
+                        await db.execute(
+                            select(TblProperty).where(TblProperty.propertyid_no == related_listing_id).limit(1)
+                        )
+                    ).scalar_one_or_none()
+                    if lp:
+                        inferred_cat = infer_property_category_from_looking_type(lp.looking_type)
+                        if not inferred_loc:
+                            inferred_loc = lp.sublocality_address or lp.location
+                        if not inferred_budget and lp.expected_price:
+                            inferred_budget = float(lp.expected_price)
+                if not inferred_cat:
+                    inferred_cat = infer_property_category_from_text(
+                        f"{source_detail or ''} {preferred_locality or ''}"
+                    )
+
+                matched_emp = await resolve_assignee_for_lead(
+                    db,
+                    lead_type=lead_type,
+                    property_category=inferred_cat,
+                    city=preferred_city,
+                    locality=inferred_loc,
+                    source=clean_source,
+                    budget=inferred_budget,
+                    cp_id=resolved_partner_id,
+                )
+                if matched_emp:
+                    assigned_to = matched_emp.employee_id
+            except Exception as exc:
+                logger.warning("Lead Assign Rules lookup failed in create_or_dedup_lead: %s", exc)
+
         fn_map = {"BUYER": "BUY", "SELLER": "SELL", "OWNER": "SELL", "TENANT": "RENT", "PG": "PG"}
         resolved_function = (function or fn_map.get((lead_type or "").upper(), "OTHER")).upper()[:32]
         resolved_channel = (source_channel or clean_source or "UNKNOWN").upper()[:32]
@@ -720,6 +766,47 @@ class IntakeService:
         # Allocate new lead_id
         lead_id = await get_next_lead_id(db)
 
+        # Auto-assign via Lead Assign Rules when no manual assignee was passed
+        inferred_inq_loc: Optional[str] = None
+        if not assigned_to:
+            try:
+                from app.models.properties import TblProperty
+                from app.services.assignment_service import (
+                    infer_property_category_from_looking_type,
+                    infer_property_category_from_text,
+                    resolve_assignee_for_lead,
+                )
+
+                inferred_cat: Optional[str] = None
+                inferred_budget = budget_max or budget_min
+                if inquiry.related_property_code:
+                    lp = (
+                        await db.execute(
+                            select(TblProperty).where(TblProperty.propertyid_no == inquiry.related_property_code).limit(1)
+                        )
+                    ).scalar_one_or_none()
+                    if lp:
+                        inferred_cat = infer_property_category_from_looking_type(lp.looking_type)
+                        inferred_inq_loc = lp.sublocality_address or lp.location
+                        if not inferred_budget and lp.expected_price:
+                            inferred_budget = float(lp.expected_price)
+                if not inferred_cat:
+                    inferred_cat = infer_property_category_from_text(str(inquiry.details or ""))
+
+                matched_emp = await resolve_assignee_for_lead(
+                    db,
+                    lead_type=lead_type,
+                    property_category=inferred_cat,
+                    city="Alwar",
+                    locality=inferred_inq_loc,
+                    source=f"WEBSITE_{inquiry.inquiry_type}",
+                    budget=inferred_budget,
+                )
+                if matched_emp:
+                    assigned_to = matched_emp.employee_id
+            except Exception as exc:
+                logger.warning("Lead Assign Rules lookup failed in convert_inquiry_to_lead: %s", exc)
+
         # Create official lead
         new_lead = Lead(
             lead_id=lead_id,
@@ -730,6 +817,7 @@ class IntakeService:
             source=f"WEBSITE_{inquiry.inquiry_type}",
             related_listing_id=inquiry.related_property_code,
             assigned_to=assigned_to,
+            preferred_locality=inferred_inq_loc,
             stage="NEW",
             temperature=None,
             budget_min=budget_min,

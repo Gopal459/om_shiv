@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, UserPlus, Flame, AlertCircle, UserCheck, Users } from 'lucide-react';
+import { X, UserPlus, AlertCircle, UserCheck, Users } from 'lucide-react';
 
 interface AssigneeOption {
   employee_id: string;
@@ -60,15 +60,50 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
   const [address, setAddress] = useState('');
   const [propertyAddress, setPropertyAddress] = useState('');
   const [leadSourceId, setLeadSourceId] = useState<number>(1);
-  const [rating, setRating] = useState<number>(3); // 1-Hot, 2-Warm, 3-Cold
+  const showReferenceDetails = leadSourceId === 16;
+  type BudgetUnit = 'Lakh' | 'Crore' | 'Thousand' | 'Rupees';
+  const BUDGET_UNIT_MULTIPLIER: Record<BudgetUnit, number> = {
+    Crore: 10000000,
+    Lakh: 100000,
+    Thousand: 1000,
+    Rupees: 1,
+  };
   const [dealPrice, setDealPrice] = useState('');
+  const [budgetUnit, setBudgetUnit] = useState<BudgetUnit>(
+    defaultType.toUpperCase() === 'BUY' ? 'Lakh' : 'Thousand'
+  );
   const [leadRemark, setLeadRemark] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const computedBudgetRupees = (() => {
+    const num = parseFloat(dealPrice);
+    if (!dealPrice.trim() || !Number.isFinite(num) || num <= 0) return 0;
+    return Math.round(num * BUDGET_UNIT_MULTIPLIER[budgetUnit]);
+  })();
+
+  const formattedBudgetPreview = (() => {
+    if (computedBudgetRupees <= 0) return '';
+    if (computedBudgetRupees >= 10000000) {
+      return `₹ ${Number((computedBudgetRupees / 10000000).toFixed(2))} Crore`;
+    }
+    if (computedBudgetRupees >= 100000) {
+      return `₹ ${Number((computedBudgetRupees / 100000).toFixed(2))} Lakh`;
+    }
+    return `₹ ${computedBudgetRupees.toLocaleString('en-IN')}`;
+  })();
+
   useEffect(() => {
-    setLeadType(defaultType.toUpperCase());
+    const nextType = defaultType.toUpperCase();
+    setLeadType(nextType);
+    setBudgetUnit(nextType === 'BUY' ? 'Lakh' : 'Thousand');
   }, [defaultType]);
+
+  useEffect(() => {
+    if (!dealPrice.trim()) {
+      setBudgetUnit(leadType === 'BUY' ? 'Lakh' : 'Thousand');
+    }
+  }, [leadType]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -108,8 +143,8 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
     setAddress('');
     setPropertyAddress('');
     setLeadSourceId(1);
-    setRating(3);
     setDealPrice('');
+    setBudgetUnit(defaultType.toUpperCase() === 'BUY' ? 'Lakh' : 'Thousand');
     setLeadRemark('');
     setError('');
   };
@@ -151,13 +186,13 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
           customer_type: customerType,
           assigned_to: assignedTo || null,
           lead_source_id: leadSourceId,
-          rating,
+          rating: 3,
           indv_property_address: propertyAddress.trim() || null,
           lead_remark: leadRemark.trim() || null,
-          deal_final_price: dealPrice ? parseFloat(dealPrice) : 0.0,
-          reference_type: referenceType || null,
-          refer_by_name: referByName.trim() || null,
-          refer_by_mobile: referByMobile.trim() || null,
+          deal_final_price: computedBudgetRupees,
+          reference_type: showReferenceDetails ? referenceType || null : null,
+          refer_by_name: showReferenceDetails ? referByName.trim() || null : null,
+          refer_by_mobile: showReferenceDetails ? referByMobile.trim() || null : null,
         }),
       });
 
@@ -344,65 +379,22 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
             </div>
           </div>
 
-          {/* Lead Source (24 Options) & Call Rating */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                Lead Source (24 Configured Channels)
-              </label>
-              <select
-                value={leadSourceId}
-                onChange={(e) => setLeadSourceId(Number(e.target.value))}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-              >
-                {LEAD_SOURCES.map((src) => (
-                  <option key={src.id} value={src.id}>
-                    {src.id}. {src.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                Call Temperature Rating
-              </label>
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setRating(1)}
-                  className={`py-2 px-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all ${
-                    rating === 1
-                      ? 'bg-rose-500 text-white border-rose-500 shadow-sm'
-                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400'
-                  }`}
-                >
-                  <Flame className="w-3.5 h-3.5" /> Hot
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRating(2)}
-                  className={`py-2 px-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all ${
-                    rating === 2
-                      ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
-                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-amber-600 dark:text-amber-400'
-                  }`}
-                >
-                  Warm
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRating(3)}
-                  className={`py-2 px-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all ${
-                    rating === 3
-                      ? 'bg-slate-600 text-white border-slate-600 shadow-sm'
-                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  Cold
-                </button>
-              </div>
-            </div>
+          {/* Lead Source (24 Options) */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+              Lead Source (24 Configured Channels)
+            </label>
+            <select
+              value={leadSourceId}
+              onChange={(e) => setLeadSourceId(Number(e.target.value))}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+            >
+              {LEAD_SOURCES.map((src) => (
+                <option key={src.id} value={src.id}>
+                  {src.id}. {src.name}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Property Requirement & Budget */}
@@ -422,19 +414,57 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                Target Budget (₹)
+                Target Budget
               </label>
-              <input
-                type="number"
-                value={dealPrice}
-                onChange={(e) => setDealPrice(e.target.value)}
-                placeholder="e.g. 4500000"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-              />
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <span className="absolute left-3 top-2.5 text-xs font-bold text-rose-500">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={dealPrice}
+                    onChange={(e) => setDealPrice(e.target.value)}
+                    placeholder={
+                      budgetUnit === 'Lakh'
+                        ? 'e.g. 45'
+                        : budgetUnit === 'Crore'
+                        ? 'e.g. 3 or 0.45'
+                        : budgetUnit === 'Thousand'
+                        ? 'e.g. 15'
+                        : 'e.g. 4500000'
+                    }
+                    className="w-full pl-7 pr-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                  />
+                </div>
+                <select
+                  value={budgetUnit}
+                  onChange={(e) => setBudgetUnit(e.target.value as BudgetUnit)}
+                  className="px-2.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-rose-600 dark:text-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                >
+                  <option value="Lakh">Lakh</option>
+                  <option value="Crore">Crore</option>
+                  <option value="Thousand">Thousand</option>
+                  <option value="Rupees">₹ Exact</option>
+                </select>
+              </div>
+              {computedBudgetRupees > 0 ? (
+                <p className="mt-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                  {formattedBudgetPreview}{' '}
+                  <span className="font-mono font-medium text-slate-400">
+                    (₹ {computedBudgetRupees.toLocaleString('en-IN')})
+                  </span>
+                </p>
+              ) : (
+                <p className="mt-1 text-[10.5px] text-slate-400">
+                  e.g. 45 + Lakh = ₹ 45 Lakh, 3 + Crore = ₹ 3 Crore
+                </p>
+              )}
             </div>
           </div>
 
-          {/* Reference Details (Optional) */}
+          {/* Reference Details (Shown only for 16. Referral / Channel Partner) */}
+          {showReferenceDetails && (
           <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 space-y-2.5">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
               <Users className="w-3.5 h-3.5 text-[#CE0000] dark:text-indigo-400" />
@@ -484,6 +514,7 @@ export const CreateLeadModal: React.FC<CreateLeadModalProps> = ({
               </div>
             </div>
           </div>
+          )}
 
           {/* Remarks */}
           <div>

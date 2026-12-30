@@ -82,6 +82,38 @@ class AdminLoginResponse(BaseModel):
     user: AdminUserDetail
 
 
+async def _merge_delegated_rule_permissions(
+    db: AsyncSession, employee_id: str, base_permissions: Dict[str, Any]
+) -> Dict[str, Any]:
+    """Merge per-employee delegated AssignmentRuleAccess into user permissions for UI navigation."""
+    from app.models.leads import AssignmentRuleAccess
+
+    perms = dict(base_permissions or {})
+    try:
+        row = (
+            await db.execute(
+                select(AssignmentRuleAccess).where(AssignmentRuleAccess.employee_id == employee_id)
+            )
+        ).scalar_one_or_none()
+        if row:
+            is_full = (row.access_level or "").upper() == "FULL"
+            granted: list[str] = []
+            if is_full or row.can_view:
+                granted.append("view")
+            if is_full or row.can_create_edit:
+                granted.append("create_edit")
+            if is_full or row.can_transfer:
+                granted.append("transfer")
+            if is_full or row.can_delete:
+                granted.append("delete")
+            if granted:
+                existing = list(perms.get("assignment_rules") or [])
+                perms["assignment_rules"] = sorted(set(existing + granted))
+    except Exception:
+        pass
+    return perms
+
+
 @router.post(
     "/admin/login",
     response_model=AdminLoginResponse,
@@ -122,7 +154,9 @@ async def admin_login(
     _clear_failed_login(rate_key)
 
     role_code = employee.role.code if employee.role else "STAFF"
-    permissions = employee.role.permissions if employee.role else {}
+    permissions = await _merge_delegated_rule_permissions(
+        db, employee.employee_id, employee.role.permissions if employee.role else {}
+    )
     department_name = employee.department.name if employee.department else None
 
     # Issue JWT valid for 24 hours
@@ -190,7 +224,9 @@ async def get_admin_me(
         )
 
     role_code = employee.role.code if employee.role else "STAFF"
-    permissions = employee.role.permissions if employee.role else {}
+    permissions = await _merge_delegated_rule_permissions(
+        db, employee.employee_id, employee.role.permissions if employee.role else {}
+    )
     department_name = employee.department.name if employee.department else None
 
     return AdminUserDetail(

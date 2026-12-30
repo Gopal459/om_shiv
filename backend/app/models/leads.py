@@ -257,14 +257,16 @@ class AssignmentRule(Base):
     priority: Mapped[int] = mapped_column(Integer, default=100, nullable=False, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
-    # Matching criteria (NULL/empty = wildcard match)
-    lead_type: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)  # BUY, RENT, PG, SELL
+    # Matching criteria (NULL/empty = wildcard match; comma-separated = multi-select)
+    lead_type: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)  # BUY, RENT, PG, SELL
+    property_category: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)  # RESIDENTIAL, COMMERCIAL, AGRICULTURAL, INDUSTRIAL
     city: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     locality: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
     source: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     customer_type: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     budget_min: Mapped[Optional[float]] = mapped_column(Numeric(14, 2), nullable=True)
     budget_max: Mapped[Optional[float]] = mapped_column(Numeric(14, 2), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
 
     # Target assignment strategy
     target_type: Mapped[str] = mapped_column(String(32), default="ROLE_ROUND_ROBIN", nullable=False)  # EMPLOYEE | TEAM | ROLE_ROUND_ROBIN | CP
@@ -275,6 +277,33 @@ class AssignmentRule(Base):
     fallback_employee_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     round_robin_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+
+class AssignmentRuleAccess(Base):
+    """Per-employee delegated full or partial access to manage Lead Assignment Rules."""
+    __tablename__ = "assignment_rule_access"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    employee_id: Mapped[str] = mapped_column(String(32), unique=True, index=True, nullable=False)
+    access_level: Mapped[str] = mapped_column(String(20), default="PARTIAL", nullable=False)  # FULL | PARTIAL
+    can_view: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    can_create_edit: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    can_transfer: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    can_delete: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    allowed_categories: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # JSON list or NULL = All
+    allowed_locations: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # JSON list or NULL = All
+    granted_by: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

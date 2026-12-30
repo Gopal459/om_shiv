@@ -96,7 +96,9 @@ class ProblemService:
 
     async def _property_title_maps(
         self, db: AsyncSession, inquiries: List[WebsiteInquiry]
-    ) -> Tuple[Dict[str, str], Dict[int, str]]:
+    ) -> Tuple[Dict[str, str], Dict[int, str], Dict[str, Dict[str, Any]], Dict[int, Dict[str, Any]]]:
+        from app.services.property_service import resolve_linked_property_maps
+
         codes: set[str] = set()
         prop_ids: set[int] = set()
         for inq in inquiries:
@@ -111,19 +113,24 @@ class ProblemService:
                 except (TypeError, ValueError):
                     pass
 
-        by_code: Dict[str, str] = {}
-        by_id: Dict[int, str] = {}
+        summary_by_id, summary_by_code = await resolve_linked_property_maps(
+            db, property_ids=prop_ids, property_codes=codes
+        )
+        by_code: Dict[str, str] = {k: v["title"] for k, v in summary_by_code.items()}
+        by_id: Dict[int, str] = {k: v["title"] for k, v in summary_by_id.items()}
         if codes:
             res = await db.execute(
                 select(Property.property_id, Property.title).where(Property.property_id.in_(sorted(codes)))
             )
-            by_code = {p_code: p_title for p_code, p_title in res.all()}
+            for p_code, p_title in res.all():
+                by_code.setdefault(p_code, p_title)
         if prop_ids:
             res = await db.execute(
                 select(Property.id, Property.title).where(Property.id.in_(sorted(prop_ids)))
             )
-            by_id = {pid: p_title for pid, p_title in res.all()}
-        return by_code, by_id
+            for pid, p_title in res.all():
+                by_id.setdefault(pid, p_title)
+        return by_code, by_id, summary_by_code, summary_by_id
 
     def _serialize_problem(
         self,
@@ -132,6 +139,8 @@ class ProblemService:
         emp_names: Dict[str, str],
         prop_by_code: Dict[str, str],
         prop_by_id: Dict[int, str],
+        summary_by_code: Optional[Dict[str, Dict[str, Any]]] = None,
+        summary_by_id: Optional[Dict[int, Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         details = inq.details if isinstance(inq.details, dict) else None
         prop_code = inq.related_property_code
@@ -140,7 +149,14 @@ class ProblemService:
             if isinstance(raw_code, str) and raw_code.strip():
                 prop_code = raw_code.strip()
 
-        prop_title: Optional[str] = prop_by_code.get(prop_code or "")
+        linked_property: Optional[Dict[str, Any]] = (summary_by_code or {}).get(prop_code or "")
+        if not linked_property and details and details.get("property_id") is not None:
+            try:
+                linked_property = (summary_by_id or {}).get(int(details["property_id"]))
+            except (TypeError, ValueError):
+                linked_property = None
+
+        prop_title: Optional[str] = (linked_property["title"] if linked_property else None) or prop_by_code.get(prop_code or "")
         if not prop_title and details and details.get("property_id") is not None:
             try:
                 prop_title = prop_by_id.get(int(details["property_id"]))
@@ -159,6 +175,7 @@ class ProblemService:
             "assigned_to_name": emp_names.get(inq.assigned_to or ""),
             "related_property_code": prop_code,
             "property_title": prop_title,
+            "linked_property": linked_property,
             "resolution_remark": inq.resolution_remark,
             "resolved_by": inq.resolved_by,
             "resolved_by_name": emp_names.get(inq.resolved_by or ""),
@@ -239,10 +256,15 @@ class ProblemService:
         emp_names = await self._employee_name_map(
             db, [r.assigned_to for r in rows] + [r.resolved_by for r in rows]
         )
-        prop_by_code, prop_by_id = await self._property_title_maps(db, rows)
+        prop_by_code, prop_by_id, summary_by_code, summary_by_id = await self._property_title_maps(db, rows)
         items = [
             self._serialize_problem(
-                r, emp_names=emp_names, prop_by_code=prop_by_code, prop_by_id=prop_by_id
+                r,
+                emp_names=emp_names,
+                prop_by_code=prop_by_code,
+                prop_by_id=prop_by_id,
+                summary_by_code=summary_by_code,
+                summary_by_id=summary_by_id,
             )
             for r in rows
         ]
@@ -304,9 +326,14 @@ class ProblemService:
         await db.refresh(inquiry)
 
         emp_names = await self._employee_name_map(db, [inquiry.assigned_to, inquiry.resolved_by])
-        prop_by_code, prop_by_id = await self._property_title_maps(db, [inquiry])
+        prop_by_code, prop_by_id, summary_by_code, summary_by_id = await self._property_title_maps(db, [inquiry])
         return self._serialize_problem(
-            inquiry, emp_names=emp_names, prop_by_code=prop_by_code, prop_by_id=prop_by_id
+            inquiry,
+            emp_names=emp_names,
+            prop_by_code=prop_by_code,
+            prop_by_id=prop_by_id,
+            summary_by_code=summary_by_code,
+            summary_by_id=summary_by_id,
         )
 
     async def convert_problem_to_lead(

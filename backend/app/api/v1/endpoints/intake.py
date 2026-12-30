@@ -157,6 +157,8 @@ class WebsiteInquiryResponse(BaseModel):
     mobile: str
     email: Optional[str] = None
     details: Optional[Dict[str, Any]] = None
+    related_property_code: Optional[str] = None
+    linked_property: Optional[Dict[str, Any]] = None
     is_converted: bool
     converted_lead_id: Optional[str] = None
     converted_by_emp_id: Optional[str] = None
@@ -471,7 +473,52 @@ async def list_crm_inquiries(
         limit=limit,
         offset=offset,
     )
-    return inquiries
+    from app.services.property_service import resolve_linked_property_maps
+
+    prop_ids: set[int] = set()
+    prop_codes: set[str] = set()
+    for inq in inquiries:
+        d = inq.details if isinstance(inq.details, dict) else {}
+        code = getattr(inq, "related_property_code", None) or d.get("property_code") or d.get("related_property_code") or d.get("propertyid_no")
+        if isinstance(code, str) and code.strip():
+            prop_codes.add(code.strip())
+        raw_pid = d.get("property_id")
+        if raw_pid is not None:
+            try:
+                prop_ids.add(int(raw_pid))
+            except (TypeError, ValueError):
+                pass
+    by_id, by_code = await resolve_linked_property_maps(db, property_ids=prop_ids, property_codes=prop_codes)
+
+    enriched = []
+    for inq in inquiries:
+        d = inq.details if isinstance(inq.details, dict) else {}
+        code = getattr(inq, "related_property_code", None) or d.get("property_code") or d.get("related_property_code") or d.get("propertyid_no")
+        code_clean = code.strip() if isinstance(code, str) and code.strip() else None
+        lp = by_code.get(code_clean) if code_clean else None
+        if not lp and d.get("property_id") is not None:
+            try:
+                lp = by_id.get(int(d["property_id"]))
+            except (TypeError, ValueError):
+                lp = None
+        enriched.append(
+            {
+                "id": inq.id,
+                "inquiry_type": inq.inquiry_type,
+                "full_name": inq.full_name,
+                "mobile": inq.mobile,
+                "email": inq.email,
+                "details": inq.details,
+                "related_property_code": code_clean or (lp["propertyid_no"] if lp else None),
+                "linked_property": lp,
+                "is_converted": inq.is_converted,
+                "converted_lead_id": inq.converted_lead_id,
+                "converted_by_emp_id": inq.converted_by_emp_id,
+                "converted_at": inq.converted_at,
+                "created_at": inq.created_at,
+            }
+        )
+    return enriched
 
 
 @router.post(

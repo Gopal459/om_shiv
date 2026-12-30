@@ -231,6 +231,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         { label: 'Staff Directory', path: '/staff?tab=roster' },
         { label: 'Role Management', path: '/staff?tab=roles' },
         { label: 'Permissions Matrix', path: '/staff?tab=permissions' },
+        { label: 'Lead Assign Rules', path: '/staff?tab=rules' },
       ],
     },
     {

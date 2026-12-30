@@ -35,6 +35,14 @@ export interface KanbanLeadItem {
   followup_datetime?: string | null;
   current_update?: string;
   status_label?: string;
+  linked_property?: {
+    property_id: number;
+    propertyid_no: string;
+    title: string;
+    expected_price: number;
+    location?: string | null;
+    public_url?: string;
+  } | null;
 }
 
 const formatCardDate = (iso?: string | null): string => {
@@ -68,9 +76,9 @@ const formatCardDateTime = (iso?: string | null): string => {
 };
 
 const formatINRCompact = (amount: number): string => {
-  if (amount >= 10_000_000) return `₹${(amount / 10_000_000).toFixed(2)} Cr`;
-  if (amount >= 100_000) return `₹${(amount / 100_000).toFixed(2)} L`;
-  return `₹${amount.toLocaleString('en-IN')}`;
+  if (amount >= 10_000_000) return `₹ ${Number((amount / 10_000_000).toFixed(2))} Crore`;
+  if (amount >= 100_000) return `₹ ${Number((amount / 100_000).toFixed(2))} Lakh`;
+  return `₹ ${amount.toLocaleString('en-IN')}`;
 };
 
 interface LeadKanbanBoardProps {
@@ -454,6 +462,22 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
                           </span>
                         )}
                       </div>
+
+                      {lead.linked_property && (
+                        <div className="mb-2 px-2 py-1 rounded-lg bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-900/50 flex items-center justify-between gap-1.5 text-[10px]">
+                          <span className="font-mono font-bold text-[#CE0000] dark:text-rose-300 shrink-0">
+                            {lead.linked_property.propertyid_no}
+                          </span>
+                          <span className="truncate text-slate-700 dark:text-slate-200 font-semibold">
+                            {lead.linked_property.title}
+                          </span>
+                          {lead.linked_property.expected_price > 0 && (
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                              {formatINRCompact(lead.linked_property.expected_price)}
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       {/* Row 4: Temperature Tag + Org/Assignee + Follow-up / Updated DateTime */}
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] text-slate-500 dark:text-slate-400 mb-2">

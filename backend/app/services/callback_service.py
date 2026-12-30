@@ -398,7 +398,11 @@ class CallbackService:
                 else:
                     inferred_type = "BUY"
                 inferred_locality = (tbl_prop.sublocality_address or tbl_prop.location or "")[:100] or None
+                inferred_cat_int = tbl_prop.looking_type
+                inferred_budget_val = float(tbl_prop.expected_price or 0.0) or None
             else:
+                inferred_cat_int = None
+                inferred_budget_val = None
                 mod_prop = None
                 if cb.property_code:
                     mod_prop = (
@@ -420,6 +424,33 @@ class CallbackService:
                     else:
                         inferred_type = "BUY"
                     inferred_locality = (mod_prop.locality or "")[:100] or None
+                    inferred_cat_int = mod_prop.category_code
+                    inferred_budget_val = float(mod_prop.expected_price or 0.0) or None
+
+            # Auto-assign Website Property Enquiry via Lead Assign Rules when no manual assignee was set
+            if not target_assignee:
+                try:
+                    from app.services.assignment_service import (
+                        infer_property_category_from_looking_type,
+                        infer_property_category_from_text,
+                        resolve_assignee_for_lead,
+                    )
+
+                    rule_cat = infer_property_category_from_looking_type(inferred_cat_int) or infer_property_category_from_text(cb.message)
+                    matched_emp = await resolve_assignee_for_lead(
+                        db,
+                        lead_type=inferred_type,
+                        property_category=rule_cat,
+                        city="Alwar",
+                        locality=inferred_locality,
+                        source="WEBSITE_PROPERTY_ENQUIRY",
+                        budget=inferred_budget_val,
+                    )
+                    if matched_emp:
+                        target_assignee = matched_emp.employee_id
+                        cb.assigned_user_id = target_assignee
+                except Exception as exc:
+                    logger.warning("Lead Assign Rules lookup failed in create_callback: %s", exc)
 
             norm_mobile = normalize_phone(clean_mobile)
             await acquire_mobile_dedup_lock(db, norm_mobile)
@@ -651,14 +682,23 @@ class CallbackService:
         ]
         name_map = await self._employee_name_map(db, emp_ids)
 
-        property_title: Optional[str] = None
-        if cb.property_id:
+        from app.core.rbac import has_permission, is_super_admin
+        from app.services.property_service import resolve_linked_property
+
+        linked_property = await resolve_linked_property(
+            db,
+            property_id=cb.property_id,
+            property_code=cb.property_code,
+            show_owner_phone=is_super_admin(actor) or has_permission(actor, "properties", "view_all"),
+        )
+        property_title: Optional[str] = linked_property["title"] if linked_property else None
+        if not property_title and cb.property_id:
             prop = (
                 await db.execute(select(Property).where(Property.id == cb.property_id))
             ).scalar_one_or_none()
             if prop:
                 property_title = prop.title
-        elif cb.property_code:
+        elif not property_title and cb.property_code:
             prop = (
                 await db.execute(select(Property).where(Property.property_id == cb.property_code))
             ).scalar_one_or_none()
@@ -670,6 +710,7 @@ class CallbackService:
             assigned_user_name=name_map.get(cb.assigned_user_id or ""),
             property_title=property_title,
         )
+        detail["linked_property"] = linked_property
         detail["reschedule_history"] = [
             {
                 "id": r.id,

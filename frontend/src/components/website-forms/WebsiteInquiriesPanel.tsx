@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  Building2,
   CheckCircle2,
+  ExternalLink,
   Mail,
   MessageSquare,
   Phone,
   RefreshCw,
   UserPlus,
 } from 'lucide-react';
-import { AssigneeOption, authHeaders } from '../../types/websiteForms';
+import { AssigneeOption, LinkedPropertySummary, authHeaders } from '../../types/websiteForms';
 import { getStoredUser, hasAnyPermission } from '../../utils/permissions';
 
 interface WebsiteInquiryItem {
@@ -18,6 +21,8 @@ interface WebsiteInquiryItem {
   mobile: string;
   email?: string | null;
   details?: string | Record<string, unknown> | null;
+  related_property_code?: string | null;
+  linked_property?: LinkedPropertySummary | null;
   is_converted: boolean;
   converted_lead_id?: string | null;
   created_at: string;
@@ -213,6 +218,65 @@ export const WebsiteInquiriesPanel: React.FC<WebsiteInquiriesPanelProps> = ({ as
                       </span>
                     )}
                   </div>
+                  {inq.linked_property && (
+                    <div className="mt-2 p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-rose-200/70 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {inq.linked_property.thumbnail ? (
+                          <img
+                            src={inq.linked_property.thumbnail}
+                            alt={inq.linked_property.title}
+                            className="w-12 h-10 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-12 h-10 rounded-lg bg-rose-50 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                            <Building2 className="w-4 h-4 text-[#CE0000]" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[10px] font-bold text-[#CE0000] dark:text-rose-300">
+                              {inq.linked_property.propertyid_no}
+                            </span>
+                            <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {inq.linked_property.title}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2">
+                            {inq.linked_property.expected_price > 0 && (
+                              <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                                {inq.linked_property.expected_price >= 10_000_000
+                                  ? `₹ ${Number((inq.linked_property.expected_price / 10_000_000).toFixed(2))} Crore`
+                                  : inq.linked_property.expected_price >= 100_000
+                                  ? `₹ ${Number((inq.linked_property.expected_price / 100_000).toFixed(2))} Lakh`
+                                  : `₹ ${inq.linked_property.expected_price.toLocaleString('en-IN')}`}
+                              </span>
+                            )}
+                            {inq.linked_property.location && <span>• {inq.linked_property.location}</span>}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Link
+                          to={`/properties/${inq.linked_property.property_id}/edit`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#CE0000] hover:bg-[#A60000] text-white text-[10.5px] font-bold"
+                        >
+                          <Building2 className="w-3 h-3" />
+                          CRM
+                        </Link>
+                        {inq.linked_property.public_url && (
+                          <a
+                            href={inq.linked_property.public_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 text-slate-700 dark:text-slate-200 text-[10.5px] font-bold"
+                          >
+                            <ExternalLink className="w-3 h-3 text-[#CE0000]" />
+                            Website
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )}
                   {formatDetails(inq.details) && (
                     <p className="text-xs text-slate-600 dark:text-slate-400 pt-1">
                       {formatDetails(inq.details)}
