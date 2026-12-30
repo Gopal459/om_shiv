@@ -1668,11 +1668,10 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               <input
                 type="text"
                 list="propira-city-list"
-                disabled={!locationResolved}
                 value={cityName}
                 onChange={(e) => setCityName(e.target.value)}
-                placeholder={locationResolved ? 'e.g. Alwar' : 'Search location first'}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                placeholder="e.g. Alwar"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
               />
               <datalist id="propira-city-list">
                 <option value="Alwar" />
@@ -2331,7 +2330,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+          <div className="grid grid-cols-1 gap-4 pt-2">
             <div className="flex items-center justify-between p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40">
               <div>
                 <span className="text-xs font-bold text-slate-900 dark:text-white block">Price Negotiability</span>
@@ -2350,7 +2349,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center justify-between p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40">
+            <div className="hidden items-center justify-between p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40">
               <div>
                 <span className="text-xs font-bold text-slate-900 dark:text-white block">Statutory Extra Charges</span>
                 <span className="text-[11px] text-slate-400">
