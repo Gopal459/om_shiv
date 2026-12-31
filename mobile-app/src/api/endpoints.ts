@@ -1,0 +1,101 @@
+export const ENDPOINTS = {
+  HOME: {
+    FEED: '/home-feed',
+  },
+  AUTH: {
+    LOGIN_SEND_OTP: '/auth/login/send-otp',
+    REGISTER_SEND_OTP: '/auth/register/send-otp',
+    VERIFY_OTP: '/auth/verify-otp',
+    ME: '/auth/me',
+    DELETE_ME: '/auth/me',
+    UPDATE_ME: '/auth/me/update',
+    GOOGLE_CONFIG: '/auth/google/config',
+    GOOGLE: '/auth/google',
+    GOOGLE_MOBILE_INIT: '/auth/google/mobile-init',
+    GOOGLE_MOBILE_SESSION: '/auth/google/mobile-session/:sessionId',
+  },
+  EXAMS: {
+    LIST: '/exams',
+    DETAIL: '/exams/:id',
+    CATEGORIES: '/exam-categories',
+    CATEGORY_DETAIL: '/exam-categories/:slug',
+    TYPES: '/exam-types',
+    TYPE_DETAIL: '/exam-types/:code',
+    PILL_GROUPS: '/pill-groups',
+    CLASSES: '/classes',
+    QUESTIONS: '/exams/:id/questions',
+    ADMIT_CARDS: '/exams/me/admit-cards',
+    ADMIT_CARD_DOWNLOAD: '/exams/me/admit-cards/:id/download',
+  },
+  TEST_SERIES: {
+    LIST: '/test-series',
+    LATEST: '/test-series/latest',
+    CATALOG: '/test-series/catalog',
+    DETAIL: '/test-series/:id',
+  },
+  ATTEMPTS: {
+    ME: '/attempts/me',
+    SUBMIT: '/attempts/:examId/submit',
+    RESULT: '/attempts/:examId/result',
+    CERTIFICATE: '/attempts/:examId/certificate',
+  },
+  STUDENT: {
+    AUTOSAVE: '/student/exams/:examId/autosave',
+    REPORT_QUESTION: '/student/exams/report',
+    PERFORMANCE: '/dashboard/student-performance',
+    EXAM_LEADERBOARD: '/dashboard/exam-leaderboard',
+  },
+  DAILY_QUIZ: {
+    LIST: '/daily-quiz',
+    FEATURED: '/daily-quiz/featured',
+    CATEGORIES: '/daily-quiz/categories',
+    LEADERBOARD: '/daily-quiz/leaderboard',
+    USER_PROGRESS: '/daily-quiz/user-progress',
+    DETAIL: '/daily-quiz/:id',
+    // Legacy aliases preserved for backward compatibility with unit tests
+    TODAY: '/daily-quiz/today',
+    HISTORY: '/daily-quiz/history',
+  },
+  CURRENT_AFFAIRS: {
+    LIST: '/current-affairs',
+    FEED: '/current-affairs/feed',
+    DETAIL: '/current-affairs/:slug',
+    RANDOM_FACT: '/current-affairs/random-fact',
+    MONTHLY_PDFS: '/current-affairs/monthly-pdfs',
+    MONTHLY_PDF_DOWNLOAD: '/current-affairs/monthly-pdfs/:id/download',
+  },
+  RAJASTHAN_GK: {
+    LIST: '/rajasthan-gk',
+    TOPICS: '/rajasthan-gk/topics',
+    DETAIL: '/rajasthan-gk/:slug',
+    QUIZ_ATTEMPT: '/rajasthan-gk/:slug/quiz-attempt',
+  },
+  PREVIOUS_PAPERS: {
+    LIST: '/previous-papers',
+    DOWNLOAD: '/previous-papers/:id/download',
+  },
+  BLOGS: {
+    LIST: '/blogs',
+    DETAIL: '/blogs/:slug',
+  },
+  TESTIMONIALS: {
+    LIST: '/testimonials',
+    SUBMIT: '/testimonials/submit',
+  },
+  PLANS: {
+    LIST: '/plans',
+  },
+  CONTACT: {
+    SUBMIT: '/contact',
+  },
+  SYSTEM: {
+    TIME: '/system/time',
+    LEGAL: '/system/legal/:slug',
+    APP_VERSION: '/system/app-version',
+  },
+  NOTIFICATIONS: {
+    REGISTER_TOKEN: '/notifications/register-token',
+    UNREGISTER_TOKEN: '/notifications/unregister-token',
+    FEED: '/notifications/feed',
+  },
+};

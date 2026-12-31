@@ -1,0 +1,11 @@
+.DS_Store
+node_modules/
+android/.gradle/
+android/local.properties
+android/build/
+android/app/build/
+android/app/.cxx/
+*.apk
+*.aab
+*.hprof
+.metro-health-check*
