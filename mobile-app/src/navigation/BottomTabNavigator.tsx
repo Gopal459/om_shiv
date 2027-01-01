@@ -1,11 +1,11 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MainTabParamList } from './types';
-import { HomeScreen } from '../screens/HomeScreen';
-import { ExamsListScreen } from '../screens/ExamsListScreen';
-import { DailyQuizScreen } from '../screens/DailyQuizScreen';
-import { CurrentAffairsScreen } from '../screens/CurrentAffairsScreen';
-import { ProfileScreen } from '../screens/ProfileScreen';
+import { DashboardScreen } from '../screens/crm/DashboardScreen';
+import { LeadsScreen } from '../screens/crm/LeadsScreen';
+import { OpportunitiesScreen } from '../screens/crm/OpportunitiesScreen';
+import { PropertiesScreen } from '../screens/crm/PropertiesScreen';
+import { MoreHubScreen } from '../screens/MoreHubScreen';
 import { CustomTabBar } from './CustomTabBar';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -19,29 +19,29 @@ export const BottomTabNavigator: React.FC = () => {
       }}
     >
       <Tab.Screen
-        name="HomeTab"
-        component={HomeScreen}
-        options={{ tabBarLabel: 'Home' }}
+        name="DashboardTab"
+        component={DashboardScreen}
+        options={{ tabBarLabel: 'Dashboard' }}
       />
       <Tab.Screen
-        name="TestsTab"
-        component={ExamsListScreen}
-        options={{ tabBarLabel: 'Test Series' }}
+        name="LeadsTab"
+        component={LeadsScreen}
+        options={{ tabBarLabel: 'Leads' }}
       />
       <Tab.Screen
-        name="QuizTab"
-        component={DailyQuizScreen}
-        options={{ tabBarLabel: 'Daily Quiz' }}
+        name="OpportunitiesTab"
+        component={OpportunitiesScreen}
+        options={{ tabBarLabel: 'Pipeline' }}
       />
       <Tab.Screen
-        name="CurrentAffairsTab"
-        component={CurrentAffairsScreen}
-        options={{ tabBarLabel: 'Current Affairs' }}
+        name="PropertiesTab"
+        component={PropertiesScreen}
+        options={{ tabBarLabel: 'Properties' }}
       />
       <Tab.Screen
-        name="ProfileTab"
-        component={ProfileScreen}
-        options={{ tabBarLabel: 'Profile' }}
+        name="MoreTab"
+        component={MoreHubScreen}
+        options={{ tabBarLabel: 'More' }}
       />
     </Tab.Navigator>
   );

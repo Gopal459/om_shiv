@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StatusBar } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -13,23 +13,39 @@ const linking = {
   prefixes: ['propira://'],
   config: {
     screens: {
-      Login: 'auth/google',
+      Login: 'login',
+      MainTabs: 'app',
+      LeadDetail: 'leads/:leadId',
+      PropertyVerification: 'verifications',
+      WhatsAppInbox: 'whatsapp',
     },
   },
 };
 
 export const App: React.FC = () => {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+  const wasAuthenticatedRef = useRef<boolean>(isAuthenticated);
 
   useEffect(() => {
     NotificationService.init();
   }, []);
 
+  // Reactive logout: when a mid-session 401 clears auth state, reset navigation to Login
   useEffect(() => {
-    if (isAuthenticated) {
-      NotificationService.syncTokenWithBackend();
+    if (isHydrated && wasAuthenticatedRef.current && !isAuthenticated) {
+      if (navigationRef.isReady()) {
+        const currentRoute = navigationRef.getCurrentRoute()?.name;
+        if (currentRoute && currentRoute !== 'Login' && currentRoute !== 'Splash') {
+          navigationRef.reset({
+            index: 0,
+            routes: [{ name: 'Login', params: { reason: 'session_expired' } }],
+          });
+        }
+      }
     }
-  }, [isAuthenticated]);
+    wasAuthenticatedRef.current = isAuthenticated;
+  }, [isAuthenticated, isHydrated]);
 
   return (
     <SafeAreaProvider>

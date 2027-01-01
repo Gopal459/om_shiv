@@ -11,11 +11,10 @@ import {
 import Svg, { Path, Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '../store/useAuthStore';
-import { useBookmarksStore } from '../store/useBookmarksStore';
-import { useLanguageStore } from '../store/useLanguageStore';
-import { useHomeStore } from '../store/useHomeStore';
 import { apiClient } from '../api/client';
-import { ENDPOINTS } from '../api/endpoints';
+import { ADMIN_ENDPOINTS } from '../api/endpoints';
+import { AdminUser } from '../types/auth';
+import { getHomeRouteForRole } from '../utils/permissions';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 const LOGO_WIDTH = Math.min(SCREEN_W * 0.78, 305);
@@ -27,11 +26,7 @@ interface SplashScreenProps {
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
-  const { setAuth, continueAsGuest, hydrateAuth } = useAuthStore();
-  const hydrateBookmarks = useBookmarksStore((s) => s.hydrate);
-  const hydrateLang = useLanguageStore((s) => s.hydrateLang);
-  const hydrateHomeCache = useHomeStore((s) => s.hydrateHomeCache);
-  const fetchHomeData = useHomeStore((s) => s.fetchHomeData);
+  const { setAuth, logout, hydrateAuth } = useAuthStore();
 
   // Choreographed entrance animations
   const screenOpacity = useRef(new Animated.Value(1)).current;
@@ -267,61 +262,53 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ navigation }) => {
     };
 
     const bootstrap = async () => {
-      // Immediately start hydrating cache, language, bookmarks & preloading Home APIs in parallel
-      hydrateHomeCache();
-      const preloadPromise = fetchHomeData({ silent: true });
-
-      const authPromise = hydrateAuth().then(async (savedToken) => {
-        if (!savedToken) return false;
+      const authPromise: Promise<AdminUser | null> = hydrateAuth().then(async (savedToken) => {
+        if (!savedToken) return null;
         try {
-          const res = await apiClient.get(ENDPOINTS.AUTH.ME);
-          if (mounted && res.data) {
-            setAuth(savedToken, res.data);
-            return true;
+          const res = await apiClient.get(ADMIN_ENDPOINTS.AUTH.ME);
+          const verifiedUser: AdminUser | null = res.data?.user || res.data || null;
+          if (mounted && verifiedUser) {
+            setAuth(savedToken, verifiedUser);
+            return verifiedUser;
           }
         } catch {
-          // Expired token -> fall back to guest browsing
+          // Expired or invalid admin session -> clear stored credentials
+          if (mounted) {
+            logout();
+          }
         }
-        return false;
+        return null;
       });
 
-      const minSplashDelay = new Promise((res) => setTimeout(res, 2100));
-      const cappedPreload = Promise.race([
-        preloadPromise,
-        new Promise((res) => setTimeout(res, 2300)),
-      ]);
+      const minSplashDelay = new Promise((res) => setTimeout(res, 1800));
 
-      const [isLoggedIn] = await Promise.all([
-        authPromise,
-        hydrateBookmarks(),
-        hydrateLang(),
-        cappedPreload,
-        minSplashDelay,
-      ]);
+      const [verifiedUser] = await Promise.all([authPromise, minSplashDelay]);
 
       if (!mounted) return;
 
-      if (!isLoggedIn) {
-        continueAsGuest();
+      if (!verifiedUser) {
+        transitionOut(() => navigation.replace('Login'));
+        return;
       }
-      transitionOut(() => navigation.replace('MainTabs'));
+
+      const homeRoute = getHomeRouteForRole(verifiedUser);
+      transitionOut(() => {
+        if (homeRoute === 'PropertyVerification') {
+          navigation.reset({
+            index: 1,
+            routes: [{ name: 'MainTabs' }, { name: 'PropertyVerification' }],
+          });
+        } else {
+          navigation.replace('MainTabs');
+        }
+      });
     };
 
     bootstrap();
     return () => {
       mounted = false;
     };
-  }, [
-    navigation,
-    setAuth,
-    continueAsGuest,
-    hydrateAuth,
-    hydrateBookmarks,
-    hydrateLang,
-    hydrateHomeCache,
-    fetchHomeData,
-    screenOpacity,
-  ]);
+  }, [navigation, setAuth, logout, hydrateAuth, screenOpacity]);
 
   const shimmerTranslateX = shimmerX.interpolate({
     inputRange: [-1, 1],

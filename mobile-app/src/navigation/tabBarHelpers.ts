@@ -2,56 +2,49 @@ import { MainTabParamList } from './types';
 
 export interface TabBarItemMeta {
   routeName: keyof MainTabParamList;
-  labelEn: string;
-  labelHi: string;
+  label: string;
   gradientColors: [string, string];
   activeTint: string;
 }
 
 export const TAB_BAR_ITEMS: Record<keyof MainTabParamList, TabBarItemMeta> = {
-  HomeTab: {
-    routeName: 'HomeTab',
-    labelEn: 'Home',
-    labelHi: 'होम',
+  DashboardTab: {
+    routeName: 'DashboardTab',
+    label: 'Dashboard',
     gradientColors: ['#D7191F', '#B51419'],
     activeTint: '#D7191F',
   },
-  TestsTab: {
-    routeName: 'TestsTab',
-    labelEn: 'Test Series',
-    labelHi: 'टेस्ट सीरीज़',
+  LeadsTab: {
+    routeName: 'LeadsTab',
+    label: 'Leads',
     gradientColors: ['#D7191F', '#B51419'],
     activeTint: '#D7191F',
   },
-  QuizTab: {
-    routeName: 'QuizTab',
-    labelEn: 'Daily Quiz',
-    labelHi: 'डेली क्विज़',
+  OpportunitiesTab: {
+    routeName: 'OpportunitiesTab',
+    label: 'Pipeline',
     gradientColors: ['#D7191F', '#B51419'],
     activeTint: '#D7191F',
   },
-  CurrentAffairsTab: {
-    routeName: 'CurrentAffairsTab',
-    labelEn: 'Current Affairs',
-    labelHi: 'करंट अफेयर्स',
+  PropertiesTab: {
+    routeName: 'PropertiesTab',
+    label: 'Properties',
     gradientColors: ['#D7191F', '#B51419'],
     activeTint: '#D7191F',
   },
-  ProfileTab: {
-    routeName: 'ProfileTab',
-    labelEn: 'Profile',
-    labelHi: 'प्रोफ़ाइल',
+  MoreTab: {
+    routeName: 'MoreTab',
+    label: 'More',
     gradientColors: ['#D7191F', '#B51419'],
     activeTint: '#D7191F',
   },
 };
 
 /**
- * Resolve concise, non-truncating tab label and gradient metadata.
+ * Resolve concise, non-truncating CRM tab label and Propira crimson gradient metadata.
  */
 export const getTabBarMeta = (
   routeName: string,
-  isHindi = false,
 ): { label: string; gradientColors: [string, string]; activeTint: string } => {
   const item = TAB_BAR_ITEMS[routeName as keyof MainTabParamList];
   if (!item) {
@@ -62,7 +55,7 @@ export const getTabBarMeta = (
     };
   }
   return {
-    label: isHindi ? item.labelHi : item.labelEn,
+    label: item.label,
     gradientColors: item.gradientColors,
     activeTint: item.activeTint,
   };

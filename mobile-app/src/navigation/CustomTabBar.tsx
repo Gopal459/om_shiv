@@ -1,7 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import {
   View,
-  Text,
   TouchableOpacity,
   StyleSheet,
   Animated,
@@ -10,13 +9,12 @@ import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
 import {
-  HomeTabIcon,
-  TestsTabIcon,
-  QuizTabIcon,
-  CurrentAffairsTabIcon,
-  ProfileTabIcon,
-} from '../components/Icons';
-import { useLanguageStore } from '../store/useLanguageStore';
+  DashboardTabIcon,
+  LeadsTabIcon,
+  PipelineTabIcon,
+  PropertiesTabIcon,
+  MoreTabIcon,
+} from '../components/CrmIcons';
 import { getTabBarMeta } from './tabBarHelpers';
 
 interface TabIconRendererProps {
@@ -30,24 +28,24 @@ const renderTabIcon = ({ routeName, focused }: TabIconRendererProps) => {
   const innerColor = '#B51419';
 
   switch (routeName) {
-    case 'HomeTab':
-      return <HomeTabIcon size={size} color={color} filled={focused} />;
-    case 'TestsTab':
-      return <TestsTabIcon size={size} color={color} filled={focused} innerColor={innerColor} />;
-    case 'QuizTab':
-      return <QuizTabIcon size={size} color={color} filled={focused} innerColor={innerColor} />;
-    case 'CurrentAffairsTab':
+    case 'DashboardTab':
+      return <DashboardTabIcon size={size} color={color} filled={focused} />;
+    case 'LeadsTab':
+      return <LeadsTabIcon size={size} color={color} filled={focused} />;
+    case 'OpportunitiesTab':
+      return <PipelineTabIcon size={size} color={color} filled={focused} />;
+    case 'PropertiesTab':
       return (
-        <CurrentAffairsTabIcon
+        <PropertiesTabIcon
           size={size}
           color={color}
           filled={focused}
           innerColor={innerColor}
         />
       );
-    case 'ProfileTab':
+    case 'MoreTab':
     default:
-      return <ProfileTabIcon size={size} color={color} filled={focused} />;
+      return <MoreTabIcon size={size} color={color} filled={focused} />;
   }
 };
 
@@ -149,7 +147,7 @@ const TabItem: React.FC<TabItemProps> = ({
       <Animated.Text
         numberOfLines={1}
         adjustsFontSizeToFit
-        minimumFontScale={0.72}
+        minimumFontScale={0.75}
         style={[
           styles.label,
           isFocused
@@ -174,8 +172,6 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
   navigation,
 }) => {
   const insets = useSafeAreaInsets();
-  const lang = useLanguageStore((s) => s.lang);
-  const isHindi = lang === 'hi';
   const bottomPad = Math.max(insets.bottom, 10);
 
   return (
@@ -184,7 +180,7 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
         {state.routes.map((route, index) => {
           const { options } = descriptors[route.key];
           const isFocused = state.index === index;
-          const meta = getTabBarMeta(route.name, isHindi);
+          const meta = getTabBarMeta(route.name);
 
           const onPress = () => {
             const event = navigation.emit({
@@ -307,4 +303,3 @@ const styles = StyleSheet.create({
 });
 
 export default CustomTabBar;
-
