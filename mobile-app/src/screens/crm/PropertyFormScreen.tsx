@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import {
   Platform,
   Alert,
   StatusBar,
+  Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -134,11 +135,26 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
   // Location
   const [sublocality, setSublocality] = useState('');
   const [locationText, setLocationText] = useState('');
+  const [cityName, setCityName] = useState('');
+  const [stateName, setStateName] = useState('');
   const [nearbyArea, setNearbyArea] = useState('');
   const [pincode, setPincode] = useState('');
   const [unitStreet, setUnitStreet] = useState('');
   const [lat, setLat] = useState('');
   const [long, setLong] = useState('');
+  const [addressSuggestions, setAddressSuggestions] = useState<
+    Array<{
+      description: string;
+      place_id?: string;
+      lat?: string;
+      lng?: string;
+      address?: Record<string, string>;
+    }>
+  >([]);
+  const [showAddressDropdown, setShowAddressDropdown] = useState(false);
+  const [geocodingBusy, setGeocodingBusy] = useState(false);
+  const [geocodeMsg, setGeocodeMsg] = useState<string | null>(null);
+  const autocompleteSeqRef = useRef(0);
 
   // Specs
   const [area, setArea] = useState('');
@@ -324,6 +340,8 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
 
         setSublocality(data.sublocality_address || '');
         setLocationText(data.location || '');
+        setCityName(data.city_name || data.city || '');
+        setStateName(data.state_name || data.state || '');
         setNearbyArea(data.nearby_area || '');
         setPincode(data.pincode && data.pincode !== '0' ? String(data.pincode) : '');
         setUnitStreet(data.street_no || '');
@@ -560,6 +578,144 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
   const handleRemoveImage = useCallback((idx: number) => {
     setImages((prev) => prev.filter((_, i) => i !== idx));
   }, []);
+
+  // Debounced Google Maps Places Autocomplete
+  useEffect(() => {
+    const q = locationText.trim();
+    if (!showAddressDropdown || q.length < 3) {
+      setAddressSuggestions([]);
+      return;
+    }
+    const seq = ++autocompleteSeqRef.current;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiClient.get(ADMIN_ENDPOINTS.PROPERTIES.GEOCODE_AUTOCOMPLETE, {
+          params: { q },
+        });
+        if (seq !== autocompleteSeqRef.current) return;
+        const list = Array.isArray(res.data?.suggestions) ? res.data.suggestions : [];
+        setAddressSuggestions(list);
+      } catch {
+        // Ignore transient autocomplete errors
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [locationText, showAddressDropdown]);
+
+  const applyResolvedGeo = useCallback(
+    (geo: {
+      formatted_address?: string;
+      lat?: string | number;
+      lng?: string | number;
+      pincode?: string | number;
+      city?: string;
+      state?: string;
+      landmark?: string;
+    }) => {
+      if (geo.formatted_address) setLocationText(geo.formatted_address);
+      if (geo.lat !== undefined && geo.lat !== null && String(geo.lat).trim()) {
+        setLat(String(geo.lat));
+      }
+      if (geo.lng !== undefined && geo.lng !== null && String(geo.lng).trim()) {
+        setLong(String(geo.lng));
+      }
+      if (geo.pincode !== undefined && geo.pincode !== null && String(geo.pincode).trim()) {
+        setPincode(String(geo.pincode).replace(/\D/g, '').slice(0, 6));
+      }
+      if (geo.city) setCityName(geo.city);
+      if (geo.state) setStateName(geo.state);
+      if (typeof geo.landmark === 'string' && geo.landmark.trim()) {
+        setNearbyArea(geo.landmark.trim());
+      }
+    },
+    [],
+  );
+
+  const handleSelectAddressSuggestion = useCallback(
+    async (sugg: {
+      description: string;
+      place_id?: string;
+      lat?: string;
+      lng?: string;
+      address?: Record<string, string>;
+    }) => {
+      setShowAddressDropdown(false);
+      setAddressSuggestions([]);
+      setLocationText(sugg.description);
+      setGeocodeMsg(null);
+
+      if (sugg.place_id) {
+        setGeocodingBusy(true);
+        try {
+          const res = await apiClient.get(ADMIN_ENDPOINTS.PROPERTIES.GEOCODE_RESOLVE, {
+            params: { place_id: sugg.place_id, address: sugg.description },
+          });
+          if (res.data) {
+            applyResolvedGeo(res.data);
+            setGeocodeMsg('State, City, Pincode & Lat/Long auto-filled via Google Maps.');
+          }
+        } catch {
+          setGeocodeMsg('Could not resolve full details for this place.');
+        } finally {
+          setGeocodingBusy(false);
+        }
+      } else if (sugg.lat && sugg.lng) {
+        applyResolvedGeo({
+          formatted_address: sugg.description,
+          lat: Number(sugg.lat).toFixed(6),
+          lng: Number(sugg.lng).toFixed(6),
+          pincode: sugg.address?.postcode || '',
+          city:
+            sugg.address?.city ||
+            sugg.address?.town ||
+            sugg.address?.state_district ||
+            '',
+          state: sugg.address?.state || '',
+          landmark:
+            sugg.address?.neighbourhood ||
+            sugg.address?.suburb ||
+            sugg.address?.road ||
+            sugg.address?.quarter ||
+            sugg.address?.city_district ||
+            '',
+        });
+        setGeocodeMsg('Coordinates & address auto-filled.');
+      }
+    },
+    [applyResolvedGeo],
+  );
+
+  const handleFetchLatLong = useCallback(async () => {
+    const q = [sublocality.trim(), locationText.trim(), cityName.trim(), stateName.trim(), pincode.trim()]
+      .filter(Boolean)
+      .join(', ');
+    if (!q) {
+      Alert.alert('Enter Address', 'Please enter a location or address first.');
+      return;
+    }
+    setShowAddressDropdown(false);
+    setGeocodingBusy(true);
+    setGeocodeMsg(null);
+    try {
+      const res = await apiClient.get(ADMIN_ENDPOINTS.PROPERTIES.GEOCODE_RESOLVE, {
+        params: { address: q },
+      });
+      if (res.data && (res.data.lat || res.data.formatted_address)) {
+        applyResolvedGeo(res.data);
+        setGeocodeMsg(
+          res.data.lat && res.data.lng
+            ? `Synced via Google Maps (${res.data.lat}, ${res.data.lng})`
+            : 'Address details resolved.',
+        );
+      } else {
+        setGeocodeMsg('Could not resolve coordinates for this address.');
+      }
+    } catch {
+      setGeocodeMsg('Network error resolving address.');
+    } finally {
+      setGeocodingBusy(false);
+    }
+  }, [sublocality, locationText, cityName, stateName, pincode, applyResolvedGeo]);
 
   const handleSubmit = useCallback(async () => {
     setFormError(null);
@@ -973,14 +1129,99 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
                 style={styles.input}
               />
 
-              <Text style={styles.fieldLabel}>City / Full Location</Text>
-              <TextInput
-                value={locationText}
-                onChangeText={setLocationText}
-                placeholder="e.g. Alwar, Rajasthan"
-                placeholderTextColor={colors.textMuted}
-                style={styles.input}
-              />
+              <Text style={styles.fieldLabel}>Search Address (Google Maps Auto-Fill)</Text>
+              <View style={styles.geoSearchRow}>
+                <TextInput
+                  value={locationText}
+                  onChangeText={(txt) => {
+                    setLocationText(txt);
+                    setShowAddressDropdown(true);
+                  }}
+                  onFocus={() => {
+                    if (locationText.trim().length >= 3) setShowAddressDropdown(true);
+                  }}
+                  placeholder="Search area, colony, city (e.g. Shalimar Nagar Alwar)"
+                  placeholderTextColor={colors.textMuted}
+                  style={[styles.input, styles.geoInput]}
+                />
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={handleFetchLatLong}
+                  disabled={geocodingBusy}
+                  style={styles.geoBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Auto-fill location from Google Maps"
+                >
+                  {geocodingBusy ? (
+                    <ActivityIndicator size="small" color={colors.textWhite} />
+                  ) : (
+                    <Text style={styles.geoBtnText}>Fetch</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              {showAddressDropdown && addressSuggestions.length > 0 ? (
+                <View style={styles.suggestionsBox}>
+                  {addressSuggestions.slice(0, 6).map((sugg, idx) => (
+                    <TouchableOpacity
+                      key={sugg.place_id || `${sugg.description}-${idx}`}
+                      activeOpacity={0.75}
+                      onPress={() => handleSelectAddressSuggestion(sugg)}
+                      style={[
+                        styles.suggestionItem,
+                        idx < Math.min(addressSuggestions.length, 6) - 1 &&
+                          styles.suggestionItemBorder,
+                      ]}
+                    >
+                      <Text style={styles.suggestionPin}>📍</Text>
+                      <Text style={styles.suggestionText} numberOfLines={2}>
+                        {sugg.description}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              ) : null}
+
+              {geocodeMsg ? (
+                <View style={styles.geoStatusRow}>
+                  <Text style={styles.geoStatusText}>{geocodeMsg}</Text>
+                  {lat && long ? (
+                    <TouchableOpacity
+                      activeOpacity={0.75}
+                      onPress={() =>
+                        Linking.openURL(
+                          `https://www.google.com/maps?q=${encodeURIComponent(lat)},${encodeURIComponent(long)}`,
+                        )
+                      }
+                    >
+                      <Text style={styles.geoMapLink}>Open Map ↗</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              ) : null}
+
+              <View style={styles.twoCol}>
+                <View style={styles.colItem}>
+                  <Text style={styles.fieldLabel}>State</Text>
+                  <TextInput
+                    value={stateName}
+                    onChangeText={setStateName}
+                    placeholder="Rajasthan"
+                    placeholderTextColor={colors.textMuted}
+                    style={styles.input}
+                  />
+                </View>
+                <View style={styles.colItem}>
+                  <Text style={styles.fieldLabel}>City</Text>
+                  <TextInput
+                    value={cityName}
+                    onChangeText={setCityName}
+                    placeholder="Alwar"
+                    placeholderTextColor={colors.textMuted}
+                    style={styles.input}
+                  />
+                </View>
+              </View>
 
               <View style={styles.twoCol}>
                 <View style={styles.colItem}>
@@ -1002,6 +1243,31 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
                     onChangeText={setUnitStreet}
                     placeholder="Flat 402 / Plot 12"
                     placeholderTextColor={colors.textMuted}
+                    style={styles.input}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.twoCol}>
+                <View style={styles.colItem}>
+                  <Text style={styles.fieldLabel}>Latitude</Text>
+                  <TextInput
+                    value={lat}
+                    onChangeText={setLat}
+                    placeholder="Auto-filled"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="decimal-pad"
+                    style={styles.input}
+                  />
+                </View>
+                <View style={styles.colItem}>
+                  <Text style={styles.fieldLabel}>Longitude</Text>
+                  <TextInput
+                    value={long}
+                    onChangeText={setLong}
+                    placeholder="Auto-filled"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="decimal-pad"
                     style={styles.input}
                   />
                 </View>
@@ -1901,6 +2167,73 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     color: '#FFFFFF',
+  },
+  geoSearchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  geoInput: {
+    flex: 1,
+  },
+  geoBtn: {
+    minHeight: 46,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  geoBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  suggestionsBox: {
+    marginTop: 6,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  suggestionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    gap: 8,
+  },
+  suggestionItemBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  suggestionPin: {
+    fontSize: 14,
+  },
+  suggestionText: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.textPrimary,
+    lineHeight: 18,
+  },
+  geoStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 6,
+    gap: 8,
+  },
+  geoStatusText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: colors.success,
+  },
+  geoMapLink: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
   },
 });
 
