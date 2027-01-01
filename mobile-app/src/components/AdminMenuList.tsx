@@ -24,7 +24,6 @@ import {
 import {
   DashboardTabIcon,
   InboxIcon,
-  KeyRoundIcon,
   LeadsTabIcon,
   MessageSquareIcon,
   PipelineTabIcon,
@@ -475,37 +474,6 @@ export const AdminMenuList: React.FC<AdminMenuListProps> = ({ onItemSelected }) 
             label: 'Property Facilities',
             permPath: '/facilities',
             onNavigate: () => navTo('InformationCms', { initialTab: 'facilities' }),
-          },
-        ],
-      },
-      {
-        id: 'SETTINGS',
-        label: 'Settings',
-        renderIcon: (c) => <KeyRoundIcon size={20} color={c} />,
-        subItems: [
-          {
-            key: 'set_system',
-            label: 'System Settings',
-            permPath: '/settings',
-            onNavigate: () => navTo('MastersSettings', { initialTab: 'settings' }),
-          },
-          {
-            key: 'set_masters',
-            label: 'Property Masters',
-            permPath: '/masters',
-            onNavigate: () => navTo('MastersSettings', { initialTab: 'masters' }),
-          },
-          {
-            key: 'set_docs',
-            label: 'Documents',
-            permPath: '/documents',
-            onNavigate: () => navTo('MastersSettings', { initialTab: 'documents' }),
-          },
-          {
-            key: 'set_audit',
-            label: 'Security Audit Logs',
-            permPath: '/settings',
-            onNavigate: () => navTo('MastersSettings', { initialTab: 'audit' }),
           },
         ],
       },
