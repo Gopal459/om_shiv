@@ -270,6 +270,7 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
     hasPermission(user, 'ai_agents', 'manage');
   const canManageAgents = superAdmin || hasPermission(user, 'ai_agents', 'manage');
   const canApprovalsTab = superAdmin || hasPermission(user, 'ai_agents', 'approvals');
+  const canApproveGuideDocs = canApprovalsTab || canManageAgents;
   const canGuideTab = superAdmin || canAgentsTab || canApprovalsTab;
   const canWhatsAppInbox = superAdmin || canAccessNavItem(user, 'WHATSAPP_INBOX');
 
@@ -797,20 +798,24 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
     [fetchGuideApprovalsByStatus]
   );
 
-  const openApproveDocModal = useCallback((doc: GuideDoc) => {
-    setEditingDoc(doc);
-    setApproveTitle(doc.title || '');
-    setApproveDept(doc.department || doc.category || '');
-    setApproveSubject(doc.subject || doc.title || '');
-    setApproveIssueDate(doc.issue_date || '');
-    setApproveEffectiveDate(doc.effective_date || '');
-    setApproveSupersedesId('');
-    setApproveEditedText(doc.raw_extracted_text || '');
-    setModalKind('guide_approve');
-  }, []);
+  const openApproveDocModal = useCallback(
+    (doc: GuideDoc) => {
+      if (!canApproveGuideDocs) return;
+      setEditingDoc(doc);
+      setApproveTitle(doc.title || '');
+      setApproveDept(doc.department || doc.category || '');
+      setApproveSubject(doc.subject || doc.title || '');
+      setApproveIssueDate(doc.issue_date || '');
+      setApproveEffectiveDate(doc.effective_date || '');
+      setApproveSupersedesId('');
+      setApproveEditedText(doc.raw_extracted_text || '');
+      setModalKind('guide_approve');
+    },
+    [canApproveGuideDocs]
+  );
 
   const handleSubmitApproveDoc = useCallback(async () => {
-    if (!editingDoc) return;
+    if (!canApproveGuideDocs || !editingDoc) return;
     if (!approveTitle.trim()) {
       Alert.alert('Title Required', 'Please enter a title before publishing.');
       return;
@@ -844,6 +849,7 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
       setSubmittingDoc(false);
     }
   }, [
+    canApproveGuideDocs,
     editingDoc,
     approveTitle,
     approveDept,
@@ -857,6 +863,7 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const handleRejectDoc = useCallback(
     (doc: GuideDoc) => {
+      if (!canApproveGuideDocs) return;
       Alert.alert('Reject Document', `Reject "${doc.title}" from Propira Guide queue?`, [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -884,11 +891,12 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
         },
       ]);
     },
-    [fetchGuideApprovalsByStatus]
+    [canApproveGuideDocs, fetchGuideApprovalsByStatus]
   );
 
   const handleSupersedeDoc = useCallback(
     (doc: GuideDoc) => {
+      if (!canApproveGuideDocs) return;
       Alert.alert(
         'Mark Superseded',
         `Mark "${doc.title}" as SUPERSEDED? It will remain archived and stop appearing in answers.`,
@@ -923,32 +931,37 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
         ]
       );
     },
-    [fetchGuideApprovalsByStatus]
+    [canApproveGuideDocs, fetchGuideApprovalsByStatus]
   );
 
-  const handleToggleGuideSource = useCallback(async (src: GuideSource) => {
-    setTogglingSourceId(src.id);
-    try {
-      const endpoint = ADMIN_ENDPOINTS.GUIDE.SOURCE_DETAIL.replace(
-        ':id',
-        encodeURIComponent(String(src.id))
-      );
-      await apiClient.patch(endpoint, { is_active: !src.is_active });
-      setGuideSources((prev) =>
-        prev.map((s) => (s.id === src.id ? { ...s, is_active: !s.is_active } : s))
-      );
-    } catch (err) {
-      setBanner({
-        type: 'error',
-        text: extractErrorMessage(err, 'Could not update source status.'),
-      });
-    } finally {
-      setTogglingSourceId(null);
-    }
-  }, []);
+  const handleToggleGuideSource = useCallback(
+    async (src: GuideSource) => {
+      if (!canManageAgents) return;
+      setTogglingSourceId(src.id);
+      try {
+        const endpoint = ADMIN_ENDPOINTS.GUIDE.SOURCE_DETAIL.replace(
+          ':id',
+          encodeURIComponent(String(src.id))
+        );
+        await apiClient.patch(endpoint, { is_active: !src.is_active });
+        setGuideSources((prev) =>
+          prev.map((s) => (s.id === src.id ? { ...s, is_active: !s.is_active } : s))
+        );
+      } catch (err) {
+        setBanner({
+          type: 'error',
+          text: extractErrorMessage(err, 'Could not update source status.'),
+        });
+      } finally {
+        setTogglingSourceId(null);
+      }
+    },
+    [canManageAgents]
+  );
 
   const handleTriggerCrawl = useCallback(
     async (sourceCodes?: string[]) => {
+      if (!canManageAgents) return;
       const key = sourceCodes && sourceCodes.length > 0 ? sourceCodes[0] : 'ALL_ACTIVE';
       setCrawlingKey(key);
       setBanner(null);
@@ -976,10 +989,11 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
         setCrawlingKey(null);
       }
     },
-    [fetchGuideApprovalsByStatus]
+    [canManageAgents, fetchGuideApprovalsByStatus]
   );
 
   const handleGenerateDigest = useCallback(async () => {
+    if (!canManageAgents) return;
     setGeneratingDigest(true);
     setBanner(null);
     try {
@@ -996,10 +1010,11 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
     } finally {
       setGeneratingDigest(false);
     }
-  }, []);
+  }, [canManageAgents]);
 
   const handleMarkUnansweredStatus = useCallback(
     async (id: number, statusVal: 'ANSWERED' | 'DISMISSED') => {
+      if (!canManageAgents) return;
       setUpdatingQueryId(id);
       try {
         const endpoint = ADMIN_ENDPOINTS.GUIDE.UNANSWERED_DETAIL.replace(
@@ -1019,7 +1034,7 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
         setUpdatingQueryId(null);
       }
     },
-    []
+    [canManageAgents]
   );
 
   // ===== Derived Data =====
@@ -1464,7 +1479,7 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
             </TouchableOpacity>
           ) : null}
 
-          {item.rule_status === 'PENDING_APPROVAL' ? (
+          {canApproveGuideDocs && item.rule_status === 'PENDING_APPROVAL' ? (
             <View style={styles.dualBtnRow}>
               <TouchableOpacity
                 activeOpacity={0.82}
@@ -1491,7 +1506,7 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
             </View>
           ) : null}
 
-          {item.rule_status === 'ACTIVE' ? (
+          {canApproveGuideDocs && item.rule_status === 'ACTIVE' ? (
             <TouchableOpacity
               activeOpacity={0.82}
               disabled={busy}
@@ -1508,7 +1523,14 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
         </View>
       );
     },
-    [processingDocId, openUrlSafe, openApproveDocModal, handleRejectDoc, handleSupersedeDoc]
+    [
+      canApproveGuideDocs,
+      processingDocId,
+      openUrlSafe,
+      openApproveDocModal,
+      handleRejectDoc,
+      handleSupersedeDoc,
+    ]
   );
 
   const renderGuideSourceCard = useCallback(
@@ -1550,7 +1572,7 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
               ) : (
                 <Switch
                   value={item.is_active}
-                  disabled={isToggling}
+                  disabled={!canManageAgents || isToggling}
                   onValueChange={() => handleToggleGuideSource(item)}
                   trackColor={{ false: '#CBD5E1', true: '#BBF7D0' }}
                   thumbColor={item.is_active ? colors.success : '#F8FAFC'}
@@ -1581,7 +1603,7 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
             <Text style={styles.metaLineText}>
               Checked: {formatRelativeDate(item.last_checked_at)}
             </Text>
-            {canCrawl ? (
+            {canManageAgents && canCrawl ? (
               <TouchableOpacity
                 activeOpacity={0.8}
                 disabled={crawlingKey !== null}
@@ -1600,7 +1622,14 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
         </View>
       );
     },
-    [crawlingKey, togglingSourceId, handleToggleGuideSource, openUrlSafe, handleTriggerCrawl]
+    [
+      canManageAgents,
+      crawlingKey,
+      togglingSourceId,
+      handleToggleGuideSource,
+      openUrlSafe,
+      handleTriggerCrawl,
+    ]
   );
 
   const renderUnansweredCard = useCallback(
@@ -1639,7 +1668,7 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
             {item.created_at ? ` • ${formatRelativeDate(item.created_at)}` : ''}
           </Text>
 
-          {item.status === 'OPEN' ? (
+          {canManageAgents && item.status === 'OPEN' ? (
             <View style={styles.dualBtnRow}>
               <TouchableOpacity
                 activeOpacity={0.82}
@@ -1663,7 +1692,7 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
         </View>
       );
     },
-    [updatingQueryId, handleMarkUnansweredStatus]
+    [canManageAgents, updatingQueryId, handleMarkUnansweredStatus]
   );
 
   // ===== Restricted Access State =====
@@ -1943,39 +1972,41 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
               onSelect={(k) => setGuideSubTab(k as GuideSubTabKey)}
               contentContainerStyle={styles.subChipRow}
             />
-            <View style={styles.guideQuickActions}>
-              <TouchableOpacity
-                activeOpacity={0.82}
-                disabled={crawlingKey !== null}
-                onPress={() => handleTriggerCrawl()}
-                style={[styles.primaryBtnSm, crawlingKey !== null && styles.btnDisabled]}
-              >
-                {crawlingKey === 'ALL_ACTIVE' ? (
-                  <ActivityIndicator size="small" color={colors.textWhite} />
-                ) : (
-                  <ZapIcon size={13} color={colors.textWhite} />
-                )}
-                <Text style={styles.primaryBtnSmText}>
-                  {crawlingKey === 'ALL_ACTIVE' ? 'Crawling...' : 'Run Crawlers'}
-                </Text>
-              </TouchableOpacity>
+            {canManageAgents ? (
+              <View style={styles.guideQuickActions}>
+                <TouchableOpacity
+                  activeOpacity={0.82}
+                  disabled={crawlingKey !== null}
+                  onPress={() => handleTriggerCrawl()}
+                  style={[styles.primaryBtnSm, crawlingKey !== null && styles.btnDisabled]}
+                >
+                  {crawlingKey === 'ALL_ACTIVE' ? (
+                    <ActivityIndicator size="small" color={colors.textWhite} />
+                  ) : (
+                    <ZapIcon size={13} color={colors.textWhite} />
+                  )}
+                  <Text style={styles.primaryBtnSmText}>
+                    {crawlingKey === 'ALL_ACTIVE' ? 'Crawling...' : 'Run Crawlers'}
+                  </Text>
+                </TouchableOpacity>
 
-              <TouchableOpacity
-                activeOpacity={0.82}
-                disabled={generatingDigest}
-                onPress={handleGenerateDigest}
-                style={[styles.darkBtnSm, generatingDigest && styles.btnDisabled]}
-              >
-                {generatingDigest ? (
-                  <ActivityIndicator size="small" color={colors.textWhite} />
-                ) : (
-                  <SparklesIcon size={13} color={colors.textWhite} />
-                )}
-                <Text style={styles.primaryBtnSmText}>
-                  {generatingDigest ? 'Generating...' : 'New Digest'}
-                </Text>
-              </TouchableOpacity>
-            </View>
+                <TouchableOpacity
+                  activeOpacity={0.82}
+                  disabled={generatingDigest}
+                  onPress={handleGenerateDigest}
+                  style={[styles.darkBtnSm, generatingDigest && styles.btnDisabled]}
+                >
+                  {generatingDigest ? (
+                    <ActivityIndicator size="small" color={colors.textWhite} />
+                  ) : (
+                    <SparklesIcon size={13} color={colors.textWhite} />
+                  )}
+                  <Text style={styles.primaryBtnSmText}>
+                    {generatingDigest ? 'Generating...' : 'New Digest'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
           </View>
 
           {guideSubTab === 'approvals' ? (
@@ -2146,20 +2177,25 @@ export const AIAgentsScreen: React.FC<Props> = ({ navigation, route }) => {
                         : 'No digest generated yet'}
                     </Text>
                   </View>
-                  <TouchableOpacity
-                    activeOpacity={0.82}
-                    disabled={generatingDigest}
-                    onPress={handleGenerateDigest}
-                    style={[styles.darkBtnSm, generatingDigest && styles.btnDisabled]}
-                  >
-                    <RotateCcwIcon size={13} color={colors.textWhite} />
-                    <Text style={styles.primaryBtnSmText}>Refresh</Text>
-                  </TouchableOpacity>
+                  {canManageAgents ? (
+                    <TouchableOpacity
+                      activeOpacity={0.82}
+                      disabled={generatingDigest}
+                      onPress={handleGenerateDigest}
+                      style={[styles.darkBtnSm, generatingDigest && styles.btnDisabled]}
+                    >
+                      <RotateCcwIcon size={13} color={colors.textWhite} />
+                      <Text style={styles.primaryBtnSmText}>Refresh</Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
 
                 <View style={styles.digestBox}>
                   <Text style={styles.digestText}>
-                    {digestText || 'Tap "New Digest" above to generate today\'s morning summary.'}
+                    {digestText ||
+                      (canManageAgents
+                        ? 'Tap "New Digest" above to generate today\'s morning summary.'
+                        : 'No morning digest has been generated yet.')}
                   </Text>
                 </View>
               </View>
