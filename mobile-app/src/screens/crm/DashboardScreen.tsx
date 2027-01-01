@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -107,10 +107,10 @@ interface DashboardStats {
 }
 
 interface TodayFocus {
-  new_today: number;
-  overdue_followups: number;
-  untouched_over_3h: number;
-  site_visits: number;
+  new_today: number | null;
+  overdue_followups: number | null;
+  untouched_over_3h: number | null;
+  site_visits: number | null;
 }
 
 interface TeamPerformanceItem {
@@ -189,6 +189,12 @@ const DEFAULT_STATS: DashboardStats = {
 const toNum = (val: unknown): number => {
   const n = Number(val);
   return Number.isFinite(n) ? n : 0;
+};
+
+const toOptionalNum = (val: unknown): number | null => {
+  if (val === undefined || val === null || val === '') return null;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
 };
 
 const formatRoleLabel = (role?: string | null): string => {
@@ -273,10 +279,10 @@ const parseReportsResponse = (raw: any): DashboardReports | null => {
   const focus = raw.today_focus || {};
   return {
     todayFocus: {
-      new_today: toNum(focus.new_today),
-      overdue_followups: toNum(focus.overdue_followups),
-      untouched_over_3h: toNum(focus.untouched_over_3h),
-      site_visits: toNum(focus.site_visits),
+      new_today: toOptionalNum(focus.new_today),
+      overdue_followups: toOptionalNum(focus.overdue_followups),
+      untouched_over_3h: toOptionalNum(focus.untouched_over_3h),
+      site_visits: toOptionalNum(focus.site_visits),
     },
     teamPerformance: Array.isArray(raw.team_performance)
       ? raw.team_performance.map((member: any) => ({
@@ -327,6 +333,7 @@ export const DashboardScreen: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
+  const hasLoadedOnceRef = useRef<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const currentDateString = useMemo(() => {
@@ -346,7 +353,7 @@ export const DashboardScreen: React.FC = () => {
     async (isManual = false) => {
       if (isManual) {
         setRefreshing(true);
-      } else if (!hasLoadedOnce) {
+      } else if (!hasLoadedOnceRef.current) {
         setLoading(true);
       }
       setErrorMessage(null);
@@ -398,6 +405,7 @@ export const DashboardScreen: React.FC = () => {
         }
 
         if (anySuccess) {
+          hasLoadedOnceRef.current = true;
           setHasLoadedOnce(true);
           if (statsRes.status === 'rejected' || reportsRes.status === 'rejected') {
             setErrorMessage('Some dashboard sections could not be refreshed.');
@@ -412,7 +420,7 @@ export const DashboardScreen: React.FC = () => {
         setRefreshing(false);
       }
     },
-    [superAdmin, hasLoadedOnce],
+    [superAdmin],
   );
 
   useEffect(() => {
@@ -835,60 +843,124 @@ export const DashboardScreen: React.FC = () => {
                 </View>
               </View>
             </View>
-          ) : (
-            <View style={styles.sectionBlock}>
-              <Text style={styles.sectionLabel}>INVENTORY &amp; VERIFICATION</Text>
-              <View style={styles.surfaceCard}>
-                <View style={styles.focusGrid}>
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => navigation.navigate('PropertyVerification')}
-                    style={[styles.focusTile, styles.focusTileWarning]}
-                  >
-                    <Text style={[styles.focusTileLabel, { color: '#B45309' }]}>
-                      Pending Verify
-                    </Text>
-                    <Text style={[styles.focusTileValue, { color: '#92400E' }]}>
-                      {stats.verificationPendingCount}
-                    </Text>
-                  </TouchableOpacity>
+          ) : (() => {
+            const canAccessProperties = canAccessNavItem(user, 'PROPERTY');
+            const canVerifyProperties = hasPermission(user, 'properties', 'verify');
+            const canRecycleProperties = hasPermission(user, 'properties', 'recycle_bin');
 
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => navigation.navigate('PropertiesTab')}
-                    style={[styles.focusTile, styles.focusTileSuccess]}
-                  >
-                    <Text style={[styles.focusTileLabel, { color: '#15803D' }]}>
-                      Live Listings
-                    </Text>
-                    <Text style={[styles.focusTileValue, { color: '#166534' }]}>
-                      {stats.propertySummary.live}
-                    </Text>
-                  </TouchableOpacity>
+            const inventoryTiles: Array<{
+              key: string;
+              label: string;
+              value: number;
+              tileStyle: any;
+              labelColor?: string;
+              valueColor?: string;
+              onPress?: () => void;
+            }> = [];
 
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => navigation.navigate('RecycleBin')}
-                    style={[styles.focusTile, styles.focusTileDanger]}
-                  >
-                    <Text style={[styles.focusTileLabel, { color: colors.primaryDark }]}>
-                      Recycle Bin
-                    </Text>
-                    <Text style={[styles.focusTileValue, { color: colors.primary }]}>
-                      {stats.recycleCount}
-                    </Text>
-                  </TouchableOpacity>
+            if (canVerifyProperties) {
+              inventoryTiles.push({
+                key: 'pending_verify',
+                label: 'Pending Verify',
+                value: stats.verificationPendingCount,
+                tileStyle: styles.focusTileWarning,
+                labelColor: '#B45309',
+                valueColor: '#92400E',
+                onPress: () => navigation.navigate('PropertyVerification'),
+              });
+            }
 
-                  <View style={[styles.focusTile, styles.focusTileNeutral]}>
-                    <Text style={styles.focusTileLabel}>Sold Inventory</Text>
-                    <Text style={styles.focusTileValue}>
-                      {stats.propertySummary.sold}
-                    </Text>
+            if (canAccessProperties) {
+              inventoryTiles.push({
+                key: 'live_listings',
+                label: 'Live Listings',
+                value: stats.propertySummary.live,
+                tileStyle: styles.focusTileSuccess,
+                labelColor: '#15803D',
+                valueColor: '#166534',
+                onPress: () => navigation.navigate('PropertiesTab'),
+              });
+            }
+
+            if (canRecycleProperties) {
+              inventoryTiles.push({
+                key: 'recycle_bin',
+                label: 'Recycle Bin',
+                value: stats.recycleCount,
+                tileStyle: styles.focusTileDanger,
+                labelColor: colors.primaryDark,
+                valueColor: colors.primary,
+                onPress: () => navigation.navigate('RecycleBin'),
+              });
+            }
+
+            if (canAccessProperties) {
+              inventoryTiles.push({
+                key: 'sold_inventory',
+                label: 'Sold Inventory',
+                value: stats.propertySummary.sold,
+                tileStyle: styles.focusTileNeutral,
+              });
+            }
+
+            if (inventoryTiles.length === 0) return null;
+
+            return (
+              <View style={styles.sectionBlock}>
+                <Text style={styles.sectionLabel}>INVENTORY &amp; VERIFICATION</Text>
+                <View style={styles.surfaceCard}>
+                  <View style={styles.focusGrid}>
+                    {inventoryTiles.map((tile) =>
+                      tile.onPress ? (
+                        <TouchableOpacity
+                          key={tile.key}
+                          activeOpacity={0.8}
+                          onPress={tile.onPress}
+                          style={[styles.focusTile, tile.tileStyle]}
+                        >
+                          <Text
+                            style={[
+                              styles.focusTileLabel,
+                              tile.labelColor ? { color: tile.labelColor } : null,
+                            ]}
+                          >
+                            {tile.label}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.focusTileValue,
+                              tile.valueColor ? { color: tile.valueColor } : null,
+                            ]}
+                          >
+                            {tile.value}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <View key={tile.key} style={[styles.focusTile, tile.tileStyle]}>
+                          <Text
+                            style={[
+                              styles.focusTileLabel,
+                              tile.labelColor ? { color: tile.labelColor } : null,
+                            ]}
+                          >
+                            {tile.label}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.focusTileValue,
+                              tile.valueColor ? { color: tile.valueColor } : null,
+                            ]}
+                          >
+                            {tile.value}
+                          </Text>
+                        </View>
+                      ),
+                    )}
                   </View>
                 </View>
               </View>
-            </View>
-          )}
+            );
+          })()}
 
           {/* 4. Super Admin Governance & Compliance Summary */}
           {superAdmin && governance ? (
