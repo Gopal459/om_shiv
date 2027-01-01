@@ -14,8 +14,27 @@ import {
   Alert,
   StatusBar,
   Linking,
+  LayoutAnimation,
+  UIManager,
 } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
+const SectionChevron: React.FC<{ expanded: boolean }> = ({ expanded }) => (
+  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+    <Path
+      d={expanded ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'}
+      stroke={expanded ? colors.primary : colors.textSecondary}
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
 
 import { apiClient, resolveMediaUrl } from '../../api/client';
 import { ADMIN_ENDPOINTS } from '../../api/endpoints';
@@ -131,6 +150,57 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
   const [ownerMobile, setOwnerMobile] = useState('');
   const [ownerEmail, setOwnerEmail] = useState('');
   const [sourceType, setSourceType] = useState<number>(2);
+
+  // Collapsible section cards state (Section 1 open by default to minimize scrolling)
+  const [openSections, setOpenSections] = useState<Record<number, boolean>>({
+    1: true,
+    2: false,
+    3: false,
+    4: false,
+    5: false,
+    6: false,
+  });
+
+  const toggleSection = useCallback((secId: number) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setOpenSections((prev) => ({ ...prev, [secId]: !prev[secId] }));
+  }, []);
+
+  const allSectionsOpen = useMemo(
+    () => [1, 2, 3, 4, 5, 6].every((id) => openSections[id]),
+    [openSections],
+  );
+
+  const toggleAllSections = useCallback(() => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    const next = !allSectionsOpen;
+    setOpenSections({ 1: next, 2: next, 3: next, 4: next, 5: next, 6: next });
+  }, [allSectionsOpen]);
+
+  const renderSectionHeader = (secId: number, title: string, summary?: string) => {
+    const expanded = Boolean(openSections[secId]);
+    return (
+      <TouchableOpacity
+        activeOpacity={0.75}
+        onPress={() => toggleSection(secId)}
+        style={styles.sectionHeaderRow}
+        accessibilityRole="button"
+        accessibilityLabel={`${expanded ? 'Collapse' : 'Expand'} ${title}`}
+      >
+        <View style={styles.sectionHeaderTextCol}>
+          <Text style={styles.sectionTitle}>{title}</Text>
+          {!expanded && summary ? (
+            <Text style={styles.sectionSummary} numberOfLines={1}>
+              {summary}
+            </Text>
+          ) : null}
+        </View>
+        <View style={[styles.chevronPill, expanded && styles.chevronPillOpen]}>
+          <SectionChevron expanded={expanded} />
+        </View>
+      </TouchableOpacity>
+    );
+  };
 
   // Location
   const [sublocality, setSublocality] = useState('');
@@ -999,11 +1069,30 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
               </View>
             ) : null}
 
+            {/* Quick Expand / Collapse All Bar */}
+            <View style={styles.accordionBar}>
+              <Text style={styles.accordionHint}>Tap any card header to open or close</Text>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={toggleAllSections}
+                style={styles.expandAllBtn}
+              >
+                <Text style={styles.expandAllText}>
+                  {allSectionsOpen ? 'Collapse All' : 'Expand All'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
             {/* SECTION 1: Listing Type & Category */}
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>1. Listing Type & Category</Text>
-
-              <Text style={styles.fieldLabel}>Purpose</Text>
+              {renderSectionHeader(
+                1,
+                '1. Listing Type & Category',
+                `${LISTING_TYPES.find((l) => l.id === propertyType)?.label || ''} • ${CATEGORIES.find((c) => c.id === lookingType)?.label || ''}`,
+              )}
+              {openSections[1] ? (
+                <View style={styles.sectionBody}>
+                  <Text style={styles.fieldLabel}>Purpose</Text>
               <View style={styles.segmentRow}>
                 {LISTING_TYPES.map((lt) => {
                   const active = propertyType === lt.id;
@@ -1059,13 +1148,22 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
                   );
                 })}
               </View>
+                </View>
+              ) : null}
             </View>
 
             {/* SECTION 2: Owner / Source Info */}
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>2. Owner & Source Details</Text>
-
-              <Text style={styles.fieldLabel}>Listed By</Text>
+              {renderSectionHeader(
+                2,
+                '2. Owner & Source Details',
+                ownerName.trim()
+                  ? `${ownerName.trim()}${ownerMobile.trim() ? ` • ${ownerMobile.trim()}` : ''}`
+                  : 'Tap to fill owner details',
+              )}
+              {openSections[2] ? (
+                <View style={styles.sectionBody}>
+                  <Text style={styles.fieldLabel}>Listed By</Text>
               <View style={styles.segmentRow}>
                 {SOURCE_TYPES.map((st) => {
                   const active = sourceType === st.id;
@@ -1114,13 +1212,22 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
                 autoCapitalize="none"
                 style={styles.input}
               />
+                </View>
+              ) : null}
             </View>
 
             {/* SECTION 3: Location */}
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>3. Location & Address</Text>
-
-              <Text style={styles.fieldLabel}>Sublocality / Street Address</Text>
+              {renderSectionHeader(
+                3,
+                '3. Location & Address',
+                [cityName.trim() || locationText.trim(), pincode.trim()]
+                  .filter(Boolean)
+                  .join(' • ') || 'Tap to search Google Maps address',
+              )}
+              {openSections[3] ? (
+                <View style={styles.sectionBody}>
+                  <Text style={styles.fieldLabel}>Sublocality / Street Address</Text>
               <TextInput
                 value={sublocality}
                 onChangeText={setSublocality}
@@ -1281,13 +1388,20 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
                 placeholderTextColor={colors.textMuted}
                 style={styles.input}
               />
+                </View>
+              ) : null}
             </View>
 
             {/* SECTION 4: Specifications */}
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>4. Property Specifications</Text>
-
-              <Text style={styles.fieldLabel}>Area Unit</Text>
+              {renderSectionHeader(
+                4,
+                '4. Property Specifications',
+                `${isPlotSubcat ? area || '—' : superArea || area || '—'} ${areaUnit}`,
+              )}
+              {openSections[4] ? (
+                <View style={styles.sectionBody}>
+                  <Text style={styles.fieldLabel}>Area Unit</Text>
               <View style={styles.chipWrap}>
                 {AREA_UNITS.map((u) => {
                   const active = areaUnit === u;
@@ -1709,13 +1823,20 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
                   thumbColor={isCorner ? colors.primary : '#FFFFFF'}
                 />
               </View>
+                </View>
+              ) : null}
             </View>
 
             {/* SECTION 5: Pricing & Placement */}
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>5. Pricing & Placement</Text>
-
-              <Text style={styles.fieldLabel}>Expected Price *</Text>
+              {renderSectionHeader(
+                5,
+                '5. Pricing & Placement',
+                priceInput.trim() ? `${priceInput.trim()} ${priceUnit}` : 'Tap to set expected price',
+              )}
+              {openSections[5] ? (
+                <View style={styles.sectionBody}>
+                  <Text style={styles.fieldLabel}>Expected Price *</Text>
               <View style={styles.priceInputRow}>
                 <TextInput
                   value={priceInput}
@@ -1796,13 +1917,20 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
                   );
                 })}
               </View>
+                </View>
+              ) : null}
             </View>
 
             {/* SECTION 6: Amenities, Description & Photos */}
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>6. Amenities, Description & Photos</Text>
-
-              {showActiveAmenities ? (
+              {renderSectionHeader(
+                6,
+                '6. Amenities, Description & Photos',
+                `${selectedAmenities.length} amenities • ${images.length} photos`,
+              )}
+              {openSections[6] ? (
+                <View style={styles.sectionBody}>
+                  {showActiveAmenities ? (
                 <>
                   <Text style={styles.fieldLabel}>
                     Amenities ({selectedAmenities.length} selected)
@@ -1897,6 +2025,8 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
                   thumbColor={hideImages ? colors.primary : '#FFFFFF'}
                 />
               </View>
+            </View>
+                ) : null}
             </View>
           </ScrollView>
 
@@ -2234,6 +2364,63 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: colors.primary,
+  },
+  accordionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+    paddingHorizontal: 2,
+  },
+  accordionHint: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textSecondary,
+  },
+  expandAllBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  expandAllText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  sectionHeaderTextCol: {
+    flex: 1,
+  },
+  sectionSummary: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  sectionBody: {
+    marginTop: 10,
+  },
+  chevronPill: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#F7F7F8',
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chevronPillOpen: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
   },
 });
 
