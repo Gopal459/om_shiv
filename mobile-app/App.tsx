@@ -6,6 +6,7 @@ import { RootNavigator } from './src/navigation/RootNavigator';
 import { NotificationService, navigationRef } from './src/services/NotificationService';
 import { AppUpdatePrompt } from './src/components/AppUpdatePrompt';
 import { InAppNotificationBanner } from './src/components/InAppNotificationBanner';
+import { AdminSideDrawer } from './src/components/AdminSideDrawer';
 import { useAuthStore } from './src/store/useAuthStore';
 import { theme } from './src/theme';
 
@@ -59,6 +60,7 @@ export const App: React.FC = () => {
       </NavigationContainer>
       <InAppNotificationBanner />
       <AppUpdatePrompt />
+      {isAuthenticated ? <AdminSideDrawer /> : null}
     </SafeAreaProvider>
   );
 };

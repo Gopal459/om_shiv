@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, ViewStyle } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../theme/colors';
 import { BackIcon, MenuIcon } from '../Icons';
+import { useDrawerStore } from '../../store/useDrawerStore';
 
 export interface ScreenHeaderProps {
   title: string;
@@ -28,8 +29,10 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
   style,
 }) => {
   const insets = useSafeAreaInsets();
+  const openDrawer = useDrawerStore((s) => s.open);
   const isBrand = variant === 'brand';
   const iconColor = isBrand ? colors.textWhite : colors.textPrimary;
+  const handleMenuTap = onMenuPress ?? openDrawer;
 
   return (
     <View
@@ -55,9 +58,9 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
             >
               <BackIcon size={22} color={iconColor} />
             </TouchableOpacity>
-          ) : onMenuPress ? (
+          ) : (
             <TouchableOpacity
-              onPress={onMenuPress}
+              onPress={handleMenuTap}
               activeOpacity={0.75}
               style={styles.iconButton}
               accessibilityRole="button"
@@ -66,7 +69,7 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
             >
               <MenuIcon size={22} color={iconColor} />
             </TouchableOpacity>
-          ) : null}
+          )}
         </View>
 
         <View style={styles.titleBlock}>

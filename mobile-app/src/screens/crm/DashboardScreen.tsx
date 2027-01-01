@@ -17,6 +17,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { apiClient } from '../../api/client';
 import { ADMIN_ENDPOINTS } from '../../api/endpoints';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useDrawerStore } from '../../store/useDrawerStore';
 import {
   canAccessNavItem,
   hasPermission,
@@ -39,6 +40,7 @@ import {
   ShieldCheckIcon,
   ChevronRightIcon,
   ClockIcon,
+  MenuIcon,
   UsersIcon,
 } from '../../components/Icons';
 import { theme } from '../../theme';
@@ -320,6 +322,7 @@ export const DashboardScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<DashboardNavigationProp>();
   const user = useAuthStore((s) => s.user);
+  const openDrawer = useDrawerStore((s) => s.open);
 
   const superAdmin = isSuperAdmin(user);
   const hasSalesView =
@@ -583,7 +586,19 @@ export const DashboardScreen: React.FC = () => {
       {/* Executive Top Bar */}
       <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
         <View style={styles.topBrandRow}>
-          <LogoBrand size="sm" logoWidth={116} logoHeight={32} />
+          <View style={styles.topLeftBrand}>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={openDrawer}
+              style={styles.menuBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Open navigation menu"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <MenuIcon size={22} color={colors.textPrimary} />
+            </TouchableOpacity>
+            <LogoBrand size="sm" logoWidth={112} logoHeight={32} />
+          </View>
 
           <View style={styles.topRightActions}>
             <StatusBadge
@@ -1135,6 +1150,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
+  },
+  topLeftBrand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  menuBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    backgroundColor: '#F7F7F8',
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   topRightActions: {
     flexDirection: 'row',
