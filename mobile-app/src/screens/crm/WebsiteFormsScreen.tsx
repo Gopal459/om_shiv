@@ -3761,19 +3761,23 @@ const styles = StyleSheet.create({
   },
   statsScroll: {
     flexGrow: 0,
+    flexShrink: 0,
+    minHeight: 106,
   },
   statsRow: {
     paddingHorizontal: 16,
     paddingTop: 10,
-    paddingBottom: 2,
+    paddingBottom: 8,
     gap: 10,
+    alignItems: 'center',
   },
   statCard: {
-    width: 122,
-    minHeight: 84,
+    width: 126,
+    minHeight: 86,
   },
   typeChipsScroll: {
     flexGrow: 0,
+    flexShrink: 0,
   },
   typeChipsRow: {
     paddingHorizontal: 16,

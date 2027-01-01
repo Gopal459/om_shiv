@@ -1614,12 +1614,15 @@ const styles = StyleSheet.create({
   },
   kpiScroll: {
     flexGrow: 0,
+    flexShrink: 0,
+    minHeight: 104,
   },
   kpiScrollContent: {
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 4,
+    paddingBottom: 8,
     gap: 10,
+    alignItems: 'center',
   },
   kpiCard: {
     width: 128,

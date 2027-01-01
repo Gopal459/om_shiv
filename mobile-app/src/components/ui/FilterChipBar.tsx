@@ -61,6 +61,7 @@ export function FilterChipBar<T extends string = string>({
 const styles = StyleSheet.create({
   scroll: {
     flexGrow: 0,
+    flexShrink: 0,
   },
   container: {
     paddingHorizontal: 16,
