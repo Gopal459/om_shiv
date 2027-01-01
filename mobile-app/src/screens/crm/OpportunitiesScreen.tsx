@@ -407,12 +407,31 @@ export const OpportunitiesScreen: React.FC = () => {
   const [relatedItems, setRelatedItems] = useState<RelatedPropertyItem[]>([]);
   const [relatedError, setRelatedError] = useState<string | null>(null);
 
-  // Refs to prevent duplicate mount fetches and stale responses
+  // Refs to prevent duplicate mount fetches, stale responses, and iOS modal races
   const hasLoadedListRef = useRef(false);
   const dashboardLoadedRef = useRef(false);
   const assigneesLoadedRef = useRef(false);
   const isFirstFocusRef = useRef(true);
   const listRequestIdRef = useRef(0);
+  const sheetTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (sheetTransitionTimerRef.current) {
+        clearTimeout(sheetTransitionTimerRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleAfterSheetClose = useCallback((fn: () => void) => {
+    if (sheetTransitionTimerRef.current) {
+      clearTimeout(sheetTransitionTimerRef.current);
+    }
+    sheetTransitionTimerRef.current = setTimeout(() => {
+      sheetTransitionTimerRef.current = null;
+      fn();
+    }, 220);
+  }, []);
 
   // Debounce search input
   useEffect(() => {
@@ -530,16 +549,21 @@ export const OpportunitiesScreen: React.FC = () => {
     fetchList();
   }, [fetchList]);
 
-  // Quietly refresh on subsequent screen focus without duplicate mount fetch
+  const fetchDashboardRef = useRef(fetchDashboard);
+  const fetchListRef = useRef(fetchList);
+  fetchDashboardRef.current = fetchDashboard;
+  fetchListRef.current = fetchList;
+
+  // Quietly refresh on subsequent screen focus without duplicate mount/filter fetches
   useFocusEffect(
     useCallback(() => {
       if (isFirstFocusRef.current) {
         isFirstFocusRef.current = false;
         return;
       }
-      fetchDashboard();
-      fetchList({ silent: true });
-    }, [fetchDashboard, fetchList])
+      fetchDashboardRef.current();
+      fetchListRef.current({ silent: true });
+    }, [])
   );
 
   const handleRefresh = useCallback(() => {
@@ -1048,13 +1072,12 @@ export const OpportunitiesScreen: React.FC = () => {
     const hasPhone = Boolean(sanitizePhone(selectedOpp.mobile));
     const opts: ActionSheetOption[] = [];
 
-    if (canCallUser) {
+    if (canCallUser && hasPhone) {
       opts.push({
         key: 'call',
         label: 'Call Client',
-        subtitle: hasPhone ? selectedOpp.mobile || '' : 'No phone number on record',
+        subtitle: selectedOpp.mobile || '',
         icon: <PhoneIcon size={17} color={colors.primary} />,
-        disabled: !hasPhone,
         onPress: () => {
           setActionsMenuOpen(false);
           handleCallPress(selectedOpp);
@@ -1085,7 +1108,7 @@ export const OpportunitiesScreen: React.FC = () => {
         icon: <ClockIcon size={17} color="#D97706" />,
         onPress: () => {
           setActionsMenuOpen(false);
-          openRescheduleSheet(selectedOpp);
+          scheduleAfterSheetClose(() => openRescheduleSheet(selectedOpp));
         },
       });
     }
@@ -1098,7 +1121,7 @@ export const OpportunitiesScreen: React.FC = () => {
         icon: <CheckCircleIcon size={17} color={colors.success} />,
         onPress: () => {
           setActionsMenuOpen(false);
-          openStatusSheet(selectedOpp);
+          scheduleAfterSheetClose(() => openStatusSheet(selectedOpp));
         },
       });
     }
@@ -1111,7 +1134,7 @@ export const OpportunitiesScreen: React.FC = () => {
         icon: <UserOutlineIcon size={17} color="#2563EB" />,
         onPress: () => {
           setActionsMenuOpen(false);
-          openTransferSheet(selectedOpp);
+          scheduleAfterSheetClose(() => openTransferSheet(selectedOpp));
         },
       });
     }
@@ -1124,7 +1147,7 @@ export const OpportunitiesScreen: React.FC = () => {
         icon: <LayersIcon size={17} color={colors.textSecondary} />,
         onPress: () => {
           setActionsMenuOpen(false);
-          openFormSheet(selectedOpp);
+          scheduleAfterSheetClose(() => openFormSheet(selectedOpp));
         },
       });
     }
@@ -1151,7 +1174,7 @@ export const OpportunitiesScreen: React.FC = () => {
         destructive: true,
         onPress: () => {
           setActionsMenuOpen(false);
-          openStatusSheet(selectedOpp, { initialStatus: 2 });
+          scheduleAfterSheetClose(() => openStatusSheet(selectedOpp, { initialStatus: 2 }));
         },
       });
     }
@@ -1166,6 +1189,7 @@ export const OpportunitiesScreen: React.FC = () => {
     canDelete,
     handleCallPress,
     handleWhatsAppPress,
+    scheduleAfterSheetClose,
     openRescheduleSheet,
     openStatusSheet,
     openTransferSheet,
@@ -1266,8 +1290,15 @@ export const OpportunitiesScreen: React.FC = () => {
       const hasArea = Boolean(
         (item.area_from && item.area_from > 0) || (item.area_to && item.area_to > 0)
       );
+      const hasSheetActions =
+        hasPhone ||
+        (!isLocked && (canReschedule || canEdit || canTransfer || canDelete)) ||
+        (canEdit && item.lead_status === 2);
       const hasAnyAction =
-        canCallUser || canReschedule || canEdit || canTransfer || canDelete || hasPhone;
+        canCallUser ||
+        (canReschedule && !isLocked) ||
+        (canEdit && item.lead_status === 2) ||
+        hasSheetActions;
 
       return (
         <View style={styles.card}>
@@ -1429,7 +1460,7 @@ export const OpportunitiesScreen: React.FC = () => {
                 </TouchableOpacity>
               ) : null}
 
-              {(canEdit || canTransfer || canDelete || hasPhone) ? (
+              {hasSheetActions ? (
                 <TouchableOpacity
                   activeOpacity={0.8}
                   onPress={() => openActionsSheet(item)}
@@ -2256,7 +2287,9 @@ export const OpportunitiesScreen: React.FC = () => {
                       activeOpacity={0.82}
                       onPress={() => {
                         setRelatedOpen(false);
-                        openStatusSheet(selectedOpp, { prefillProp: prop });
+                        scheduleAfterSheetClose(() =>
+                          openStatusSheet(selectedOpp, { prefillProp: prop })
+                        );
                       }}
                       style={styles.selectDealBtn}
                     >
