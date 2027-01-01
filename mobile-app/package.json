@@ -21,6 +21,7 @@
     "react-native": "0.77.3",
     "react-native-blob-util": "^0.19.11",
     "react-native-gesture-handler": "2.24.0",
+    "react-native-image-picker": "^8.3.0",
     "react-native-safe-area-context": "^5.0.0",
     "react-native-screens": "4.9.2",
     "react-native-svg": "15.11.2",

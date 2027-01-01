@@ -36,11 +36,56 @@ const SectionChevron: React.FC<{ expanded: boolean }> = ({ expanded }) => (
   </Svg>
 );
 
+const PhotoPlusSvg: React.FC<{ size?: number; color?: string }> = ({
+  size = 28,
+  color = colors.primary,
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M16 5h6M19 2v6M3 16l5-5a2 2 0 0 1 2.83 0L16 16M14 14l1-1a2 2 0 0 1 2.83 0L21 16"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
+const CameraBtnSvg: React.FC<{ size?: number; color?: string }> = ({
+  size = 18,
+  color = '#FFFFFF',
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
 import { apiClient, resolveMediaUrl } from '../../api/client';
 import { ADMIN_ENDPOINTS } from '../../api/endpoints';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission } from '../../utils/permissions';
 import { formatInrPrice, sanitizePhone } from '../../utils/formatters';
+import { pickAndUploadPropertyPhotos } from '../../utils/imageUpload';
 import { ScreenHeader, EmptyState } from '../../components/ui';
 import { TrashIcon } from '../../components/CrmIcons';
 import { theme } from '../../theme';
@@ -279,7 +324,8 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
   const [description, setDescription] = useState('');
   const [images, setImages] = useState<string[]>([]);
-  const [newImageUrl, setNewImageUrl] = useState('');
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [uploadErrorMsg, setUploadErrorMsg] = useState<string | null>(null);
   const [hideImages, setHideImages] = useState(false);
 
   // UI state
@@ -634,16 +680,31 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
     );
   }, []);
 
-  const handleAddImageUrl = useCallback(() => {
-    const cleaned = newImageUrl.trim();
-    if (!cleaned) return;
-    if (images.length >= 10) {
-      Alert.alert('Limit Reached', 'Maximum 10 photos are allowed per listing.');
-      return;
-    }
-    setImages((prev) => [...prev, cleaned]);
-    setNewImageUrl('');
-  }, [newImageUrl, images.length]);
+  const handleUploadPhotos = useCallback(
+    async (source: 'library' | 'camera') => {
+      const remaining = 10 - images.length;
+      if (remaining <= 0) {
+        Alert.alert('Limit Reached', 'Maximum 10 photos are allowed per listing.');
+        return;
+      }
+      setUploadErrorMsg(null);
+      setUploadingPhotos(true);
+      try {
+        const result = await pickAndUploadPropertyPhotos(source, remaining);
+        if (result.uploadedUrls.length > 0) {
+          setImages((prev) => [...prev, ...result.uploadedUrls].slice(0, 10));
+        }
+        if (result.errors.length > 0) {
+          setUploadErrorMsg(result.errors.join('\n'));
+        }
+      } catch (err: any) {
+        setUploadErrorMsg(err?.message || 'Failed to upload photo.');
+      } finally {
+        setUploadingPhotos(false);
+      }
+    },
+    [images.length],
+  );
 
   const handleRemoveImage = useCallback((idx: number) => {
     setImages((prev) => prev.filter((_, i) => i !== idx));
@@ -1969,24 +2030,75 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
                 style={[styles.input, styles.textArea]}
               />
 
-              <Text style={styles.fieldLabel}>Photo URLs ({images.length} / 10)</Text>
-              <View style={styles.addUrlRow}>
-                <TextInput
-                  value={newImageUrl}
-                  onChangeText={setNewImageUrl}
-                  placeholder="https://... or /uploads/..."
-                  placeholderTextColor={colors.textMuted}
-                  autoCapitalize="none"
-                  style={[styles.input, styles.flex]}
-                />
+              <Text style={styles.fieldLabel}>Inventory Photos ({images.length} / 10)</Text>
+
+              {/* Website-Matched Dashed Photo Upload Dropzone */}
+              <View style={styles.uploadDropzone}>
+                <View style={styles.uploadIconTile}>
+                  <PhotoPlusSvg size={28} color={colors.primary} />
+                </View>
+
+                <Text style={styles.uploadHeading}>Upload Inventory Photos</Text>
+                <Text style={styles.uploadSubtext}>
+                  Select PNG, JPG, JPEG, or WEBP photos from your phone.
+                </Text>
+
+                <View style={styles.uploadRulesWrap}>
+                  {[
+                    '* Max 10 Photos',
+                    '* Min 10KB Size',
+                    '* Max 2MB per Image',
+                    '* PNG / JPG / JPEG / WEBP',
+                    '* 600 x 400 Recommended',
+                  ].map((rule) => (
+                    <View key={rule} style={styles.uploadRulePill}>
+                      <Text style={styles.uploadRuleText}>{rule}</Text>
+                    </View>
+                  ))}
+                </View>
+
                 <TouchableOpacity
-                  activeOpacity={0.82}
-                  onPress={handleAddImageUrl}
-                  style={styles.addUrlBtn}
+                  activeOpacity={0.85}
+                  disabled={uploadingPhotos || images.length >= 10}
+                  onPress={() => handleUploadPhotos('library')}
+                  style={[
+                    styles.uploadPrimaryBtn,
+                    (uploadingPhotos || images.length >= 10) && styles.uploadBtnDisabled,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Choose Photos From Device"
                 >
-                  <Text style={styles.addUrlBtnText}>Add</Text>
+                  {uploadingPhotos ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <CameraBtnSvg size={18} color="#FFFFFF" />
+                  )}
+                  <Text style={styles.uploadPrimaryBtnText}>
+                    {uploadingPhotos ? 'Uploading Photos...' : 'Choose Photos From Device'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  disabled={uploadingPhotos || images.length >= 10}
+                  onPress={() => handleUploadPhotos('camera')}
+                  style={[
+                    styles.uploadCameraBtn,
+                    (uploadingPhotos || images.length >= 10) && styles.uploadBtnDisabled,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Take Photo With Camera"
+                >
+                  <CameraBtnSvg size={16} color={colors.primary} />
+                  <Text style={styles.uploadCameraBtnText}>Take Photo with Camera</Text>
                 </TouchableOpacity>
               </View>
+
+              {uploadErrorMsg ? (
+                <View style={styles.uploadErrorBox}>
+                  <Text style={styles.uploadErrorText}>{uploadErrorMsg}</Text>
+                </View>
+              ) : null}
 
               {images.length > 0 ? (
                 <View style={styles.imagesList}>
@@ -2421,6 +2533,111 @@ const styles = StyleSheet.create({
   chevronPillOpen: {
     backgroundColor: '#FEF2F2',
     borderColor: '#FECACA',
+  },
+  uploadDropzone: {
+    marginTop: 6,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#F87171',
+    borderRadius: 18,
+    backgroundColor: '#FFFBFB',
+    paddingHorizontal: 16,
+    paddingVertical: 20,
+    alignItems: 'center',
+  },
+  uploadIconTile: {
+    width: 54,
+    height: 54,
+    borderRadius: 16,
+    backgroundColor: '#FEF2F2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  uploadHeading: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    textAlign: 'center',
+  },
+  uploadSubtext: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  uploadRulesWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 14,
+    marginBottom: 16,
+  },
+  uploadRulePill: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  uploadRuleText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  uploadPrimaryBtn: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    gap: 10,
+  },
+  uploadPrimaryBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  uploadCameraBtn: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    gap: 8,
+    marginTop: 8,
+  },
+  uploadCameraBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  uploadBtnDisabled: {
+    opacity: 0.55,
+  },
+  uploadErrorBox: {
+    marginTop: 8,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  uploadErrorText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#B91C1C',
   },
 });
 
