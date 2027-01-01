@@ -1,18 +1,2544 @@
-import React from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Image,
+  Linking,
+  RefreshControl,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { apiClient, resolveMediaUrl } from '../../api/client';
+import { ADMIN_ENDPOINTS } from '../../api/endpoints';
+import { useAuthStore } from '../../store/useAuthStore';
+import { hasPermission, hasSubmenuAccess } from '../../utils/permissions';
+import {
+  buildTelUrl,
+  buildWhatsAppUrl,
+  formatInrPrice,
+  formatRelativeDate,
+  safeList,
+  sanitizePhone,
+} from '../../utils/formatters';
 import { RootStackParamList } from '../../navigation/types';
-import { PlaceholderScreen } from './PlaceholderScreen';
+import {
+  ActionSheetModal,
+  ActionSheetOption,
+  EmptyState,
+  FilterChipBar,
+  FilterChipItem,
+  SearchBar,
+  ScreenHeader,
+  StatCard,
+  StatusBadge,
+} from '../../components/ui';
+import {
+  AlertCircleIcon,
+  InboxIcon,
+  LayersIcon,
+  MapPinIcon,
+  MessageSquareIcon,
+  PhoneIcon,
+  PropertiesTabIcon,
+  TrashIcon,
+  UserOutlineIcon,
+} from '../../components/CrmIcons';
+import {
+  CalendarIcon,
+  CheckCircleIcon,
+  ChevronRightIcon,
+  UsersIcon,
+} from '../../components/Icons';
+import { theme } from '../../theme';
+
+const { colors, shadows } = theme;
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Projects'>;
+type MainTab = 'projects' | 'enquiries';
+type SegmentFilter = 'all' | '1' | '2';
 
-export const ProjectsScreen: React.FC<Props> = ({ navigation }) => (
-  <PlaceholderScreen
-    title="Builder Projects"
-    subtitle="Launches, towers & enquiries"
-    description="Builder projects directory and project enquiries workspace."
-    showBack
-    navigation={navigation}
-  />
-);
+interface FloorPlanItem {
+  name: string;
+  size: string;
+  unit: string;
+  price: string;
+  image?: string;
+}
+
+interface ProjectSpecifications {
+  flooring?: string;
+  fittings?: string;
+  walls?: string;
+  furnished_type?: string;
+}
+
+interface ProjectItem {
+  project_id: number;
+  segment: number;
+  segment_label?: string | null;
+  project_name: string;
+  project_slug: string;
+  rera_number?: string | null;
+  launching_date?: string | null;
+  possession_date?: string | null;
+  possession_status?: string | null;
+  about_project?: string | null;
+  builder_id?: number | null;
+  builder_name: string;
+  builder_mobile: string;
+  builder_est_year?: string | null;
+  builder_total_projects?: number | null;
+  about_builder?: string | null;
+  city: string;
+  location: string;
+  sublocality?: string | null;
+  location_lat?: string | null;
+  location_long?: string | null;
+  category: string;
+  property_type: string;
+  sub_category?: string | null;
+  price_from: number;
+  price_to: number;
+  total_area?: string | null;
+  total_units: number;
+  min_size?: string | null;
+  max_size?: string | null;
+  no_of_bhk: number;
+  flors_data?: FloorPlanItem[];
+  specifications?: ProjectSpecifications;
+  nearby_facilities?: string[];
+  reference_images?: string[];
+  document_image?: string | null;
+  brochre_image?: string | null;
+  is_active: number;
+  created_at?: string | null;
+}
+
+interface ProjectEnquiryItem {
+  id: number;
+  project_id: number;
+  project_name: string;
+  contact_name: string;
+  phone_code?: string | null;
+  contact_mobile: string;
+  contact_email?: string | null;
+  created_at?: string | null;
+}
+
+interface BuilderOption {
+  id: number;
+  employee_id: string;
+  name: string;
+  mobile: string;
+}
+
+const NEARBY_FACILITIES = [
+  'Bus Station',
+  'Petrol Pump',
+  'Bank',
+  'Park',
+  'School',
+  'Shopping Mall',
+  'Hospital',
+  'ATM',
+  'Fitness',
+  'Grocery',
+  'Pharmacy',
+  'Movie Theater',
+  'Restaurant',
+];
+
+const CATEGORIES = ['Residential', 'Commercial', 'Industrial', 'Township'] as const;
+const POSSESSION_STATUSES = [
+  'Ready to Move',
+  'Under Construction',
+  'New Launch',
+] as const;
+const FURNISHED_TYPES = ['Unfurnished', 'Semi-Furnished', 'Fully Furnished'] as const;
+
+function isDialablePhone(raw?: string | null): boolean {
+  if (!raw || typeof raw !== 'string') return false;
+  return !/[xX*]/.test(raw) && sanitizePhone(raw).length >= 10;
+}
+
+function extractApiError(err: unknown, fallback: string): string {
+  const anyErr = err as { response?: { data?: { detail?: unknown } }; message?: string };
+  const detail = anyErr?.response?.data?.detail;
+  if (typeof detail === 'string' && detail.trim()) return detail;
+  if (Array.isArray(detail) && detail.length > 0) {
+    const first = detail[0] as { msg?: string };
+    if (first?.msg) return first.msg;
+  }
+  if (typeof anyErr?.message === 'string' && anyErr.message.trim()) return anyErr.message;
+  return fallback;
+}
+
+function formatPriceRange(from?: number | null, to?: number | null): string {
+  const f = typeof from === 'number' && Number.isFinite(from) && from > 0 ? from : 0;
+  const t = typeof to === 'number' && Number.isFinite(to) && to > 0 ? to : 0;
+  if (f <= 0 && t <= 0) return 'Price on Request';
+  if (f > 0 && t > 0 && f !== t) {
+    return `${formatInrPrice(f)} – ${formatInrPrice(t)}`;
+  }
+  return formatInrPrice(t || f);
+}
+
+export const ProjectsScreen: React.FC<Props> = ({ navigation, route }) => {
+  const insets = useSafeAreaInsets();
+  const user = useAuthStore((s) => s.user);
+
+  // Permissions for 'projects' module
+  const canAccessModule = hasPermission(user, 'projects');
+  const canViewProjects = hasSubmenuAccess(user, 'projects', 'menu_all', ['view', 'create']);
+  const canViewEnquiries = hasSubmenuAccess(user, 'projects', 'menu_enquiries', [
+    'manage_leads',
+    'view',
+  ]);
+  const canViewLeads = hasSubmenuAccess(user, 'projects', 'menu_leads', [
+    'manage_leads',
+    'view',
+  ]);
+  const canCreate = hasPermission(user, 'projects', 'create');
+  const canDelete = hasPermission(user, 'projects', 'delete');
+  const canManageLeads = hasPermission(user, 'projects', 'manage_leads');
+
+  const allowedTabs = useMemo<MainTab[]>(() => {
+    const tabs: MainTab[] = [];
+    if (canViewProjects) tabs.push('projects');
+    if (canViewEnquiries) tabs.push('enquiries');
+    return tabs;
+  }, [canViewProjects, canViewEnquiries]);
+
+  const [activeTab, setActiveTab] = useState<MainTab>(() => {
+    const requested = route.params?.initialTab;
+    if (requested === 'enquiries' && canViewEnquiries) return 'enquiries';
+    if (requested === 'projects' && canViewProjects) return 'projects';
+    return canViewProjects ? 'projects' : 'enquiries';
+  });
+
+  useEffect(() => {
+    if (allowedTabs.length > 0 && !allowedTabs.includes(activeTab)) {
+      setActiveTab(allowedTabs[0]);
+    }
+  }, [allowedTabs, activeTab]);
+
+  // Filters & search
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [segmentFilter, setSegmentFilter] = useState<SegmentFilter>('all');
+
+  // Data state
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [enquiries, setEnquiries] = useState<ProjectEnquiryItem[]>([]);
+  const [builders, setBuilders] = useState<BuilderOption[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Action sheet & secondary modal state
+  const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
+  const [actionSheetOpen, setActionSheetOpen] = useState(false);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
+
+  // Add / Edit Project modal state
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [formLoading, setFormLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const [fSegment, setFSegment] = useState<1 | 2>(1);
+  const [fName, setFName] = useState('');
+  const [fRera, setFRera] = useState('');
+  const [fLaunchDate, setFLaunchDate] = useState('');
+  const [fPossessionDate, setFPossessionDate] = useState('');
+  const [fPossessionStatus, setFPossessionStatus] = useState<string>('Under Construction');
+  const [fAboutProject, setFAboutProject] = useState('');
+
+  const [fBuilderId, setFBuilderId] = useState<string>('');
+  const [fBuilderName, setFBuilderName] = useState('');
+  const [fBuilderMobile, setFBuilderMobile] = useState('');
+  const [fBuilderEstYear, setFBuilderEstYear] = useState('');
+  const [fBuilderTotalProjects, setFBuilderTotalProjects] = useState('0');
+  const [fAboutBuilder, setFAboutBuilder] = useState('');
+
+  const [fCity, setFCity] = useState('Alwar');
+  const [fLocation, setFLocation] = useState('');
+  const [fSublocality, setFSublocality] = useState('');
+  const [fCategory, setFCategory] = useState<string>('Residential');
+  const [fPropertyType, setFPropertyType] = useState('Apartment / Flat');
+  const [fSubCategory, setFSubCategory] = useState('');
+
+  const [fPriceFrom, setFPriceFrom] = useState('');
+  const [fPriceTo, setFPriceTo] = useState('');
+  const [fTotalArea, setFTotalArea] = useState('');
+  const [fTotalUnits, setFTotalUnits] = useState('');
+  const [fNoOfBhk, setFNoOfBhk] = useState(1);
+  const [fFloorPlans, setFFloorPlans] = useState<FloorPlanItem[]>([
+    { name: '2 BHK Classic', size: '', unit: 'Sq.Ft', price: '', image: '' },
+  ]);
+
+  const [fFlooring, setFFlooring] = useState('');
+  const [fFittings, setFFittings] = useState('');
+  const [fWalls, setFWalls] = useState('');
+  const [fFurnishedType, setFFurnishedType] = useState<string>('Semi-Furnished');
+  const [fFacilities, setFFacilities] = useState<string[]>([]);
+
+  const [fRefImages, setFRefImages] = useState<string[]>([]);
+  const [fRefImageInput, setFRefImageInput] = useState('');
+  const [fDocumentImage, setFDocumentImage] = useState('');
+  const [fBrochureImage, setFBrochureImage] = useState('');
+
+  // Lifecycle refs
+  const listRequestIdRef = useRef(0);
+  const detailRequestIdRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
+  const buildersLoadedRef = useRef(false);
+  const isFirstFocusRef = useRef(true);
+  const sheetTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (sheetTransitionTimerRef.current) {
+        clearTimeout(sheetTransitionTimerRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleAfterSheetClose = useCallback((fn: () => void) => {
+    if (sheetTransitionTimerRef.current) {
+      clearTimeout(sheetTransitionTimerRef.current);
+    }
+    sheetTransitionTimerRef.current = setTimeout(() => {
+      sheetTransitionTimerRef.current = null;
+      fn();
+    }, 220);
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const fetchBuilders = useCallback(async () => {
+    if (!canCreate) return;
+    try {
+      const res = await apiClient.get(ADMIN_ENDPOINTS.PROJECTS.BUILDERS);
+      const list = safeList<BuilderOption>(res.data);
+      setBuilders(list.filter((b) => b && b.id));
+      buildersLoadedRef.current = true;
+    } catch {
+      // Non-fatal
+    }
+  }, [canCreate]);
+
+  const fetchData = useCallback(
+    async (opts?: { silent?: boolean; isRefresh?: boolean }) => {
+      if (!canAccessModule || allowedTabs.length === 0) {
+        setLoading(false);
+        return;
+      }
+
+      const reqId = ++listRequestIdRef.current;
+      if (opts?.isRefresh) {
+        setRefreshing(true);
+      } else if (!opts?.silent && !hasLoadedOnceRef.current) {
+        setLoading(true);
+      }
+      setError(null);
+
+      try {
+        const projectParams: Record<string, string> = {};
+        if (segmentFilter !== 'all') projectParams.segment = segmentFilter;
+        if (debouncedSearch) projectParams.search = debouncedSearch;
+
+        const enquiryParams: Record<string, string> = {};
+        if (debouncedSearch) enquiryParams.search = debouncedSearch;
+
+        const [pRes, eRes] = await Promise.all([
+          canViewProjects
+            ? apiClient.get(ADMIN_ENDPOINTS.PROJECTS.LIST, { params: projectParams })
+            : Promise.resolve({ data: { items: [] } }),
+          canViewEnquiries
+            ? apiClient.get(ADMIN_ENDPOINTS.PROJECTS.ENQUIRIES_LIST, {
+                params: enquiryParams,
+              })
+            : Promise.resolve({ data: { items: [] } }),
+        ]);
+
+        if (reqId !== listRequestIdRef.current) return;
+
+        setProjects(safeList<ProjectItem>(pRes.data, ['items', 'projects', 'data']));
+        setEnquiries(safeList<ProjectEnquiryItem>(eRes.data, ['items', 'enquiries', 'data']));
+        hasLoadedOnceRef.current = true;
+      } catch (err) {
+        if (reqId !== listRequestIdRef.current) return;
+        setError(extractApiError(err, 'Unable to load projects data. Pull down to retry.'));
+      } finally {
+        if (reqId === listRequestIdRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [
+      canAccessModule,
+      allowedTabs.length,
+      canViewProjects,
+      canViewEnquiries,
+      segmentFilter,
+      debouncedSearch,
+    ]
+  );
+
+  useEffect(() => {
+    if (!canAccessModule) {
+      setLoading(false);
+      return;
+    }
+    if (!buildersLoadedRef.current) {
+      fetchBuilders();
+    }
+  }, [canAccessModule, fetchBuilders]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const fetchDataRef = useRef(fetchData);
+  fetchDataRef.current = fetchData;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (isFirstFocusRef.current) {
+        isFirstFocusRef.current = false;
+        return;
+      }
+      fetchDataRef.current({ silent: true });
+    }, [])
+  );
+
+  const handleRefresh = useCallback(() => {
+    fetchData({ isRefresh: true });
+  }, [fetchData]);
+
+  const stats = useMemo(() => {
+    const live = projects.filter((p) => p.is_active === 1).length;
+    const trending = projects.filter((p) => p.segment === 2).length;
+    return {
+      totalProjects: projects.length,
+      liveProjects: live,
+      trendingProjects: trending,
+      totalEnquiries: enquiries.length,
+    };
+  }, [projects, enquiries]);
+
+  const segmentChips = useMemo<FilterChipItem<SegmentFilter>[]>(() => {
+    const topCount = projects.filter((p) => p.segment !== 2).length;
+    const trendCount = projects.filter((p) => p.segment === 2).length;
+    return [
+      { key: 'all', label: 'All Segments', count: projects.length },
+      { key: '1', label: 'Top Projects', count: topCount },
+      { key: '2', label: 'Trending', count: trendCount },
+    ];
+  }, [projects]);
+
+  const resetForm = useCallback(() => {
+    setEditingId(null);
+    setFormError(null);
+    setFSegment(1);
+    setFName('');
+    setFRera('');
+    setFLaunchDate('');
+    setFPossessionDate('');
+    setFPossessionStatus('Under Construction');
+    setFAboutProject('');
+    setFBuilderId('');
+    setFBuilderName('');
+    setFBuilderMobile('');
+    setFBuilderEstYear('');
+    setFBuilderTotalProjects('0');
+    setFAboutBuilder('');
+    setFCity('Alwar');
+    setFLocation('');
+    setFSublocality('');
+    setFCategory('Residential');
+    setFPropertyType('Apartment / Flat');
+    setFSubCategory('');
+    setFPriceFrom('');
+    setFPriceTo('');
+    setFTotalArea('');
+    setFTotalUnits('');
+    setFNoOfBhk(1);
+    setFFloorPlans([
+      { name: '2 BHK Classic', size: '', unit: 'Sq.Ft', price: '', image: '' },
+    ]);
+    setFFlooring('');
+    setFFittings('');
+    setFWalls('');
+    setFFurnishedType('Semi-Furnished');
+    setFFacilities([]);
+    setFRefImages([]);
+    setFRefImageInput('');
+    setFDocumentImage('');
+    setFBrochureImage('');
+  }, []);
+
+  const populateFormFromProject = useCallback((p: ProjectItem) => {
+    setFSegment(p.segment === 2 ? 2 : 1);
+    setFName(p.project_name || '');
+    setFRera(p.rera_number || '');
+    setFLaunchDate(p.launching_date || '');
+    setFPossessionDate(p.possession_date || '');
+    setFPossessionStatus(p.possession_status || 'Under Construction');
+    setFAboutProject(p.about_project || '');
+    setFBuilderId(p.builder_id ? String(p.builder_id) : '');
+    setFBuilderName(p.builder_name || '');
+    setFBuilderMobile(p.builder_mobile || '');
+    setFBuilderEstYear(p.builder_est_year || '');
+    setFBuilderTotalProjects(String(p.builder_total_projects ?? 0));
+    setFAboutBuilder(p.about_builder || '');
+    setFCity(p.city || 'Alwar');
+    setFLocation(p.location || '');
+    setFSublocality(p.sublocality || '');
+    setFCategory(p.category || 'Residential');
+    setFPropertyType(p.property_type || 'Apartment / Flat');
+    setFSubCategory(p.sub_category || '');
+    setFPriceFrom(p.price_from ? String(p.price_from) : '');
+    setFPriceTo(p.price_to ? String(p.price_to) : '');
+    setFTotalArea(p.total_area || '');
+    setFTotalUnits(p.total_units ? String(p.total_units) : '');
+
+    const plans = Array.isArray(p.flors_data) ? p.flors_data : [];
+    const bhkCount = Math.max(1, p.no_of_bhk || plans.length || 1);
+    setFNoOfBhk(bhkCount);
+    if (plans.length > 0) {
+      setFFloorPlans(
+        plans.map((fp, i) => ({
+          name: fp.name || `${i + 1} BHK Plan`,
+          size: fp.size || '',
+          unit: fp.unit || 'Sq.Ft',
+          price: fp.price || '',
+          image: fp.image || '',
+        }))
+      );
+    } else {
+      setFFloorPlans(
+        Array.from({ length: bhkCount }, (_, idx) => ({
+          name: `${idx + 1} BHK Plan`,
+          size: '',
+          unit: 'Sq.Ft',
+          price: '',
+          image: '',
+        }))
+      );
+    }
+
+    setFFlooring(p.specifications?.flooring || '');
+    setFFittings(p.specifications?.fittings || '');
+    setFWalls(p.specifications?.walls || '');
+    setFFurnishedType(p.specifications?.furnished_type || 'Semi-Furnished');
+    setFFacilities(Array.isArray(p.nearby_facilities) ? p.nearby_facilities : []);
+    setFRefImages(Array.isArray(p.reference_images) ? p.reference_images : []);
+    setFRefImageInput('');
+    setFDocumentImage(p.document_image || '');
+    setFBrochureImage(p.brochre_image || '');
+  }, []);
+
+  const openCreateModal = useCallback(() => {
+    if (!canCreate) return;
+    resetForm();
+    setFormOpen(true);
+  }, [canCreate, resetForm]);
+
+  const openEditModal = useCallback(
+    async (proj: ProjectItem) => {
+      if (!canCreate) return;
+      resetForm();
+      setEditingId(proj.project_id);
+      populateFormFromProject(proj);
+      setFormOpen(true);
+      setFormLoading(true);
+
+      const reqId = ++detailRequestIdRef.current;
+      try {
+        const endpoint = ADMIN_ENDPOINTS.PROJECTS.DETAIL.replace(
+          ':id',
+          String(proj.project_id)
+        );
+        const res = await apiClient.get(endpoint);
+        if (reqId !== detailRequestIdRef.current) return;
+        if (res.data && typeof res.data === 'object') {
+          populateFormFromProject(res.data as ProjectItem);
+        }
+      } catch (err) {
+        if (reqId !== detailRequestIdRef.current) return;
+        setFormError(extractApiError(err, 'Loaded summary; latest project details failed to sync.'));
+      } finally {
+        if (reqId === detailRequestIdRef.current) {
+          setFormLoading(false);
+        }
+      }
+    },
+    [canCreate, resetForm, populateFormFromProject]
+  );
+
+  const handleBhkCountChange = useCallback((nextCount: number) => {
+    const safe = Math.max(1, Math.min(10, nextCount));
+    setFNoOfBhk(safe);
+    setFFloorPlans((prev) => {
+      if (prev.length === safe) return prev;
+      if (prev.length > safe) return prev.slice(0, safe);
+      const extra: FloorPlanItem[] = Array.from({ length: safe - prev.length }, (_, idx) => ({
+        name: `${prev.length + idx + 1} BHK Plan`,
+        size: '',
+        unit: 'Sq.Ft',
+        price: '',
+        image: '',
+      }));
+      return [...prev, ...extra];
+    });
+  }, []);
+
+  const handleAddReferenceImage = useCallback(() => {
+    const trimmed = fRefImageInput.trim();
+    if (!trimmed) return;
+    if (fRefImages.includes(trimmed)) {
+      setFRefImageInput('');
+      return;
+    }
+    setFRefImages((prev) => [...prev, trimmed]);
+    setFRefImageInput('');
+    setFormError(null);
+  }, [fRefImageInput, fRefImages]);
+
+  const handleSaveProject = useCallback(async () => {
+    if (!canCreate) return;
+    setFormError(null);
+
+    if (fName.trim().length < 2) {
+      setFormError('Project name must be at least 2 characters.');
+      return;
+    }
+    if (fBuilderName.trim().length < 2) {
+      setFormError('Builder name must be at least 2 characters.');
+      return;
+    }
+    const cleanMobile = sanitizePhone(fBuilderMobile);
+    if (!/^[0-9]{10}$/.test(cleanMobile)) {
+      setFormError('Builder mobile must be an exact 10-digit number.');
+      return;
+    }
+    if (fLocation.trim().length < 2) {
+      setFormError('Location is required.');
+      return;
+    }
+    const cleanRefs = fRefImages.map((u) => u.trim()).filter(Boolean);
+    if (cleanRefs.length < 3) {
+      setFormError('Please add minimum 3 reference image URLs/paths.');
+      return;
+    }
+    const validPlans = fFloorPlans.filter((fp) => fp.name.trim().length > 0);
+    if (validPlans.length !== fNoOfBhk) {
+      setFormError(`Floor plan count (${validPlans.length}) must match No. of BHK (${fNoOfBhk}).`);
+      return;
+    }
+
+    const payload = {
+      segment: fSegment,
+      project_name: fName.trim(),
+      rera_number: fRera.trim() || null,
+      launching_date: fLaunchDate.trim() || null,
+      possession_date: fPossessionDate.trim() || null,
+      possession_status: fPossessionStatus,
+      about_project: fAboutProject.trim() || null,
+      builder_id: fBuilderId ? Number(fBuilderId) : null,
+      builder_name: fBuilderName.trim(),
+      builder_mobile: cleanMobile,
+      builder_est_year: fBuilderEstYear.trim() || null,
+      builder_total_projects: Number(fBuilderTotalProjects) || 0,
+      about_builder: fAboutBuilder.trim() || null,
+      city: fCity.trim() || 'Alwar',
+      location: fLocation.trim(),
+      sublocality: fSublocality.trim() || null,
+      category: fCategory,
+      property_type: fPropertyType.trim() || 'Apartment / Flat',
+      sub_category: fSubCategory.trim() || null,
+      price_from: parseFloat(fPriceFrom) || 0,
+      price_to: parseFloat(fPriceTo) || 0,
+      total_area: fTotalArea.trim() || null,
+      total_units: Number(fTotalUnits) || 0,
+      no_of_bhk: fNoOfBhk,
+      flors_data: validPlans,
+      specifications: {
+        flooring: fFlooring.trim(),
+        fittings: fFittings.trim(),
+        walls: fWalls.trim(),
+        furnished_type: fFurnishedType,
+      },
+      nearby_facilities: fFacilities,
+      reference_images: cleanRefs,
+      document_image: fDocumentImage.trim() || null,
+      brochre_image: fBrochureImage.trim() || null,
+      is_active: 1,
+    };
+
+    setSaving(true);
+    try {
+      if (editingId) {
+        const endpoint = ADMIN_ENDPOINTS.PROJECTS.UPDATE.replace(':id', String(editingId));
+        await apiClient.put(endpoint, payload);
+        setBanner({ type: 'success', text: `${payload.project_name} updated.` });
+      } else {
+        await apiClient.post(ADMIN_ENDPOINTS.PROJECTS.CREATE, payload);
+        setBanner({ type: 'success', text: `${payload.project_name} created.` });
+      }
+      setFormOpen(false);
+      await fetchData({ silent: true });
+    } catch (err) {
+      setFormError(extractApiError(err, 'Failed to save project.'));
+    } finally {
+      setSaving(false);
+    }
+  }, [
+    canCreate,
+    editingId,
+    fSegment,
+    fName,
+    fRera,
+    fLaunchDate,
+    fPossessionDate,
+    fPossessionStatus,
+    fAboutProject,
+    fBuilderId,
+    fBuilderName,
+    fBuilderMobile,
+    fBuilderEstYear,
+    fBuilderTotalProjects,
+    fAboutBuilder,
+    fCity,
+    fLocation,
+    fSublocality,
+    fCategory,
+    fPropertyType,
+    fSubCategory,
+    fPriceFrom,
+    fPriceTo,
+    fTotalArea,
+    fTotalUnits,
+    fNoOfBhk,
+    fFloorPlans,
+    fFlooring,
+    fFittings,
+    fWalls,
+    fFurnishedType,
+    fFacilities,
+    fRefImages,
+    fDocumentImage,
+    fBrochureImage,
+    fetchData,
+  ]);
+
+  const handleSetProjectStatus = useCallback(
+    async (proj: ProjectItem, nextActive: 0 | 1) => {
+      if (nextActive === 0 && !canDelete) return;
+      if (nextActive === 1 && !canCreate) return;
+
+      setTogglingId(proj.project_id);
+      setBanner(null);
+      try {
+        const endpoint = ADMIN_ENDPOINTS.PROJECTS.STATUS.replace(
+          ':id',
+          String(proj.project_id)
+        );
+        await apiClient.patch(endpoint, { is_active: nextActive });
+        setBanner({
+          type: 'success',
+          text:
+            nextActive === 1
+              ? `${proj.project_name} is now Active (Live).`
+              : `${proj.project_name} has been archived / hidden.`,
+        });
+        await fetchData({ silent: true });
+      } catch (err) {
+        setBanner({
+          type: 'error',
+          text: extractApiError(err, 'Failed to update project status.'),
+        });
+      } finally {
+        setTogglingId(null);
+      }
+    },
+    [canCreate, canDelete, fetchData]
+  );
+
+  const confirmArchiveDelete = useCallback(
+    (proj: ProjectItem) => {
+      if (!canDelete) return;
+      Alert.alert(
+        'Archive / Delete Project',
+        `Hide "${proj.project_name}" from live listings and mark it inactive?`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Archive Project',
+            style: 'destructive',
+            onPress: () => handleSetProjectStatus(proj, 0),
+          },
+        ]
+      );
+    },
+    [canDelete, handleSetProjectStatus]
+  );
+
+  const handleCallPhone = useCallback((rawPhone?: string | null, label?: string) => {
+    if (!isDialablePhone(rawPhone)) {
+      Alert.alert(
+        'Phone Unavailable',
+        'Phone number is masked or incomplete and cannot be dialed.'
+      );
+      return;
+    }
+    const url = buildTelUrl(rawPhone);
+    if (!url) return;
+    Linking.openURL(url).catch(() => {
+      Alert.alert('Cannot Open Dialer', `Please dial ${label || rawPhone || ''} manually.`);
+    });
+  }, []);
+
+  const handleWhatsAppPhone = useCallback(
+    (rawPhone?: string | null, contactName?: string | null, projectName?: string | null) => {
+      if (!isDialablePhone(rawPhone)) {
+        Alert.alert(
+          'WhatsApp Unavailable',
+          'Phone number is masked or incomplete and cannot open WhatsApp.'
+        );
+        return;
+      }
+      const text = `Hi ${contactName || 'there'}, reaching out from Propira regarding ${
+        projectName || 'our real estate project'
+      }.`;
+      const url = buildWhatsAppUrl(rawPhone, text);
+      if (!url) return;
+      Linking.openURL(url).catch(() => {
+        Alert.alert('Cannot Open WhatsApp', 'WhatsApp could not be opened on this device.');
+      });
+    },
+    []
+  );
+
+  const actionOptions = useMemo<ActionSheetOption[]>(() => {
+    if (!selectedProject) return [];
+    const opts: ActionSheetOption[] = [];
+
+    if (canCreate) {
+      opts.push({
+        key: 'edit',
+        label: 'Edit Project',
+        subtitle: 'Update tower details, floor plans, pricing & media',
+        icon: <PropertiesTabIcon size={18} color={colors.primary} />,
+        onPress: () => {
+          const target = selectedProject;
+          setActionSheetOpen(false);
+          scheduleAfterSheetClose(() => openEditModal(target));
+        },
+      });
+    }
+
+    if (canViewLeads) {
+      opts.push({
+        key: 'leads',
+        label: 'Open Project Leads CRM',
+        subtitle: 'Manage PP00x buyer leads & follow-ups',
+        icon: <UsersIcon size={18} color="#2563EB" />,
+        onPress: () => {
+          setActionSheetOpen(false);
+          scheduleAfterSheetClose(() => navigation.navigate('ProjectLeads'));
+        },
+      });
+    }
+
+    if (isDialablePhone(selectedProject.builder_mobile)) {
+      opts.push({
+        key: 'call_builder',
+        label: `Call Builder (${selectedProject.builder_name})`,
+        subtitle: selectedProject.builder_mobile,
+        icon: <PhoneIcon size={18} color={colors.success} />,
+        onPress: () => {
+          const target = selectedProject;
+          setActionSheetOpen(false);
+          scheduleAfterSheetClose(() =>
+            handleCallPhone(target.builder_mobile, target.builder_name)
+          );
+        },
+      });
+    }
+
+    if (selectedProject.is_active !== 1 && canCreate) {
+      opts.push({
+        key: 'activate',
+        label: 'Mark Active (Live)',
+        subtitle: 'Publish this project on the website & app',
+        icon: <CheckCircleIcon size={18} color={colors.success} />,
+        onPress: () => {
+          const target = selectedProject;
+          setActionSheetOpen(false);
+          scheduleAfterSheetClose(() => handleSetProjectStatus(target, 1));
+        },
+      });
+    }
+
+    if (selectedProject.is_active === 1 && canDelete) {
+      opts.push({
+        key: 'delete',
+        label: 'Archive / Delete Project',
+        subtitle: 'Hide from website & mark inactive',
+        icon: <TrashIcon size={18} color="#B91C1C" />,
+        destructive: true,
+        onPress: () => {
+          const target = selectedProject;
+          setActionSheetOpen(false);
+          scheduleAfterSheetClose(() => confirmArchiveDelete(target));
+        },
+      });
+    }
+
+    return opts;
+  }, [
+    selectedProject,
+    canCreate,
+    canViewLeads,
+    canDelete,
+    navigation,
+    scheduleAfterSheetClose,
+    openEditModal,
+    handleCallPhone,
+    handleSetProjectStatus,
+    confirmArchiveDelete,
+  ]);
+
+  const renderProjectCard = useCallback(
+    ({ item }: { item: ProjectItem }) => {
+      const thumbUrl = resolveMediaUrl(item.reference_images?.[0]);
+      const isTrending = item.segment === 2;
+      const isLive = item.is_active === 1;
+      const dialable = isDialablePhone(item.builder_mobile);
+      const isBusy = togglingId === item.project_id;
+
+      return (
+        <TouchableOpacity
+          activeOpacity={0.86}
+          onPress={() => {
+            setSelectedProject(item);
+            setActionSheetOpen(true);
+          }}
+          style={styles.card}
+        >
+          <View style={styles.cardTopRow}>
+            {thumbUrl ? (
+              <Image source={{ uri: thumbUrl }} style={styles.thumb} resizeMode="cover" />
+            ) : (
+              <View style={[styles.thumb, styles.thumbPlaceholder]}>
+                <PropertiesTabIcon size={22} color={colors.primary} />
+              </View>
+            )}
+
+            <View style={styles.cardTitleCol}>
+              <View style={styles.badgeRow}>
+                <StatusBadge
+                  label={isTrending ? 'Trending' : 'Top Project'}
+                  tone={isTrending ? 'danger' : 'info'}
+                  size="sm"
+                />
+                <StatusBadge
+                  label={isLive ? 'Active' : 'Inactive'}
+                  tone={isLive ? 'success' : 'neutral'}
+                  size="sm"
+                />
+              </View>
+              <Text style={styles.projectTitle} numberOfLines={1}>
+                {item.project_name}
+              </Text>
+              <Text style={styles.reraText} numberOfLines={1}>
+                {item.rera_number || item.project_slug}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.metaList}>
+            <View style={styles.metaRow}>
+              <MapPinIcon size={14} color={colors.primary} />
+              <Text style={styles.metaText} numberOfLines={1}>
+                {[item.sublocality, item.location, item.city].filter(Boolean).join(', ')}
+              </Text>
+            </View>
+            <View style={styles.metaRow}>
+              <UserOutlineIcon size={14} color={colors.textSecondary} />
+              <Text style={styles.metaText} numberOfLines={1}>
+                {item.builder_name} • {item.builder_mobile || '—'}
+              </Text>
+            </View>
+            <View style={styles.metaRow}>
+              <LayersIcon size={14} color={colors.textSecondary} />
+              <Text style={styles.metaText} numberOfLines={1}>
+                {item.category} • {item.property_type} • {item.no_of_bhk} BHK Plans •{' '}
+                {item.total_units || 0} Units
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.cardFooter}>
+            <View style={styles.priceBlock}>
+              <Text style={styles.priceLabel}>Price Range</Text>
+              <Text style={styles.priceValue} numberOfLines={1}>
+                {formatPriceRange(item.price_from, item.price_to)}
+              </Text>
+            </View>
+
+            <View style={styles.cardActions}>
+              {dialable ? (
+                <TouchableOpacity
+                  activeOpacity={0.78}
+                  onPress={() => handleCallPhone(item.builder_mobile, item.builder_name)}
+                  style={[styles.iconActionBtn, styles.callIconBtn]}
+                  accessibilityLabel="Call builder"
+                >
+                  <PhoneIcon size={15} color={colors.success} />
+                </TouchableOpacity>
+              ) : null}
+
+              {canCreate ? (
+                <TouchableOpacity
+                  activeOpacity={0.78}
+                  onPress={() => openEditModal(item)}
+                  style={styles.pillActionBtn}
+                >
+                  <Text style={styles.pillActionText}>Edit</Text>
+                </TouchableOpacity>
+              ) : null}
+
+              {isLive && canDelete ? (
+                <TouchableOpacity
+                  activeOpacity={0.78}
+                  disabled={isBusy}
+                  onPress={() => confirmArchiveDelete(item)}
+                  style={[styles.iconActionBtn, styles.deleteIconBtn]}
+                  accessibilityLabel="Archive project"
+                >
+                  {isBusy ? (
+                    <ActivityIndicator size="small" color="#B91C1C" />
+                  ) : (
+                    <TrashIcon size={15} color="#B91C1C" />
+                  )}
+                </TouchableOpacity>
+              ) : !isLive && canCreate ? (
+                <TouchableOpacity
+                  activeOpacity={0.78}
+                  disabled={isBusy}
+                  onPress={() => handleSetProjectStatus(item, 1)}
+                  style={[styles.pillActionBtn, styles.activateBtn]}
+                >
+                  <Text style={styles.activateBtnText}>
+                    {isBusy ? '...' : 'Go Live'}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          </View>
+        </TouchableOpacity>
+      );
+    },
+    [
+      togglingId,
+      canCreate,
+      canDelete,
+      handleCallPhone,
+      openEditModal,
+      confirmArchiveDelete,
+      handleSetProjectStatus,
+    ]
+  );
+
+  const renderEnquiryCard = useCallback(
+    ({ item }: { item: ProjectEnquiryItem }) => {
+      const dialable = isDialablePhone(item.contact_mobile);
+      const displayPhone = `${item.phone_code || '+91'} ${item.contact_mobile || '—'}`.trim();
+
+      return (
+        <View style={styles.card}>
+          <View style={styles.enquiryHeader}>
+            <StatusBadge label={`#${item.id}`} tone="primary" size="sm" showDot={false} />
+            <Text style={styles.enquiryDate}>{formatRelativeDate(item.created_at)}</Text>
+          </View>
+
+          <Text style={styles.enquiryName}>{item.contact_name}</Text>
+          <Text style={styles.enquiryProject} numberOfLines={1}>
+            {item.project_name}
+          </Text>
+
+          <View style={styles.metaList}>
+            <View style={styles.metaRow}>
+              <PhoneIcon size={14} color={colors.textSecondary} />
+              <Text style={styles.metaText}>{displayPhone}</Text>
+            </View>
+            {item.contact_email ? (
+              <View style={styles.metaRow}>
+                <InboxIcon size={14} color={colors.textSecondary} />
+                <Text style={styles.metaText} numberOfLines={1}>
+                  {item.contact_email}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.enquiryActions}>
+            {canManageLeads && dialable ? (
+              <>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => handleCallPhone(item.contact_mobile, item.contact_name)}
+                  style={[styles.commBtn, styles.callBtn]}
+                >
+                  <PhoneIcon size={14} color={colors.success} />
+                  <Text style={styles.callBtnText}>Call</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    handleWhatsAppPhone(
+                      item.contact_mobile,
+                      item.contact_name,
+                      item.project_name
+                    )
+                  }
+                  style={[styles.commBtn, styles.waBtn]}
+                >
+                  <MessageSquareIcon size={14} color="#15803D" />
+                  <Text style={styles.waBtnText}>WhatsApp</Text>
+                </TouchableOpacity>
+              </>
+            ) : null}
+
+            {canViewLeads ? (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => navigation.navigate('ProjectLeads')}
+                style={[styles.commBtn, styles.crmLinkBtn]}
+              >
+                <Text style={styles.crmLinkText}>Leads CRM</Text>
+                <ChevronRightIcon size={14} color={colors.primary} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
+      );
+    },
+    [canManageLeads, canViewLeads, handleCallPhone, handleWhatsAppPhone, navigation]
+  );
+
+  if (!canAccessModule || allowedTabs.length === 0) {
+    return (
+      <View style={styles.screen}>
+        <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
+        <ScreenHeader
+          title="Builder Projects"
+          subtitle="Launches, towers & enquiries"
+          showBack
+          onBack={() => navigation.goBack()}
+          variant="brand"
+        />
+        <EmptyState
+          title="Access Restricted"
+          description="You do not have permission to view Builder Projects or Project Enquiries."
+          actionLabel="Go Back"
+          onAction={() => navigation.goBack()}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.screen}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
+      <ScreenHeader
+        title="Builder Projects"
+        subtitle={`${stats.totalProjects} projects • ${stats.totalEnquiries} enquiries`}
+        showBack
+        onBack={() => navigation.goBack()}
+        variant="brand"
+        rightAction={
+          <View style={styles.headerActions}>
+            {canViewLeads ? (
+              <TouchableOpacity
+                activeOpacity={0.82}
+                onPress={() => navigation.navigate('ProjectLeads')}
+                style={styles.headerLeadsBtn}
+              >
+                <Text style={styles.headerLeadsText}>Leads</Text>
+              </TouchableOpacity>
+            ) : null}
+            {canCreate ? (
+              <TouchableOpacity
+                activeOpacity={0.82}
+                onPress={openCreateModal}
+                style={styles.headerAddBtn}
+              >
+                <Text style={styles.headerAddText}>+ Add</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        }
+      />
+
+      {banner ? (
+        <TouchableOpacity
+          activeOpacity={0.9}
+          onPress={() => setBanner(null)}
+          style={[
+            styles.banner,
+            banner.type === 'success' ? styles.bannerSuccess : styles.bannerError,
+          ]}
+        >
+          <Text
+            style={[
+              styles.bannerText,
+              banner.type === 'success' ? styles.bannerTextSuccess : styles.bannerTextError,
+            ]}
+          >
+            {banner.text}
+          </Text>
+          <Text style={styles.bannerDismiss}>Dismiss</Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {/* Top Controls */}
+      <View style={styles.controlsWrap}>
+        {/* Stat Cards */}
+        <View style={styles.statsRow}>
+          <StatCard
+            label="Total Projects"
+            value={stats.totalProjects}
+            subtitle={`${stats.liveProjects} live`}
+            accentColor={colors.primary}
+            style={styles.statItem}
+          />
+          <StatCard
+            label="Trending"
+            value={stats.trendingProjects}
+            subtitle="Featured launches"
+            accentColor="#B51419"
+            style={styles.statItem}
+          />
+          <StatCard
+            label="Enquiries"
+            value={stats.totalEnquiries}
+            subtitle="Buyer leads"
+            accentColor="#1E1E1E"
+            style={styles.statItem}
+            onPress={canViewEnquiries ? () => setActiveTab('enquiries') : undefined}
+          />
+        </View>
+
+        {/* Segmented Tabs */}
+        {allowedTabs.length > 1 ? (
+          <View style={styles.segmentedRow}>
+            {canViewProjects ? (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setActiveTab('projects')}
+                style={[
+                  styles.segmentBtn,
+                  activeTab === 'projects' && styles.segmentBtnActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.segmentBtnText,
+                    activeTab === 'projects' && styles.segmentBtnTextActive,
+                  ]}
+                >
+                  All Projects ({projects.length})
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+
+            {canViewEnquiries ? (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setActiveTab('enquiries')}
+                style={[
+                  styles.segmentBtn,
+                  activeTab === 'enquiries' && styles.segmentBtnActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.segmentBtnText,
+                    activeTab === 'enquiries' && styles.segmentBtnTextActive,
+                  ]}
+                >
+                  Enquiries ({enquiries.length})
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
+
+        <SearchBar
+          value={searchInput}
+          onChangeText={setSearchInput}
+          placeholder={
+            activeTab === 'projects'
+              ? 'Search project, RERA, builder, city...'
+              : 'Search contact name, mobile, project...'
+          }
+          style={styles.searchBar}
+        />
+
+        {activeTab === 'projects' ? (
+          <FilterChipBar
+            items={segmentChips}
+            selectedKey={segmentFilter}
+            onSelect={setSegmentFilter}
+            contentContainerStyle={styles.chipContent}
+          />
+        ) : null}
+      </View>
+
+      {error ? (
+        <View style={styles.errorBox}>
+          <AlertCircleIcon size={18} color="#B91C1C" />
+          <Text style={styles.errorText}>{error}</Text>
+          <TouchableOpacity onPress={handleRefresh} style={styles.retryBtn}>
+            <Text style={styles.retryText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {loading ? (
+        <View style={styles.loaderWrap}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.loaderText}>Loading builder projects...</Text>
+        </View>
+      ) : activeTab === 'projects' ? (
+        <FlatList
+          data={projects}
+          keyExtractor={(item) => String(item.project_id)}
+          renderItem={renderProjectCard}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: Math.max(insets.bottom, 20) + 12 },
+          ]}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
+            />
+          }
+          ListEmptyComponent={
+            <EmptyState
+              title="No Projects Found"
+              description={
+                debouncedSearch || segmentFilter !== 'all'
+                  ? 'Try clearing your search or segment filter.'
+                  : 'Create your first builder township or project.'
+              }
+              actionLabel={canCreate ? 'Add Project' : undefined}
+              onAction={canCreate ? openCreateModal : undefined}
+            />
+          }
+        />
+      ) : (
+        <FlatList
+          data={enquiries}
+          keyExtractor={(item) => String(item.id)}
+          renderItem={renderEnquiryCard}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: Math.max(insets.bottom, 20) + 12 },
+          ]}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
+            />
+          }
+          ListEmptyComponent={
+            <EmptyState
+              title="No Project Enquiries"
+              description={
+                debouncedSearch
+                  ? 'No enquiries match your current search.'
+                  : 'Website project enquiries will appear here.'
+              }
+              actionLabel={canViewLeads ? 'Open Project Leads' : undefined}
+              onAction={canViewLeads ? () => navigation.navigate('ProjectLeads') : undefined}
+            />
+          }
+        />
+      )}
+
+      {/* Project Action Sheet */}
+      <ActionSheetModal
+        visible={actionSheetOpen}
+        onClose={() => setActionSheetOpen(false)}
+        title={selectedProject?.project_name || 'Project Actions'}
+        subtitle={
+          selectedProject
+            ? `${selectedProject.builder_name} • ${selectedProject.location}, ${selectedProject.city}`
+            : undefined
+        }
+        options={actionOptions}
+      />
+
+      {/* Add / Edit Project Modal */}
+      <ActionSheetModal
+        visible={formOpen}
+        onClose={() => {
+          if (!saving) setFormOpen(false);
+        }}
+        title={editingId ? 'Edit Builder Project' : 'Add Builder Project'}
+        subtitle="Township metadata, dynamic BHK plans, facilities & 3+ images"
+      >
+        <View style={styles.formBody}>
+          {formLoading ? (
+            <View style={styles.inlineLoader}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text style={styles.inlineLoaderText}>Syncing latest project details...</Text>
+            </View>
+          ) : null}
+
+          {formError ? (
+            <View style={styles.formErrorBox}>
+              <AlertCircleIcon size={16} color="#B91C1C" />
+              <Text style={styles.formErrorText}>{formError}</Text>
+            </View>
+          ) : null}
+
+          {/* Section 1: Segment & Identity */}
+          <Text style={styles.sectionHeading}>1. Segment & Project Info</Text>
+          <View style={styles.choiceRow}>
+            {[
+              { val: 1 as const, label: 'Top Project' },
+              { val: 2 as const, label: 'Trending Project' },
+            ].map((seg) => (
+              <TouchableOpacity
+                key={seg.val}
+                activeOpacity={0.8}
+                onPress={() => setFSegment(seg.val)}
+                style={[styles.choiceChip, fSegment === seg.val && styles.choiceChipActive]}
+              >
+                <Text
+                  style={[
+                    styles.choiceChipText,
+                    fSegment === seg.val && styles.choiceChipTextActive,
+                  ]}
+                >
+                  {seg.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <Text style={styles.fieldLabel}>Project Name *</Text>
+          <TextInput
+            value={fName}
+            onChangeText={setFName}
+            placeholder="e.g. Alwar Royal Residency"
+            placeholderTextColor={colors.textMuted}
+            style={styles.input}
+          />
+
+          <View style={styles.twoColRow}>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>RERA Number</Text>
+              <TextInput
+                value={fRera}
+                onChangeText={setFRera}
+                placeholder="RAJ/P/2026/..."
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+            </View>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>Possession Status</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                <View style={styles.choiceRow}>
+                  {POSSESSION_STATUSES.map((st) => (
+                    <TouchableOpacity
+                      key={st}
+                      onPress={() => setFPossessionStatus(st)}
+                      style={[
+                        styles.miniChip,
+                        fPossessionStatus === st && styles.choiceChipActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.miniChipText,
+                          fPossessionStatus === st && styles.choiceChipTextActive,
+                        ]}
+                      >
+                        {st}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </ScrollView>
+            </View>
+          </View>
+
+          <View style={styles.twoColRow}>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>Launch Date (YYYY-MM-DD)</Text>
+              <TextInput
+                value={fLaunchDate}
+                onChangeText={setFLaunchDate}
+                placeholder="2026-01-15"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+            </View>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>Possession Date</Text>
+              <TextInput
+                value={fPossessionDate}
+                onChangeText={setFPossessionDate}
+                placeholder="2027-12-31"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+            </View>
+          </View>
+
+          <Text style={styles.fieldLabel}>About Project</Text>
+          <TextInput
+            value={fAboutProject}
+            onChangeText={setFAboutProject}
+            placeholder="Brief overview of the township..."
+            placeholderTextColor={colors.textMuted}
+            multiline
+            numberOfLines={3}
+            style={[styles.input, styles.textArea]}
+          />
+
+          {/* Section 2: Builder Details */}
+          <Text style={styles.sectionHeading}>2. Builder Details</Text>
+          {builders.length > 0 ? (
+            <>
+              <Text style={styles.fieldLabel}>Quick Pick Staff / Builder</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.horizontalPills}
+              >
+                {builders.map((b) => {
+                  const selected = fBuilderId === String(b.id);
+                  return (
+                    <TouchableOpacity
+                      key={b.id}
+                      onPress={() => {
+                        setFBuilderId(String(b.id));
+                        if (!fBuilderName.trim()) setFBuilderName(b.name);
+                        const digits = sanitizePhone(b.mobile);
+                        if (!fBuilderMobile.trim() && /^[0-9]{10}$/.test(digits)) {
+                          setFBuilderMobile(digits);
+                        }
+                      }}
+                      style={[styles.miniChip, selected && styles.choiceChipActive]}
+                    >
+                      <Text
+                        style={[
+                          styles.miniChipText,
+                          selected && styles.choiceChipTextActive,
+                        ]}
+                      >
+                        {b.name} ({b.employee_id})
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </>
+          ) : null}
+
+          <View style={styles.twoColRow}>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>Builder Name *</Text>
+              <TextInput
+                value={fBuilderName}
+                onChangeText={setFBuilderName}
+                placeholder="Builder name"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+            </View>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>Builder Mobile (10-digit) *</Text>
+              <TextInput
+                value={fBuilderMobile}
+                onChangeText={(txt) => setFBuilderMobile(sanitizePhone(txt).slice(0, 10))}
+                placeholder="9876543210"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="phone-pad"
+                maxLength={10}
+                style={styles.input}
+              />
+            </View>
+          </View>
+
+          <View style={styles.twoColRow}>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>Est. Year</Text>
+              <TextInput
+                value={fBuilderEstYear}
+                onChangeText={setFBuilderEstYear}
+                placeholder="e.g. 2014"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="number-pad"
+                style={styles.input}
+              />
+            </View>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>Total Builder Projects</Text>
+              <TextInput
+                value={fBuilderTotalProjects}
+                onChangeText={(txt) => setFBuilderTotalProjects(txt.replace(/\D/g, ''))}
+                placeholder="0"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="number-pad"
+                style={styles.input}
+              />
+            </View>
+          </View>
+
+          {/* Section 3: Location & Category */}
+          <Text style={styles.sectionHeading}>3. Category & Location</Text>
+          <View style={styles.choiceRow}>
+            {CATEGORIES.map((cat) => (
+              <TouchableOpacity
+                key={cat}
+                onPress={() => setFCategory(cat)}
+                style={[styles.miniChip, fCategory === cat && styles.choiceChipActive]}
+              >
+                <Text
+                  style={[
+                    styles.miniChipText,
+                    fCategory === cat && styles.choiceChipTextActive,
+                  ]}
+                >
+                  {cat}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <View style={styles.twoColRow}>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>City *</Text>
+              <TextInput
+                value={fCity}
+                onChangeText={setFCity}
+                placeholder="Alwar"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+            </View>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>Location *</Text>
+              <TextInput
+                value={fLocation}
+                onChangeText={setFLocation}
+                placeholder="Tijara Road"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+            </View>
+          </View>
+
+          <View style={styles.twoColRow}>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>Sublocality</Text>
+              <TextInput
+                value={fSublocality}
+                onChangeText={setFSublocality}
+                placeholder="Sector 4"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+            </View>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>Property Type</Text>
+              <TextInput
+                value={fPropertyType}
+                onChangeText={setFPropertyType}
+                placeholder="Apartment / Flat"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+            </View>
+          </View>
+
+          {/* Section 4: Pricing & BHK Floor Plans */}
+          <Text style={styles.sectionHeading}>4. Pricing & Floor Plans</Text>
+          <View style={styles.twoColRow}>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>Price From (₹)</Text>
+              <TextInput
+                value={fPriceFrom}
+                onChangeText={(t) => setFPriceFrom(t.replace(/[^0-9.]/g, ''))}
+                placeholder="3500000"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="numeric"
+                style={styles.input}
+              />
+            </View>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>Price To (₹)</Text>
+              <TextInput
+                value={fPriceTo}
+                onChangeText={(t) => setFPriceTo(t.replace(/[^0-9.]/g, ''))}
+                placeholder="6500000"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="numeric"
+                style={styles.input}
+              />
+            </View>
+          </View>
+
+          <View style={styles.twoColRow}>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>Total Units</Text>
+              <TextInput
+                value={fTotalUnits}
+                onChangeText={(t) => setFTotalUnits(t.replace(/\D/g, ''))}
+                placeholder="120"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="number-pad"
+                style={styles.input}
+              />
+            </View>
+            <View style={styles.colHalf}>
+              <Text style={styles.fieldLabel}>No. of BHK Plans (1–10)</Text>
+              <View style={styles.stepperRow}>
+                <TouchableOpacity
+                  onPress={() => handleBhkCountChange(fNoOfBhk - 1)}
+                  style={styles.stepperBtn}
+                >
+                  <Text style={styles.stepperBtnText}>−</Text>
+                </TouchableOpacity>
+                <Text style={styles.stepperValue}>{fNoOfBhk}</Text>
+                <TouchableOpacity
+                  onPress={() => handleBhkCountChange(fNoOfBhk + 1)}
+                  style={styles.stepperBtn}
+                >
+                  <Text style={styles.stepperBtnText}>+</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+
+          {fFloorPlans.map((fp, idx) => (
+            <View key={idx} style={styles.floorPlanCard}>
+              <Text style={styles.floorPlanHeading}>Floor Plan #{idx + 1}</Text>
+              <TextInput
+                value={fp.name}
+                onChangeText={(val) =>
+                  setFFloorPlans((prev) =>
+                    prev.map((row, i) => (i === idx ? { ...row, name: val } : row))
+                  )
+                }
+                placeholder={`Plan ${idx + 1} Name *`}
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+              <View style={styles.twoColRow}>
+                <View style={styles.colHalf}>
+                  <TextInput
+                    value={fp.size}
+                    onChangeText={(val) =>
+                      setFFloorPlans((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, size: val } : row))
+                      )
+                    }
+                    placeholder="Size (e.g. 1250)"
+                    placeholderTextColor={colors.textMuted}
+                    style={styles.input}
+                  />
+                </View>
+                <View style={styles.colHalf}>
+                  <TextInput
+                    value={fp.price}
+                    onChangeText={(val) =>
+                      setFFloorPlans((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, price: val } : row))
+                      )
+                    }
+                    placeholder="Price (₹)"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="numeric"
+                    style={styles.input}
+                  />
+                </View>
+              </View>
+            </View>
+          ))}
+
+          {/* Section 5: Specifications & Nearby Facilities */}
+          <Text style={styles.sectionHeading}>5. Specifications & Facilities</Text>
+          <View style={styles.twoColRow}>
+            <View style={styles.colHalf}>
+              <TextInput
+                value={fFlooring}
+                onChangeText={setFFlooring}
+                placeholder="Flooring"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+            </View>
+            <View style={styles.colHalf}>
+              <TextInput
+                value={fFittings}
+                onChangeText={setFFittings}
+                placeholder="Fittings"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+            </View>
+          </View>
+          <View style={styles.choiceRow}>
+            {FURNISHED_TYPES.map((ft) => (
+              <TouchableOpacity
+                key={ft}
+                onPress={() => setFFurnishedType(ft)}
+                style={[styles.miniChip, fFurnishedType === ft && styles.choiceChipActive]}
+              >
+                <Text
+                  style={[
+                    styles.miniChipText,
+                    fFurnishedType === ft && styles.choiceChipTextActive,
+                  ]}
+                >
+                  {ft}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <Text style={styles.fieldLabel}>Nearby Facilities</Text>
+          <View style={styles.choiceRow}>
+            {NEARBY_FACILITIES.map((fac) => {
+              const active = fFacilities.includes(fac);
+              return (
+                <TouchableOpacity
+                  key={fac}
+                  onPress={() =>
+                    setFFacilities((prev) =>
+                      prev.includes(fac) ? prev.filter((x) => x !== fac) : [...prev, fac]
+                    )
+                  }
+                  style={[styles.miniChip, active && styles.choiceChipActive]}
+                >
+                  <Text style={[styles.miniChipText, active && styles.choiceChipTextActive]}>
+                    {fac}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {/* Section 6: Reference Images (Min 3) & Brochure */}
+          <Text style={styles.sectionHeading}>
+            6. Reference Images ({fRefImages.length}/3 min) *
+          </Text>
+          <View style={styles.addUrlRow}>
+            <TextInput
+              value={fRefImageInput}
+              onChangeText={setFRefImageInput}
+              placeholder="Paste image URL or /uploads/projects/..."
+              placeholderTextColor={colors.textMuted}
+              autoCapitalize="none"
+              style={[styles.input, styles.addUrlInput]}
+            />
+            <TouchableOpacity onPress={handleAddReferenceImage} style={styles.addUrlBtn}>
+              <Text style={styles.addUrlBtnText}>Add</Text>
+            </TouchableOpacity>
+          </View>
+
+          {fRefImages.length > 0 ? (
+            <View style={styles.refImgList}>
+              {fRefImages.map((img, idx) => (
+                <View key={`${img}-${idx}`} style={styles.refImgChip}>
+                  <Text style={styles.refImgText} numberOfLines={1}>
+                    {img}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() =>
+                      setFRefImages((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    style={styles.refImgRemove}
+                  >
+                    <Text style={styles.refImgRemoveText}>×</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          <Text style={styles.fieldLabel}>Brochure URL / Path (optional)</Text>
+          <TextInput
+            value={fBrochureImage}
+            onChangeText={setFBrochureImage}
+            placeholder="/uploads/projects/brochure.pdf"
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="none"
+            style={styles.input}
+          />
+
+          <View style={styles.modalFooter}>
+            <TouchableOpacity
+              disabled={saving}
+              onPress={() => setFormOpen(false)}
+              style={styles.cancelBtn}
+            >
+              <Text style={styles.cancelBtnText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              disabled={saving}
+              onPress={handleSaveProject}
+              style={[styles.saveBtn, saving && styles.disabledBtn]}
+            >
+              {saving ? (
+                <ActivityIndicator size="small" color={colors.textWhite} />
+              ) : (
+                <Text style={styles.saveBtnText}>
+                  {editingId ? 'Update Project' : 'Save Project'}
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </ActionSheetModal>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  headerLeadsBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+  },
+  headerLeadsText: {
+    color: colors.textWhite,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  headerAddBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: colors.textWhite,
+  },
+  headerAddText: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginHorizontal: 16,
+    marginTop: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  bannerSuccess: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+  bannerError: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
+  bannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    marginRight: 8,
+  },
+  bannerTextSuccess: {
+    color: '#15803D',
+  },
+  bannerTextError: {
+    color: '#B91C1C',
+  },
+  bannerDismiss: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    textDecorationLine: 'underline',
+  },
+  controlsWrap: {
+    paddingTop: 12,
+    gap: 10,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  statItem: {
+    flex: 1,
+  },
+  segmentedRow: {
+    flexDirection: 'row',
+    marginHorizontal: 16,
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 4,
+    gap: 4,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentBtnActive: {
+    backgroundColor: colors.primary,
+  },
+  segmentBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  segmentBtnTextActive: {
+    color: colors.textWhite,
+  },
+  searchBar: {
+    marginHorizontal: 16,
+  },
+  chipContent: {
+    paddingHorizontal: 16,
+    paddingVertical: 2,
+  },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 8,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#B91C1C',
+  },
+  retryBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: colors.primary,
+  },
+  retryText: {
+    color: colors.textWhite,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  loaderWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  loaderText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    gap: 12,
+  },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 10,
+    ...shadows.card,
+  },
+  cardTopRow: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'center',
+  },
+  thumb: {
+    width: 68,
+    height: 68,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.borderLight,
+  },
+  thumbPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
+  cardTitleCol: {
+    flex: 1,
+    gap: 3,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  projectTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  reraText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  metaList: {
+    gap: 5,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  metaText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textSecondary,
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
+    gap: 8,
+  },
+  priceBlock: {
+    flex: 1,
+  },
+  priceLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+  },
+  priceValue: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    marginTop: 1,
+  },
+  cardActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  iconActionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  callIconBtn: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+  deleteIconBtn: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
+  pillActionBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: colors.borderLight,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  pillActionText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  activateBtn: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+  activateBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#15803D',
+  },
+  enquiryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  enquiryDate: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  enquiryName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  enquiryProject: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  enquiryActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
+  },
+  commBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  callBtn: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+  callBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#15803D',
+  },
+  waBtn: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#A7F3D0',
+  },
+  waBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#15803D',
+  },
+  crmLinkBtn: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
+  crmLinkText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  formBody: {
+    gap: 10,
+    paddingBottom: 16,
+  },
+  inlineLoader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 6,
+  },
+  inlineLoaderText: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    fontWeight: '600',
+  },
+  formErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  formErrorText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#B91C1C',
+  },
+  sectionHeading: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.primary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    marginTop: 8,
+  },
+  fieldLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    marginBottom: -4,
+  },
+  input: {
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    fontWeight: '500',
+    color: colors.textPrimary,
+  },
+  textArea: {
+    minHeight: 72,
+    textAlignVertical: 'top',
+  },
+  twoColRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  colHalf: {
+    flex: 1,
+    gap: 6,
+  },
+  choiceRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  horizontalPills: {
+    gap: 6,
+    paddingVertical: 2,
+  },
+  choiceChip: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+  },
+  choiceChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  choiceChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  choiceChipTextActive: {
+    color: colors.textWhite,
+  },
+  miniChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  miniChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  stepperBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperBtnText: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  stepperValue: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  floorPlanCard: {
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    padding: 10,
+    gap: 8,
+  },
+  floorPlanHeading: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.textSecondary,
+  },
+  addUrlRow: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+  },
+  addUrlInput: {
+    flex: 1,
+  },
+  addUrlBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: colors.accent,
+  },
+  addUrlBtnText: {
+    color: colors.textWhite,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  refImgList: {
+    gap: 6,
+  },
+  refImgChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    gap: 8,
+  },
+  refImgText: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  refImgRemove: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  refImgRemoveText: {
+    color: colors.textWhite,
+    fontSize: 14,
+    fontWeight: '800',
+    lineHeight: 16,
+  },
+  modalFooter: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+  },
+  cancelBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  saveBtn: {
+    flex: 2,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.textWhite,
+  },
+  disabledBtn: {
+    opacity: 0.6,
+  },
+});
 
 export default ProjectsScreen;
