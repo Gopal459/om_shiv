@@ -25,6 +25,7 @@ import {
   formatInrPrice,
   formatRelativeDate,
   safeList,
+  sanitizePhone,
 } from '../../utils/formatters';
 import {
   ScreenHeader,
@@ -122,6 +123,10 @@ const QUEUE_TABS: FilterChipItem<VerificationQueueTab>[] = [
   { key: 'request_live', label: 'Live Requests' },
   { key: 'verification_done', label: 'Verified Queue' },
 ];
+
+function isCallablePhone(raw?: string | null): boolean {
+  return Boolean(raw && !/[xX*]/.test(raw) && sanitizePhone(raw).length >= 10);
+}
 
 const ShieldCheckIcon: React.FC<{ size?: number; color?: string }> = ({
   size = 18,
@@ -328,6 +333,13 @@ export const PropertyVerificationScreen: React.FC<any> = ({ navigation, route })
   }, []);
 
   const handleCallOwner = useCallback((mobile?: string | null) => {
+    if (!isCallablePhone(mobile)) {
+      Alert.alert(
+        'Phone Unavailable',
+        'Owner mobile number is masked or unavailable for direct calling.'
+      );
+      return;
+    }
     const url = buildTelUrl(mobile);
     if (!url) {
       Alert.alert('No Phone Number', 'Owner mobile number is not available.');
@@ -536,7 +548,7 @@ export const PropertyVerificationScreen: React.FC<any> = ({ navigation, route })
           </View>
 
           <View style={styles.cardActionRow}>
-            {item.source_owner_mobile ? (
+            {isCallablePhone(item.source_owner_mobile) ? (
               <TouchableOpacity
                 activeOpacity={0.8}
                 onPress={() => handleCallOwner(item.source_owner_mobile)}
@@ -690,7 +702,7 @@ export const PropertyVerificationScreen: React.FC<any> = ({ navigation, route })
                 <Text style={styles.summaryPrice}>
                   {formatInrPrice(selectedProp.expected_price)}
                 </Text>
-                {selectedProp.source_owner_mobile ? (
+                {isCallablePhone(selectedProp.source_owner_mobile) ? (
                   <TouchableOpacity
                     activeOpacity={0.8}
                     onPress={() => handleCallOwner(selectedProp.source_owner_mobile)}

@@ -25,6 +25,7 @@ import {
   formatInrPrice,
   formatRelativeDate,
   safeList,
+  sanitizePhone,
 } from '../../utils/formatters';
 import {
   ScreenHeader,
@@ -256,6 +257,10 @@ function getPropertyTypeLabel(type?: number | null): string {
   if (type === 1) return 'Rent';
   if (type === 3) return 'PG';
   return 'Sale';
+}
+
+function isCallablePhone(raw?: string | null): boolean {
+  return Boolean(raw && !/[xX*]/.test(raw) && sanitizePhone(raw).length >= 10);
 }
 
 function getPrimaryStatus(prop: PropertyItem): { label: string; tone: StatusTone } {
@@ -526,6 +531,13 @@ export const PropertiesScreen: React.FC<any> = ({ navigation }) => {
   );
 
   const handleCallOwner = useCallback((mobile?: string | null) => {
+    if (!isCallablePhone(mobile)) {
+      Alert.alert(
+        'Phone Unavailable',
+        'Owner mobile number is masked or unavailable for direct calling.'
+      );
+      return;
+    }
     const url = buildTelUrl(mobile);
     if (!url) {
       Alert.alert('No Phone Number', 'Owner mobile number is not available for this listing.');
@@ -815,7 +827,7 @@ export const PropertiesScreen: React.FC<any> = ({ navigation }) => {
 
           {/* Quick Actions Bar */}
           <View style={styles.cardActions}>
-            {item.source_owner_mobile ? (
+            {isCallablePhone(item.source_owner_mobile) ? (
               <TouchableOpacity
                 activeOpacity={0.78}
                 onPress={() => handleCallOwner(item.source_owner_mobile)}

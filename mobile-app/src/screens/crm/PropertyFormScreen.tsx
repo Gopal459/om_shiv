@@ -626,7 +626,7 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
       construction_age: constructionAge.trim(),
       super_area: isPlotSubcat ? '0' : superArea.trim() || '0',
       carpet_area: isPlotSubcat ? '0' : carpetArea.trim() || '0',
-      area: area.trim() || (isPlotSubcat ? '0' : superArea.trim()) || '0',
+      area: isPlotSubcat ? (area.trim() || '0') : (superArea.trim() || area.trim() || '0'),
       plot_front: plotFront.trim() || null,
       plot_depth: plotDepth.trim() || null,
       plot_size:
@@ -1094,7 +1094,7 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
                         value={superArea}
                         onChangeText={(v) => {
                           setSuperArea(v);
-                          if (!area) setArea(v);
+                          setArea(v);
                         }}
                         placeholder="e.g. 1250"
                         placeholderTextColor={colors.textMuted}
