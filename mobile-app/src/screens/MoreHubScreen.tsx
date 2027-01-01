@@ -12,20 +12,32 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAuthStore } from '../store/useAuthStore';
 import {
   canAccessNavItem,
+  canAccessSubItem,
   hasPermission,
   isSuperAdmin,
 } from '../utils/permissions';
 import { RootStackParamList } from '../navigation/types';
 import { ScreenHeader, StatusBadge } from '../components/ui';
 import { colors } from '../theme/colors';
-import { ChevronRightIcon, ShieldCheckIcon } from '../components/Icons';
+import {
+  BarChartIcon,
+  ChevronRightIcon,
+  FileTextIcon,
+  ProfileMenuIcon,
+  ShieldCheckIcon,
+  SparklesIcon,
+  UsersIcon,
+} from '../components/Icons';
 import {
   InboxIcon,
+  KeyRoundIcon,
+  LayersIcon,
+  LogOutIcon,
   MapPinIcon,
   MessageSquareIcon,
+  PropertiesTabIcon,
   TrashIcon,
-  LogOutIcon,
-  LayersIcon,
+  UserOutlineIcon,
 } from '../components/CrmIcons';
 
 interface ModuleTile {
@@ -38,28 +50,11 @@ interface ModuleTile {
   visible: boolean;
 }
 
-const PHASE_2_ROADMAP = [
-  {
-    key: 'projects',
-    title: 'Builder Projects & Project Leads',
-    subtitle: 'Manage builder launches, towers & project enquiries',
-  },
-  {
-    key: 'staff',
-    title: 'Staff Directory & Permissions',
-    subtitle: 'Employee roster, roles & RBAC matrix',
-  },
-  {
-    key: 'franchise',
-    title: 'Franchise & Channel Partners',
-    subtitle: 'CP portal, outlets & onboarding requests',
-  },
-  {
-    key: 'ai_agents',
-    title: 'AI Agents & HITL Approvals',
-    subtitle: 'Autonomous workflows & human-in-the-loop review',
-  },
-];
+interface ModuleSection {
+  key: string;
+  title: string;
+  tiles: ModuleTile[];
+}
 
 const formatRoleLabel = (role?: string | null): string => {
   if (!role) return 'Staff';
@@ -83,57 +78,171 @@ export const MoreHubScreen: React.FC = () => {
 
   const superAdmin = isSuperAdmin(user);
 
-  const allModuleTiles: ModuleTile[] = [
+  const sections: ModuleSection[] = [
     {
-      key: 'website_forms',
-      title: 'Website Forms',
-      subtitle: 'Callbacks, reported problems & website inquiries',
-      route: 'WebsiteForms',
-      iconBg: '#FEF2F2',
-      icon: <InboxIcon size={20} color={colors.primary} />,
-      visible: canAccessNavItem(user, 'WEBSITE_FORMS'),
+      key: 'crm_modules',
+      title: 'CRM MODULES',
+      tiles: [
+        {
+          key: 'website_forms',
+          title: 'Website Forms',
+          subtitle: 'Callbacks, reported problems & website inquiries',
+          route: 'WebsiteForms',
+          iconBg: '#FEF2F2',
+          icon: <InboxIcon size={20} color={colors.primary} />,
+          visible: canAccessNavItem(user, 'WEBSITE_FORMS'),
+        },
+        {
+          key: 'site_visits',
+          title: 'Site Visits',
+          subtitle: 'Scheduled visits, reminders & field outcomes',
+          route: 'SiteVisits',
+          iconBg: '#EFF6FF',
+          icon: <MapPinIcon size={20} color="#2563EB" />,
+          visible:
+            superAdmin ||
+            canAccessNavItem(user, 'LEADS') ||
+            canAccessNavItem(user, 'OPPORTUNITIES'),
+        },
+        {
+          key: 'whatsapp_inbox',
+          title: 'WhatsApp Inbox',
+          subtitle: 'Team conversations & customer messaging',
+          route: 'WhatsAppInbox',
+          iconBg: '#F0FDF4',
+          icon: <MessageSquareIcon size={20} color={colors.success} />,
+          visible: canAccessNavItem(user, 'WHATSAPP_INBOX'),
+        },
+        {
+          key: 'property_verifications',
+          title: 'Property Verifications',
+          subtitle: '7-step field verification & listing approvals',
+          route: 'PropertyVerification',
+          iconBg: '#FFFBEB',
+          icon: <ShieldCheckIcon size={20} color="#D97706" />,
+          visible: superAdmin || hasPermission(user, 'properties', 'verify'),
+        },
+        {
+          key: 'recycle_bin',
+          title: 'Recycle Bin',
+          subtitle: 'Soft-deleted properties & one-tap restore',
+          route: 'RecycleBin',
+          iconBg: '#FEF2F2',
+          icon: <TrashIcon size={20} color="#B91C1C" />,
+          visible: superAdmin || hasPermission(user, 'properties', 'recycle_bin'),
+        },
+      ],
     },
     {
-      key: 'site_visits',
-      title: 'Site Visits',
-      subtitle: 'Scheduled visits, reminders & field outcomes',
-      route: 'SiteVisits',
-      iconBg: '#EFF6FF',
-      icon: <MapPinIcon size={20} color="#2563EB" />,
-      visible:
-        superAdmin ||
-        canAccessNavItem(user, 'LEADS') ||
-        canAccessNavItem(user, 'OPPORTUNITIES'),
+      key: 'operations_portals',
+      title: 'PROJECTS, PARTNERS & AI',
+      tiles: [
+        {
+          key: 'projects',
+          title: 'Builder Projects',
+          subtitle: 'Launches, towers & project enquiries',
+          route: 'Projects',
+          iconBg: '#EFF6FF',
+          icon: <PropertiesTabIcon size={20} color="#1D4ED8" />,
+          visible: canAccessNavItem(user, 'PROJECTS'),
+        },
+        {
+          key: 'project_leads',
+          title: 'Project Leads CRM',
+          subtitle: 'Builder project leads, follow-ups & transfers',
+          route: 'ProjectLeads',
+          iconBg: '#EEF2FF',
+          icon: <BarChartIcon size={20} color="#4F46E5" />,
+          visible: canAccessSubItem(user, 'PROJECTS', '/projects/leads'),
+        },
+        {
+          key: 'franchise',
+          title: 'Franchise & Partners',
+          subtitle: '4-tier channel partners, outlets & payouts',
+          route: 'Franchise',
+          iconBg: '#ECFEFF',
+          icon: <LayersIcon size={20} color="#0891B2" />,
+          visible: canAccessNavItem(user, 'FRANCHISE'),
+        },
+        {
+          key: 'cp_portal',
+          title: 'Channel Partner Portal',
+          subtitle: 'Registered clients, protection & CP listings',
+          route: 'CPPortal',
+          iconBg: '#F0FDF4',
+          icon: <KeyRoundIcon size={20} color="#15803D" />,
+          visible: canAccessNavItem(user, 'CP_PORTAL'),
+        },
+        {
+          key: 'staff',
+          title: 'Staff & Access Rules',
+          subtitle: 'Employee roster, roles, permissions & routing',
+          route: 'Staff',
+          iconBg: '#F8FAFC',
+          icon: <UsersIcon size={20} color="#0F172A" />,
+          visible: canAccessNavItem(user, 'STAFF'),
+        },
+        {
+          key: 'ai_agents',
+          title: 'AI Agents & HITL',
+          subtitle: 'Agent controls, approvals & Propira Guide',
+          route: 'AIAgents',
+          iconBg: '#F5F3FF',
+          icon: <SparklesIcon size={20} color="#7C3AED" />,
+          visible: canAccessNavItem(user, 'AI_AGENTS'),
+        },
+      ],
     },
     {
-      key: 'whatsapp_inbox',
-      title: 'WhatsApp Inbox',
-      subtitle: 'Team conversations & customer messaging',
-      route: 'WhatsAppInbox',
-      iconBg: '#F0FDF4',
-      icon: <MessageSquareIcon size={20} color={colors.success} />,
-      visible: canAccessNavItem(user, 'WHATSAPP_INBOX'),
-    },
-    {
-      key: 'property_verifications',
-      title: 'Property Verifications',
-      subtitle: '7-step field verification & listing approvals',
-      route: 'PropertyVerification',
-      iconBg: '#FFFBEB',
-      icon: <ShieldCheckIcon size={20} color="#D97706" />,
-      visible: superAdmin || hasPermission(user, 'properties', 'verify'),
-    },
-    {
-      key: 'recycle_bin',
-      title: 'Recycle Bin',
-      subtitle: 'Soft-deleted properties & one-tap restore',
-      route: 'RecycleBin',
-      iconBg: '#FEF2F2',
-      icon: <TrashIcon size={20} color="#B91C1C" />,
-      visible: superAdmin || hasPermission(user, 'properties', 'recycle_bin'),
+      key: 'content_settings',
+      title: 'CONTENT, USERS & SETTINGS',
+      tiles: [
+        {
+          key: 'users',
+          title: 'Registered Users',
+          subtitle: 'Website buyers, owners, agents & activity',
+          route: 'Users',
+          iconBg: '#EFF6FF',
+          icon: <UserOutlineIcon size={20} color="#2563EB" />,
+          visible: canAccessNavItem(user, 'USERS'),
+        },
+        {
+          key: 'blogs',
+          title: 'Blog & Insights',
+          subtitle: 'Articles, AI drafts & comment moderation',
+          route: 'Blogs',
+          iconBg: '#FFF7ED',
+          icon: <FileTextIcon size={20} color="#EA580C" />,
+          visible: canAccessNavItem(user, 'BLOG'),
+        },
+        {
+          key: 'information_cms',
+          title: 'Information & CMS',
+          subtitle: 'Ad banners, feedback, testimonials & facilities',
+          route: 'InformationCms',
+          iconBg: '#FDF2F8',
+          icon: <ProfileMenuIcon name="notes" size={20} color="#DB2777" />,
+          visible: canAccessNavItem(user, 'INFORMATION'),
+        },
+        {
+          key: 'masters_settings',
+          title: 'Masters, Docs & Settings',
+          subtitle: 'Dynamic masters, RAG docs & system settings',
+          route: 'MastersSettings',
+          iconBg: '#F1F5F9',
+          icon: <ProfileMenuIcon name="settings" size={20} color="#334155" />,
+          visible: canAccessNavItem(user, 'SETTINGS'),
+        },
+      ],
     },
   ];
-  const moduleTiles = allModuleTiles.filter((tile) => tile.visible);
+
+  const visibleSections = sections
+    .map((section) => ({
+      ...section,
+      tiles: section.tiles.filter((tile) => tile.visible),
+    }))
+    .filter((section) => section.tiles.length > 0);
 
   const handleSignOut = () => {
     Alert.alert(
@@ -191,67 +300,48 @@ export const MoreHubScreen: React.FC = () => {
           </View>
         </View>
 
-        {/* Phase 1 CRM Modules */}
-        <Text style={styles.sectionTitle}>CRM MODULES</Text>
-        <View style={styles.listCard}>
-          {moduleTiles.length > 0 ? (
-            moduleTiles.map((tile, index) => (
-              <TouchableOpacity
-                key={tile.key}
-                activeOpacity={0.75}
-                onPress={() => navigation.navigate(tile.route as any)}
-                style={[
-                  styles.tileRow,
-                  index < moduleTiles.length - 1 && styles.tileRowBorder,
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={tile.title}
-              >
-                <View style={[styles.tileIconBox, { backgroundColor: tile.iconBg }]}>
-                  {tile.icon}
-                </View>
-                <View style={styles.tileTextCol}>
-                  <Text style={styles.tileTitle}>{tile.title}</Text>
-                  <Text style={styles.tileSubtitle} numberOfLines={1}>
-                    {tile.subtitle}
-                  </Text>
-                </View>
-                <ChevronRightIcon size={18} color={colors.textMuted} />
-              </TouchableOpacity>
-            ))
-          ) : (
+        {/* Permission-Gated CRM & Admin Modules */}
+        {visibleSections.length > 0 ? (
+          visibleSections.map((section) => (
+            <View key={section.key}>
+              <Text style={styles.sectionTitle}>{section.title}</Text>
+              <View style={styles.listCard}>
+                {section.tiles.map((tile, index) => (
+                  <TouchableOpacity
+                    key={tile.key}
+                    activeOpacity={0.75}
+                    onPress={() => navigation.navigate(tile.route as any)}
+                    style={[
+                      styles.tileRow,
+                      index < section.tiles.length - 1 && styles.tileRowBorder,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={tile.title}
+                  >
+                    <View style={[styles.tileIconBox, { backgroundColor: tile.iconBg }]}>
+                      {tile.icon}
+                    </View>
+                    <View style={styles.tileTextCol}>
+                      <Text style={styles.tileTitle}>{tile.title}</Text>
+                      <Text style={styles.tileSubtitle} numberOfLines={1}>
+                        {tile.subtitle}
+                      </Text>
+                    </View>
+                    <ChevronRightIcon size={18} color={colors.textMuted} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          ))
+        ) : (
+          <View style={styles.listCard}>
             <View style={styles.emptyModules}>
               <Text style={styles.emptyModulesText}>
                 No additional modules are enabled for your role.
               </Text>
             </View>
-          )}
-        </View>
-
-        {/* Phase 2 Upcoming Roadmap */}
-        <Text style={styles.sectionTitle}>COMING IN PHASE 2</Text>
-        <View style={styles.listCard}>
-          {PHASE_2_ROADMAP.map((item, index) => (
-            <View
-              key={item.key}
-              style={[
-                styles.roadmapRow,
-                index < PHASE_2_ROADMAP.length - 1 && styles.tileRowBorder,
-              ]}
-            >
-              <View style={styles.roadmapIconBox}>
-                <LayersIcon size={17} color={colors.textMuted} />
-              </View>
-              <View style={styles.tileTextCol}>
-                <Text style={styles.roadmapTitle}>{item.title}</Text>
-                <Text style={styles.tileSubtitle} numberOfLines={1}>
-                  {item.subtitle}
-                </Text>
-              </View>
-              <StatusBadge label="Soon" tone="neutral" size="sm" showDot={false} />
-            </View>
-          ))}
-        </View>
+          </View>
+        )}
 
         {/* Sign Out */}
         <TouchableOpacity
@@ -351,14 +441,6 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     gap: 12,
   },
-  roadmapRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    gap: 12,
-    opacity: 0.85,
-  },
   tileRowBorder: {
     borderBottomWidth: 1,
     borderBottomColor: colors.borderLight,
@@ -370,14 +452,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  roadmapIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   tileTextCol: {
     flex: 1,
     gap: 2,
@@ -385,11 +459,6 @@ const styles = StyleSheet.create({
   tileTitle: {
     fontSize: 14.5,
     fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  roadmapTitle: {
-    fontSize: 14,
-    fontWeight: '600',
     color: colors.textPrimary,
   },
   tileSubtitle: {

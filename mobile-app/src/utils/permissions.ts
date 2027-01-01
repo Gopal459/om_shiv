@@ -191,7 +191,7 @@ export interface AuthUserLike {
   permissions?: Record<string, string[]> | null;
 }
 
-export type RoleHomeRoute = 'PropertyVerification' | 'DashboardTab';
+export type RoleHomeRoute = 'PropertyVerification' | 'CPPortal' | 'DashboardTab';
 
 /**
  * Returns true if the given user has the SUPER_ADMIN role.
@@ -539,8 +539,7 @@ export function getHomeRouteForRole(user: AuthUserLike | null | undefined): Role
     return 'PropertyVerification';
   }
   if (role === 'FRANCHISEE_AGENT') {
-    // Phase 1 fallback to DashboardTab until Phase 2 CPPortal screen is introduced.
-    return 'DashboardTab';
+    return 'CPPortal';
   }
   return 'DashboardTab';
 }

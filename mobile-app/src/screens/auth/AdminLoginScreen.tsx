@@ -93,6 +93,11 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
         index: 1,
         routes: [{ name: 'MainTabs' }, { name: 'PropertyVerification' }],
       });
+    } else if (homeRoute === 'CPPortal') {
+      navigation.reset({
+        index: 1,
+        routes: [{ name: 'MainTabs' }, { name: 'CPPortal' }],
+      });
     } else {
       navigation.replace('MainTabs');
     }

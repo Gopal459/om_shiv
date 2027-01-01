@@ -19,4 +19,18 @@ export type RootStackParamList = {
   WebsiteForms: { initialTab?: 'callbacks' | 'problems' | 'inquiries' } | undefined;
   SiteVisits: undefined;
   WhatsAppInbox: { mobile?: string } | undefined;
+  Projects: { initialTab?: 'projects' | 'enquiries' } | undefined;
+  ProjectLeads: undefined;
+  Franchise: undefined;
+  CPPortal: undefined;
+  Staff: { initialTab?: 'roster' | 'roles' | 'permissions' | 'rules' } | undefined;
+  AIAgents: { initialTab?: 'agents' | 'approvals' | 'guide' } | undefined;
+  Users: { initialRole?: string } | undefined;
+  Blogs: undefined;
+  InformationCms:
+    | { initialTab?: 'banners' | 'feedback' | 'testimonials' | 'facilities' | 'pages' }
+    | undefined;
+  MastersSettings:
+    | { initialTab?: 'masters' | 'documents' | 'settings' | 'audit' }
+    | undefined;
 };

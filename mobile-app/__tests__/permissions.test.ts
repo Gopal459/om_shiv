@@ -184,8 +184,9 @@ describe('permissions engine (mobile-app)', () => {
       expect(getHomeRouteForRole({ role: 'verification_officer' })).toBe('PropertyVerification');
     });
 
-    it('returns DashboardTab fallback for FRANCHISEE_AGENT in Phase 1', () => {
-      expect(getHomeRouteForRole(makeUser({ role: 'FRANCHISEE_AGENT' }))).toBe('DashboardTab');
+    it('returns CPPortal for FRANCHISEE_AGENT', () => {
+      expect(getHomeRouteForRole(makeUser({ role: 'FRANCHISEE_AGENT' }))).toBe('CPPortal');
+      expect(getHomeRouteForRole({ role: 'franchisee_agent' })).toBe('CPPortal');
     });
 
     it('returns DashboardTab for SUPER_ADMIN, standard roles, and null/undefined', () => {
