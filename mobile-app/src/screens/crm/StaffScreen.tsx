@@ -427,6 +427,10 @@ export const StaffScreen: React.FC<Props> = ({ navigation, route }) => {
   const requestSeqRef = useRef(0);
   const hasFocusedOnceRef = useRef(false);
   const deferredTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeTabRef = useRef(activeTab);
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
   const selectedRoleCodeRef = useRef(selectedRoleCode);
   selectedRoleCodeRef.current = selectedRoleCode;
   const permsDirtyRef = useRef(permsDirty);
@@ -564,7 +568,7 @@ export const StaffScreen: React.FC<Props> = ({ navigation, route }) => {
               'results',
             ]);
             setRulesList(arList);
-          } else if (activeTab === 'rules') {
+          } else if (activeTabRef.current === 'rules') {
             anyPrimaryFailed = true;
           }
 
@@ -596,7 +600,7 @@ export const StaffScreen: React.FC<Props> = ({ navigation, route }) => {
         }
       }
     },
-    [hasStaffAccess, canRosterTab, canRolesTab, canPermissionsTab, canRulesTab, activeTab]
+    [hasStaffAccess, canRosterTab, canRolesTab, canPermissionsTab, canRulesTab]
   );
 
   useEffect(() => {
@@ -1194,13 +1198,17 @@ export const StaffScreen: React.FC<Props> = ({ navigation, route }) => {
   const handleToggleModuleAll = useCallback(
     (modKey: string, allKeys: string[]) => {
       if (!canSavePermissions) return;
+      const effectiveKeys = allKeys.includes('view_all')
+        ? allKeys.filter((k) => k !== 'view_assigned')
+        : allKeys;
       setRolePermissions((prev) => {
         const currentList = prev[modKey] || [];
         const allSelected =
-          allKeys.length > 0 && allKeys.every((k) => currentList.includes(k));
+          effectiveKeys.length > 0 &&
+          effectiveKeys.every((k) => currentList.includes(k));
         return {
           ...prev,
-          [modKey]: allSelected ? [] : [...allKeys],
+          [modKey]: allSelected ? [] : [...effectiveKeys],
         };
       });
       setPermsDirty(true);
@@ -2391,8 +2399,13 @@ export const StaffScreen: React.FC<Props> = ({ navigation, route }) => {
             {Object.entries(MODULE_PERMISSION_SCHEMA).map(([modKey, modConfig]) => {
               const currentPerms = rolePermissions[modKey] || [];
               const allKeys = modConfig.perms.map((p) => p.key);
+              const effectiveKeys = allKeys.includes('view_all')
+                ? allKeys.filter((k) => k !== 'view_assigned')
+                : allKeys;
               const enabledCount = allKeys.filter((k) => currentPerms.includes(k)).length;
-              const allSelected = allKeys.length > 0 && enabledCount === allKeys.length;
+              const allSelected =
+                effectiveKeys.length > 0 &&
+                effectiveKeys.every((k) => currentPerms.includes(k));
               const isExpanded = !!expandedModules[modKey];
 
               return (
