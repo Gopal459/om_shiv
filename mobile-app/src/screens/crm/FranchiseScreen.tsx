@@ -536,26 +536,33 @@ export const FranchiseScreen: React.FC<Props> = ({ navigation }) => {
     }
   }, []);
 
-  const handlePreviewInventory = useCallback(async (partner: PartnerItem) => {
-    const meta = CP_TYPE_META[partner.cp_type] || CP_TYPE_META.BROKER_CP;
-    setPreviewPartnerName(`${partner.full_name} (${meta.short})`);
-    setPreviewData(null);
-    setPreviewError(null);
-    setPreviewLoading(true);
-    setModalKind('inventory');
-    try {
-      const url = ADMIN_ENDPOINTS.FRANCHISE.PARTNER_INVENTORY.replace(
-        ':id',
-        String(partner.id)
-      );
-      const res = await apiClient.get<InventoryPreview>(url);
-      setPreviewData(res.data);
-    } catch (err: any) {
-      setPreviewError(extractErrorMessage(err, 'Inventory access blocked.'));
-    } finally {
-      setPreviewLoading(false);
-    }
-  }, []);
+  const handlePreviewInventory = useCallback(
+    async (partner: PartnerItem, deferModal = false) => {
+      const meta = CP_TYPE_META[partner.cp_type] || CP_TYPE_META.BROKER_CP;
+      setPreviewPartnerName(`${partner.full_name} (${meta.short})`);
+      setPreviewData(null);
+      setPreviewError(null);
+      setPreviewLoading(true);
+      if (deferModal) {
+        scheduleSecondaryModal('inventory');
+      } else {
+        setModalKind('inventory');
+      }
+      try {
+        const url = ADMIN_ENDPOINTS.FRANCHISE.PARTNER_INVENTORY.replace(
+          ':id',
+          String(partner.id)
+        );
+        const res = await apiClient.get<InventoryPreview>(url);
+        setPreviewData(res.data);
+      } catch (err: any) {
+        setPreviewError(extractErrorMessage(err, 'Inventory access blocked.'));
+      } finally {
+        setPreviewLoading(false);
+      }
+    },
+    [scheduleSecondaryModal]
+  );
 
   const handleCertifyPartner = useCallback(
     async (partner: PartnerItem) => {
@@ -1138,8 +1145,7 @@ export const FranchiseScreen: React.FC<Props> = ({ navigation }) => {
         subtitle: 'Check server-scoped inventory & masking rules',
         icon: <LockIcon size={18} color={colors.accent} />,
         onPress: () => {
-          setPartnerSheetVisible(false);
-          handlePreviewInventory(selectedPartner);
+          handlePreviewInventory(selectedPartner, true);
         },
       },
     ];
