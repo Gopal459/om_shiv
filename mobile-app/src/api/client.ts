@@ -1,13 +1,11 @@
 import axios, { AxiosInstance } from 'axios';
-import { Platform } from 'react-native';
 
-// Android emulator accesses host localhost via 10.0.2.2; iOS simulator / web / tests use localhost
-const DEFAULT_HOST = Platform?.OS === 'android' ? '10.0.2.2' : 'localhost';
-let currentBaseUrl = `https://api.propira.com/api/v1`;
+let currentBaseUrl = 'https://api.propira.com/v1';
 
 export const getBaseUrl = (): string => currentBaseUrl;
 
-export const getMediaBaseUrl = (): string => currentBaseUrl.replace(/\/api\/v1\/?$/, '');
+export const getMediaBaseUrl = (): string =>
+  currentBaseUrl.replace(/(\/api)?\/v1\/?$/, '');
 
 export const resolveMediaUrl = (path?: string | null): string | null => {
   if (!path) return null;
@@ -42,11 +40,17 @@ export const clearAuthToken = (): void => {
   delete apiClient.defaults.headers.common['Authorization'];
 };
 
-// Response error interceptor
+// Auto-clear expired sessions on 401 except during login / OTP verification attempts
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response && error.response.status === 401) {
+    const requestUrl = String(error?.config?.url || '');
+    const isAuthAttempt =
+      requestUrl.includes('/auth/admin/login') ||
+      requestUrl.includes('/auth/verify-otp') ||
+      requestUrl.includes('/auth/request-otp');
+
+    if (error?.response?.status === 401 && !isAuthAttempt) {
       clearAuthToken();
       try {
         const { useAuthStore } = require('../store/useAuthStore');

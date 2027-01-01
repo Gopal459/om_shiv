@@ -1,36 +1,37 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { User } from '../types/auth';
+import { AdminUser } from '../types/auth';
 import { setAuthToken, clearAuthToken } from '../api/client';
 
-const TOKEN_KEY = 'propira_access_token';
-const USER_KEY = 'propira_user_data';
+const TOKEN_KEY = 'access_token';
+const USER_KEY = 'admin_user';
 
 export interface AuthState {
   token: string | null;
-  user: User | null;
+  user: AdminUser | null;
   isAuthenticated: boolean;
+  isHydrated: boolean;
+  // Backward-compatible legacy flags kept until Task 4 switches navigation
   isGuest: boolean;
   isLoading: boolean;
-  isHydrated: boolean;
 
-  setAuth: (token: string, user: User) => void;
-  updateUser: (partial: Partial<User>) => void;
-  continueAsGuest: () => void;
-  logout: () => void;
-  setLoading: (loading: boolean) => void;
+  setAuth: (token: string, user: AdminUser) => void;
+  updateUser: (partial: Partial<AdminUser>) => void;
   hydrateAuth: () => Promise<string | null>;
+  logout: () => void;
+  continueAsGuest: () => void;
+  setLoading: (loading: boolean) => void;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   token: null,
   user: null,
   isAuthenticated: false,
+  isHydrated: false,
   isGuest: false,
   isLoading: false,
-  isHydrated: false,
 
-  setAuth: (token: string, user: User) => {
+  setAuth: (token: string, user: AdminUser) => {
     setAuthToken(token);
     set({
       token,
@@ -39,25 +40,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isGuest: false,
       isLoading: false,
     });
-    AsyncStorage.setItem(TOKEN_KEY, token).catch(() => { });
-    AsyncStorage.setItem(USER_KEY, JSON.stringify(user)).catch(() => { });
+    AsyncStorage.setItem(TOKEN_KEY, token).catch(() => {});
+    AsyncStorage.setItem(USER_KEY, JSON.stringify(user)).catch(() => {});
   },
 
-  updateUser: (partial: Partial<User>) => {
+  updateUser: (partial: Partial<AdminUser>) => {
     const current = get().user;
     if (!current) return;
-    const updated = { ...current, ...partial };
+    const updated: AdminUser = { ...current, ...partial };
     set({ user: updated });
-    AsyncStorage.setItem(USER_KEY, JSON.stringify(updated)).catch(() => { });
+    AsyncStorage.setItem(USER_KEY, JSON.stringify(updated)).catch(() => {});
   },
 
   continueAsGuest: () => {
+    // Admin CRM app requires authenticated staff login; retained as no-op for legacy callers until Task 4
     clearAuthToken();
     set({
       token: null,
       user: null,
       isAuthenticated: false,
-      isGuest: true,
+      isGuest: false,
       isLoading: false,
     });
   },
@@ -71,8 +73,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isGuest: false,
       isLoading: false,
     });
-    AsyncStorage.removeItem(TOKEN_KEY).catch(() => { });
-    AsyncStorage.removeItem(USER_KEY).catch(() => { });
+    AsyncStorage.removeItem(TOKEN_KEY).catch(() => {});
+    AsyncStorage.removeItem(USER_KEY).catch(() => {});
   },
 
   setLoading: (isLoading: boolean) => set({ isLoading }),
@@ -85,7 +87,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       ]);
       if (savedToken) {
         setAuthToken(savedToken);
-        const savedUser = savedUserRaw ? (JSON.parse(savedUserRaw) as User) : null;
+        let savedUser: AdminUser | null = null;
+        if (savedUserRaw) {
+          try {
+            savedUser = JSON.parse(savedUserRaw) as AdminUser;
+          } catch {
+            savedUser = null;
+          }
+        }
         set({
           token: savedToken,
           user: savedUser,
