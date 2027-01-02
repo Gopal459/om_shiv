@@ -27,8 +27,9 @@ python-multipart>=0.0.9
 edge-tts>=7.0.0
 imageio-ffmpeg>=0.5.1
 
-# Authentication & Security
-pyjwt>=2.8.0
+# Authentication & Security (RS256 FCM OAuth2 + HS256 JWT)
+pyjwt[crypto]>=2.8.0
+cryptography>=42.0.0
 
 # Media, Object Storage & PDF Parsing / OCR
 Pillow>=10.0.0
