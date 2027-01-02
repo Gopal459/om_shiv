@@ -22,5 +22,6 @@ import app.models.ad_banners  # noqa: F401
 import app.models.documents  # noqa: F401
 import app.models.guide_agent  # noqa: F401
 import app.models.voice_calls  # noqa: F401
+import app.models.notifications  # noqa: F401
 
 __all__ = ["Base"]

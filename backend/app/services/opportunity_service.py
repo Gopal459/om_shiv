@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import logging
 import math
 import re
 from datetime import datetime, timedelta, timezone
@@ -32,6 +33,9 @@ from app.services.callback_service import (
     _ist_today_bounds_utc,
     normalize_phone,
 )
+from app.services.notifications.staff_notification_service import notify_staff
+
+logger = logging.getLogger(__name__)
 
 ALLOWED_CUSTOMER_TYPES = {"END_USER", "INVESTOR"}
 ALLOWED_LOANABLE = {"YES", "NO", "MAYBE"}
@@ -1071,6 +1075,37 @@ class OpportunityService:
             )
 
         await db.commit()
+
+        if opp.assigned_to:
+            try:
+                await notify_staff(
+                    db,
+                    category="OPPORTUNITY",
+                    event_type="OPPORTUNITY_ASSIGNED",
+                    title=f"Opportunity Assigned ({opp.opportunity_code})",
+                    body=(
+                        f"{opp.contact_name} ({PROPERTY_TYPE_LABELS.get(opp.property_type, 'Property')}) "
+                        f"has been assigned to you."
+                    ),
+                    target_screen="OpportunitiesTab",
+                    target_id=str(opp.opportunity_id),
+                    payload={
+                        "opportunityId": opp.opportunity_id,
+                        "opportunityCode": opp.opportunity_code,
+                    },
+                    channel_id="propira_assignments",
+                    employee_ids=[opp.assigned_to],
+                    exclude_employee_id=actor.employee_id,
+                )
+                if db.in_transaction():
+                    await db.commit()
+            except Exception as exc:
+                logger.warning(
+                    "Opportunity assignment notification failed (%s): %s",
+                    opp.opportunity_code,
+                    exc,
+                )
+
         return await self.get_opportunity_detail(db, actor, opp.opportunity_id)
 
     async def _serialize_opp_detail(
@@ -1799,6 +1834,7 @@ class OpportunityService:
         if assign_franch_id is not None and assign_franch_id > 0:
             target_outlet = await self._get_active_franchise(db, assign_franch_id)
 
+        prev_assigned_to = opp.assigned_to
         prev_franch_id = opp.assign_franch_id
         if target_emp is not None:
             opp.assigned_to = target_emp.employee_id
@@ -1831,6 +1867,36 @@ class OpportunityService:
             )
         )
         await db.commit()
+
+        assignee_changed = target_emp is not None and target_emp.employee_id != prev_assigned_to
+        franchise_changed = assign_franch_id is not None and assign_franch_id != prev_franch_id
+        if opp.assigned_to and (assignee_changed or (target_emp is None and franchise_changed)):
+            try:
+                await notify_staff(
+                    db,
+                    category="OPPORTUNITY",
+                    event_type="OPPORTUNITY_TRANSFERRED",
+                    title=f"Opportunity Transferred ({opp.opportunity_code})",
+                    body=f"{opp.contact_name} ({opp.opportunity_code}) has been transferred to you.",
+                    target_screen="OpportunitiesTab",
+                    target_id=str(opp.opportunity_id),
+                    payload={
+                        "opportunityId": opp.opportunity_id,
+                        "opportunityCode": opp.opportunity_code,
+                    },
+                    channel_id="propira_assignments",
+                    employee_ids=[opp.assigned_to],
+                    exclude_employee_id=actor.employee_id,
+                )
+                if db.in_transaction():
+                    await db.commit()
+            except Exception as exc:
+                logger.warning(
+                    "Opportunity transfer notification failed (%s): %s",
+                    opp.opportunity_code,
+                    exc,
+                )
+
         return await self._build_detail_response(db, actor, opp.opportunity_id)
 
     async def reopen_opportunity(

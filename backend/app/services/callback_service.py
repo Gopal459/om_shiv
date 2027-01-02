@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import logging
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -21,6 +22,9 @@ from app.models.inquiries import WebsiteInquiry
 from app.models.leads import Lead, LeadActivity, TblLead
 from app.models.properties import Property, TblProperty
 from app.services.intake_service import acquire_mobile_dedup_lock, get_next_lead_id, normalize_phone
+from app.services.notifications.staff_notification_service import notify_staff
+
+logger = logging.getLogger(__name__)
 
 IST = timezone(timedelta(hours=5, minutes=30))
 VIEW_ALL_ROLES = {"SUPER_ADMIN", "MD", "SALES_MANAGER"}
@@ -368,6 +372,10 @@ class CallbackService:
 
         # Auto-create or link a CRM Lead for property-linked website enquiries
         # (Buy / Rent / PG inferred from the linked property so Rent enquiries land in Leads -> Rent).
+        auto_created_lead_id: Optional[str] = None
+        auto_created_lead_assignee: Optional[str] = None
+        recently_notified_lead_assignee: Optional[str] = None
+
         if cb.property_id or cb.property_code:
             inferred_type = "BUY"
             inferred_locality: Optional[str] = None
@@ -471,6 +479,12 @@ class CallbackService:
             ).scalar_one_or_none()
 
             if existing_lead is not None:
+                if (
+                    existing_lead.assigned_to
+                    and existing_lead.created_at
+                    and (datetime.now(timezone.utc) - _ensure_utc(existing_lead.created_at)).total_seconds() < 60
+                ):
+                    recently_notified_lead_assignee = existing_lead.assigned_to
                 cb.converted_lead_id = existing_lead.lead_id
                 db.add(
                     LeadActivity(
@@ -558,9 +572,60 @@ class CallbackService:
                     )
                 )
                 cb.converted_lead_id = new_lead_id
+                auto_created_lead_id = new_lead_id
+                auto_created_lead_assignee = target_assignee
 
         await db.commit()
         await db.refresh(cb)
+
+        is_public = actor_emp_id is None
+        try:
+            if auto_created_lead_id and auto_created_lead_assignee:
+                await notify_staff(
+                    db,
+                    category="LEAD",
+                    event_type="LEAD_ASSIGNED",
+                    title=f"New Lead Assigned ({auto_created_lead_id})",
+                    body=(
+                        f"{clean_name} (Website Property Enquiry) has been assigned to you."
+                    ),
+                    target_screen="LeadDetail",
+                    target_id=auto_created_lead_id,
+                    payload={"leadId": auto_created_lead_id},
+                    channel_id="propira_assignments",
+                    employee_ids=[auto_created_lead_assignee],
+                    exclude_employee_id=actor_emp_id,
+                    allow_self=is_public,
+                )
+            elif not (
+                cb.assigned_user_id
+                and recently_notified_lead_assignee
+                and cb.assigned_user_id == recently_notified_lead_assignee
+            ):
+                await notify_staff(
+                    db,
+                    category="WEBSITE_FORM",
+                    event_type="CALLBACK_RECEIVED",
+                    title=f"New Callback Request ({cb.lead_unique_id or cb.callback_id})",
+                    body=f"{cb.name} ({cb.mobile_number}) requested a callback.",
+                    target_screen="WebsiteForms",
+                    target_id=str(cb.callback_id),
+                    payload={"initialTab": "callbacks", "callbackId": cb.callback_id},
+                    channel_id="propira_assignments",
+                    employee_ids=[cb.assigned_user_id] if cb.assigned_user_id else None,
+                    role_codes=(
+                        None
+                        if cb.assigned_user_id
+                        else ["SUPER_ADMIN", "ADMIN", "TELECALLER", "SALES_MANAGER"]
+                    ),
+                    exclude_employee_id=actor_emp_id,
+                    allow_self=is_public,
+                )
+            if db.in_transaction():
+                await db.commit()
+        except Exception as exc:
+            logger.warning("Callback intake notification failed (%s): %s", cb.callback_id, exc)
+
         return cb
 
     async def get_dashboard_counts(self, db: AsyncSession, actor: Employee) -> Dict[str, int]:
@@ -924,6 +989,7 @@ class CallbackService:
                 detail="Remark is required for transferring a callback.",
             )
 
+        prev_assignee = cb.assigned_user_id
         status_before = cb.lead_status
         cb.assigned_user_id = target_emp.employee_id
         cb.lead_status = 0
@@ -942,6 +1008,26 @@ class CallbackService:
         db.add(activity)
         await db.commit()
         await db.refresh(cb)
+
+        if cb.assigned_user_id and cb.assigned_user_id != prev_assignee:
+            try:
+                await notify_staff(
+                    db,
+                    category="WEBSITE_FORM",
+                    event_type="CALLBACK_TRANSFERRED",
+                    title=f"Callback Transferred ({cb.lead_unique_id or cb.callback_id})",
+                    body=f"Callback from {cb.name} ({cb.mobile_number}) has been transferred to you.",
+                    target_screen="WebsiteForms",
+                    target_id=str(cb.callback_id),
+                    payload={"initialTab": "callbacks", "callbackId": cb.callback_id},
+                    channel_id="propira_assignments",
+                    employee_ids=[cb.assigned_user_id],
+                    exclude_employee_id=actor.employee_id,
+                )
+                if db.in_transaction():
+                    await db.commit()
+            except Exception as exc:
+                logger.warning("Callback transfer notification failed (%s): %s", cb.callback_id, exc)
 
         return self._serialize_callback(cb, assigned_user_name=target_emp.name)
 

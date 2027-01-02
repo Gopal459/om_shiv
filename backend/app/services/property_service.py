@@ -12,8 +12,20 @@ from app.models.properties import (
 )
 from app.models.property_master import PincodeMaster
 from app.schemas.property_schemas import PropertyPostRequest, QuickListingRequest
+from app.services.notifications.staff_notification_service import (
+    notify_staff,
+    resolve_tbl_property_id,
+)
 
 logger = logging.getLogger(__name__)
+
+
+async def _commit_if_in_tx(db: AsyncSession) -> None:
+    try:
+        if db.in_transaction():
+            await db.commit()
+    except Exception as exc:
+        logger.warning("Post-notification commit failed in property_service: %s", exc)
 
 
 async def generate_property_id(db: AsyncSession) -> str:
@@ -126,6 +138,28 @@ async def create_property(
 
     await db.commit()
     await db.refresh(property_obj)
+
+    try:
+        resolved_tbl_id = await resolve_tbl_property_id(db, property_obj)
+        await notify_staff(
+            db,
+            category="PROPERTY",
+            event_type="WEBSITE_PROPERTY_SUBMITTED",
+            title=f"New Property Submitted ({property_obj.property_id})",
+            body=(
+                f"{property_obj.title or 'New listing'} in "
+                f"{property_obj.locality or property_obj.city or 'Alwar'} requires verification."
+            ),
+            target_screen="PropertyVerification",
+            target_id=str(resolved_tbl_id) if resolved_tbl_id is not None else None,
+            payload={"propertyId": resolved_tbl_id} if resolved_tbl_id is not None else None,
+            channel_id="propira_assignments",
+            role_codes=["SUPER_ADMIN", "ADMIN", "MD"],
+        )
+        await _commit_if_in_tx(db)
+    except Exception as exc:
+        logger.warning("Notification dispatch failed in create_property (%s): %s", property_obj.property_id, exc)
+
     return property_obj
 
 
@@ -155,6 +189,28 @@ async def create_quick_listing(
     db.add(property_obj)
     await db.commit()
     await db.refresh(property_obj)
+
+    try:
+        resolved_tbl_id = await resolve_tbl_property_id(db, property_obj)
+        await notify_staff(
+            db,
+            category="PROPERTY",
+            event_type="WEBSITE_PROPERTY_SUBMITTED",
+            title=f"Quick Property Submitted ({property_obj.property_id})",
+            body=(
+                f"{property_obj.title or 'Quick listing'} in "
+                f"{property_obj.city or 'Alwar'} requires verification."
+            ),
+            target_screen="PropertyVerification",
+            target_id=str(resolved_tbl_id) if resolved_tbl_id is not None else None,
+            payload={"propertyId": resolved_tbl_id} if resolved_tbl_id is not None else None,
+            channel_id="propira_assignments",
+            role_codes=["SUPER_ADMIN", "ADMIN", "MD"],
+        )
+        await _commit_if_in_tx(db)
+    except Exception as exc:
+        logger.warning("Notification dispatch failed in create_quick_listing (%s): %s", property_obj.property_id, exc)
+
     return property_obj
 
 
@@ -162,6 +218,7 @@ async def create_tbl_property(
     payload: "TblPropertyCreateRequest",
     db: AsyncSession,
     commit: bool = True,
+    actor_employee_id: Optional[str] = None,
 ) -> "TblProperty":
     """Creates a validated property in tbl_property and tbl_payingguest."""
     from app.models.properties import TblProperty, TblPayingGuest
@@ -311,11 +368,53 @@ async def create_tbl_property(
         )
         db.add(pg_row)
 
+    assigned_pk = int(tbl_prop.assigned_user_id or 0)
+    prop_label = (
+        tbl_prop.project_name
+        or tbl_prop.sublocality_address
+        or tbl_prop.location
+        or tbl_prop.propertyid_no
+    )
     if commit:
         await db.commit()
         await db.refresh(tbl_prop)
+        if assigned_pk > 0:
+            try:
+                await notify_staff(
+                    db,
+                    category="PROPERTY",
+                    event_type="PROPERTY_ASSIGNED",
+                    title=f"New Property Assigned ({tbl_prop.propertyid_no})",
+                    body=f"Property {prop_label} ({tbl_prop.propertyid_no}) has been assigned to you.",
+                    target_screen="PropertyForm",
+                    target_id=str(tbl_prop.property_id),
+                    payload={"propertyId": int(tbl_prop.property_id), "mode": "edit"},
+                    channel_id="propira_assignments",
+                    employee_pks=[assigned_pk],
+                    exclude_employee_id=actor_employee_id,
+                )
+                await _commit_if_in_tx(db)
+            except Exception as exc:
+                logger.warning("Notification dispatch failed in create_tbl_property (%s): %s", tbl_prop.propertyid_no, exc)
     else:
         await db.flush()
+        if assigned_pk > 0:
+            try:
+                await notify_staff(
+                    db,
+                    category="PROPERTY",
+                    event_type="PROPERTY_ASSIGNED",
+                    title=f"New Property Assigned ({tbl_prop.propertyid_no})",
+                    body=f"Property {prop_label} ({tbl_prop.propertyid_no}) has been assigned to you.",
+                    target_screen="PropertyForm",
+                    target_id=str(tbl_prop.property_id),
+                    payload={"propertyId": int(tbl_prop.property_id), "mode": "edit"},
+                    channel_id="propira_assignments",
+                    employee_pks=[assigned_pk],
+                    exclude_employee_id=actor_employee_id,
+                )
+            except Exception as exc:
+                logger.warning("Notification dispatch failed in create_tbl_property(commit=False) (%s): %s", tbl_prop.propertyid_no, exc)
     return tbl_prop
 
 
@@ -728,6 +827,7 @@ async def update_tbl_property(
     property_id: int,
     payload: "TblPropertyUpdateRequest",
     db: AsyncSession,
+    actor_employee_id: Optional[str] = None,
 ) -> Optional[dict]:
     """Updates property fields with conditional logic."""
     from app.models.properties import TblProperty, TblPayingGuest
@@ -736,7 +836,11 @@ async def update_tbl_property(
     if not prop:
         return None
 
+    prev_assigned_user_id = int(prop.assigned_user_id or 0)
+
     update_dict = payload.model_dump(exclude_unset=True, exclude={"pg_details"})
+    if "assigned_user_id" in update_dict and update_dict["assigned_user_id"] is None:
+        update_dict.pop("assigned_user_id", None)
     if "placement" in update_dict and update_dict["placement"] is not None:
         p_norm = str(update_dict["placement"]).strip().upper()
         if p_norm not in ("ALWAYSTOP", "TOP", "NORMAL"):
@@ -771,6 +875,26 @@ async def update_tbl_property(
             db.add(pg)
 
     await db.commit()
+    new_assigned_user_id = int(prop.assigned_user_id or 0)
+    if new_assigned_user_id > 0 and new_assigned_user_id != prev_assigned_user_id:
+        try:
+            prop_label = prop.project_name or prop.sublocality_address or prop.location or prop.propertyid_no
+            await notify_staff(
+                db,
+                category="PROPERTY",
+                event_type="PROPERTY_ASSIGNED",
+                title=f"Property Assigned ({prop.propertyid_no})",
+                body=f"Property {prop_label} ({prop.propertyid_no}) has been assigned to you.",
+                target_screen="PropertyForm",
+                target_id=str(prop.property_id),
+                payload={"propertyId": int(prop.property_id), "mode": "edit"},
+                channel_id="propira_assignments",
+                employee_pks=[new_assigned_user_id],
+                exclude_employee_id=actor_employee_id,
+            )
+            await _commit_if_in_tx(db)
+        except Exception as exc:
+            logger.warning("Notification dispatch failed in update_tbl_property (%s): %s", prop.propertyid_no, exc)
     try:
         from app.core.redis_client import cache_delete_prefix
         await cache_delete_prefix("pub:")
@@ -783,6 +907,7 @@ async def update_tbl_property_status(
     property_id: int,
     payload: "TblPropertyStatusUpdateRequest",
     db: AsyncSession,
+    actor_employee_id: Optional[str] = None,
 ) -> Optional[dict]:
     """Updates status flags (assigned staff, verified, live, sold, recycle)."""
     from app.models.properties import TblProperty
@@ -790,6 +915,12 @@ async def update_tbl_property_status(
     prop = (await db.execute(stmt)).scalar_one_or_none()
     if not prop:
         return None
+
+    prev_assigned_user_id = int(prop.assigned_user_id or 0)
+    prev_verified_status = int(prop.verified_status or 0)
+    prev_is_active = int(prop.is_active or 0)
+    prev_recyclebin_status = int(prop.recyclebin_status or 0)
+    prev_sold_status = int(prop.sold_status or 0)
 
     status_dict = payload.model_dump(exclude_unset=True)
     # Enforce 7-step verification + mandatory filter metadata before making property Live
@@ -878,6 +1009,74 @@ async def update_tbl_property_status(
 
     prop.modified_date = datetime.now(timezone.utc)
     await db.commit()
+
+    new_assigned_user_id = int(prop.assigned_user_id or 0)
+    new_verified_status = int(prop.verified_status or 0)
+    new_is_active = int(prop.is_active or 0)
+    new_recyclebin_status = int(prop.recyclebin_status or 0)
+    new_sold_status = int(prop.sold_status or 0)
+    prop_label = prop.project_name or prop.sublocality_address or prop.location or prop.propertyid_no
+
+    if new_assigned_user_id > 0 and new_assigned_user_id != prev_assigned_user_id:
+        try:
+            await notify_staff(
+                db,
+                category="PROPERTY",
+                event_type="PROPERTY_ASSIGNED",
+                title=f"Property Assigned ({prop.propertyid_no})",
+                body=f"Property {prop_label} ({prop.propertyid_no}) has been assigned to you.",
+                target_screen="PropertyForm",
+                target_id=str(prop.property_id),
+                payload={"propertyId": int(prop.property_id), "mode": "edit"},
+                channel_id="propira_assignments",
+                employee_pks=[new_assigned_user_id],
+                exclude_employee_id=actor_employee_id,
+            )
+            await _commit_if_in_tx(db)
+        except Exception as exc:
+            logger.warning("Assignment notification failed in update_tbl_property_status (%s): %s", prop.propertyid_no, exc)
+
+    status_label: Optional[str] = None
+    status_title = ""
+    status_body = ""
+    if new_recyclebin_status == 1 and prev_recyclebin_status != 1:
+        status_label = "REJECTED"
+        status_title = f"Property Rejected ({prop.propertyid_no})"
+        status_body = f"Property {prop_label} ({prop.propertyid_no}) was moved to recycle bin."
+    elif new_sold_status == 1 and prev_sold_status != 1:
+        status_label = "SOLD"
+        status_title = f"Property Marked Sold ({prop.propertyid_no})"
+        status_body = f"Property {prop_label} ({prop.propertyid_no}) has been marked as Sold."
+    elif (new_is_active == 1 and prev_is_active != 1) or (new_verified_status == 1 and prev_verified_status != 1):
+        status_label = "APPROVED"
+        if new_is_active == 1:
+            status_title = f"Property Approved & Live ({prop.propertyid_no})"
+            status_body = f"Property {prop_label} ({prop.propertyid_no}) is now verified and LIVE."
+        else:
+            status_title = f"Property Verified ({prop.propertyid_no})"
+            status_body = f"Verification completed for {prop_label} ({prop.propertyid_no})."
+
+    if status_label and new_assigned_user_id > 0:
+        try:
+            await notify_staff(
+                db,
+                category="PROPERTY",
+                event_type="PROPERTY_STATUS_CHANGED",
+                title=status_title,
+                body=status_body,
+                target_screen="PropertyForm",
+                target_id=str(prop.property_id),
+                payload={"propertyId": int(prop.property_id), "mode": "edit"},
+                channel_id="propira_alerts",
+                employee_pks=[new_assigned_user_id],
+                exclude_employee_id=actor_employee_id,
+                dedup_key=f"prop_status:{prop.property_id}:{status_label}",
+                dedup_window_seconds=60,
+            )
+            await _commit_if_in_tx(db)
+        except Exception as exc:
+            logger.warning("Status notification failed in update_tbl_property_status (%s): %s", prop.propertyid_no, exc)
+
     if prop.verified_status == 1 and prop.is_active == 1 and prop.deleted_at is None:
         try:
             from app.services.alert_matcher import notify_matching_website_alerts

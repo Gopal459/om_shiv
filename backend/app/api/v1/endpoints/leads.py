@@ -30,6 +30,7 @@ from app.schemas.tbl_property_schemas import TblPropertyCreateRequest
 from app.services.assignment_service import resolve_assignee_for_lead
 from app.services.callback_service import _iso_utc
 from app.services.property_service import create_tbl_property
+from app.services.notifications.staff_notification_service import notify_staff
 from app.repositories import lead_repo
 from app.services.pipeline_service import pipeline_service
 
@@ -306,6 +307,8 @@ async def bulk_reassign_leads(
 
     now = datetime.now(timezone.utc)
     updated_ids: List[str] = []
+    reassigned_notifications: List[Tuple[str, str]] = []
+    seen_codes: set[str] = set()
     for raw_lid in payload.lead_ids:
         lid = str(raw_lid).strip()
         if not lid:
@@ -313,6 +316,19 @@ async def bulk_reassign_leads(
         modern_lead, tbl_lead = await _resolve_lead_pair(db, lid)
         if not tbl_lead and not modern_lead:
             continue
+        lead_code = modern_lead.lead_id if modern_lead else (tbl_lead.lead_unique_id or lid)
+        if lead_code in seen_codes:
+            continue
+        seen_codes.add(lead_code)
+
+        prev_assigned = modern_lead.assigned_to if modern_lead else None
+        prev_staff_pk = int(tbl_lead.assign_franchstaff_id or 0) if tbl_lead else 0
+        did_change = (
+            prev_assigned != target_emp.employee_id
+            if modern_lead
+            else prev_staff_pk != target_emp.id
+        )
+
         if tbl_lead:
             tbl_lead.assign_franchstaff_id = target_emp.id
             tbl_lead.assignfranchiseestaff_date = _to_naive_utc(now)
@@ -329,7 +345,14 @@ async def bulk_reassign_leads(
                     performed_by=actor.employee_id,
                 )
             )
-        updated_ids.append(modern_lead.lead_id if modern_lead else (tbl_lead.lead_unique_id or lid))
+        updated_ids.append(lead_code)
+        if did_change:
+            lead_name = (
+                (modern_lead.full_name if modern_lead else None)
+                or (tbl_lead.contact_name if tbl_lead else None)
+                or "Client"
+            )
+            reassigned_notifications.append((lead_code, lead_name))
 
     db.add(
         AuditLog(
@@ -346,6 +369,53 @@ async def bulk_reassign_leads(
         )
     )
     await db.commit()
+
+    if reassigned_notifications:
+        try:
+            reassigned_by_emp: Dict[str, List[Tuple[str, str]]] = {
+                target_emp.employee_id: reassigned_notifications
+            }
+            for emp_id, emp_leads in reassigned_by_emp.items():
+                count = len(emp_leads)
+                if count <= 3:
+                    for lead_code, lead_name in emp_leads:
+                        await notify_staff(
+                            db,
+                            category="LEAD",
+                            event_type="LEAD_REASSIGNED",
+                            title=f"Lead Reassigned ({lead_code})",
+                            body=f"{lead_name} ({lead_code}) has been reassigned to you.",
+                            target_screen="LeadDetail",
+                            target_id=lead_code,
+                            payload={"leadId": lead_code},
+                            channel_id="propira_assignments",
+                            employee_ids=[emp_id],
+                            exclude_employee_id=actor.employee_id,
+                        )
+                else:
+                    preview = ", ".join(f"{name} ({code})" for code, name in emp_leads[:3])
+                    remaining = count - 3
+                    await notify_staff(
+                        db,
+                        category="LEAD",
+                        event_type="LEAD_BULK_ASSIGNED",
+                        title=f"{count} Leads Assigned to You",
+                        body=f"{count} leads have been reassigned to you ({preview}, and {remaining} more).",
+                        target_screen="LeadsTab",
+                        target_id=None,
+                        payload={
+                            "count": count,
+                            "leadIds": [code for code, _ in emp_leads[:20]],
+                        },
+                        channel_id="propira_assignments",
+                        employee_ids=[emp_id],
+                        exclude_employee_id=actor.employee_id,
+                    )
+            if db.in_transaction():
+                await db.commit()
+        except Exception:
+            pass
+
     return {
         "status": "success",
         "updated_count": len(updated_ids),
@@ -883,6 +953,31 @@ async def create_manual_lead(
     await db.commit()
     await db.refresh(tbl_lead)
 
+    if lead_entity.assigned_to:
+        was_auto_assigned = payload.assigned_to is None
+        try:
+            await notify_staff(
+                db,
+                category="LEAD",
+                event_type="LEAD_ASSIGNED",
+                title=f"New Lead Assigned ({lead_entity.lead_id})",
+                body=(
+                    f"{lead_entity.full_name or 'New client'} ({lead_entity.lead_type or 'BUY'}) "
+                    f"has been assigned to you."
+                ),
+                target_screen="LeadDetail",
+                target_id=lead_entity.lead_id,
+                payload={"leadId": lead_entity.lead_id},
+                channel_id="propira_assignments",
+                employee_ids=[lead_entity.assigned_to],
+                exclude_employee_id=None if was_auto_assigned else actor_id,
+                allow_self=was_auto_assigned,
+            )
+            if db.in_transaction():
+                await db.commit()
+        except Exception:
+            pass
+
     return {
         "status": "success",
         "leads_id": tbl_lead.leads_id,
@@ -924,6 +1019,7 @@ async def import_bulk_leads(
     known_mobiles = existing_modern_mobiles | existing_tbl_mobiles
 
     imported = []
+    imported_assigned: List[Tuple[str, str, str, str]] = []
     duplicate_mobiles = []
     for item in payload.leads:
         name = item.get("contact_name") or item.get("name") or "Imported Lead"
@@ -984,8 +1080,58 @@ async def import_bulk_leads(
         )
         db.add(lead_ent)
         imported.append(lead_uid)
+        if assigned_emp:
+            imported_assigned.append((lead_uid, name, lead_type, assigned_emp.employee_id))
 
     await db.commit()
+
+    if imported_assigned:
+        try:
+            imported_by_emp: Dict[str, List[Tuple[str, str, str]]] = {}
+            for imp_uid, imp_name, imp_type, imp_emp_id in imported_assigned:
+                imported_by_emp.setdefault(imp_emp_id, []).append((imp_uid, imp_name, imp_type))
+
+            for imp_emp_id, emp_leads in imported_by_emp.items():
+                count = len(emp_leads)
+                if count <= 3:
+                    for imp_uid, imp_name, imp_type in emp_leads:
+                        await notify_staff(
+                            db,
+                            category="LEAD",
+                            event_type="LEAD_ASSIGNED",
+                            title=f"New Lead Assigned ({imp_uid})",
+                            body=f"{imp_name} ({imp_type}) from bulk import has been assigned to you.",
+                            target_screen="LeadDetail",
+                            target_id=imp_uid,
+                            payload={"leadId": imp_uid},
+                            channel_id="propira_assignments",
+                            employee_ids=[imp_emp_id],
+                            allow_self=True,
+                        )
+                else:
+                    preview = ", ".join(f"{name} ({uid})" for uid, name, _ in emp_leads[:3])
+                    remaining = count - 3
+                    await notify_staff(
+                        db,
+                        category="LEAD",
+                        event_type="LEAD_BULK_ASSIGNED",
+                        title=f"{count} Leads Assigned to You",
+                        body=f"{count} leads from bulk import have been assigned to you ({preview}, and {remaining} more).",
+                        target_screen="LeadsTab",
+                        target_id=None,
+                        payload={
+                            "count": count,
+                            "leadIds": [uid for uid, _, _ in emp_leads[:20]],
+                        },
+                        channel_id="propira_assignments",
+                        employee_ids=[imp_emp_id],
+                        allow_self=True,
+                    )
+            if db.in_transaction():
+                await db.commit()
+        except Exception:
+            pass
+
     return {
         "status": "success",
         "imported_count": len(imported),
@@ -1533,6 +1679,8 @@ async def reassign_lead(
 
     assigned_to_val = target_emp.employee_id if target_emp else None
     actor_emp_id = actor.employee_id
+    prev_assigned_emp_id = modern_lead.assigned_to if modern_lead else None
+    prev_staff_pk = int(tbl_lead.assign_franchstaff_id or 0) if tbl_lead else 0
 
     if tbl_lead:
         if payload.assign_franch_id is not None:
@@ -1576,6 +1724,63 @@ async def reassign_lead(
     )
 
     await db.commit()
+
+    resolved_lead_id = (
+        modern_lead.lead_id
+        if modern_lead
+        else (tbl_lead.lead_unique_id if (tbl_lead and tbl_lead.lead_unique_id) else str(id))
+    )
+    lead_name = (
+        (modern_lead.full_name if modern_lead else None)
+        or (tbl_lead.contact_name if tbl_lead else None)
+        or "Client"
+    )
+    try:
+        if assigned_to_val:
+            did_change = (
+                assigned_to_val != prev_assigned_emp_id
+                if modern_lead
+                else (bool(target_emp) and target_emp.id != prev_staff_pk)
+            )
+            if did_change:
+                await notify_staff(
+                    db,
+                    category="LEAD",
+                    event_type="LEAD_REASSIGNED",
+                    title=f"Lead Reassigned ({resolved_lead_id})",
+                    body=f"{lead_name} ({resolved_lead_id}) has been reassigned to you.",
+                    target_screen="LeadDetail",
+                    target_id=str(resolved_lead_id),
+                    payload={"leadId": str(resolved_lead_id)},
+                    channel_id="propira_assignments",
+                    employee_ids=[assigned_to_val],
+                    exclude_employee_id=actor_emp_id,
+                )
+                if db.in_transaction():
+                    await db.commit()
+        elif (
+            payload.assign_franchstaff_id is not None
+            and int(payload.assign_franchstaff_id) > 0
+            and int(payload.assign_franchstaff_id) != prev_staff_pk
+        ):
+            await notify_staff(
+                db,
+                category="LEAD",
+                event_type="LEAD_REASSIGNED",
+                title=f"Lead Reassigned ({resolved_lead_id})",
+                body=f"{lead_name} ({resolved_lead_id}) has been reassigned to you.",
+                target_screen="LeadDetail",
+                target_id=str(resolved_lead_id),
+                payload={"leadId": str(resolved_lead_id)},
+                channel_id="propira_assignments",
+                employee_pks=[int(payload.assign_franchstaff_id)],
+                exclude_employee_id=actor_emp_id,
+            )
+            if db.in_transaction():
+                await db.commit()
+    except Exception:
+        pass
+
     return {
         "status": "success",
         "assigned_to": assigned_to_val,
@@ -2503,7 +2708,7 @@ async def convert_lead_to_property(
         )
 
     try:
-        prop = await create_tbl_property(payload, db=db, commit=False)
+        prop = await create_tbl_property(payload, db=db, commit=False, actor_employee_id=actor_id)
         now = datetime.now(timezone.utc)
         actor_emp_id = actor_id if (actor_id and actor_id != "SYSTEM") else None
         if actor_emp_id:
@@ -2662,6 +2867,27 @@ async def override_lead_owner(
         )
     )
     await db.commit()
+
+    if lead.assigned_to and lead.assigned_to != old_state.get("assigned_to"):
+        try:
+            await notify_staff(
+                db,
+                category="LEAD",
+                event_type="LEAD_REASSIGNED",
+                title=f"Lead Reassigned ({lead.lead_id})",
+                body=f"{lead.full_name or 'Client'} ({lead.lead_id}) has been reassigned to you.",
+                target_screen="LeadDetail",
+                target_id=lead.lead_id,
+                payload={"leadId": lead.lead_id},
+                channel_id="propira_assignments",
+                employee_ids=[lead.assigned_to],
+                exclude_employee_id=actor.employee_id if actor else actor_id,
+            )
+            if db.in_transaction():
+                await db.commit()
+        except Exception:
+            pass
+
     return {
         "status": "success",
         "lead_id": lead.lead_id,

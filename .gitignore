@@ -63,6 +63,12 @@ backend/uploads/*
 # Certbot challenge files
 certbot_www/
 
+# Secrets & Firebase Service Account Keys
+secrets/
+backend/secrets/
+*firebase-adminsdk*.json
+
+
 
 
 

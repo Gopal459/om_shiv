@@ -12,6 +12,7 @@ from app.models.ai_agents import CustomerConsent
 from app.services.ai.safety_guardrails import SafetyGuardrailsService
 from app.services.ai.agents.lead_qualification_agent import LeadQualificationAgent
 from app.services.intake_service import get_next_lead_id
+from app.services.notifications.staff_notification_service import notify_staff
 
 logger = logging.getLogger(__name__)
 
@@ -387,6 +388,33 @@ class MetaLeadAgent:
 
         await self.db.commit()
         await self.db.refresh(new_lead)
+
+        if new_lead.assigned_to:
+            try:
+                await notify_staff(
+                    self.db,
+                    category="LEAD",
+                    event_type="LEAD_ASSIGNED",
+                    title=f"New Lead Assigned ({new_lead.lead_id})",
+                    body=(
+                        f"{new_lead.full_name or 'New client'} ({new_lead.lead_type or 'BUYER'}) "
+                        f"via {norm_channel} has been assigned to you."
+                    ),
+                    target_screen="LeadDetail",
+                    target_id=new_lead.lead_id,
+                    payload={"leadId": new_lead.lead_id},
+                    channel_id="propira_assignments",
+                    employee_ids=[new_lead.assigned_to],
+                    allow_self=True,
+                )
+                if self.db.in_transaction():
+                    await self.db.commit()
+            except Exception as exc:
+                logger.warning(
+                    "Lead assignment notification failed in process_meta_lead (%s): %s",
+                    new_lead.lead_id,
+                    exc,
+                )
 
         # Trigger non-blocking outbound AI qualification call (respects SHADOW/LIVE, TRAI quiet hours & consent)
         from app.services.sarvam_voice.conversion_service import schedule_outbound_ai_call

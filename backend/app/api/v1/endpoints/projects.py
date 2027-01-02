@@ -15,10 +15,12 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import and_, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.security import decode_access_token
 from app.db.session import get_db
 from app.api.v1.endpoints.callbacks import get_current_employee
 from app.services.governance_service import require_admin_and_log_export
@@ -32,10 +34,33 @@ from app.models.projects import (
     TblProjectWishlist,
 )
 from app.services.media_service import optimize_and_store_property_image
+from app.services.notifications.staff_notification_service import notify_staff
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["projects"])
 public_router = APIRouter(tags=["projects-public"])
+_optional_security = HTTPBearer(auto_error=False)
+
+
+def _get_optional_actor_emp_id(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_optional_security),
+) -> Optional[str]:
+    if credentials and credentials.credentials:
+        try:
+            payload = decode_access_token(credentials.credentials)
+            if payload.get("sub"):
+                return str(payload["sub"])
+        except Exception:
+            pass
+    return None
+
+
+def _clean_actor_emp_id(actor_or_id: Any) -> Optional[str]:
+    if isinstance(actor_or_id, Employee):
+        return actor_or_id.employee_id
+    if isinstance(actor_or_id, str) and actor_or_id.strip():
+        return actor_or_id.strip()
+    return None
 
 MOBILE_10_RE = re.compile(r"^[0-9]{10}$")
 
@@ -649,6 +674,37 @@ async def save_project_lead(
         proj.builder_mobile,
     )
 
+    try:
+        target_pks = [
+            pk
+            for pk in dict.fromkeys((lead.assigned_user_id, lead.assigned_builder_id))
+            if isinstance(pk, int) and pk > 0
+        ]
+        notif_kwargs: Dict[str, Any] = {
+            "category": "PROJECT",
+            "event_type": "PROJECT_ENQUIRY_RECEIVED",
+            "title": f"New Project Enquiry ({lead.lead_code})",
+            "body": f"{lead.contact_name} ({lead.contact_mobile}) enquired about {proj.project_name}.",
+            "target_screen": "ProjectLeads",
+            "target_id": lead.lead_code,
+            "payload": {
+                "projectLeadId": lead.id,
+                "leadCode": lead.lead_code,
+                "projectId": proj.project_id,
+            },
+            "channel_id": "propira_assignments",
+            "allow_self": True,
+        }
+        sent_rows = []
+        if target_pks:
+            sent_rows = await notify_staff(db, employee_pks=target_pks, **notif_kwargs)
+        if not sent_rows:
+            await notify_staff(db, role_codes=["SUPER_ADMIN", "ADMIN", "MD"], **notif_kwargs)
+        if db.in_transaction():
+            await db.commit()
+    except Exception as exc:
+        logger.warning("Project enquiry notification failed (%s): %s", lead.lead_code, exc)
+
     return {
         "enquiry_id": contact.id,
         "lead_id": lead.id,
@@ -790,7 +846,9 @@ async def list_project_leads(
 
 @router.post("/projects/leads", status_code=status.HTTP_201_CREATED)
 async def create_project_lead_manual(
-    payload: ProjectLeadCreateRequest, db: AsyncSession = Depends(get_db)
+    payload: ProjectLeadCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    actor_emp_id: Optional[str] = Depends(_get_optional_actor_emp_id),
 ) -> Dict[str, Any]:
     proj = (await db.execute(select(TblProject).where(TblProject.project_id == payload.project_id))).scalar_one_or_none()
     if not proj:
@@ -824,6 +882,42 @@ async def create_project_lead_manual(
         )
     )
     await db.commit()
+
+    resolved_actor_id = _clean_actor_emp_id(actor_emp_id)
+    explicit_targets = [
+        pk
+        for pk in (payload.assigned_user_id, payload.assigned_builder_id)
+        if isinstance(pk, int) and pk > 0
+    ]
+    raw_targets = explicit_targets or [lead.assigned_user_id or lead.assigned_builder_id]
+    target_pks = [
+        pk for pk in dict.fromkeys(raw_targets) if isinstance(pk, int) and pk > 0
+    ]
+    if target_pks:
+        try:
+            await notify_staff(
+                db,
+                category="PROJECT",
+                event_type="PROJECT_ENQUIRY_RECEIVED",
+                title=f"Project Lead Assigned ({lead.lead_code})",
+                body=f"{lead.contact_name} ({proj.project_name}) has been assigned to you.",
+                target_screen="ProjectLeads",
+                target_id=lead.lead_code,
+                payload={
+                    "projectLeadId": lead.id,
+                    "leadCode": lead.lead_code,
+                    "projectId": proj.project_id,
+                },
+                channel_id="propira_assignments",
+                employee_pks=target_pks,
+                exclude_employee_id=resolved_actor_id,
+                allow_self=resolved_actor_id is None,
+            )
+            if db.in_transaction():
+                await db.commit()
+        except Exception as exc:
+            logger.warning("Manual project lead notification failed (%s): %s", lead.lead_code, exc)
+
     return {"id": lead.id, "lead_code": lead.lead_code}
 
 
@@ -912,12 +1006,18 @@ async def change_project_lead_status(
 
 @router.post("/projects/leads/{lead_id}/transfer", status_code=status.HTTP_200_OK)
 async def transfer_project_lead(
-    lead_id: int, payload: ProjectLeadTransferRequest, db: AsyncSession = Depends(get_db)
+    lead_id: int,
+    payload: ProjectLeadTransferRequest,
+    db: AsyncSession = Depends(get_db),
+    actor_emp_id: Optional[str] = Depends(_get_optional_actor_emp_id),
 ) -> Dict[str, Any]:
     lead = (await db.execute(select(TblLeadProject).where(TblLeadProject.id == lead_id))).scalar_one_or_none()
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found.")
     _assert_lead_unlocked(lead)
+
+    prev_user_id = lead.assigned_user_id
+    prev_builder_id = lead.assigned_builder_id
 
     if payload.assigned_user_id is not None:
         lead.assigned_user_id = payload.assigned_user_id
@@ -933,6 +1033,48 @@ async def transfer_project_lead(
         )
     )
     await db.commit()
+
+    new_pks: List[int] = []
+    if (
+        payload.assigned_user_id is not None
+        and payload.assigned_user_id > 0
+        and payload.assigned_user_id != prev_user_id
+    ):
+        new_pks.append(payload.assigned_user_id)
+    if (
+        payload.assigned_builder_id is not None
+        and payload.assigned_builder_id > 0
+        and payload.assigned_builder_id != prev_builder_id
+        and payload.assigned_builder_id not in new_pks
+    ):
+        new_pks.append(payload.assigned_builder_id)
+
+    if new_pks:
+        resolved_actor_id = _clean_actor_emp_id(actor_emp_id)
+        try:
+            await notify_staff(
+                db,
+                category="PROJECT",
+                event_type="PROJECT_ENQUIRY_RECEIVED",
+                title=f"Project Lead Transferred ({lead.lead_code})",
+                body=f"Project lead {lead.contact_name} ({lead.lead_code}) has been transferred to you.",
+                target_screen="ProjectLeads",
+                target_id=lead.lead_code,
+                payload={
+                    "projectLeadId": lead.id,
+                    "leadCode": lead.lead_code,
+                    "projectId": lead.project_id,
+                },
+                channel_id="propira_assignments",
+                employee_pks=new_pks,
+                exclude_employee_id=resolved_actor_id,
+                allow_self=resolved_actor_id is None,
+            )
+            if db.in_transaction():
+                await db.commit()
+        except Exception as exc:
+            logger.warning("Project lead transfer notification failed (%s): %s", lead.lead_code, exc)
+
     return {"id": lead.id, "assigned_user_id": lead.assigned_user_id}
 
 

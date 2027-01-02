@@ -402,16 +402,40 @@ class SellerDraftCollector:
         prop.is_active = 0
 
         # Auto-assign to available Salesperson if still unassigned
+        assigned_emp = None
         if not getattr(prop, "assigned_user_id", 0):
             try:
                 from app.services.assignment_service import auto_assign_property_to_sales
 
-                await auto_assign_property_to_sales(prop, self.db)
+                assigned_emp = await auto_assign_property_to_sales(prop, self.db)
             except Exception as exc:
                 logger.warning("Auto-assignment skipped in SellerDraftCollector: %s", exc)
 
         await self.db.commit()
         await self.db.refresh(prop)
+
+        if assigned_emp is not None and int(prop.assigned_user_id or 0) > 0:
+            try:
+                from app.services.notifications.staff_notification_service import notify_staff
+
+                prop_label = prop.project_name or prop.sublocality_address or prop.propertyid_no or f"PROP-{prop.property_id}"
+                await notify_staff(
+                    self.db,
+                    category="PROPERTY",
+                    event_type="PROPERTY_ASSIGNED",
+                    title=f"New Property Draft Assigned ({prop.propertyid_no or prop.property_id})",
+                    body=f"WhatsApp seller draft {prop_label} has been assigned to you.",
+                    target_screen="PropertyForm",
+                    target_id=str(prop.property_id),
+                    payload={"propertyId": int(prop.property_id), "mode": "edit"},
+                    channel_id="propira_assignments",
+                    employee_pks=[int(prop.assigned_user_id)],
+                    allow_self=True,
+                )
+                if self.db.in_transaction():
+                    await self.db.commit()
+            except Exception as exc:
+                logger.warning("Property assignment notification failed in SellerDraftCollector: %s", exc)
 
         after_score, after_missing = compute_draft_completeness(prop)
         code = prop.propertyid_no or f"PROP-{prop.property_id}"

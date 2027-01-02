@@ -11,6 +11,7 @@ from app.models.leads import AttributionEvent, Lead, LeadSequence, LeadActivity,
 from app.models.inquiries import WebsiteInquiry
 from app.models.settings import AuditLog, SystemSetting
 from app.models.franchise import ChannelPartner
+from app.services.notifications.staff_notification_service import notify_staff
 
 logger = logging.getLogger(__name__)
 
@@ -462,6 +463,29 @@ class IntakeService:
         await db.commit()
         await db.refresh(new_lead)
 
+        if new_lead.assigned_to:
+            try:
+                await notify_staff(
+                    db,
+                    category="LEAD",
+                    event_type="LEAD_ASSIGNED",
+                    title=f"New Lead Assigned ({new_lead.lead_id})",
+                    body=(
+                        f"{new_lead.full_name or 'New client'} ({new_lead.lead_type or 'BUYER'}) "
+                        f"via {clean_source} has been assigned to you."
+                    ),
+                    target_screen="LeadDetail",
+                    target_id=new_lead.lead_id,
+                    payload={"leadId": new_lead.lead_id},
+                    channel_id="propira_assignments",
+                    employee_ids=[new_lead.assigned_to],
+                    allow_self=True,
+                )
+                if db.in_transaction():
+                    await db.commit()
+            except Exception as exc:
+                logger.warning("Lead assignment notification failed in create_or_dedup_lead (%s): %s", new_lead.lead_id, exc)
+
         return {
             "lead_id": new_lead.lead_id,
             "is_duplicate": False,
@@ -574,10 +598,41 @@ class IntakeService:
                 inquiry.is_converted = False
                 await db.commit()
                 await db.refresh(inquiry)
+
+            from app.services.problem_service import problem_service
+
+            await problem_service.notify_problem_reported(
+                db,
+                inquiry,
+                allow_self=True,
+                dedup_key=f"problem_reported:{inquiry.id}",
+            )
+            return inquiry
+
+        if it_upper in ("FRANCHISEE_REQUEST", "FRANCHISE_REQUEST"):
+            try:
+                await notify_staff(
+                    db,
+                    category="FRANCHISE",
+                    event_type="FRANCHISE_APPLICATION_RECEIVED",
+                    title="New Franchise Enquiry",
+                    body=f"{inquiry.full_name} ({inquiry.mobile}) submitted a franchise application.",
+                    target_screen="Franchise",
+                    target_id=str(inquiry.id),
+                    payload={"inquiryId": inquiry.id},
+                    channel_id="propira_assignments",
+                    employee_ids=[inquiry.assigned_to] if inquiry.assigned_to else None,
+                    role_codes=None if inquiry.assigned_to else ["SUPER_ADMIN", "ADMIN", "MD"],
+                    allow_self=True,
+                )
+                if db.in_transaction():
+                    await db.commit()
+            except Exception as exc:
+                logger.warning("Franchise inquiry notification failed (%s): %s", inquiry.id, exc)
             return inquiry
 
         # Auto-create CRM Lead for Contact, Services, Facilities, Newsletter, Owner Listing, etc.
-        if it_upper not in ("FRANCHISEE_REQUEST", "PROBLEM_REPORT"):
+        if it_upper not in ("FRANCHISEE_REQUEST", "FRANCHISE_REQUEST", "PROBLEM_REPORT"):
             lead_type_map = {
                 "OWNER_LISTING": "SELLER",
                 "NEWSLETTER": "BUYER",
@@ -620,6 +675,34 @@ class IntakeService:
                     await db.refresh(inquiry)
             except Exception as exc:
                 logger.warning("Auto-lead creation failed for inquiry %s: %s", inquiry.id, exc)
+
+            if not inquiry.is_converted:
+                try:
+                    await notify_staff(
+                        db,
+                        category="WEBSITE_FORM",
+                        event_type="WEBSITE_INQUIRY_RECEIVED",
+                        title=f"New Website Inquiry ({it_upper or 'GENERAL'})",
+                        body=(
+                            f"{inquiry.full_name} submitted a "
+                            f"{(inquiry.inquiry_type or 'website').lower().replace('_', ' ')} inquiry."
+                        ),
+                        target_screen="WebsiteForms",
+                        target_id=str(inquiry.id),
+                        payload={"initialTab": "inquiries", "inquiryId": inquiry.id},
+                        channel_id="propira_assignments",
+                        employee_ids=[inquiry.assigned_to] if inquiry.assigned_to else None,
+                        role_codes=(
+                            None
+                            if inquiry.assigned_to
+                            else ["SUPER_ADMIN", "ADMIN", "TELECALLER", "SALES_MANAGER"]
+                        ),
+                        allow_self=True,
+                    )
+                    if db.in_transaction():
+                        await db.commit()
+                except Exception as exc:
+                    logger.warning("Website inquiry notification failed (%s): %s", inquiry.id, exc)
 
         return inquiry
 
@@ -884,6 +967,30 @@ class IntakeService:
 
         await db.commit()
         await db.refresh(new_lead)
+
+        if new_lead.assigned_to:
+            try:
+                await notify_staff(
+                    db,
+                    category="LEAD",
+                    event_type="LEAD_ASSIGNED",
+                    title=f"New Lead Assigned ({new_lead.lead_id})",
+                    body=(
+                        f"Converted inquiry from {new_lead.full_name or 'Client'} "
+                        f"({new_lead.lead_id}) has been assigned to you."
+                    ),
+                    target_screen="LeadDetail",
+                    target_id=new_lead.lead_id,
+                    payload={"leadId": new_lead.lead_id},
+                    channel_id="propira_assignments",
+                    employee_ids=[new_lead.assigned_to],
+                    exclude_employee_id=converted_by_emp_id,
+                )
+                if db.in_transaction():
+                    await db.commit()
+            except Exception as exc:
+                logger.warning("Lead conversion notification failed for %s: %s", new_lead.lead_id, exc)
+
         return new_lead
 
 

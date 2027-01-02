@@ -53,6 +53,7 @@ from app.api.v1.endpoints import (
     assignment_rules,
     dashboard,
     site_pages,
+    notifications,
 )
 
 logger = logging.getLogger(__name__)
@@ -89,6 +90,8 @@ async def lifespan(app: FastAPI):
     yield
     await stop_background_scheduler(scheduler_task)
     await close_shared_http_client()
+    from app.services.notifications.fcm_gateway import fcm_gateway
+    await fcm_gateway.aclose()
     from app.services.sarvam_voice.http_pool import close_voice_http_client
     await close_voice_http_client()
     await close_redis()
@@ -187,6 +190,7 @@ app.include_router(site_visits.router)
 app.include_router(teams.router)
 app.include_router(assignment_rules.router)
 app.include_router(dashboard.router)
+app.include_router(notifications.router, prefix="/v1/notifications", tags=["Notifications"])
 
 
 @app.get("/", status_code=status.HTTP_200_OK, tags=["root"])

@@ -342,7 +342,11 @@ async def post_tbl_property(
         payload = payload.model_copy(update={"assigned_user_id": actor.id})
     elif payload.assigned_user_id and payload.assigned_user_id != actor.id and not can_assign_property(actor):
         payload = payload.model_copy(update={"assigned_user_id": actor.id})
-    prop = await create_tbl_property(payload, db=db)
+    prop = await create_tbl_property(
+        payload,
+        db=db,
+        actor_employee_id=actor.employee_id if actor else None,
+    )
     show_phone = can_view_unmasked_owner_phone(actor, assigned_user_id=prop.assigned_user_id)
     return {
         "property_id": prop.property_id,
@@ -417,7 +421,12 @@ async def put_tbl_property(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Permission denied: requires properties.post_listing or properties.verify",
         )
-    prop = await update_tbl_property(id, payload, db=db)
+    prop = await update_tbl_property(
+        id,
+        payload,
+        db=db,
+        actor_employee_id=actor.employee_id if actor else None,
+    )
     if not prop:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

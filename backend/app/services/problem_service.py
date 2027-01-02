@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import json
+import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -16,7 +17,9 @@ from app.models.leads import Lead
 from app.models.properties import Property
 from app.services.callback_service import _iso_utc
 from app.services.intake_service import intake_service
+from app.services.notifications.staff_notification_service import notify_staff
 
+logger = logging.getLogger(__name__)
 PROBLEM_VIEW_ALL_ROLES = {"SUPER_ADMIN", "MD", "SALES_MANAGER", "VERIFICATION_OFFICER"}
 
 
@@ -270,6 +273,42 @@ class ProblemService:
         ]
         return {"total": total, "counts": counts, "items": items}
 
+    async def notify_problem_reported(
+        self,
+        db: AsyncSession,
+        inquiry: WebsiteInquiry,
+        *,
+        exclude_employee_id: Optional[str] = None,
+        allow_self: bool = True,
+        dedup_key: Optional[str] = None,
+    ) -> None:
+        prop_suffix = f" on {inquiry.related_property_code}" if inquiry.related_property_code else ""
+        try:
+            await notify_staff(
+                db,
+                category="WEBSITE_FORM",
+                event_type="PROBLEM_REPORTED",
+                title=f"Problem Reported (PRB-{inquiry.id})",
+                body=f"{inquiry.full_name} reported an issue{prop_suffix}.",
+                target_screen="WebsiteForms",
+                target_id=str(inquiry.id),
+                payload={"initialTab": "problems", "inquiryId": inquiry.id},
+                channel_id="propira_assignments",
+                employee_ids=[inquiry.assigned_to] if inquiry.assigned_to else None,
+                role_codes=(
+                    None
+                    if inquiry.assigned_to
+                    else ["VERIFICATION_OFFICER", "SALES_MANAGER", "SUPER_ADMIN", "ADMIN"]
+                ),
+                exclude_employee_id=exclude_employee_id,
+                allow_self=allow_self,
+                dedup_key=dedup_key,
+            )
+            if db.in_transaction():
+                await db.commit()
+        except Exception as exc:
+            logger.warning("Problem report notification failed (PRB-%s): %s", inquiry.id, exc)
+
     async def update_problem_triage(
         self,
         db: AsyncSession,
@@ -281,6 +320,7 @@ class ProblemService:
         resolution_remark: Optional[str] = None,
     ) -> Dict[str, Any]:
         inquiry = await self._get_scoped_problem(db, actor, inquiry_id)
+        prev_assigned_to = inquiry.assigned_to
 
         if status_val is not None:
             norm_status = status_val.strip().upper()
@@ -324,6 +364,14 @@ class ProblemService:
         inquiry.updated_at = datetime.now(timezone.utc)
         await db.commit()
         await db.refresh(inquiry)
+
+        if inquiry.assigned_to and inquiry.assigned_to != prev_assigned_to:
+            await self.notify_problem_reported(
+                db,
+                inquiry,
+                exclude_employee_id=actor.employee_id,
+                allow_self=False,
+            )
 
         emp_names = await self._employee_name_map(db, [inquiry.assigned_to, inquiry.resolved_by])
         prop_by_code, prop_by_id, summary_by_code, summary_by_id = await self._property_title_maps(db, [inquiry])

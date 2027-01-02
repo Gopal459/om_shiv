@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 import re
 import uuid
 from datetime import datetime, timezone
@@ -12,6 +13,9 @@ from app.models.ai_agents import AIApprovalQueue
 from app.models.leads import Lead, LeadActivity
 from app.models.properties import Property, PropResidentialFlat, PropHouseVilla
 from app.models.settings import AuditLog
+from app.services.notifications.staff_notification_service import notify_staff
+
+logger = logging.getLogger(__name__)
 
 
 class AIToolRegistry:
@@ -331,6 +335,31 @@ class AIToolRegistry:
         session.add(queue_item)
         await session.commit()
         await session.refresh(queue_item)
+
+        try:
+            await notify_staff(
+                session,
+                category="AI_AGENT",
+                event_type="AI_APPROVAL_REQUIRED",
+                title=f"AI Approval Required ({act_type})",
+                body=f"Agent '{actual_agent_name}' staged {act_type} for lead {target_lead_id}.",
+                target_screen="AIAgents",
+                target_id=queue_item.id,
+                payload={
+                    "initialTab": "approvals",
+                    "approvalId": queue_item.id,
+                    "leadId": target_lead_id,
+                },
+                channel_id="propira_messages",
+                role_codes=["SUPER_ADMIN", "ADMIN", "MD"],
+                allow_self=True,
+                dedup_key=f"ai_approval:{queue_item.id}",
+            )
+            if session.in_transaction():
+                await session.commit()
+        except Exception as exc:
+            logger.warning("AI HITL notification failed (%s): %s", queue_item.id, exc)
+
         return queue_item.id
 
     async def execute_approved_action(

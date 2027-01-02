@@ -5,11 +5,15 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_
 
-from app.models.properties import Property
+from app.models.properties import Property, TblProperty
 from app.models.property_verification import (
     PropertyVerificationAssignment,
     PropertyVerificationCall,
     PropertyDocument,
+)
+from app.services.notifications.staff_notification_service import (
+    notify_staff,
+    resolve_tbl_property_id,
 )
 
 logger = logging.getLogger(__name__)
@@ -49,6 +53,29 @@ async def assign_verifier(
     db.add(assignment)
     await db.commit()
     await db.refresh(assignment)
+
+    try:
+        resolved_tbl_id = await resolve_tbl_property_id(db, prop)
+        await notify_staff(
+            db,
+            category="PROPERTY",
+            event_type="PROPERTY_VERIFICATION_ASSIGNED",
+            title=f"Verification Assigned ({prop.property_id})",
+            body=(
+                f"You have been assigned to verify {prop.title or prop.property_id} "
+                f"in {prop.locality or prop.city or 'Alwar'}."
+            ),
+            target_screen="PropertyVerification",
+            target_id=str(resolved_tbl_id) if resolved_tbl_id is not None else None,
+            payload={"propertyId": resolved_tbl_id} if resolved_tbl_id is not None else None,
+            channel_id="propira_assignments",
+            employee_ids=[verifier_emp_id],
+        )
+        if db.in_transaction():
+            await db.commit()
+    except Exception as exc:
+        logger.warning("Verification assignment notification failed for %s: %s", prop.property_id, exc)
+
     return assignment
 
 
@@ -123,4 +150,34 @@ async def verify_and_approve(
 
     await db.commit()
     await db.refresh(prop)
+
+    try:
+        tbl_prop_id = await resolve_tbl_property_id(db, prop)
+        if tbl_prop_id is not None:
+            tbl_prop = await db.get(TblProperty, tbl_prop_id)
+            assigned_pk = int(tbl_prop.assigned_user_id or 0) if tbl_prop else 0
+            if assigned_pk > 0:
+                await notify_staff(
+                    db,
+                    category="PROPERTY",
+                    event_type="PROPERTY_STATUS_CHANGED",
+                    title=f"Property Approved & Live ({prop.property_id})",
+                    body=(
+                        f"{prop.title or prop.property_id} in "
+                        f"{prop.locality or prop.city or 'Alwar'} has been verified and approved."
+                    ),
+                    target_screen="PropertyForm",
+                    target_id=str(tbl_prop_id),
+                    payload={"propertyId": int(tbl_prop_id), "mode": "edit"},
+                    channel_id="propira_alerts",
+                    employee_pks=[assigned_pk],
+                    exclude_employee_id=approver_emp_id,
+                    dedup_key=f"prop_status:{tbl_prop_id}:APPROVED",
+                    dedup_window_seconds=60,
+                )
+        if db.in_transaction():
+            await db.commit()
+    except Exception as exc:
+        logger.warning("Verify-and-approve notification failed for %s: %s", prop.property_id, exc)
+
     return prop

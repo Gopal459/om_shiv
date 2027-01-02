@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime, timezone
+import logging
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -13,7 +14,9 @@ from app.core.database import get_db
 from app.core.rbac import can_view_all_leads, get_current_employee, is_restricted_lead_viewer, mask_phone
 from app.models.identity import Employee
 from app.models.leads import Lead, LeadActivity, SiteVisit
+from app.services.notifications.staff_notification_service import notify_staff
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/site-visits", tags=["site-visits"])
 
 
@@ -156,9 +159,36 @@ async def schedule_site_visit(
     await db.commit()
     await db.refresh(visit)
 
+    recipients = [eid for eid in (visit.agent_id, lead.assigned_to) if eid]
+    if recipients:
+        try:
+            await notify_staff(
+                db,
+                category="SITE_VISIT",
+                event_type="SITE_VISIT_SCHEDULED",
+                title=f"Site Visit Scheduled ({visit.scheduled_date})",
+                body=(
+                    f"Visit for {lead.full_name or lead.lead_id} at {visit.scheduled_time} "
+                    f"({visit.property_title or visit.property_id or 'Property'})."
+                ),
+                target_screen="SiteVisits",
+                target_id=str(visit.id),
+                payload={"visitId": visit.id, "leadId": lead.lead_id},
+                channel_id="propira_assignments",
+                employee_ids=recipients,
+                exclude_employee_id=actor.employee_id,
+            )
+            if db.in_transaction():
+                await db.commit()
+        except Exception as exc:
+            logger.warning("Site visit schedule notification failed (%s): %s", visit.id, exc)
+
     emp_rows = (await db.execute(select(Employee.employee_id, Employee.name))).all()
     emp_map = {eid: name for eid, name in emp_rows}
     return _serialize_visit(visit, lead, emp_map, is_restricted_lead_viewer(actor))
+
+
+create_site_visit = schedule_site_visit
 
 
 @router.post("/{visit_id}/remind", status_code=status.HTTP_200_OK, summary="Send reminders to buyer and agent")
@@ -223,4 +253,32 @@ async def update_site_visit_outcome(
     )
     await db.commit()
     await db.refresh(visit)
+
+    lead = (
+        await db.execute(select(Lead).where(Lead.lead_id == visit.lead_id, Lead.deleted_at.is_(None)))
+    ).scalar_one_or_none()
+    recipients = [eid for eid in (visit.agent_id, lead.assigned_to if lead else None) if eid]
+    if recipients:
+        try:
+            await notify_staff(
+                db,
+                category="SITE_VISIT",
+                event_type="SITE_VISIT_UPDATED",
+                title=f"Site Visit {visit.status.replace('_', ' ').title()} ({visit.lead_id})",
+                body=(
+                    f"Site visit for {(lead.full_name if lead else None) or visit.lead_id} "
+                    f"on {visit.scheduled_date} {visit.scheduled_time} marked {visit.status}."
+                ),
+                target_screen="SiteVisits",
+                target_id=str(visit.id),
+                payload={"visitId": visit.id, "leadId": visit.lead_id, "status": visit.status},
+                channel_id="propira_assignments",
+                employee_ids=recipients,
+                exclude_employee_id=actor.employee_id,
+            )
+            if db.in_transaction():
+                await db.commit()
+        except Exception as exc:
+            logger.warning("Site visit outcome notification failed (%s): %s", visit.id, exc)
+
     return {"status": "success", "visit_id": visit.id, "visit_status": visit.status, "outcome": visit.outcome}
