@@ -17,11 +17,16 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
 import { apiClient, resolveMediaUrl } from '../../api/client';
 import { ADMIN_ENDPOINTS } from '../../api/endpoints';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission, hasSubmenuAccess } from '../../utils/permissions';
+import {
+  pickAndUploadDocumentOrImage,
+  pickAndUploadPropertyPhotos,
+} from '../../utils/imageUpload';
 import {
   buildTelUrl,
   buildWhatsAppUrl,
@@ -62,6 +67,90 @@ import {
 import { theme } from '../../theme';
 
 const { colors, shadows } = theme;
+
+const PhotoPlusSvg: React.FC<{ size?: number; color?: string }> = ({
+  size = 28,
+  color = colors.primary,
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M16 5h6M19 2v6M3 16l5-5a2 2 0 0 1 2.83 0L16 16M14 14l1-1a2 2 0 0 1 2.83 0L21 16"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
+const CameraBtnSvg: React.FC<{ size?: number; color?: string }> = ({
+  size = 18,
+  color = '#FFFFFF',
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
+const FileDocSvg: React.FC<{ size?: number; color?: string }> = ({
+  size = 18,
+  color = colors.primary,
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M14 2v6h6M16 13H8M16 17H8M10 9H8"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
+function isImagePath(rawUrl?: string | null): boolean {
+  if (!rawUrl) return false;
+  const clean = rawUrl.trim().split('?')[0].toLowerCase();
+  return (
+    clean.endsWith('.jpg') ||
+    clean.endsWith('.jpeg') ||
+    clean.endsWith('.png') ||
+    clean.endsWith('.webp')
+  );
+}
+
+function extractFileName(rawUrl?: string | null, fallback = 'Attached file'): string {
+  if (!rawUrl) return fallback;
+  const clean = rawUrl.split('?')[0];
+  const last = clean.split('/').pop();
+  return last && last.trim() ? last.trim() : fallback;
+}
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Projects'>;
 type MainTab = 'projects' | 'enquiries';
@@ -296,9 +385,15 @@ export const ProjectsScreen: React.FC<Props> = ({ navigation, route }) => {
   const [fFacilities, setFFacilities] = useState<string[]>([]);
 
   const [fRefImages, setFRefImages] = useState<string[]>([]);
-  const [fRefImageInput, setFRefImageInput] = useState('');
   const [fDocumentImage, setFDocumentImage] = useState('');
   const [fBrochureImage, setFBrochureImage] = useState('');
+  const [fIsActive, setFIsActive] = useState<0 | 1>(1);
+
+  const [uploadingRefPhotos, setUploadingRefPhotos] = useState(false);
+  const [uploadingBrochure, setUploadingBrochure] = useState(false);
+  const [uploadingDocument, setUploadingDocument] = useState(false);
+  const [uploadingFloorPlanIdx, setUploadingFloorPlanIdx] = useState<number | null>(null);
+  const [uploadErrorMsg, setUploadErrorMsg] = useState<string | null>(null);
 
   // Lifecycle refs
   const listRequestIdRef = useRef(0);
@@ -492,9 +587,14 @@ export const ProjectsScreen: React.FC<Props> = ({ navigation, route }) => {
     setFFurnishedType('Semi-Furnished');
     setFFacilities([]);
     setFRefImages([]);
-    setFRefImageInput('');
     setFDocumentImage('');
     setFBrochureImage('');
+    setFIsActive(1);
+    setUploadingRefPhotos(false);
+    setUploadingBrochure(false);
+    setUploadingDocument(false);
+    setUploadingFloorPlanIdx(null);
+    setUploadErrorMsg(null);
   }, []);
 
   const populateFormFromProject = useCallback((p: ProjectItem) => {
@@ -553,9 +653,10 @@ export const ProjectsScreen: React.FC<Props> = ({ navigation, route }) => {
     setFFurnishedType(p.specifications?.furnished_type || 'Semi-Furnished');
     setFFacilities(Array.isArray(p.nearby_facilities) ? p.nearby_facilities : []);
     setFRefImages(Array.isArray(p.reference_images) ? p.reference_images : []);
-    setFRefImageInput('');
     setFDocumentImage(p.document_image || '');
     setFBrochureImage(p.brochre_image || '');
+    setFIsActive(p.is_active === 0 ? 0 : 1);
+    setUploadErrorMsg(null);
   }, []);
 
   const openCreateModal = useCallback(() => {
@@ -613,17 +714,117 @@ export const ProjectsScreen: React.FC<Props> = ({ navigation, route }) => {
     });
   }, []);
 
-  const handleAddReferenceImage = useCallback(() => {
-    const trimmed = fRefImageInput.trim();
-    if (!trimmed) return;
-    if (fRefImages.includes(trimmed)) {
-      setFRefImageInput('');
-      return;
+  const handleOpenAttachment = useCallback((rawUrl?: string | null) => {
+    const resolved = resolveMediaUrl(rawUrl);
+    if (!resolved) return;
+    Linking.openURL(resolved).catch(() => {
+      Alert.alert('Cannot Open File', 'Unable to open this file on your device.');
+    });
+  }, []);
+
+  const handleUploadReferencePhotos = useCallback(
+    async (source: 'library' | 'camera') => {
+      const remaining = Math.max(0, 10 - fRefImages.length);
+      if (remaining <= 0) {
+        setUploadErrorMsg('Maximum 10 reference photos reached. Remove one to upload more.');
+        return;
+      }
+      setUploadingRefPhotos(true);
+      setUploadErrorMsg(null);
+      try {
+        const res = await pickAndUploadPropertyPhotos(
+          source,
+          remaining,
+          '/projects/upload-file?kind=image'
+        );
+        if (res.cancelled) return;
+        if (res.uploadedUrls.length > 0) {
+          setFRefImages((prev) => {
+            const next = [...prev];
+            for (const u of res.uploadedUrls) {
+              if (u && !next.includes(u) && next.length < 10) {
+                next.push(u);
+              }
+            }
+            return next;
+          });
+          setFormError(null);
+        }
+        if (res.errors.length > 0) {
+          setUploadErrorMsg(res.errors.join('\n'));
+        }
+      } catch (err) {
+        setUploadErrorMsg(extractApiError(err, 'Failed to upload reference photos.'));
+      } finally {
+        setUploadingRefPhotos(false);
+      }
+    },
+    [fRefImages.length]
+  );
+
+  const handleUploadFloorPlanImage = useCallback(async (idx: number) => {
+    setUploadingFloorPlanIdx(idx);
+    setUploadErrorMsg(null);
+    try {
+      const res = await pickAndUploadPropertyPhotos(
+        'library',
+        1,
+        '/projects/upload-file?kind=image'
+      );
+      if (res.cancelled) return;
+      if (res.uploadedUrls.length > 0) {
+        const uploadedUrl = res.uploadedUrls[0];
+        setFFloorPlans((prev) =>
+          prev.map((row, i) => (i === idx ? { ...row, image: uploadedUrl } : row))
+        );
+      }
+      if (res.errors.length > 0) {
+        setFormError(res.errors.join('\n'));
+      }
+    } catch (err) {
+      setFormError(extractApiError(err, 'Failed to upload floor plan image.'));
+    } finally {
+      setUploadingFloorPlanIdx(null);
     }
-    setFRefImages((prev) => [...prev, trimmed]);
-    setFRefImageInput('');
-    setFormError(null);
-  }, [fRefImageInput, fRefImages]);
+  }, []);
+
+  const handleUploadBrochure = useCallback(async () => {
+    setUploadingBrochure(true);
+    setUploadErrorMsg(null);
+    try {
+      const res = await pickAndUploadDocumentOrImage('/projects/upload-file?kind=brochure');
+      if (res.cancelled) return;
+      if (res.url) {
+        setFBrochureImage(res.url);
+      }
+      if (res.error) {
+        setUploadErrorMsg(res.error);
+      }
+    } catch (err) {
+      setUploadErrorMsg(extractApiError(err, 'Failed to upload project brochure.'));
+    } finally {
+      setUploadingBrochure(false);
+    }
+  }, []);
+
+  const handleUploadApprovalDocument = useCallback(async () => {
+    setUploadingDocument(true);
+    setUploadErrorMsg(null);
+    try {
+      const res = await pickAndUploadDocumentOrImage('/projects/upload-file?kind=document');
+      if (res.cancelled) return;
+      if (res.url) {
+        setFDocumentImage(res.url);
+      }
+      if (res.error) {
+        setUploadErrorMsg(res.error);
+      }
+    } catch (err) {
+      setUploadErrorMsg(extractApiError(err, 'Failed to upload approval document.'));
+    } finally {
+      setUploadingDocument(false);
+    }
+  }, []);
 
   const handleSaveProject = useCallback(async () => {
     if (!canCreate) return;
@@ -648,7 +849,7 @@ export const ProjectsScreen: React.FC<Props> = ({ navigation, route }) => {
     }
     const cleanRefs = fRefImages.map((u) => u.trim()).filter(Boolean);
     if (cleanRefs.length < 3) {
-      setFormError('Please add minimum 3 reference image URLs/paths.');
+      setFormError('Please upload minimum 3 project reference photos.');
       return;
     }
     const validPlans = fFloorPlans.filter((fp) => fp.name.trim().length > 0);
@@ -693,7 +894,7 @@ export const ProjectsScreen: React.FC<Props> = ({ navigation, route }) => {
       reference_images: cleanRefs,
       document_image: fDocumentImage.trim() || null,
       brochre_image: fBrochureImage.trim() || null,
-      is_active: 1,
+      is_active: fIsActive,
     };
 
     setSaving(true);
@@ -749,6 +950,7 @@ export const ProjectsScreen: React.FC<Props> = ({ navigation, route }) => {
     fRefImages,
     fDocumentImage,
     fBrochureImage,
+    fIsActive,
     fetchData,
   ]);
 
@@ -1413,7 +1615,13 @@ export const ProjectsScreen: React.FC<Props> = ({ navigation, route }) => {
       <ActionSheetModal
         visible={formOpen}
         onClose={() => {
-          if (!saving) setFormOpen(false);
+          const busy =
+            saving ||
+            uploadingRefPhotos ||
+            uploadingBrochure ||
+            uploadingDocument ||
+            uploadingFloorPlanIdx !== null;
+          if (!busy) setFormOpen(false);
         }}
         title={editingId ? 'Edit Builder Project' : 'Add Builder Project'}
         subtitle="Township metadata, dynamic BHK plans, facilities & 3+ images"
@@ -1756,51 +1964,108 @@ export const ProjectsScreen: React.FC<Props> = ({ navigation, route }) => {
             </View>
           </View>
 
-          {fFloorPlans.map((fp, idx) => (
-            <View key={idx} style={styles.floorPlanCard}>
-              <Text style={styles.floorPlanHeading}>Floor Plan #{idx + 1}</Text>
-              <TextInput
-                value={fp.name}
-                onChangeText={(val) =>
-                  setFFloorPlans((prev) =>
-                    prev.map((row, i) => (i === idx ? { ...row, name: val } : row))
-                  )
-                }
-                placeholder={`Plan ${idx + 1} Name *`}
-                placeholderTextColor={colors.textMuted}
-                style={styles.input}
-              />
-              <View style={styles.twoColRow}>
-                <View style={styles.colHalf}>
-                  <TextInput
-                    value={fp.size}
-                    onChangeText={(val) =>
-                      setFFloorPlans((prev) =>
-                        prev.map((row, i) => (i === idx ? { ...row, size: val } : row))
-                      )
-                    }
-                    placeholder="Size (e.g. 1250)"
-                    placeholderTextColor={colors.textMuted}
-                    style={styles.input}
-                  />
+          {fFloorPlans.map((fp, idx) => {
+            const fpThumbUri = fp.image ? resolveMediaUrl(fp.image) : '';
+            const isUploadingThisPlan = uploadingFloorPlanIdx === idx;
+            return (
+              <View key={idx} style={styles.floorPlanCard}>
+                <Text style={styles.floorPlanHeading}>Floor Plan #{idx + 1}</Text>
+                <TextInput
+                  value={fp.name}
+                  onChangeText={(val) =>
+                    setFFloorPlans((prev) =>
+                      prev.map((row, i) => (i === idx ? { ...row, name: val } : row))
+                    )
+                  }
+                  placeholder={`Plan ${idx + 1} Name *`}
+                  placeholderTextColor={colors.textMuted}
+                  style={styles.input}
+                />
+                <View style={styles.twoColRow}>
+                  <View style={styles.colHalf}>
+                    <TextInput
+                      value={fp.size}
+                      onChangeText={(val) =>
+                        setFFloorPlans((prev) =>
+                          prev.map((row, i) => (i === idx ? { ...row, size: val } : row))
+                        )
+                      }
+                      placeholder="Size (e.g. 1250)"
+                      placeholderTextColor={colors.textMuted}
+                      style={styles.input}
+                    />
+                  </View>
+                  <View style={styles.colHalf}>
+                    <TextInput
+                      value={fp.price}
+                      onChangeText={(val) =>
+                        setFFloorPlans((prev) =>
+                          prev.map((row, i) => (i === idx ? { ...row, price: val } : row))
+                        )
+                      }
+                      placeholder="Price (₹)"
+                      placeholderTextColor={colors.textMuted}
+                      keyboardType="numeric"
+                      style={styles.input}
+                    />
+                  </View>
                 </View>
-                <View style={styles.colHalf}>
-                  <TextInput
-                    value={fp.price}
-                    onChangeText={(val) =>
-                      setFFloorPlans((prev) =>
-                        prev.map((row, i) => (i === idx ? { ...row, price: val } : row))
-                      )
-                    }
-                    placeholder="Price (₹)"
-                    placeholderTextColor={colors.textMuted}
-                    keyboardType="numeric"
-                    style={styles.input}
-                  />
-                </View>
+
+                <TouchableOpacity
+                  activeOpacity={0.82}
+                  disabled={uploadingFloorPlanIdx !== null}
+                  onPress={() => handleUploadFloorPlanImage(idx)}
+                  style={[
+                    styles.floorPlanUploadBtn,
+                    uploadingFloorPlanIdx !== null && styles.uploadBtnDisabled,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Upload Floor Plan ${idx + 1} Image`}
+                >
+                  {isUploadingThisPlan ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : (
+                    <PhotoPlusSvg size={15} color={colors.primary} />
+                  )}
+                  <Text style={styles.floorPlanUploadBtnText}>
+                    {isUploadingThisPlan ? 'Uploading Floor Plan...' : 'Upload Floor Plan Image'}
+                  </Text>
+                </TouchableOpacity>
+
+                {fp.image ? (
+                  <View style={styles.floorPlanPreviewRow}>
+                    {fpThumbUri ? (
+                      <Image
+                        source={{ uri: fpThumbUri }}
+                        style={styles.floorPlanThumb}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <View style={[styles.floorPlanThumb, styles.thumbPlaceholder]} />
+                    )}
+                    <View style={styles.attachmentMetaCol}>
+                      <Text style={styles.floorPlanBadgeText}>Floor Plan Attached</Text>
+                      <Text style={styles.attachmentFileName} numberOfLines={1}>
+                        {extractFileName(fp.image, `floor_plan_${idx + 1}.jpg`)}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() =>
+                        setFFloorPlans((prev) =>
+                          prev.map((row, i) => (i === idx ? { ...row, image: '' } : row))
+                        )
+                      }
+                      style={styles.removeImgBtn}
+                      accessibilityLabel={`Remove floor plan ${idx + 1} image`}
+                    >
+                      <TrashIcon size={15} color="#B91C1C" />
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
               </View>
-            </View>
-          ))}
+            );
+          })}
 
           {/* Section 5: Specifications & Nearby Facilities */}
           <Text style={styles.sectionHeading}>5. Specifications & Facilities</Text>
@@ -1865,66 +2130,303 @@ export const ProjectsScreen: React.FC<Props> = ({ navigation, route }) => {
             })}
           </View>
 
-          {/* Section 6: Reference Images (Min 3) & Brochure */}
+          {/* Section 6: Reference Images (Min 3, up to 10) & Documents */}
           <Text style={styles.sectionHeading}>
-            6. Reference Images ({fRefImages.length}/3 min) *
+            6. Reference Images ({fRefImages.length} / 3 min) *
           </Text>
-          <View style={styles.addUrlRow}>
-            <TextInput
-              value={fRefImageInput}
-              onChangeText={setFRefImageInput}
-              placeholder="Paste image URL or /uploads/projects/..."
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              style={[styles.input, styles.addUrlInput]}
-            />
-            <TouchableOpacity onPress={handleAddReferenceImage} style={styles.addUrlBtn}>
-              <Text style={styles.addUrlBtnText}>Add</Text>
-            </TouchableOpacity>
-          </View>
 
-          {fRefImages.length > 0 ? (
-            <View style={styles.refImgList}>
-              {fRefImages.map((img, idx) => (
-                <View key={`${img}-${idx}`} style={styles.refImgChip}>
-                  <Text style={styles.refImgText} numberOfLines={1}>
-                    {img}
-                  </Text>
-                  <TouchableOpacity
-                    onPress={() =>
-                      setFRefImages((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    style={styles.refImgRemove}
-                  >
-                    <Text style={styles.refImgRemoveText}>×</Text>
-                  </TouchableOpacity>
+          <View style={styles.uploadDropzone}>
+            <View style={styles.uploadIconTile}>
+              <PhotoPlusSvg size={28} color={colors.primary} />
+            </View>
+
+            <Text style={styles.uploadHeading}>Upload Project Reference Photos</Text>
+            <Text style={styles.uploadSubtext}>
+              Minimum 3 photos required (PNG, JPG, JPEG, WEBP — max 2MB each)
+            </Text>
+
+            <View style={styles.uploadRulesWrap}>
+              {[
+                `${fRefImages.length} / 10 Uploaded`,
+                'Min 3 Required',
+                'Max 2MB Each',
+              ].map((rule) => (
+                <View key={rule} style={styles.uploadRulePill}>
+                  <Text style={styles.uploadRuleText}>{rule}</Text>
                 </View>
               ))}
             </View>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              disabled={uploadingRefPhotos || fRefImages.length >= 10}
+              onPress={() => handleUploadReferencePhotos('library')}
+              style={[
+                styles.uploadPrimaryBtn,
+                (uploadingRefPhotos || fRefImages.length >= 10) && styles.uploadBtnDisabled,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Choose Photos From Device"
+            >
+              {uploadingRefPhotos ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <CameraBtnSvg size={18} color="#FFFFFF" />
+              )}
+              <Text style={styles.uploadPrimaryBtnText}>
+                {uploadingRefPhotos ? 'Uploading Photos...' : 'Choose Photos From Device'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.8}
+              disabled={uploadingRefPhotos || fRefImages.length >= 10}
+              onPress={() => handleUploadReferencePhotos('camera')}
+              style={[
+                styles.uploadCameraBtn,
+                (uploadingRefPhotos || fRefImages.length >= 10) && styles.uploadBtnDisabled,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Take Photo with Camera"
+            >
+              <CameraBtnSvg size={16} color={colors.primary} />
+              <Text style={styles.uploadCameraBtnText}>Take Photo with Camera</Text>
+            </TouchableOpacity>
+          </View>
+
+          {uploadErrorMsg ? (
+            <View style={styles.uploadErrorBox}>
+              <AlertCircleIcon size={15} color="#B91C1C" />
+              <Text style={styles.uploadErrorText}>{uploadErrorMsg}</Text>
+            </View>
           ) : null}
 
-          <Text style={styles.fieldLabel}>Brochure URL / Path (optional)</Text>
-          <TextInput
-            value={fBrochureImage}
-            onChangeText={setFBrochureImage}
-            placeholder="/uploads/projects/brochure.pdf"
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            style={styles.input}
-          />
+          {fRefImages.length > 0 ? (
+            <View style={styles.refImgList}>
+              {fRefImages.map((img, idx) => {
+                const uri = resolveMediaUrl(img);
+                const fileName = img.split('?')[0].split('/').pop() || img;
+                return (
+                  <View key={`${img}-${idx}`} style={styles.refThumbCard}>
+                    {uri ? (
+                      <Image
+                        source={{ uri }}
+                        style={styles.refThumbImg}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <View style={[styles.refThumbImg, styles.thumbPlaceholder]}>
+                        <PropertiesTabIcon size={18} color={colors.primary} />
+                      </View>
+                    )}
+
+                    <View style={styles.refThumbMeta}>
+                      {idx === 0 ? (
+                        <View style={styles.coverBadge}>
+                          <Text style={styles.coverBadgeText}>[Cover]</Text>
+                        </View>
+                      ) : null}
+                      <Text style={styles.refThumbFileName} numberOfLines={1}>
+                        {fileName}
+                      </Text>
+                    </View>
+
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() =>
+                        setFRefImages((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      style={styles.removeImgBtn}
+                      accessibilityLabel={`Remove reference photo ${idx + 1}`}
+                    >
+                      <TrashIcon size={16} color="#B91C1C" />
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
+
+          {/* Project Brochure Upload Card */}
+          <View style={styles.docUploadCard}>
+            <View style={styles.docCardHeader}>
+              <View style={styles.docCardTitleWrap}>
+                <FileDocSvg size={17} color={colors.primary} />
+                <View style={styles.docCardTextCol}>
+                  <Text style={styles.docCardTitle}>Project Brochure</Text>
+                  <Text style={styles.docCardSub}>PDF or Image, max 10MB (Optional)</Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                activeOpacity={0.82}
+                disabled={uploadingBrochure}
+                onPress={handleUploadBrochure}
+                style={[styles.docUploadBtn, uploadingBrochure && styles.uploadBtnDisabled]}
+                accessibilityRole="button"
+                accessibilityLabel="Upload Project Brochure"
+              >
+                {uploadingBrochure ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Text style={styles.docUploadBtnText}>
+                    {fBrochureImage ? 'Replace' : 'Upload'}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {fBrochureImage ? (
+              <View style={styles.attachmentPreviewRow}>
+                {isImagePath(fBrochureImage) && resolveMediaUrl(fBrochureImage) ? (
+                  <Image
+                    source={{ uri: resolveMediaUrl(fBrochureImage) || undefined }}
+                    style={styles.attachmentThumbImg}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={styles.pdfBadgeTile}>
+                    <Text style={styles.pdfBadgeTileText}>PDF</Text>
+                  </View>
+                )}
+
+                <View style={styles.attachmentMetaCol}>
+                  {!isImagePath(fBrochureImage) ? (
+                    <View style={styles.pdfStatusPill}>
+                      <Text style={styles.pdfStatusPillText}>PDF Brochure Attached</Text>
+                    </View>
+                  ) : null}
+                  <Text style={styles.attachmentFileName} numberOfLines={1}>
+                    {extractFileName(fBrochureImage, 'brochure.pdf')}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => handleOpenAttachment(fBrochureImage)}
+                  style={styles.openAttachmentBtn}
+                  accessibilityLabel="Open brochure"
+                >
+                  <Text style={styles.openAttachmentBtnText}>Open ↗</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setFBrochureImage('')}
+                  style={styles.removeImgBtn}
+                  accessibilityLabel="Remove brochure"
+                >
+                  <TrashIcon size={15} color="#B91C1C" />
+                </TouchableOpacity>
+              </View>
+            ) : null}
+          </View>
+
+          {/* Approval / RERA Document Upload Card */}
+          <View style={styles.docUploadCard}>
+            <View style={styles.docCardHeader}>
+              <View style={styles.docCardTitleWrap}>
+                <FileDocSvg size={17} color={colors.primary} />
+                <View style={styles.docCardTextCol}>
+                  <Text style={styles.docCardTitle}>Approval / RERA Document</Text>
+                  <Text style={styles.docCardSub}>Optional, PDF or Image</Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                activeOpacity={0.82}
+                disabled={uploadingDocument}
+                onPress={handleUploadApprovalDocument}
+                style={[styles.docUploadBtn, uploadingDocument && styles.uploadBtnDisabled]}
+                accessibilityRole="button"
+                accessibilityLabel="Upload Approval or RERA Document"
+              >
+                {uploadingDocument ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Text style={styles.docUploadBtnText}>
+                    {fDocumentImage ? 'Replace' : 'Upload'}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {fDocumentImage ? (
+              <View style={styles.attachmentPreviewRow}>
+                {isImagePath(fDocumentImage) && resolveMediaUrl(fDocumentImage) ? (
+                  <Image
+                    source={{ uri: resolveMediaUrl(fDocumentImage) || undefined }}
+                    style={styles.attachmentThumbImg}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={styles.pdfBadgeTile}>
+                    <Text style={styles.pdfBadgeTileText}>PDF</Text>
+                  </View>
+                )}
+
+                <View style={styles.attachmentMetaCol}>
+                  {!isImagePath(fDocumentImage) ? (
+                    <View style={styles.pdfStatusPill}>
+                      <Text style={styles.pdfStatusPillText}>PDF Document Attached</Text>
+                    </View>
+                  ) : null}
+                  <Text style={styles.attachmentFileName} numberOfLines={1}>
+                    {extractFileName(fDocumentImage, 'approval_document.pdf')}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => handleOpenAttachment(fDocumentImage)}
+                  style={styles.openAttachmentBtn}
+                  accessibilityLabel="Open approval document"
+                >
+                  <Text style={styles.openAttachmentBtnText}>Open ↗</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setFDocumentImage('')}
+                  style={styles.removeImgBtn}
+                  accessibilityLabel="Remove approval document"
+                >
+                  <TrashIcon size={15} color="#B91C1C" />
+                </TouchableOpacity>
+              </View>
+            ) : null}
+          </View>
 
           <View style={styles.modalFooter}>
             <TouchableOpacity
-              disabled={saving}
+              disabled={
+                saving ||
+                uploadingRefPhotos ||
+                uploadingBrochure ||
+                uploadingDocument ||
+                uploadingFloorPlanIdx !== null
+              }
               onPress={() => setFormOpen(false)}
               style={styles.cancelBtn}
             >
               <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              disabled={saving}
+              disabled={
+                saving ||
+                uploadingRefPhotos ||
+                uploadingBrochure ||
+                uploadingDocument ||
+                uploadingFloorPlanIdx !== null
+              }
               onPress={handleSaveProject}
-              style={[styles.saveBtn, saving && styles.disabledBtn]}
+              style={[
+                styles.saveBtn,
+                (saving ||
+                  uploadingRefPhotos ||
+                  uploadingBrochure ||
+                  uploadingDocument ||
+                  uploadingFloorPlanIdx !== null) &&
+                  styles.disabledBtn,
+              ]}
             >
               {saving ? (
                 <ActivityIndicator size="small" color={colors.textWhite} />
@@ -2451,58 +2953,329 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.textSecondary,
   },
-  addUrlRow: {
+  floorPlanUploadBtn: {
     flexDirection: 'row',
-    gap: 8,
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#F87171',
+    backgroundColor: '#FFFBFB',
   },
-  addUrlInput: {
-    flex: 1,
-  },
-  addUrlBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderRadius: 12,
-    backgroundColor: colors.accent,
-  },
-  addUrlBtnText: {
-    color: colors.textWhite,
+  floorPlanUploadBtnText: {
     fontSize: 12,
     fontWeight: '700',
+    color: colors.primary,
   },
-  refImgList: {
-    gap: 6,
-  },
-  refImgChip: {
+  floorPlanPreviewRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
+    padding: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  floorPlanThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.borderLight,
+  },
+  floorPlanBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#15803D',
+    textTransform: 'uppercase',
+  },
+  uploadDropzone: {
+    marginTop: 4,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#F87171',
+    borderRadius: 18,
+    backgroundColor: '#FFFBFB',
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    alignItems: 'center',
+  },
+  uploadIconTile: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: '#FEF2F2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  uploadHeading: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    textAlign: 'center',
+  },
+  uploadSubtext: {
+    fontSize: 12.5,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  uploadRulesWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 12,
+    marginBottom: 14,
+  },
+  uploadRulePill: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  uploadRuleText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  uploadPrimaryBtn: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: 14,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    gap: 10,
+  },
+  uploadPrimaryBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  uploadCameraBtn: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: '#FEF2F2',
     borderWidth: 1,
     borderColor: '#FECACA',
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    gap: 8,
+    marginTop: 8,
+  },
+  uploadCameraBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  uploadBtnDisabled: {
+    opacity: 0.55,
+  },
+  uploadErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 10,
     borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  uploadErrorText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#B91C1C',
+  },
+  refImgList: {
     gap: 8,
   },
-  refImgText: {
+  refThumbCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  refThumbImg: {
+    width: 58,
+    height: 58,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.borderLight,
+  },
+  refThumbMeta: {
     flex: 1,
-    fontSize: 11,
+    gap: 4,
+  },
+  coverBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  coverBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  refThumbFileName: {
+    fontSize: 12,
     fontWeight: '600',
     color: colors.textPrimary,
   },
-  refImgRemove: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.primary,
+  removeImgBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  refImgRemoveText: {
-    color: colors.textWhite,
-    fontSize: 14,
+  docUploadCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+    padding: 12,
+    gap: 10,
+  },
+  docCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  docCardTitleWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  docCardTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  docCardTitle: {
+    fontSize: 13,
     fontWeight: '800',
-    lineHeight: 16,
+    color: colors.textPrimary,
+  },
+  docCardSub: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: colors.textSecondary,
+  },
+  docUploadBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    minWidth: 74,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  docUploadBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  attachmentPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 8,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  attachmentThumbImg: {
+    width: 52,
+    height: 52,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.borderLight,
+  },
+  pdfBadgeTile: {
+    width: 48,
+    height: 48,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pdfBadgeTileText: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: colors.primary,
+    letterSpacing: 0.4,
+  },
+  attachmentMetaCol: {
+    flex: 1,
+    gap: 3,
+  },
+  pdfStatusPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  pdfStatusPillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#15803D',
+  },
+  attachmentFileName: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  openAttachmentBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 9,
+    backgroundColor: colors.borderLight,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  openAttachmentBtnText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: colors.primary,
   },
   modalFooter: {
     flexDirection: 'row',

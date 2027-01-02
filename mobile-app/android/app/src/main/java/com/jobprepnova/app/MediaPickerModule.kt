@@ -21,8 +21,10 @@ class MediaPickerModule(private val reactContext: ReactApplicationContext) :
 
     companion object {
         private const val REQ_PICK_IMAGES = 9481
+        private const val REQ_PICK_DOCUMENT = 9482
         private const val MAX_DIM = 1600
         private const val MAX_BYTES = 1_850_000L // ~1.85MB safe under 2MB server cap
+        private const val MAX_DOC_BYTES = 9_800_000L // ~9.8MB safe under 10MB server cap
     }
 
     private var pendingPromise: Promise? = null
@@ -36,7 +38,7 @@ class MediaPickerModule(private val reactContext: ReactApplicationContext) :
                 resultCode: Int,
                 data: Intent?
             ) {
-                if (requestCode != REQ_PICK_IMAGES) return
+                if (requestCode != REQ_PICK_IMAGES && requestCode != REQ_PICK_DOCUMENT) return
                 val promise = pendingPromise ?: return
                 pendingPromise = null
 
@@ -44,6 +46,43 @@ class MediaPickerModule(private val reactContext: ReactApplicationContext) :
                     val res = Arguments.createMap()
                     res.putBoolean("didCancel", true)
                     promise.resolve(res)
+                    return
+                }
+
+                if (requestCode == REQ_PICK_DOCUMENT) {
+                    try {
+                        val docUri = data.data
+                        if (docUri == null) {
+                            val res = Arguments.createMap()
+                            res.putBoolean("didCancel", true)
+                            promise.resolve(res)
+                            return
+                        }
+                        val copied = copyDocumentUri(docUri)
+                        if (copied == null) {
+                            promise.reject("DOC_ERROR", "Unable to read selected file")
+                            return
+                        }
+                        if (copied.first.length() > MAX_DOC_BYTES) {
+                            copied.first.delete()
+                            promise.reject("DOC_SIZE", "File exceeds 10MB limit.")
+                            return
+                        }
+                        val assets = Arguments.createArray()
+                        val map = Arguments.createMap()
+                        map.putString("uri", Uri.fromFile(copied.first).toString())
+                        map.putString("fileName", copied.first.name)
+                        map.putString("type", copied.second)
+                        map.putDouble("fileSize", copied.first.length().toDouble())
+                        assets.pushMap(map)
+
+                        val res = Arguments.createMap()
+                        res.putBoolean("didCancel", false)
+                        res.putArray("assets", assets)
+                        promise.resolve(res)
+                    } catch (e: Exception) {
+                        promise.reject("DOC_ERROR", e.message ?: "Failed to read file", e)
+                    }
                     return
                 }
 
@@ -113,6 +152,59 @@ class MediaPickerModule(private val reactContext: ReactApplicationContext) :
             pendingPromise = null
             promise.reject("INTENT_ERROR", e.message ?: "Could not open photo gallery", e)
         }
+    }
+
+    @ReactMethod
+    fun pickDocument(promise: Promise) {
+        val activity = reactContext.currentActivity
+        if (activity == null) {
+            promise.reject("NO_ACTIVITY", "Current activity is unavailable")
+            return
+        }
+        pendingPromise = promise
+        try {
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "*/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
+                putExtra(
+                    Intent.EXTRA_MIME_TYPES,
+                    arrayOf("application/pdf", "image/jpeg", "image/png", "image/webp")
+                )
+            }
+            val chooser = Intent.createChooser(intent, "Choose PDF or Image")
+            activity.startActivityForResult(chooser, REQ_PICK_DOCUMENT)
+        } catch (e: Exception) {
+            pendingPromise = null
+            promise.reject("INTENT_ERROR", e.message ?: "Could not open file picker", e)
+        }
+    }
+
+    private fun copyDocumentUri(uri: Uri): Pair<File, String>? {
+        val resolver = reactContext.contentResolver
+        val rawMime = (resolver.getType(uri) ?: "application/pdf").lowercase()
+        val origName = resolveDisplayName(uri, 0)
+        val ext = when {
+            rawMime.contains("pdf") || origName.lowercase().endsWith(".pdf") -> "pdf"
+            rawMime.contains("png") -> "png"
+            rawMime.contains("webp") -> "webp"
+            else -> "jpg"
+        }
+        val finalMime = when (ext) {
+            "pdf" -> "application/pdf"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            else -> "image/jpeg"
+        }
+        val outFile = File(
+            reactContext.cacheDir,
+            "propira_doc_${System.currentTimeMillis()}.$ext"
+        )
+        resolver.openInputStream(uri)?.use { input ->
+            FileOutputStream(outFile).use { output ->
+                input.copyTo(output)
+            }
+        } ?: return null
+        return Pair(outFile, finalMime)
     }
 
     private fun resolveDisplayName(uri: Uri, idx: Int): String {
