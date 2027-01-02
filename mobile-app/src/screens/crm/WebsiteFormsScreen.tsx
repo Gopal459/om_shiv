@@ -42,6 +42,7 @@ import {
   EmptyState,
   ActionSheetModal,
   ActionSheetOption,
+  LinkedInventoryCard,
 } from '../../components/ui';
 import {
   PhoneIcon,
@@ -2746,6 +2747,16 @@ export const WebsiteFormsScreen: React.FC = () => {
                 </TouchableOpacity>
               ) : null}
             </View>
+
+            {cbDetail.linked_property ? (
+              <LinkedInventoryCard
+                property={cbDetail.linked_property}
+                onOpenInCrm={(propId) => {
+                  setCbDetailOpen(false);
+                  navigation.navigate('PropertyForm', { propertyId: propId, mode: 'edit' });
+                }}
+              />
+            ) : null}
 
             {renderLinkedPropertyChip(
               cbDetail.linked_property,

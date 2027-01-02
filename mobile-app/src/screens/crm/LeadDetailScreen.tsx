@@ -36,6 +36,7 @@ import {
   StatusTone,
   EmptyState,
   ActionSheetModal,
+  LinkedInventoryCard,
 } from '../../components/ui';
 import {
   PhoneIcon,
@@ -657,19 +658,12 @@ export const LeadDetailScreen: React.FC = () => {
           ) : null}
 
           {lead.linked_property ? (
-            <View style={styles.linkedPropBox}>
-              <Text style={styles.linkedPropKicker}>
-                Linked Property • {lead.linked_property.propertyid_no}
-              </Text>
-              <Text style={styles.linkedPropTitle} numberOfLines={2}>
-                {lead.linked_property.title}
-              </Text>
-              {lead.linked_property.expected_price ? (
-                <Text style={styles.linkedPropPrice}>
-                  {formatInrPrice(Number(lead.linked_property.expected_price))}
-                </Text>
-              ) : null}
-            </View>
+            <LinkedInventoryCard
+              property={lead.linked_property}
+              onOpenInCrm={(propId) =>
+                navigation.navigate('PropertyForm', { propertyId: propId, mode: 'edit' })
+              }
+            />
           ) : null}
         </View>
 

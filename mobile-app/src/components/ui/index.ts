@@ -18,3 +18,5 @@ export type { EmptyStateProps } from './EmptyState';
 
 export { ActionSheetModal } from './ActionSheetModal';
 export type { ActionSheetModalProps, ActionSheetOption } from './ActionSheetModal';
+export { LinkedInventoryCard } from './LinkedInventoryCard';
+export type { LinkedInventoryCardProps, LinkedPropertyLike } from './LinkedInventoryCard';
