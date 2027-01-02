@@ -16,7 +16,6 @@ import { navigationRef } from '../services/NotificationService';
 import { colors } from '../theme/colors';
 import {
   ChevronRightIcon,
-  FileTextIcon,
   ShieldCheckIcon,
   SparklesIcon,
   UsersIcon,
@@ -355,12 +354,6 @@ export const AdminMenuList: React.FC<AdminMenuListProps> = ({ onItemSelected }) 
             onNavigate: () => navTo('Staff', { initialTab: 'rules' }),
           },
         ],
-      },
-      {
-        id: 'BLOG',
-        label: 'Blog',
-        renderIcon: (c) => <FileTextIcon size={20} color={c} />,
-        onNavigate: () => navTo('Blogs'),
       },
       {
         id: 'USERS',
