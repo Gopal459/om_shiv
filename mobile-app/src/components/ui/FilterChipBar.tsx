@@ -81,8 +81,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   chipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+    backgroundColor: '#C8161D',
+    borderColor: '#C8161D',
   },
   chipInactive: {
     backgroundColor: colors.card,
@@ -90,36 +90,37 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   labelActive: {
     color: colors.textWhite,
   },
   labelInactive: {
-    color: colors.textPrimary,
+    color: '#0F172A',
   },
   countPill: {
     paddingHorizontal: 6,
-    paddingVertical: 1,
+    paddingVertical: 1.5,
     borderRadius: 9999,
-    minWidth: 20,
+    minWidth: 21,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   countPillActive: {
-    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    backgroundColor: '#FFFFFF',
   },
   countPillInactive: {
-    backgroundColor: colors.borderLight,
+    backgroundColor: '#EEF2F6',
   },
   countText: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   countTextActive: {
-    color: colors.textWhite,
+    color: '#C8161D',
   },
   countTextInactive: {
-    color: colors.textSecondary,
+    color: '#334155',
   },
 });
 

@@ -11,13 +11,15 @@ import {
   Alert,
   TextInput,
   StatusBar,
+  Image,
 } from 'react-native';
 import { useFocusEffect, useNavigation, CompositeNavigationProp } from '@react-navigation/native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
-import { apiClient } from '../../api/client';
+import { apiClient, resolveMediaUrl } from '../../api/client';
 import { ADMIN_ENDPOINTS } from '../../api/endpoints';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission, hasSubmenuAccess } from '../../utils/permissions';
@@ -42,16 +44,38 @@ import {
 } from '../../components/ui';
 import {
   PhoneIcon,
-  MessageSquareIcon,
   MapPinIcon,
   UserOutlineIcon,
   AlertCircleIcon,
   LeadsTabIcon,
+  PipelineTabIcon,
 } from '../../components/CrmIcons';
+import { DARK_BRAND_BG } from '../../components/ui/ScreenHeader';
 import { ChevronRightIcon, ClockIcon } from '../../components/Icons';
 import { theme } from '../../theme';
 
 const { colors, shadows } = theme;
+const VILLA_THUMB = require('../../assets/lead_thumb_villa.jpg');
+const APARTMENT_THUMB = require('../../assets/lead_thumb_apartment.jpg');
+
+const WhatsAppActionIcon: React.FC<{ size?: number; color?: string }> = ({
+  size = 16,
+  color = '#15803D',
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M12 3a8.8 8.8 0 0 0-7.6 13.2L3.2 20.8l4.7-1.2A8.8 8.8 0 1 0 12 3Z"
+      stroke={color}
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M9.4 8.9c.2-.4.4-.4.7-.4h.5c.2 0 .4.1.5.4l.6 1.5c.1.2 0 .4-.1.6l-.5.6c.4.8 1.1 1.5 1.9 1.9l.6-.5c.2-.1.4-.2.6-.1l1.5.6c.3.1.4.3.4.5v.5c0 .3 0 .5-.4.7-.5.3-1.3.4-2.1.1-1.9-.6-3.7-2.4-4.3-4.3-.3-.8-.2-1.6.1-2.1Z"
+      fill={color}
+    />
+  </Svg>
+);
 
 type LeadsNavigationProp = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'LeadsTab'>,
@@ -91,6 +115,8 @@ export interface KanbanLeadItem {
     expected_price: number;
     location?: string | null;
     public_url?: string;
+    image_url?: string | null;
+    thumbnail_url?: string | null;
   } | null;
   _stageBucket?: StageKey;
 }
@@ -217,6 +243,8 @@ export const LeadsScreen: React.FC = () => {
 
   const [leadType, setLeadType] = useState<LeadTypeKey>(allowedTypes[0] || 'ALL');
   const [selectedStage, setSelectedStage] = useState<StageKey>('ALL');
+  const [tempFilter, setTempFilter] = useState<'ALL' | 'HOT' | 'WARM' | 'COLD'>('ALL');
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
 
@@ -417,7 +445,10 @@ export const LeadsScreen: React.FC = () => {
   }, [allLeads.length, board]);
 
   const filteredLeads = useMemo(() => {
-    const base = selectedStage === 'ALL' ? allLeads : board[selectedStage] || [];
+    let base = selectedStage === 'ALL' ? allLeads : board[selectedStage] || [];
+    if (tempFilter !== 'ALL') {
+      base = base.filter((lead) => getTempMeta(lead)?.label === tempFilter);
+    }
     if (!debouncedSearch) return base;
     const q = debouncedSearch.toLowerCase();
     return base.filter((lead) => {
@@ -437,7 +468,7 @@ export const LeadsScreen: React.FC = () => {
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [allLeads, board, selectedStage, debouncedSearch]);
+  }, [allLeads, board, selectedStage, tempFilter, debouncedSearch]);
 
   const handleCallPress = useCallback(
     async (lead: KanbanLeadItem) => {
@@ -574,23 +605,47 @@ export const LeadsScreen: React.FC = () => {
       const stageMeta = getStageMeta(item._stageBucket);
       const tempMeta = getTempMeta(item);
       const typeLabel = (item.lead_type || 'BUY').toUpperCase();
-      const budgetText =
+      const budgetVal =
         item.deal_final_price && item.deal_final_price > 0
-          ? formatInrPrice(item.deal_final_price)
-          : null;
+          ? item.deal_final_price
+          : item.linked_property?.expected_price && item.linked_property.expected_price > 0
+            ? item.linked_property.expected_price
+            : 0;
+      const budgetText = budgetVal > 0 ? formatInrPrice(budgetVal) : null;
       const locationText =
         item.property_address || item.address || item.linked_property?.location || '';
+      const requirementHeadline =
+        item.requirement_title ||
+        item.linked_property?.title ||
+        item.lead_remark ||
+        `Interested For ${typeLabel} Property`;
       const hasPhone = Boolean(sanitizePhone(item.mobile));
+
+      const remoteThumb = resolveMediaUrl(
+        item.linked_property?.image_url || item.linked_property?.thumbnail_url || null,
+      );
+      const hintText = `${requirementHeadline} ${locationText}`.toLowerCase();
+      const isVillaOrPlot = /villa|house|kothi|bungalow|independent|plot|land|farm/.test(
+        hintText,
+      );
+      const thumbSource = remoteThumb
+        ? { uri: remoteThumb }
+        : isVillaOrPlot
+          ? VILLA_THUMB
+          : APARTMENT_THUMB;
 
       return (
         <TouchableOpacity
-          activeOpacity={0.82}
+          activeOpacity={0.84}
           onPress={() => handleOpenDetail(item)}
-          style={styles.card}
+          style={[
+            styles.card,
+            tempMeta?.label === 'HOT' && styles.cardHotAccent,
+          ]}
           accessibilityRole="button"
           accessibilityLabel={`Open lead ${item.contact_name || item.lead_unique_id}`}
         >
-          {/* Top Row: Name, UID, Stage Badge */}
+          {/* Top Row: Name, Temp Pill, Stage Pill & Chevron */}
           <View style={styles.cardTopRow}>
             <View style={styles.cardIdentity}>
               <View style={styles.nameRow}>
@@ -598,11 +653,18 @@ export const LeadsScreen: React.FC = () => {
                   {item.contact_name || 'Unnamed Lead'}
                 </Text>
                 {tempMeta ? (
-                  <StatusBadge label={tempMeta.label} tone={tempMeta.tone} size="sm" showDot={false} />
+                  <StatusBadge
+                    label={tempMeta.label}
+                    tone={tempMeta.tone}
+                    size="sm"
+                    showDot={false}
+                  />
                 ) : null}
               </View>
               <View style={styles.metaSubRow}>
-                <Text style={styles.uidText}>{item.lead_unique_id || `#${item.leads_id}`}</Text>
+                <Text style={styles.uidText}>
+                  {item.lead_unique_id || `#${item.leads_id}`}
+                </Text>
                 <View style={styles.dotSep} />
                 <View style={styles.typePill}>
                   <Text style={styles.typePillText}>{typeLabel}</Text>
@@ -610,7 +672,9 @@ export const LeadsScreen: React.FC = () => {
                 {item.created_date ? (
                   <>
                     <View style={styles.dotSep} />
-                    <Text style={styles.dateText}>{formatRelativeDate(item.created_date)}</Text>
+                    <Text style={styles.dateText}>
+                      {formatRelativeDate(item.created_date)}
+                    </Text>
                   </>
                 ) : null}
               </View>
@@ -618,29 +682,28 @@ export const LeadsScreen: React.FC = () => {
 
             <View style={styles.stageCol}>
               <StatusBadge label={stageMeta.label} tone={stageMeta.tone} size="sm" />
-              <ChevronRightIcon size={16} color={colors.textMuted} />
+              <ChevronRightIcon size={16} color="#64748B" />
             </View>
           </View>
 
-          {/* Requirement / Location / Budget Summary */}
-          {(locationText || budgetText || item.requirement_title) ? (
-            <View style={styles.summaryBox}>
-              {item.requirement_title ? (
-                <Text style={styles.requirementText} numberOfLines={1}>
-                  {item.requirement_title}
-                </Text>
-              ) : null}
-
-              <View style={styles.summaryRow}>
-                {locationText ? (
-                  <View style={styles.inlineMeta}>
-                    <MapPinIcon size={13} color={colors.primary} />
-                    <Text style={styles.locationText} numberOfLines={1}>
-                      {locationText}
-                    </Text>
-                  </View>
-                ) : null}
-
+          {/* Property Thumbnail + Requirement + Location + Crimson Budget Pill */}
+          <View style={styles.summaryBox}>
+            <Image
+              source={thumbSource}
+              style={styles.summaryThumb}
+              resizeMode="cover"
+            />
+            <View style={styles.summaryMainCol}>
+              <Text style={styles.requirementText} numberOfLines={1}>
+                {requirementHeadline}
+              </Text>
+              <View style={styles.summaryBottomRow}>
+                <View style={styles.inlineMeta}>
+                  <MapPinIcon size={13} color={colors.primary} />
+                  <Text style={styles.locationText} numberOfLines={1}>
+                    {locationText || 'Alwar / NCR'}
+                  </Text>
+                </View>
                 {budgetText ? (
                   <View style={styles.budgetPill}>
                     <Text style={styles.budgetText}>{budgetText}</Text>
@@ -648,14 +711,15 @@ export const LeadsScreen: React.FC = () => {
                 ) : null}
               </View>
             </View>
-          ) : null}
+          </View>
 
-          {/* Assignee & Follow-up Row */}
+          {/* Assignee & Source / Follow-up Row */}
           <View style={styles.footerMetaRow}>
             <View style={styles.inlineMeta}>
-              <UserOutlineIcon size={13} color={colors.textSecondary} />
+              <UserOutlineIcon size={13.5} color="#64748B" />
               <Text style={styles.assigneeText} numberOfLines={1}>
-                {item.assigned_to_name || (item.assigned_to ? `Staff ${item.assigned_to}` : 'Unassigned')}
+                {item.assigned_to_name ||
+                  (item.assigned_to ? `Staff ${item.assigned_to}` : 'Unassigned')}
               </Text>
             </View>
 
@@ -667,9 +731,12 @@ export const LeadsScreen: React.FC = () => {
                 </Text>
               </View>
             ) : item.source_name ? (
-              <Text style={styles.sourceText} numberOfLines={1}>
-                {item.source_name}
-              </Text>
+              <View style={styles.sourceMetaRow}>
+                <PhoneIcon size={12} color="#64748B" />
+                <Text style={styles.sourceText} numberOfLines={1}>
+                  {item.source_name}
+                </Text>
+              </View>
             ) : null}
           </View>
 
@@ -680,11 +747,15 @@ export const LeadsScreen: React.FC = () => {
                 <TouchableOpacity
                   activeOpacity={0.8}
                   onPress={() => handleCallPress(item)}
-                  style={[styles.actionBtn, styles.callBtn, !hasPhone && styles.actionBtnDisabled]}
+                  style={[
+                    styles.actionBtn,
+                    styles.callBtn,
+                    !hasPhone && styles.actionBtnDisabled,
+                  ]}
                   accessibilityRole="button"
                   accessibilityLabel={`Call ${item.contact_name}`}
                 >
-                  <PhoneIcon size={15} color={colors.primary} />
+                  <PhoneIcon size={15} color="#C8161D" />
                   <Text style={styles.callBtnText}>Call</Text>
                 </TouchableOpacity>
               ) : null}
@@ -693,11 +764,15 @@ export const LeadsScreen: React.FC = () => {
                 <TouchableOpacity
                   activeOpacity={0.8}
                   onPress={() => handleWhatsAppPress(item)}
-                  style={[styles.actionBtn, styles.waBtn, !hasPhone && styles.actionBtnDisabled]}
+                  style={[
+                    styles.actionBtn,
+                    styles.waBtn,
+                    !hasPhone && styles.actionBtnDisabled,
+                  ]}
                   accessibilityRole="button"
                   accessibilityLabel={`WhatsApp ${item.contact_name}`}
                 >
-                  <MessageSquareIcon size={15} color={colors.success} />
+                  <WhatsAppActionIcon size={16} color="#15803D" />
                   <Text style={styles.waBtnText}>WhatsApp</Text>
                 </TouchableOpacity>
               ) : null}
@@ -712,8 +787,13 @@ export const LeadsScreen: React.FC = () => {
   if (!canAccessLeads) {
     return (
       <View style={styles.screen}>
-        <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
-        <ScreenHeader title="Leads CRM" subtitle="Pipeline & Follow-ups" />
+        <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
+        <ScreenHeader
+          variant="darkBrand"
+          overlapBottomPad={14}
+          title="Leads CRM"
+          subtitle="Pipeline & Follow-ups"
+        />
         <EmptyState
           title="Access Restricted"
           description="Your role does not have permission to view Leads CRM. Contact your administrator."
@@ -726,16 +806,18 @@ export const LeadsScreen: React.FC = () => {
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
+      <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
 
       <ScreenHeader
+        variant="darkBrand"
+        overlapBottomPad={24}
         title="Leads CRM"
         subtitle={`${filteredLeads.length} ${filteredLeads.length === 1 ? 'lead' : 'leads'} in view`}
         rightAction={
           canCreate ? (
             <TouchableOpacity
               onPress={openCreateModal}
-              activeOpacity={0.82}
+              activeOpacity={0.84}
               style={styles.addBtn}
               accessibilityRole="button"
               accessibilityLabel="Create new lead"
@@ -746,12 +828,17 @@ export const LeadsScreen: React.FC = () => {
         }
       />
 
-      {/* Segmented Buy / Rent / PG Bar */}
+      {/* Rounded Overlapping White Controls Panel */}
       <View style={styles.controlsSection}>
         <View style={styles.segmentTrack}>
           {allowedTypes.map((typeKey) => {
             const active = leadType === typeKey;
-            const label = typeKey === 'ALL' ? 'All' : typeKey === 'PG' ? 'PG' : typeKey.charAt(0) + typeKey.slice(1).toLowerCase();
+            const label =
+              typeKey === 'ALL'
+                ? 'All'
+                : typeKey === 'PG'
+                  ? 'PG'
+                  : typeKey.charAt(0) + typeKey.slice(1).toLowerCase();
             return (
               <TouchableOpacity
                 key={typeKey}
@@ -769,12 +856,27 @@ export const LeadsScreen: React.FC = () => {
           })}
         </View>
 
-        <View style={styles.searchWrap}>
-          <SearchBar
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="Search name, phone, locality, ID..."
-          />
+        <View style={styles.searchFilterRow}>
+          <View style={styles.searchInputFlex}>
+            <SearchBar
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Search name, phone, locality, ID..."
+            />
+          </View>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => setFilterSheetOpen(true)}
+            style={[
+              styles.filterFunnelBtn,
+              tempFilter !== 'ALL' && styles.filterFunnelBtnActive,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Filter leads by temperature"
+          >
+            <PipelineTabIcon size={18} color={colors.primary} />
+            {tempFilter !== 'ALL' ? <View style={styles.filterActiveDot} /> : null}
+          </TouchableOpacity>
         </View>
 
         <FilterChipBar
@@ -833,16 +935,17 @@ export const LeadsScreen: React.FC = () => {
               }
               icon={<LeadsTabIcon size={28} color={colors.primary} />}
               actionLabel={
-                selectedStage !== 'ALL' || debouncedSearch
+                selectedStage !== 'ALL' || tempFilter !== 'ALL' || debouncedSearch
                   ? 'Clear Filters'
                   : canCreate
                   ? 'Create Lead'
                   : undefined
               }
               onAction={
-                selectedStage !== 'ALL' || debouncedSearch
+                selectedStage !== 'ALL' || tempFilter !== 'ALL' || debouncedSearch
                   ? () => {
                       setSelectedStage('ALL');
+                      setTempFilter('ALL');
                       setSearchQuery('');
                     }
                   : canCreate
@@ -853,6 +956,52 @@ export const LeadsScreen: React.FC = () => {
           }
         />
       )}
+
+      {/* Quick Filter Funnel Sheet */}
+      <ActionSheetModal
+        visible={filterSheetOpen}
+        onClose={() => setFilterSheetOpen(false)}
+        title="Filter Leads Pipeline"
+        subtitle="Filter by lead priority / temperature"
+        options={[
+          {
+            key: 'temp_all',
+            label: 'All Priorities (HOT, WARM & COLD)',
+            subtitle: tempFilter === 'ALL' ? 'Currently active' : undefined,
+            onPress: () => setTempFilter('ALL'),
+          },
+          {
+            key: 'temp_hot',
+            label: 'HOT Priority Leads Only',
+            subtitle: tempFilter === 'HOT' ? 'Currently active' : 'High-intent active buyers',
+            onPress: () => setTempFilter('HOT'),
+          },
+          {
+            key: 'temp_warm',
+            label: 'WARM Priority Leads Only',
+            subtitle: tempFilter === 'WARM' ? 'Currently active' : 'Active follow-up pipeline',
+            onPress: () => setTempFilter('WARM'),
+          },
+          {
+            key: 'temp_cold',
+            label: 'COLD Priority Leads Only',
+            subtitle: tempFilter === 'COLD' ? 'Currently active' : 'Nurturing & fresh intake',
+            onPress: () => setTempFilter('COLD'),
+          },
+          {
+            key: 'reset_all_filters',
+            label: 'Reset All Filters',
+            subtitle: 'Reset type, stage, priority, and search',
+            destructive: true,
+            onPress: () => {
+              setLeadType(allowedTypes[0] || 'ALL');
+              setSelectedStage('ALL');
+              setTempFilter('ALL');
+              setSearchQuery('');
+            },
+          },
+        ]}
+      />
 
       {/* Create New Inbound Lead Bottom Sheet (Web Admin Parity) */}
       <ActionSheetModal
@@ -1188,40 +1337,48 @@ export const LeadsScreen: React.FC = () => {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: '#F5F6F8',
   },
   centerEmpty: {
     flex: 1,
   },
   addBtn: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: 13,
+    backgroundColor: '#D7191F',
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 10,
+    borderRadius: 11,
     minHeight: 36,
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 6,
+    elevation: 4,
   },
   addBtnText: {
     color: colors.textWhite,
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   controlsSection: {
     backgroundColor: colors.card,
+    marginTop: -16,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    paddingTop: 10,
+    borderBottomColor: '#EAEEF3',
+    paddingTop: 12,
     paddingBottom: 4,
   },
   segmentTrack: {
     flexDirection: 'row',
-    backgroundColor: colors.background,
+    backgroundColor: '#F1F3F6',
     borderRadius: 12,
-    padding: 4,
+    padding: 3.5,
     marginHorizontal: 16,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#E5E9F0',
   },
   segmentBtn: {
     flex: 1,
@@ -1231,20 +1388,55 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   segmentBtnActive: {
-    backgroundColor: colors.primary,
+    backgroundColor: '#C8161D',
+    shadowColor: '#B51419',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.22,
+    shadowRadius: 4,
+    elevation: 2,
   },
   segmentText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: colors.textSecondary,
+    fontWeight: '700',
+    color: '#1E293B',
   },
   segmentTextActive: {
     color: colors.textWhite,
-    fontWeight: '700',
+    fontWeight: '800',
   },
-  searchWrap: {
+  searchFilterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: 16,
     paddingTop: 10,
+    gap: 9,
+  },
+  searchInputFlex: {
+    flex: 1,
+  },
+  filterFunnelBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 13,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FAD1D1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  filterFunnelBtnActive: {
+    borderColor: colors.primary,
+    backgroundColor: '#FEE2E2',
+  },
+  filterActiveDot: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: colors.primary,
   },
   stageChipContent: {
     paddingHorizontal: 16,
@@ -1300,13 +1492,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   card: {
-    backgroundColor: colors.card,
-    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#ECEFF4',
+    borderLeftWidth: 3,
+    borderLeftColor: '#FECACA',
     padding: 14,
     gap: 10,
     ...shadows.card,
+  },
+  cardHotAccent: {
+    borderLeftColor: '#EF4444',
   },
   cardTopRow: {
     flexDirection: 'row',
@@ -1321,12 +1518,13 @@ const styles = StyleSheet.create({
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
   },
   leadName: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.textPrimary,
+    fontSize: 16.5,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.25,
     flexShrink: 1,
   },
   metaSubRow: {
@@ -1338,30 +1536,30 @@ const styles = StyleSheet.create({
   uidText: {
     fontSize: 12,
     fontWeight: '600',
-    color: colors.textSecondary,
+    color: '#475569',
   },
   dotSep: {
     width: 3,
     height: 3,
     borderRadius: 1.5,
-    backgroundColor: colors.textMuted,
+    backgroundColor: '#CBD5E1',
   },
   typePill: {
     backgroundColor: '#FEF2F2',
     borderWidth: 1,
     borderColor: '#FECACA',
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    borderRadius: 999,
   },
   typePillText: {
     fontSize: 10,
-    fontWeight: '700',
-    color: colors.primary,
+    fontWeight: '800',
+    color: '#C8161D',
   },
   dateText: {
-    fontSize: 11,
-    color: colors.textMuted,
+    fontSize: 11.5,
+    color: '#64748B',
     fontWeight: '500',
   },
   stageCol: {
@@ -1370,20 +1568,33 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   summaryBox: {
-    backgroundColor: colors.background,
-    borderRadius: 12,
-    paddingHorizontal: 11,
-    paddingVertical: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F7F8FA',
+    borderRadius: 13,
+    padding: 9,
     borderWidth: 1,
-    borderColor: colors.borderLight,
-    gap: 6,
+    borderColor: '#EEF1F5',
+    gap: 10,
+  },
+  summaryThumb: {
+    width: 64,
+    height: 48,
+    borderRadius: 9,
+    backgroundColor: '#E2E8F0',
+  },
+  summaryMainCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 5,
   },
   requirementText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textPrimary,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0F172A',
+    letterSpacing: -0.15,
   },
-  summaryRow: {
+  summaryBottomRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1394,25 +1605,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     flex: 1,
+    minWidth: 0,
   },
   locationText: {
     fontSize: 12,
-    color: colors.textSecondary,
+    color: '#475569',
     fontWeight: '500',
     flex: 1,
   },
   budgetPill: {
-    backgroundColor: colors.card,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 10,
+    paddingVertical: 3.5,
+    borderRadius: 999,
   },
   budgetText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.accent,
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#C8161D',
   },
   footerMetaRow: {
     flexDirection: 'row',
@@ -1421,8 +1633,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   assigneeText: {
-    fontSize: 12,
-    color: colors.textSecondary,
+    fontSize: 12.5,
+    color: '#475569',
     fontWeight: '500',
     flex: 1,
   },
@@ -1433,56 +1645,59 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFBEB',
     borderWidth: 1,
     borderColor: '#FDE68A',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
+    borderRadius: 999,
   },
   followupText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 11.5,
+    fontWeight: '700',
     color: '#B45309',
   },
+  sourceMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    maxWidth: 165,
+  },
   sourceText: {
-    fontSize: 11,
-    color: colors.textMuted,
+    fontSize: 12,
+    color: '#475569',
     fontWeight: '500',
-    maxWidth: 130,
   },
   cardActions: {
     flexDirection: 'row',
     gap: 10,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderLight,
+    paddingTop: 2,
   },
   actionBtn: {
     flex: 1,
-    minHeight: 40,
-    borderRadius: 11,
+    minHeight: 42,
+    borderRadius: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 7,
     borderWidth: 1,
   },
   actionBtnDisabled: {
     opacity: 0.45,
   },
   callBtn: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    backgroundColor: '#FDECEC',
+    borderColor: '#F8CACA',
   },
   callBtnText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
-    color: colors.primary,
+    color: '#C8161D',
   },
   waBtn: {
-    backgroundColor: '#F0FDF4',
+    backgroundColor: '#EAF9EF',
     borderColor: '#BBF7D0',
   },
   waBtnText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
     color: '#15803D',
   },
