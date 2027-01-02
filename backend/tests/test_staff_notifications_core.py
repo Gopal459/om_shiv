@@ -429,6 +429,74 @@ class TestFCMGateway(unittest.IsolatedAsyncioTestCase):
             },
         )
         self.assertNotIn("click_action", msg["android"]["notification"])
+        await gw.aclose()
+
+    async def test_fcm_gateway_reuses_client_bounded_concurrency_and_recreates_when_closed(self) -> None:
+        import asyncio
+        import json
+        from unittest.mock import patch
+        import httpx
+
+        from app.services.notifications.fcm_gateway import FCMGateway
+
+        sa_info, _ = _generate_test_service_account("propira-c11ef")
+        created_clients: list["_PooledFakeClient"] = []
+        in_flight = 0
+        max_in_flight = 0
+
+        class _PooledFakeClient:
+            def __init__(self, *args, **kwargs):
+                self.is_closed = False
+                self.timeout = kwargs.get("timeout")
+                created_clients.append(self)
+
+            async def aclose(self) -> None:
+                self.is_closed = True
+
+            async def post(self, url: str, *, data=None, json=None, headers=None, **kwargs):
+                nonlocal in_flight, max_in_flight
+                if url == "https://oauth2.googleapis.com/token":
+                    return httpx.Response(
+                        200,
+                        json={"access_token": "ya29.pooled_token", "expires_in": 3600},
+                    )
+                in_flight += 1
+                if in_flight > max_in_flight:
+                    max_in_flight = in_flight
+                try:
+                    await asyncio.sleep(0.01)
+                    tok = json["message"]["token"]
+                    return httpx.Response(
+                        200,
+                        json={"name": f"projects/propira-c11ef/messages/{tok}"},
+                    )
+                finally:
+                    in_flight -= 1
+
+        gw = FCMGateway(service_account_json=json.dumps(sa_info))
+        tokens = [f"tok_{i}" for i in range(12)]
+
+        with patch("app.services.notifications.fcm_gateway.httpx.AsyncClient", _PooledFakeClient):
+            res1 = await gw.send_to_tokens(tokens, "Concurrent Alert", "Testing semaphore")
+            res2 = await gw.send_to_tokens(["tok_extra"], "Follow-up", "Reusing client")
+            self.assertEqual(res1["sent"], 12)
+            self.assertEqual(res2["sent"], 1)
+            # Same shared client reused across all 13 token sends and 2 send_to_tokens calls
+            self.assertEqual(len(created_clients), 1)
+            self.assertFalse(created_clients[0].is_closed)
+            # Concurrency bounded by Semaphore(8) while running multiple requests in parallel
+            self.assertGreater(max_in_flight, 1)
+            self.assertLessEqual(max_in_flight, 8)
+
+            # Closing via aclose() marks underlying client closed and recreates lazily on next send
+            await gw.aclose()
+            self.assertTrue(created_clients[0].is_closed)
+
+            res3 = await gw.send_to_tokens(["tok_after_close"], "Recreated", "Fresh pool")
+            self.assertEqual(res3["sent"], 1)
+            self.assertEqual(len(created_clients), 2)
+            self.assertFalse(created_clients[1].is_closed)
+            await gw.aclose()
 
 
 class TestStaffNotificationService(unittest.IsolatedAsyncioTestCase):
@@ -753,6 +821,89 @@ class TestStaffNotificationService(unittest.IsolatedAsyncioTestCase):
                 )
             ).all()
             self.assertEqual(len(wa_rows_after), 2)
+
+            # 3. dedup_unread_only=True vs default False when notification is already read inside window:
+            # 3a. Default dedup_unread_only=False (idempotency window, e.g. prop_status:101:APPROVED)
+            # still suppresses duplicate within 60s even if first alert was marked read immediately.
+            status_first = await notify_staff(
+                self.db,
+                category="PROPERTY",
+                event_type="PROPERTY_STATUS_CHANGED",
+                title="Property Approved",
+                body="OP-2027-00101 is live",
+                target_screen="PropertyForm",
+                target_id="101",
+                employee_ids=["EMP-SALES-1"],
+                dedup_key="prop_status:101:APPROVED",
+                dedup_window_seconds=60,
+            )
+            self.assertEqual(len(status_first), 1)
+            self.assertEqual(mock_send.await_count, 4)
+            status_first[0].is_read = True
+            await self.db.commit()
+
+            status_dup = await notify_staff(
+                self.db,
+                category="PROPERTY",
+                event_type="PROPERTY_STATUS_CHANGED",
+                title="Property Approved",
+                body="OP-2027-00101 is live (second patch)",
+                target_screen="PropertyForm",
+                target_id="101",
+                employee_ids=["EMP-SALES-1"],
+                dedup_key="prop_status:101:APPROVED",
+                dedup_window_seconds=60,
+            )
+            self.assertEqual(status_dup, [])
+            self.assertEqual(mock_send.await_count, 4)
+
+            # 3b. dedup_unread_only=True (WhatsApp inbound burst coalescing):
+            # once rep reads the notification, a new reply within 300s creates a fresh unread row + push!
+            wa_read_first = await notify_staff(
+                self.db,
+                category="WHATSAPP",
+                event_type="WHATSAPP_INBOUND_MESSAGE",
+                title="WhatsApp from Customer",
+                body="First message",
+                target_screen="WhatsAppInbox",
+                target_id="9829000099",
+                employee_ids=["EMP-SALES-1"],
+                dedup_key="wa_in:9829000099",
+                dedup_window_seconds=300,
+                dedup_unread_only=True,
+            )
+            self.assertEqual(len(wa_read_first), 1)
+            self.assertEqual(mock_send.await_count, 5)
+
+            # Mark read within the 5-minute window
+            wa_read_first[0].is_read = True
+            await self.db.commit()
+
+            wa_after_read = await notify_staff(
+                self.db,
+                category="WHATSAPP",
+                event_type="WHATSAPP_INBOUND_MESSAGE",
+                title="WhatsApp from Customer",
+                body="Follow-up reply 30s after rep read previous alert",
+                target_screen="WhatsAppInbox",
+                target_id="9829000099",
+                employee_ids=["EMP-SALES-1"],
+                dedup_key="wa_in:9829000099",
+                dedup_window_seconds=300,
+                dedup_unread_only=True,
+            )
+            self.assertEqual(len(wa_after_read), 1)
+            self.assertNotEqual(wa_after_read[0].id, wa_read_first[0].id)
+            self.assertFalse(wa_after_read[0].is_read)
+            self.assertEqual(mock_send.await_count, 6)
+            wa_99_rows = (
+                await self.db.scalars(
+                    select(StaffNotification).where(
+                        StaffNotification.dedup_key == "wa_in:9829000099"
+                    )
+                )
+            ).all()
+            self.assertEqual(len(wa_99_rows), 2)
 
     async def test_notify_staff_swallows_exceptions_without_breaking_caller(self) -> None:
         from unittest.mock import AsyncMock, patch

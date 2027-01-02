@@ -111,6 +111,58 @@ class FCMGateway:
         self._access_token_expiry: float = 0.0
         self._token_lock = asyncio.Lock()
 
+        self._http_client: Optional[httpx.AsyncClient] = None
+        self._http_client_loop: Optional[asyncio.AbstractEventLoop] = None
+        self._http_client_factory: Any = None
+
+    async def _get_http_client(self) -> httpx.AsyncClient:
+        """Return a shared persistent httpx.AsyncClient, recreating if closed or bound to a closed/different loop."""
+        current_loop = asyncio.get_running_loop()
+        client = self._http_client
+        needs_recreate = (
+            client is None
+            or bool(getattr(client, "is_closed", False))
+            or self._http_client_loop is not current_loop
+            or (self._http_client_loop is not None and self._http_client_loop.is_closed())
+            or self._http_client_factory is not httpx.AsyncClient
+        )
+        if needs_recreate:
+            if (
+                client is not None
+                and not bool(getattr(client, "is_closed", False))
+                and self._http_client_loop is current_loop
+                and not current_loop.is_closed()
+            ):
+                aclose_fn = getattr(client, "aclose", None)
+                if callable(aclose_fn):
+                    try:
+                        await aclose_fn()
+                    except Exception:
+                        pass
+            client = httpx.AsyncClient(timeout=self._http_timeout)
+            self._http_client = client
+            self._http_client_loop = current_loop
+            self._http_client_factory = httpx.AsyncClient
+        return client
+
+    async def aclose(self) -> None:
+        """Close the shared httpx.AsyncClient connection pool if open."""
+        client = self._http_client
+        client_loop = self._http_client_loop
+        self._http_client = None
+        self._http_client_loop = None
+        self._http_client_factory = None
+        if client is None or bool(getattr(client, "is_closed", False)):
+            return
+        if client_loop is not None and client_loop.is_closed():
+            return
+        aclose_fn = getattr(client, "aclose", None)
+        if callable(aclose_fn):
+            try:
+                await aclose_fn()
+            except Exception as exc:
+                logger.debug("Ignoring error while closing FCM httpx client: %s", exc)
+
     def reload_credentials(self) -> None:
         """Clear memoized service-account credentials and cached OAuth2 bearer token."""
         self._cached_credentials = None
@@ -298,59 +350,68 @@ class FCMGateway:
         failed = 0
         unregistered_tokens: List[str] = []
 
-        async with httpx.AsyncClient(timeout=self._http_timeout) as client:
-            try:
-                access_token = await self._get_access_token(client, creds)
-            except Exception as exc:
-                logger.warning("FCM OAuth2 bearer token exchange failed: %s", exc)
-                return {
-                    "sent": 0,
-                    "failed": len(clean_tokens),
-                    "skipped": False,
-                    "unregistered_tokens": [],
-                }
-
-            headers = {
-                "Authorization": f"Bearer {access_token}",
-                "Content-Type": "application/json",
+        client = await self._get_http_client()
+        try:
+            access_token = await self._get_access_token(client, creds)
+        except Exception as exc:
+            logger.warning("FCM OAuth2 bearer token exchange failed: %s", exc)
+            return {
+                "sent": 0,
+                "failed": len(clean_tokens),
+                "skipped": False,
+                "unregistered_tokens": [],
             }
 
-            for token in clean_tokens:
-                message_payload: Dict[str, Any] = {
-                    "message": {
-                        "token": token,
+        headers = {
+            "Authorization": f"Bearer {access_token}",
+            "Content-Type": "application/json",
+        }
+        semaphore = asyncio.Semaphore(8)
+
+        async def _send_single_token(token: str) -> Tuple[bool, bool]:
+            message_payload: Dict[str, Any] = {
+                "message": {
+                    "token": token,
+                    "notification": {
+                        "title": str(title or ""),
+                        "body": str(body or ""),
+                    },
+                    "data": stringified_data,
+                    "android": {
+                        "priority": "HIGH",
                         "notification": {
-                            "title": str(title or ""),
-                            "body": str(body or ""),
+                            "channel_id": eff_channel_id,
+                            "sound": "default",
+                            "color": PROPIRA_BRAND_COLOR,
                         },
-                        "data": stringified_data,
-                        "android": {
-                            "priority": "HIGH",
-                            "notification": {
-                                "channel_id": eff_channel_id,
-                                "sound": "default",
-                                "color": PROPIRA_BRAND_COLOR,
-                            },
-                        },
-                    }
+                    },
                 }
+            }
+            async with semaphore:
                 try:
                     resp = await client.post(fcm_url, headers=headers, json=message_payload)
                     if 200 <= resp.status_code < 300:
-                        sent += 1
-                    else:
-                        failed += 1
-                        if _is_unregistered_fcm_response(resp):
-                            unregistered_tokens.append(token)
-                        else:
-                            logger.warning(
-                                "FCM send failed with status %s: %s",
-                                resp.status_code,
-                                (resp.text or "")[:300],
-                            )
+                        return True, False
+                    if _is_unregistered_fcm_response(resp):
+                        return False, True
+                    logger.warning(
+                        "FCM send failed with status %s: %s",
+                        resp.status_code,
+                        (resp.text or "")[:300],
+                    )
+                    return False, False
                 except Exception as exc:
-                    failed += 1
                     logger.warning("FCM HTTP request error for token: %s", exc)
+                    return False, False
+
+        outcomes = await asyncio.gather(*(_send_single_token(tok) for tok in clean_tokens))
+        for tok, (is_sent, is_unregistered) in zip(clean_tokens, outcomes):
+            if is_sent:
+                sent += 1
+            else:
+                failed += 1
+                if is_unregistered:
+                    unregistered_tokens.append(tok)
 
         return {
             "sent": sent,

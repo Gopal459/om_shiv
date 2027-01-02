@@ -16,8 +16,10 @@ from app.api.v1.endpoints.leads import (
     LeadAssignPatch,
     LeadBulkReassign,
     LeadCreateManual,
+    LeadImportBulk,
     bulk_reassign_leads,
     create_manual_lead,
+    import_bulk_leads,
     reassign_lead,
 )
 from app.api.v1.endpoints.projects import (
@@ -810,6 +812,93 @@ class TestStaffNotificationTriggers(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows[3].event_type, "LEAD_REASSIGNED")
         self.assertEqual(rows[3].payload_json["leadId"], lead_id_2)
 
+    async def test_bulk_reassign_and_bulk_import_coalesce_more_than_three_leads_into_summary(
+        self,
+    ) -> None:
+        admin = self.staff["admin"]
+        sales1 = self.staff["sales1"]
+        sales2 = self.staff["sales2"]
+
+        # Create 5 leads initially assigned to sales1
+        lead_ids: list[str] = []
+        for idx in range(1, 6):
+            res = await create_manual_lead(
+                payload=LeadCreateManual(
+                    contact_name=f"Batch Buyer {idx}",
+                    mobile=f"982931000{idx}",
+                    lead_type="BUY",
+                    assigned_to=sales1.employee_id,
+                ),
+                db=self.db,
+                actor=admin,
+            )
+            lead_ids.append(res["lead_unique_id"])
+
+        baseline_rows = await self._fetch_committed_notifications()
+        self.assertEqual(len(baseline_rows), 5)
+
+        # Bulk reassign of 5 leads (>3) to sales2 -> produces 1 coalesced LeadsTab summary notification
+        await bulk_reassign_leads(
+            payload=LeadBulkReassign(
+                lead_ids=lead_ids,
+                assigned_to=sales2.employee_id,
+                remark="High-volume territory transfer",
+            ),
+            db=self.db,
+            actor=admin,
+        )
+
+        rows_after_bulk_reassign = await self._fetch_committed_notifications()
+        new_reassign_notifs = rows_after_bulk_reassign[len(baseline_rows) :]
+        self.assertEqual(len(new_reassign_notifs), 1)
+        summary_notif = new_reassign_notifs[0]
+        self.assertEqual(summary_notif.employee_id, sales2.employee_id)
+        self.assertEqual(summary_notif.category, "LEAD")
+        self.assertEqual(summary_notif.event_type, "LEAD_BULK_ASSIGNED")
+        self.assertEqual(summary_notif.target_screen, "LeadsTab")
+        self.assertEqual(summary_notif.title, "5 Leads Assigned to You")
+        self.assertEqual(summary_notif.payload_json["count"], 5)
+        self.assertEqual(len(summary_notif.payload_json["leadIds"]), 5)
+
+        # Bulk import of 5 leads (>3) routed via AssignmentRule to sales1 -> produces 1 coalesced LeadsTab summary notification
+        self.db.add(
+            AssignmentRule(
+                name="Bulk Import Default Assignee",
+                priority=1,
+                is_active=True,
+                target_type="EMPLOYEE",
+                target_employee_id=sales1.employee_id,
+            )
+        )
+        await self.db.commit()
+
+        import_res = await import_bulk_leads(
+            payload=LeadImportBulk(
+                leads=[
+                    {
+                        "contact_name": f"Imported Prospect {i}",
+                        "mobile": f"982932000{i}",
+                        "lead_type": "BUY",
+                    }
+                    for i in range(1, 6)
+                ]
+            ),
+            db=self.db,
+            actor=admin,
+        )
+        self.assertEqual(import_res["imported_count"], 5)
+
+        rows_after_import = await self._fetch_committed_notifications()
+        new_import_notifs = rows_after_import[len(rows_after_bulk_reassign) :]
+        self.assertEqual(len(new_import_notifs), 1)
+        imp_summary = new_import_notifs[0]
+        self.assertEqual(imp_summary.employee_id, sales1.employee_id)
+        self.assertEqual(imp_summary.category, "LEAD")
+        self.assertEqual(imp_summary.event_type, "LEAD_BULK_ASSIGNED")
+        self.assertEqual(imp_summary.target_screen, "LeadsTab")
+        self.assertEqual(imp_summary.title, "5 Leads Assigned to You")
+        self.assertEqual(imp_summary.payload_json["count"], 5)
+
     async def test_sla_worker_sends_rep_reminder_and_manager_escalation_once(self) -> None:
         admin = self.staff["admin"]
         manager = self.staff["manager"]
@@ -1307,6 +1396,33 @@ class TestStaffNotificationTriggers(unittest.IsolatedAsyncioTestCase):
             self.assertIn("5 PM works best for me", rows_burst[0].body)
             self.assertEqual(mock_send.await_count, 1)
 
+            # 3b. Rep opens/marks the WhatsApp notification as read -> subsequent reply within 5 minutes
+            # MUST create a brand-new unread notification AND trigger a fresh FCM push!
+            notif_to_read = await self.db.get(StaffNotification, rows_burst[0].id)
+            assert notif_to_read is not None
+            notif_to_read.is_read = True
+            notif_to_read.read_at = datetime.now(timezone.utc)
+            await self.db.commit()
+
+            await post_whatsapp_message(
+                request=_make_wa_request(
+                    {
+                        "mobile": "919829700001",
+                        "text": "Also please share exact Google Maps pin",
+                        "wamid": "wamid.tracked.3",
+                    }
+                ),
+                db=self.db,
+            )
+            rows_after_read = await self._fetch_committed_notifications()
+            self.assertEqual(len(rows_after_read), 2)
+            self.assertTrue(rows_after_read[0].is_read)
+            self.assertFalse(rows_after_read[1].is_read)
+            self.assertEqual(rows_after_read[1].employee_id, sales1.employee_id)
+            self.assertEqual(rows_after_read[1].event_type, "WHATSAPP_INBOUND_MESSAGE")
+            self.assertIn("Also please share exact Google Maps pin", rows_after_read[1].body)
+            self.assertEqual(mock_send.await_count, 2)
+
             # 4. Tracked Opportunity mobile -> notifies sales2
             await post_whatsapp_message(
                 request=_make_wa_request(
@@ -1315,9 +1431,9 @@ class TestStaffNotificationTriggers(unittest.IsolatedAsyncioTestCase):
                 db=self.db,
             )
             rows_opp = await self._fetch_committed_notifications()
-            self.assertEqual(len(rows_opp), 2)
-            self.assertEqual(rows_opp[1].employee_id, sales2.employee_id)
-            self.assertEqual(rows_opp[1].payload_json["mobile"], "9829700002")
+            self.assertEqual(len(rows_opp), 3)
+            self.assertEqual(rows_opp[2].employee_id, sales2.employee_id)
+            self.assertEqual(rows_opp[2].payload_json["mobile"], "9829700002")
 
     async def test_ai_hitl_approval_staging_notifies_admins(self) -> None:
         admin = self.staff["admin"]

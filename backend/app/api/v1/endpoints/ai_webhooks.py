@@ -579,6 +579,7 @@ async def post_whatsapp_message(
                 allow_self=True,
                 dedup_key=f"wa_in:{tracked_mobile}",
                 dedup_window_seconds=300,
+                dedup_unread_only=True,
             )
             if db.in_transaction():
                 await db.commit()

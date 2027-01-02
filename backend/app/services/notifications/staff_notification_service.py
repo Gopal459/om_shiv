@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -262,6 +263,7 @@ async def notify_staff(
     allow_self: bool = False,
     dedup_key: Optional[str] = None,
     dedup_window_seconds: Optional[int] = None,
+    dedup_unread_only: bool = False,
 ) -> List[StaffNotification]:
     """Persist staff notifications and dispatch FCM pushes without ever breaking caller transactions."""
     persisted_notifications: List[StaffNotification] = []
@@ -304,20 +306,24 @@ async def notify_staff(
 
             for emp_id in recipients:
                 if clean_dedup_key:
+                    is_windowed = (
+                        dedup_window_seconds is not None and int(dedup_window_seconds) > 0
+                    )
+                    dedup_stmt = select(StaffNotification).where(
+                        StaffNotification.employee_id == emp_id,
+                        StaffNotification.dedup_key == clean_dedup_key,
+                    )
+                    if is_windowed and dedup_unread_only:
+                        dedup_stmt = dedup_stmt.where(StaffNotification.is_read == False)
+
                     existing = await db.scalar(
-                        select(StaffNotification)
-                        .where(
-                            StaffNotification.employee_id == emp_id,
-                            StaffNotification.dedup_key == clean_dedup_key,
-                        )
-                        .order_by(
+                        dedup_stmt.order_by(
                             StaffNotification.created_at.desc(),
                             StaffNotification.id.desc(),
-                        )
-                        .limit(1)
+                        ).limit(1)
                     )
                     if existing is not None:
-                        if dedup_window_seconds is None or int(dedup_window_seconds) <= 0:
+                        if not is_windowed:
                             # Permanent deduplication: skip forever
                             continue
 
@@ -373,11 +379,12 @@ async def notify_staff(
     # Phase 2: Dispatch FCM HTTP v1 pushes per recipient (isolated from Phase 1 persistence)
     sent_notifications: List[StaffNotification] = []
     dead_tokens: set[str] = set()
+    recipient_semaphore = asyncio.Semaphore(8)
 
-    for notif in notifications_to_push:
+    async def _push_recipient(notif: StaffNotification) -> Tuple[StaffNotification, bool, List[str]]:
         emp_tokens = tokens_by_employee.get(notif.employee_id) or []
         if not emp_tokens:
-            continue
+            return notif, False, []
 
         fcm_data = _build_fcm_data(
             notif=notif,
@@ -388,27 +395,35 @@ async def notify_staff(
             channel_id=clean_channel_id,
             payload=payload,
         )
-        try:
-            res = await fcm_gateway.send_to_tokens(
-                emp_tokens,
-                title=clean_title,
-                body=clean_body,
-                data=fcm_data,
-                channel_id=clean_channel_id,
-            )
-            if isinstance(res, dict):
-                if int(res.get("sent", 0) or 0) > 0:
-                    sent_notifications.append(notif)
-                for dead_tok in res.get("unregistered_tokens") or []:
-                    if dead_tok:
-                        dead_tokens.add(str(dead_tok))
-        except Exception as exc:
-            logger.warning(
-                "FCM push dispatch failed for employee %s (%s): %s",
-                notif.employee_id,
-                clean_event_type,
-                exc,
-            )
+        async with recipient_semaphore:
+            try:
+                res = await fcm_gateway.send_to_tokens(
+                    emp_tokens,
+                    title=clean_title,
+                    body=clean_body,
+                    data=fcm_data,
+                    channel_id=clean_channel_id,
+                )
+                if isinstance(res, dict):
+                    did_send = int(res.get("sent", 0) or 0) > 0
+                    unreg = [str(tok) for tok in (res.get("unregistered_tokens") or []) if tok]
+                    return notif, did_send, unreg
+            except Exception as exc:
+                logger.warning(
+                    "FCM push dispatch failed for employee %s (%s): %s",
+                    notif.employee_id,
+                    clean_event_type,
+                    exc,
+                )
+        return notif, False, []
+
+    if notifications_to_push:
+        push_results = await asyncio.gather(*(_push_recipient(n) for n in notifications_to_push))
+        for notif, did_send, unreg_list in push_results:
+            if did_send:
+                sent_notifications.append(notif)
+            for dead_tok in unreg_list:
+                dead_tokens.add(dead_tok)
 
     # Phase 3: Persist push_sent flags and deactivate unregistered tokens inside a savepoint
     if sent_notifications or dead_tokens:

@@ -90,6 +90,8 @@ async def lifespan(app: FastAPI):
     yield
     await stop_background_scheduler(scheduler_task)
     await close_shared_http_client()
+    from app.services.notifications.fcm_gateway import fcm_gateway
+    await fcm_gateway.aclose()
     from app.services.sarvam_voice.http_pool import close_voice_http_client
     await close_voice_http_client()
     await close_redis()

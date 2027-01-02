@@ -372,20 +372,45 @@ async def bulk_reassign_leads(
 
     if reassigned_notifications:
         try:
-            for lead_code, lead_name in reassigned_notifications:
-                await notify_staff(
-                    db,
-                    category="LEAD",
-                    event_type="LEAD_REASSIGNED",
-                    title=f"Lead Reassigned ({lead_code})",
-                    body=f"{lead_name} ({lead_code}) has been reassigned to you.",
-                    target_screen="LeadDetail",
-                    target_id=lead_code,
-                    payload={"leadId": lead_code},
-                    channel_id="propira_assignments",
-                    employee_ids=[target_emp.employee_id],
-                    exclude_employee_id=actor.employee_id,
-                )
+            reassigned_by_emp: Dict[str, List[Tuple[str, str]]] = {
+                target_emp.employee_id: reassigned_notifications
+            }
+            for emp_id, emp_leads in reassigned_by_emp.items():
+                count = len(emp_leads)
+                if count <= 3:
+                    for lead_code, lead_name in emp_leads:
+                        await notify_staff(
+                            db,
+                            category="LEAD",
+                            event_type="LEAD_REASSIGNED",
+                            title=f"Lead Reassigned ({lead_code})",
+                            body=f"{lead_name} ({lead_code}) has been reassigned to you.",
+                            target_screen="LeadDetail",
+                            target_id=lead_code,
+                            payload={"leadId": lead_code},
+                            channel_id="propira_assignments",
+                            employee_ids=[emp_id],
+                            exclude_employee_id=actor.employee_id,
+                        )
+                else:
+                    preview = ", ".join(f"{name} ({code})" for code, name in emp_leads[:3])
+                    remaining = count - 3
+                    await notify_staff(
+                        db,
+                        category="LEAD",
+                        event_type="LEAD_BULK_ASSIGNED",
+                        title=f"{count} Leads Assigned to You",
+                        body=f"{count} leads have been reassigned to you ({preview}, and {remaining} more).",
+                        target_screen="LeadsTab",
+                        target_id=None,
+                        payload={
+                            "count": count,
+                            "leadIds": [code for code, _ in emp_leads[:20]],
+                        },
+                        channel_id="propira_assignments",
+                        employee_ids=[emp_id],
+                        exclude_employee_id=actor.employee_id,
+                    )
             if db.in_transaction():
                 await db.commit()
         except Exception:
@@ -1047,20 +1072,46 @@ async def import_bulk_leads(
 
     if imported_assigned:
         try:
+            imported_by_emp: Dict[str, List[Tuple[str, str, str]]] = {}
             for imp_uid, imp_name, imp_type, imp_emp_id in imported_assigned:
-                await notify_staff(
-                    db,
-                    category="LEAD",
-                    event_type="LEAD_ASSIGNED",
-                    title=f"New Lead Assigned ({imp_uid})",
-                    body=f"{imp_name} ({imp_type}) from bulk import has been assigned to you.",
-                    target_screen="LeadDetail",
-                    target_id=imp_uid,
-                    payload={"leadId": imp_uid},
-                    channel_id="propira_assignments",
-                    employee_ids=[imp_emp_id],
-                    allow_self=True,
-                )
+                imported_by_emp.setdefault(imp_emp_id, []).append((imp_uid, imp_name, imp_type))
+
+            for imp_emp_id, emp_leads in imported_by_emp.items():
+                count = len(emp_leads)
+                if count <= 3:
+                    for imp_uid, imp_name, imp_type in emp_leads:
+                        await notify_staff(
+                            db,
+                            category="LEAD",
+                            event_type="LEAD_ASSIGNED",
+                            title=f"New Lead Assigned ({imp_uid})",
+                            body=f"{imp_name} ({imp_type}) from bulk import has been assigned to you.",
+                            target_screen="LeadDetail",
+                            target_id=imp_uid,
+                            payload={"leadId": imp_uid},
+                            channel_id="propira_assignments",
+                            employee_ids=[imp_emp_id],
+                            allow_self=True,
+                        )
+                else:
+                    preview = ", ".join(f"{name} ({uid})" for uid, name, _ in emp_leads[:3])
+                    remaining = count - 3
+                    await notify_staff(
+                        db,
+                        category="LEAD",
+                        event_type="LEAD_BULK_ASSIGNED",
+                        title=f"{count} Leads Assigned to You",
+                        body=f"{count} leads from bulk import have been assigned to you ({preview}, and {remaining} more).",
+                        target_screen="LeadsTab",
+                        target_id=None,
+                        payload={
+                            "count": count,
+                            "leadIds": [uid for uid, _, _ in emp_leads[:20]],
+                        },
+                        channel_id="propira_assignments",
+                        employee_ids=[imp_emp_id],
+                        allow_self=True,
+                    )
             if db.in_transaction():
                 await db.commit()
         except Exception:
