@@ -30,6 +30,7 @@ import {
   isSuperAdmin,
 } from '../../utils/permissions';
 import { formatRelativeDate, safeList } from '../../utils/formatters';
+import { pickAndUploadPropertyPhotos } from '../../utils/imageUpload';
 import {
   ScreenHeader,
   StatCard,
@@ -274,7 +275,116 @@ export const InformationCmsScreen: React.FC<Props> = ({ navigation, route }) => 
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [uploadMediaErr, setUploadMediaErr] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handlePickSingleImage = useCallback(
+    async (
+      source: 'library' | 'camera',
+      endpoint: string,
+      onUploaded: (url: string) => void,
+    ) => {
+      setUploadMediaErr(null);
+      setUploadingMedia(true);
+      try {
+        const res = await pickAndUploadPropertyPhotos(source, 1, endpoint);
+        if (res.uploadedUrls[0]) {
+          onUploaded(res.uploadedUrls[0]);
+        }
+        if (res.errors.length > 0) {
+          setUploadMediaErr(res.errors.join('\n'));
+        }
+      } catch (err: any) {
+        setUploadMediaErr(err?.message || 'Image upload failed.');
+      } finally {
+        setUploadingMedia(false);
+      }
+    },
+    [],
+  );
+
+  const renderSingleImageField = (
+    label: string,
+    currentUrl: string,
+    setUrl: (v: string) => void,
+    endpoint: string,
+    aspectWide = false,
+  ) => {
+    const resolved = currentUrl.trim() ? resolveMediaUrl(currentUrl.trim()) : null;
+    const fileName = currentUrl.trim().split('?')[0].split('/').pop() || 'Uploaded image';
+    return (
+      <View style={styles.uploadFieldBlock}>
+        <Text style={styles.fieldLabel}>{label}</Text>
+        <View style={styles.cmsUploadBox}>
+          {resolved ? (
+            <View style={styles.cmsPreviewCard}>
+              <Image
+                source={{ uri: resolved }}
+                style={aspectWide ? styles.cmsBannerPreview : styles.cmsSquarePreview}
+                resizeMode="cover"
+              />
+              <View style={styles.cmsPreviewFooter}>
+                <Text style={styles.cmsPreviewName} numberOfLines={1}>
+                  {fileName}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setUrl('')}
+                  style={styles.cmsRemoveBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove uploaded image"
+                >
+                  <TrashIcon size={15} color={colors.primary} />
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <Text style={styles.cmsUploadHint}>
+              PNG, JPG, JPEG, WEBP (10KB – 2MB)
+            </Text>
+          )}
+
+          <View style={styles.cmsUploadBtnRow}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              disabled={uploadingMedia || submitting}
+              onPress={() => handlePickSingleImage('library', endpoint, setUrl)}
+              style={[
+                styles.cmsUploadPrimaryBtn,
+                (uploadingMedia || submitting) && styles.btnDisabled,
+              ]}
+            >
+              {uploadingMedia ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : null}
+              <Text style={styles.cmsUploadPrimaryText}>
+                {uploadingMedia
+                  ? 'Uploading...'
+                  : resolved
+                    ? 'Replace From Device'
+                    : 'Choose Photo From Device'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.8}
+              disabled={uploadingMedia || submitting}
+              onPress={() => handlePickSingleImage('camera', endpoint, setUrl)}
+              style={[
+                styles.cmsUploadCamBtn,
+                (uploadingMedia || submitting) && styles.btnDisabled,
+              ]}
+            >
+              <Text style={styles.cmsUploadCamText}>Camera</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+        {uploadMediaErr ? (
+          <Text style={styles.cmsUploadErrText}>{uploadMediaErr}</Text>
+        ) : null}
+      </View>
+    );
+  };
 
   // Modal state
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
@@ -587,7 +697,7 @@ export const InformationCmsScreen: React.FC<Props> = ({ navigation, route }) => 
       return;
     }
     if (!bannerImageUrl.trim()) {
-      Alert.alert('Validation', 'Please provide an image URL for the banner.');
+      Alert.alert('Validation', 'Please upload a banner image from your device.');
       return;
     }
     setSubmitting(true);
@@ -1786,15 +1896,13 @@ export const InformationCmsScreen: React.FC<Props> = ({ navigation, route }) => 
             style={styles.input}
           />
 
-          <Text style={styles.fieldLabel}>Image URL *</Text>
-          <TextInput
-            value={bannerImageUrl}
-            onChangeText={setBannerImageUrl}
-            placeholder="https://... or /uploads/..."
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            style={styles.input}
-          />
+          {renderSingleImageField(
+            'Banner Image *',
+            bannerImageUrl,
+            setBannerImageUrl,
+            ADMIN_ENDPOINTS.INFORMATION.AD_BANNER_UPLOAD,
+            true,
+          )}
 
           <Text style={styles.fieldLabel}>Redirect URL (Optional)</Text>
           <TextInput
@@ -1968,15 +2076,13 @@ export const InformationCmsScreen: React.FC<Props> = ({ navigation, route }) => 
             ))}
           </View>
 
-          <Text style={styles.fieldLabel}>Avatar URL (Optional)</Text>
-          <TextInput
-            value={testAvatarUrl}
-            onChangeText={setTestAvatarUrl}
-            placeholder="https://... or /uploads/..."
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            style={styles.input}
-          />
+          {renderSingleImageField(
+            'Customer Avatar (Optional)',
+            testAvatarUrl,
+            setTestAvatarUrl,
+            ADMIN_ENDPOINTS.INFORMATION.TESTIMONIAL_UPLOAD,
+            false,
+          )}
 
           <Text style={styles.fieldLabel}>Sort Order</Text>
           <TextInput
@@ -2071,15 +2177,13 @@ export const InformationCmsScreen: React.FC<Props> = ({ navigation, route }) => 
             ))}
           </ScrollView>
 
-          <Text style={styles.fieldLabel}>Custom Image URL (Optional)</Text>
-          <TextInput
-            value={facImageUrl}
-            onChangeText={setFacImageUrl}
-            placeholder="https://... or /uploads/..."
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            style={styles.input}
-          />
+          {renderSingleImageField(
+            'Custom Facility Image (Optional)',
+            facImageUrl,
+            setFacImageUrl,
+            ADMIN_ENDPOINTS.INFORMATION.FACILITY_UPLOAD,
+            false,
+          )}
 
           <Text style={styles.fieldLabel}>Sort Order</Text>
           <TextInput
@@ -2702,6 +2806,110 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: 'center',
     paddingVertical: 6,
+  },
+  uploadFieldBlock: {
+    marginTop: 2,
+  },
+  cmsUploadBox: {
+    marginTop: 4,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#F87171',
+    borderRadius: 14,
+    backgroundColor: '#FFFBFB',
+    padding: 12,
+    gap: 10,
+  },
+  cmsUploadHint: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textSecondary,
+    textAlign: 'center',
+    paddingVertical: 4,
+  },
+  cmsPreviewCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  cmsBannerPreview: {
+    width: '100%',
+    height: 128,
+    backgroundColor: '#F1F5F9',
+  },
+  cmsSquarePreview: {
+    width: 84,
+    height: 84,
+    borderRadius: 12,
+    alignSelf: 'center',
+    marginTop: 10,
+    backgroundColor: '#F1F5F9',
+  },
+  cmsPreviewFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  cmsPreviewName: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  cmsRemoveBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: '#FEF2F2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cmsUploadBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cmsUploadPrimaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  cmsUploadPrimaryText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  cmsUploadCamBtn: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cmsUploadCamText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  cmsUploadErrText: {
+    marginTop: 4,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#B91C1C',
   },
 });
 
