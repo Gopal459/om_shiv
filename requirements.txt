@@ -31,8 +31,9 @@ pypdf>=4.0.0
 pymupdf>=1.24.0
 pytesseract>=0.3.10
 
-# Authentication & Security
-pyjwt>=2.8.0
+# Authentication & Security (RS256 FCM OAuth2 + HS256 JWT)
+pyjwt[crypto]>=2.8.0
+cryptography>=42.0.0
 
 # Testing & Development
 pytest>=8.0.0
