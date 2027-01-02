@@ -1,4 +1,4 @@
-export { ScreenHeader } from './ScreenHeader';
+export { ScreenHeader, DARK_BRAND_BG } from './ScreenHeader';
 export type { ScreenHeaderProps } from './ScreenHeader';
 
 export { StatCard } from './StatCard';

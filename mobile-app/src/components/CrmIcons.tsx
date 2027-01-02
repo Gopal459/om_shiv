@@ -14,47 +14,24 @@ export const DashboardTabIcon: React.FC<CrmIconProps> = ({
   size = 20,
   color = '#64748B',
   filled = false,
+  innerColor = '#B51419',
 }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Rect
-      x="3"
-      y="3"
-      width="7.5"
-      height="8.5"
-      rx="1.8"
-      fill={filled ? color : 'none'}
+    <Path
+      d="M3.5 10.5L12 3.5l8.5 7v9a1.5 1.5 0 0 1-1.5 1.5h-14A1.5 1.5 0 0 1 3.5 19.5v-9Z"
+      fill={filled ? 'rgba(255,255,255,0.16)' : 'none'}
       stroke={color}
-      strokeWidth="1.9"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
     />
-    <Rect
-      x="13.5"
-      y="3"
-      width="7.5"
-      height="5.5"
-      rx="1.8"
-      fill={filled ? color : 'none'}
+    <Path
+      d="M9.5 21v-6.2a.8.8 0 0 1 .8-.8h3.4a.8.8 0 0 1 .8.8V21"
+      fill={filled ? innerColor : 'none'}
       stroke={color}
-      strokeWidth="1.9"
-    />
-    <Rect
-      x="13.5"
-      y="11.5"
-      width="7.5"
-      height="9.5"
-      rx="1.8"
-      fill={filled ? color : 'none'}
-      stroke={color}
-      strokeWidth="1.9"
-    />
-    <Rect
-      x="3"
-      y="14.5"
-      width="7.5"
-      height="6.5"
-      rx="1.8"
-      fill={filled ? color : 'none'}
-      stroke={color}
-      strokeWidth="1.9"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
     />
   </Svg>
 );
@@ -139,15 +116,10 @@ export const MoreTabIcon: React.FC<CrmIconProps> = ({
   filled = false,
 }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Circle cx="6" cy="6" r="2.2" fill={filled ? color : 'none'} stroke={color} strokeWidth="1.9" />
-    <Circle cx="12" cy="6" r="2.2" fill={filled ? color : 'none'} stroke={color} strokeWidth="1.9" />
-    <Circle cx="18" cy="6" r="2.2" fill={filled ? color : 'none'} stroke={color} strokeWidth="1.9" />
-    <Circle cx="6" cy="12" r="2.2" fill={filled ? color : 'none'} stroke={color} strokeWidth="1.9" />
-    <Circle cx="12" cy="12" r="2.2" fill={filled ? color : 'none'} stroke={color} strokeWidth="1.9" />
-    <Circle cx="18" cy="12" r="2.2" fill={filled ? color : 'none'} stroke={color} strokeWidth="1.9" />
-    <Circle cx="6" cy="18" r="2.2" fill={filled ? color : 'none'} stroke={color} strokeWidth="1.9" />
-    <Circle cx="12" cy="18" r="2.2" fill={filled ? color : 'none'} stroke={color} strokeWidth="1.9" />
-    <Circle cx="18" cy="18" r="2.2" fill={filled ? color : 'none'} stroke={color} strokeWidth="1.9" />
+    <Circle cx="7.5" cy="7.5" r="3.2" fill={filled ? 'rgba(255,255,255,0.2)' : 'none'} stroke={color} strokeWidth="2" />
+    <Circle cx="16.5" cy="7.5" r="3.2" fill={filled ? 'rgba(255,255,255,0.2)' : 'none'} stroke={color} strokeWidth="2" />
+    <Circle cx="7.5" cy="16.5" r="3.2" fill={filled ? 'rgba(255,255,255,0.2)' : 'none'} stroke={color} strokeWidth="2" />
+    <Circle cx="16.5" cy="16.5" r="3.2" fill={filled ? 'rgba(255,255,255,0.2)' : 'none'} stroke={color} strokeWidth="2" />
   </Svg>
 );
 

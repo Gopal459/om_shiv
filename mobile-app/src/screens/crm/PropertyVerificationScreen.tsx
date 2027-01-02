@@ -29,6 +29,7 @@ import {
 } from '../../utils/formatters';
 import {
   ScreenHeader,
+  DARK_BRAND_BG,
   FilterChipBar,
   FilterChipItem,
   SearchBar,
@@ -579,9 +580,11 @@ export const PropertyVerificationScreen: React.FC<any> = ({ navigation, route })
   if (!hasAccess) {
     return (
       <View style={styles.screen}>
-        <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
+        <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
         <ScreenHeader
-          title="Property Verifications"
+          variant="darkBrand"
+          overlapBottomPad={14}
+          title="Verifications"
           subtitle="7-Step Field Verification"
           showBack
           onBack={() => navigation.goBack()}
@@ -598,40 +601,44 @@ export const PropertyVerificationScreen: React.FC<any> = ({ navigation, route })
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
+      <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
       <ScreenHeader
-        title="Property Verifications"
+        variant="darkBrand"
+        overlapBottomPad={24}
+        title="Verifications"
         subtitle="7-Step Checklist & Go-Live"
         showBack={navigation.canGoBack()}
         onBack={() => navigation.goBack()}
         rightAction={
           canRecycle ? (
             <TouchableOpacity
-              activeOpacity={0.75}
+              activeOpacity={0.78}
               onPress={() => navigation.navigate('RecycleBin')}
               style={styles.headerIconBtn}
               accessibilityLabel="Open recycle bin"
             >
-              <TrashIcon size={19} color={colors.primary} />
+              <TrashIcon size={17} color="#FCA5A5" />
             </TouchableOpacity>
           ) : undefined
         }
       />
 
-      <View style={styles.filterWrap}>
-        <FilterChipBar
-          items={chipItems}
-          selectedKey={activeTab}
-          onSelect={(key) => setActiveTab(key)}
-        />
-      </View>
+      <View style={styles.topControlsSheet}>
+        <View style={styles.filterWrap}>
+          <FilterChipBar
+            items={chipItems}
+            selectedKey={activeTab}
+            onSelect={(key) => setActiveTab(key)}
+          />
+        </View>
 
-      <View style={styles.searchWrap}>
-        <SearchBar
-          value={searchInput}
-          onChangeText={setSearchInput}
-          placeholder="Search property ID, title, owner or locality..."
-        />
+        <View style={styles.searchWrap}>
+          <SearchBar
+            value={searchInput}
+            onChangeText={setSearchInput}
+            placeholder="Search property ID, title, owner or locality..."
+          />
+        </View>
       </View>
 
       {error ? (
@@ -820,22 +827,32 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   headerIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.borderLight,
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  topControlsSheet: {
+    backgroundColor: colors.card,
+    marginTop: -16,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingTop: 6,
+    paddingBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EAEEF3',
+  },
   filterWrap: {
     backgroundColor: colors.card,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
   },
   searchWrap: {
     paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 6,
+    paddingTop: 6,
+    paddingBottom: 4,
   },
   errorBanner: {
     marginHorizontal: 16,

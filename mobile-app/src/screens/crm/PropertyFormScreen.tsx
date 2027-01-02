@@ -86,7 +86,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission } from '../../utils/permissions';
 import { formatInrPrice, sanitizePhone } from '../../utils/formatters';
 import { pickAndUploadPropertyPhotos } from '../../utils/imageUpload';
-import { ScreenHeader, EmptyState } from '../../components/ui';
+import { ScreenHeader, EmptyState, DARK_BRAND_BG } from '../../components/ui';
 import { TrashIcon } from '../../components/CrmIcons';
 import { theme } from '../../theme';
 
@@ -1076,8 +1076,10 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
   if (!hasAccess) {
     return (
       <View style={styles.screen}>
-        <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
+        <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
         <ScreenHeader
+          variant="darkBrand"
+          overlapBottomPad={14}
           title={isEditMode ? 'Edit Property' : 'Add Property'}
           showBack
           onBack={() => navigation.goBack()}
@@ -1097,14 +1099,17 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
+      <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
       <ScreenHeader
+        variant="darkBrand"
+        overlapBottomPad={24}
         title={isEditMode ? 'Edit Property' : 'Add Property'}
         subtitle={isEditMode ? `Listing #${propertyId}` : 'New Inventory Submission'}
         showBack
         onBack={() => navigation.goBack()}
       />
 
+      <View style={styles.bodySheet}>
       {fetching ? (
         <View style={styles.loaderWrap}>
           <ActivityIndicator size="large" color={colors.primary} />
@@ -2166,6 +2171,7 @@ export const PropertyFormScreen: React.FC<any> = ({ navigation, route }) => {
           </View>
         </KeyboardAvoidingView>
       )}
+      </View>
     </View>
   );
 };
@@ -2174,6 +2180,14 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  bodySheet: {
+    flex: 1,
+    marginTop: -16,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    backgroundColor: colors.background,
+    overflow: 'hidden',
   },
   flex: {
     flex: 1,

@@ -29,6 +29,7 @@ import {
 } from '../../utils/formatters';
 import {
   ScreenHeader,
+  DARK_BRAND_BG,
   FilterChipBar,
   FilterChipItem,
   SearchBar,
@@ -949,8 +950,13 @@ export const PropertiesScreen: React.FC<any> = ({ navigation }) => {
   if (!canAccessProperties) {
     return (
       <View style={styles.screen}>
-        <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
-        <ScreenHeader title="Properties" subtitle="Inventory Hub" />
+        <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
+        <ScreenHeader
+          variant="darkBrand"
+          overlapBottomPad={14}
+          title="Properties"
+          subtitle="Inventory Hub"
+        />
         <EmptyState
           title="Access Restricted"
           description="You do not have permission to view property inventory. Contact your administrator."
@@ -963,22 +969,22 @@ export const PropertiesScreen: React.FC<any> = ({ navigation }) => {
     <View style={styles.headerRightRow}>
       {canVerifyProperty ? (
         <TouchableOpacity
-          activeOpacity={0.75}
+          activeOpacity={0.78}
           onPress={() => navigation.navigate('PropertyVerification')}
           style={styles.headerIconBtn}
           accessibilityLabel="Open verification queue"
         >
-          <ShieldCheckSvg size={20} color={colors.textPrimary} />
+          <ShieldCheckSvg size={18} color="#FFFFFF" />
         </TouchableOpacity>
       ) : null}
       {canRecycleProperty ? (
         <TouchableOpacity
-          activeOpacity={0.75}
+          activeOpacity={0.78}
           onPress={() => navigation.navigate('RecycleBin')}
           style={styles.headerIconBtn}
           accessibilityLabel="Open recycle bin"
         >
-          <TrashIcon size={19} color={colors.primary} />
+          <TrashIcon size={17} color="#FCA5A5" />
         </TouchableOpacity>
       ) : null}
     </View>
@@ -986,32 +992,36 @@ export const PropertiesScreen: React.FC<any> = ({ navigation }) => {
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
+      <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
       <ScreenHeader
+        variant="darkBrand"
+        overlapBottomPad={24}
         title="Properties"
         subtitle={`${total} ${total === 1 ? 'listing' : 'listings'} in queue`}
         rightAction={headerRight}
       />
 
-      {chipItems.length > 0 ? (
-        <View style={styles.filterWrap}>
-          <FilterChipBar
-            items={chipItems}
-            selectedKey={activeTab}
-            onSelect={(key) => {
-              setActiveTab(key);
-              setPage(1);
-            }}
+      <View style={styles.topControlsSheet}>
+        {chipItems.length > 0 ? (
+          <View style={styles.filterWrap}>
+            <FilterChipBar
+              items={chipItems}
+              selectedKey={activeTab}
+              onSelect={(key) => {
+                setActiveTab(key);
+                setPage(1);
+              }}
+            />
+          </View>
+        ) : null}
+
+        <View style={styles.searchWrap}>
+          <SearchBar
+            value={searchInput}
+            onChangeText={setSearchInput}
+            placeholder="Search ID, title, owner, mobile, locality..."
           />
         </View>
-      ) : null}
-
-      <View style={styles.searchWrap}>
-        <SearchBar
-          value={searchInput}
-          onChangeText={setSearchInput}
-          placeholder="Search ID, title, owner, mobile, locality..."
-        />
       </View>
 
       {error ? (
@@ -1154,25 +1164,35 @@ const styles = StyleSheet.create({
   headerRightRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
   },
   headerIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.borderLight,
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  topControlsSheet: {
+    backgroundColor: colors.card,
+    marginTop: -16,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingTop: 6,
+    paddingBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EAEEF3',
+  },
   filterWrap: {
     backgroundColor: colors.card,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderLight,
   },
   searchWrap: {
     paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 6,
+    paddingTop: 6,
+    paddingBottom: 4,
   },
   errorBanner: {
     marginHorizontal: 16,

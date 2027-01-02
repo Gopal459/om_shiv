@@ -316,6 +316,7 @@ export const NotificationsScreen: React.FC = () => {
     setSendingTest(true);
     setTestFeedback(null);
     try {
+      await NotificationService.syncTokenWithBackend().catch(() => false);
       const res = await useNotificationStore.getState().sendTestPush();
       if (res && res.success) {
         setTestFeedback({
