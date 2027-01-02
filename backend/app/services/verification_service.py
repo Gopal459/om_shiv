@@ -66,7 +66,7 @@ async def assign_verifier(
                 f"in {prop.locality or prop.city or 'Alwar'}."
             ),
             target_screen="PropertyVerification",
-            target_id=str(resolved_tbl_id) if resolved_tbl_id is not None else str(prop.property_id),
+            target_id=str(resolved_tbl_id) if resolved_tbl_id is not None else None,
             payload={"propertyId": resolved_tbl_id} if resolved_tbl_id is not None else None,
             channel_id="propira_assignments",
             employee_ids=[verifier_emp_id],

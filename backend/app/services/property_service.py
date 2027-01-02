@@ -151,7 +151,7 @@ async def create_property(
                 f"{property_obj.locality or property_obj.city or 'Alwar'} requires verification."
             ),
             target_screen="PropertyVerification",
-            target_id=str(resolved_tbl_id) if resolved_tbl_id is not None else str(property_obj.property_id),
+            target_id=str(resolved_tbl_id) if resolved_tbl_id is not None else None,
             payload={"propertyId": resolved_tbl_id} if resolved_tbl_id is not None else None,
             channel_id="propira_assignments",
             role_codes=["SUPER_ADMIN", "ADMIN", "MD"],
@@ -202,7 +202,7 @@ async def create_quick_listing(
                 f"{property_obj.city or 'Alwar'} requires verification."
             ),
             target_screen="PropertyVerification",
-            target_id=str(resolved_tbl_id) if resolved_tbl_id is not None else str(property_obj.property_id),
+            target_id=str(resolved_tbl_id) if resolved_tbl_id is not None else None,
             payload={"propertyId": resolved_tbl_id} if resolved_tbl_id is not None else None,
             channel_id="propira_assignments",
             role_codes=["SUPER_ADMIN", "ADMIN", "MD"],

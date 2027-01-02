@@ -17,12 +17,17 @@ from app.api.v1.endpoints.leads import (
     create_manual_lead,
     reassign_lead,
 )
+from app.api.v1.endpoints.properties import (
+    patch_tbl_property_status,
+    post_tbl_property,
+    put_tbl_property,
+)
 from app.api.v1.endpoints.public_website import (
     PublicPropertySubmitRequest,
     submit_public_property,
 )
 from app.models.identity import Department, Employee, Role
-from app.models.leads import Lead
+from app.models.leads import AssignmentRule, Lead
 from app.models.messenger_session import TblMessengerSession
 from app.models.notifications import StaffNotification
 from app.models.properties import Property, TblProperty
@@ -33,6 +38,7 @@ from app.schemas.tbl_property_schemas import (
     TblPropertyStatusUpdateRequest,
     TblPropertyUpdateRequest,
 )
+from app.services.ai.agents.meta_lead_agent import MetaLeadAgent
 from app.services.ai.orchestrator import AIOrchestrator
 from app.services.ai.seller_draft_collector import SellerDraftCollector
 from app.services.intake_service import IntakeService
@@ -478,8 +484,8 @@ class TestStaffNotificationTriggers(unittest.IsolatedAsyncioTestCase):
             db=self.db,
         )
 
-        # Trigger #4: create_property & create_quick_listing notify SUPER_ADMIN
-        await create_property(
+        # Trigger #4: create_property & create_quick_listing notify SUPER_ADMIN (unlinked legacy Property -> target_id is None)
+        unlinked_portal = await create_property(
             PropertyPostRequest(
                 listing_type=2,
                 category_code=1,
@@ -507,23 +513,181 @@ class TestStaffNotificationTriggers(unittest.IsolatedAsyncioTestCase):
             ),
             db=self.db,
         )
+        # Unlinked legacy Property assigned to verifier -> target_id is None and no propertyId key
+        await assign_verifier(
+            property_id_or_code=unlinked_portal.property_id,
+            verifier_emp_id=verifier.employee_id,
+            assigned_by=admin.employee_id,
+            db=self.db,
+        )
 
         rows = await self._fetch_committed_notifications()
-        self.assertEqual(len(rows), 3)
+        self.assertEqual(len(rows), 4)
 
         verif_notif = rows[0]
         self.assertEqual(verif_notif.employee_id, verifier.employee_id)
         self.assertEqual(verif_notif.event_type, "PROPERTY_VERIFICATION_ASSIGNED")
         self.assertEqual(verif_notif.target_screen, "PropertyVerification")
+        self.assertEqual(verif_notif.target_id, str(tbl_prop.property_id))
         self.assertEqual(verif_notif.payload_json["propertyId"], tbl_prop.property_id)
 
         self.assertEqual(rows[1].employee_id, admin.employee_id)
         self.assertEqual(rows[1].event_type, "WEBSITE_PROPERTY_SUBMITTED")
         self.assertEqual(rows[1].target_screen, "PropertyVerification")
+        self.assertIsNone(rows[1].target_id)
+        self.assertNotIn("propertyId", rows[1].payload_json or {})
 
         self.assertEqual(rows[2].employee_id, admin.employee_id)
         self.assertEqual(rows[2].event_type, "WEBSITE_PROPERTY_SUBMITTED")
         self.assertEqual(rows[2].target_screen, "PropertyVerification")
+        self.assertIsNone(rows[2].target_id)
+        self.assertNotIn("propertyId", rows[2].payload_json or {})
+
+        self.assertEqual(rows[3].employee_id, verifier.employee_id)
+        self.assertEqual(rows[3].event_type, "PROPERTY_VERIFICATION_ASSIGNED")
+        self.assertEqual(rows[3].target_screen, "PropertyVerification")
+        self.assertIsNone(rows[3].target_id)
+        self.assertNotIn("propertyId", rows[3].payload_json or {})
+
+    async def test_properties_endpoints_suppress_self_notifications_for_actor(self) -> None:
+        admin = self.staff["admin"]
+        sales1 = self.staff["sales1"]
+        sales2 = self.staff["sales2"]
+        verifier = self.staff["verifier"]
+
+        # 1. Sales rep posting listing via POST /v1/properties/create (auto-sets assigned_user_id=sales1.id)
+        # must NOT self-notify sales1 with PROPERTY_ASSIGNED
+        create_res = await post_tbl_property(
+            payload=TblPropertyCreateRequest(
+                property_type=2,
+                looking_type=1,
+                looking_subcat_type=1,
+                source_type=2,
+                source_owner_name="Self Post Owner",
+                source_owner_mobile="9829123123",
+                assigned_user_id=0,
+                sublocality_address="Scheme 8",
+                location="Scheme 8, Alwar",
+                pincode="301001",
+                expected_price=3900000,
+                transaction_type=1,
+            ),
+            db=self.db,
+            actor=sales1,
+        )
+        prop_id = int(create_res["property_id"])
+        self.assertEqual(await self._fetch_committed_notifications(), [])
+
+        # 2. Sales2 reassigning property to themselves via PUT /v1/properties/tbl/{id} suppresses self-notification
+        await put_tbl_property(
+            id=prop_id,
+            payload=TblPropertyUpdateRequest(assigned_user_id=sales2.id),
+            db=self.db,
+            actor=sales2,
+        )
+        self.assertEqual(await self._fetch_committed_notifications(), [])
+
+        # 3. Admin reassigning property to sales1 via PATCH /v1/properties/tbl/{id}/status DOES notify sales1
+        await patch_tbl_property_status(
+            id=prop_id,
+            payload=TblPropertyStatusUpdateRequest(assigned_user_id=sales1.id),
+            db=self.db,
+            actor=admin,
+        )
+        rows = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].employee_id, sales1.employee_id)
+        self.assertEqual(rows[0].event_type, "PROPERTY_ASSIGNED")
+
+        # 4. Admin assigning a property to themselves and verifying it via PATCH /v1/properties/tbl/{id}/status
+        # suppresses both self-PROPERTY_ASSIGNED and self-PROPERTY_STATUS_CHANGED
+        await patch_tbl_property_status(
+            id=prop_id,
+            payload=TblPropertyStatusUpdateRequest(
+                assigned_user_id=admin.id,
+                verified_status=1,
+            ),
+            db=self.db,
+            actor=admin,
+        )
+        self.assertEqual(len(await self._fetch_committed_notifications()), 1)
+
+        # Whereas verifier approving status on a property assigned to sales2 DOES notify sales2
+        prop2 = await create_tbl_property(
+            TblPropertyCreateRequest(
+                property_type=2,
+                looking_type=1,
+                looking_subcat_type=1,
+                source_type=2,
+                source_owner_name="Second Owner",
+                source_owner_mobile="9829123124",
+                assigned_user_id=sales2.id,
+                sublocality_address="Scheme 10",
+                location="Scheme 10, Alwar",
+                pincode="301001",
+                expected_price=4100000,
+                transaction_type=1,
+            ),
+            db=self.db,
+            actor_employee_id=admin.employee_id,
+        )
+        await patch_tbl_property_status(
+            id=prop2.property_id,
+            payload=TblPropertyStatusUpdateRequest(verified_status=1),
+            db=self.db,
+            actor=verifier,
+        )
+        rows_final = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows_final), 3)
+        self.assertEqual(rows_final[2].employee_id, sales2.employee_id)
+        self.assertEqual(rows_final[2].event_type, "PROPERTY_STATUS_CHANGED")
+
+    async def test_meta_lead_agent_intake_notifies_assigned_rep(self) -> None:
+        sales1 = self.staff["sales1"]
+
+        rule = AssignmentRule(
+            name="Default Meta Ads Assignee",
+            priority=1,
+            is_active=True,
+            target_type="EMPLOYEE",
+            target_employee_id=sales1.employee_id,
+        )
+        self.db.add(rule)
+        await self.db.commit()
+
+        agent = MetaLeadAgent(self.db)
+        with patch("app.services.sarvam_voice.conversion_service.schedule_outbound_ai_call"):
+            res = await agent.process_meta_lead(
+                {
+                    "full_name": "Rohan Meta",
+                    "mobile": "9829300099",
+                    "city": "Alwar",
+                    "locality": "Vaishali Nagar",
+                },
+                channel="META_LEAD_ADS",
+            )
+            self.assertTrue(res["created"])
+            lead_id = res["lead_id"]
+
+            # Duplicate Meta webhook for same mobile must NOT emit a second notification
+            dup_res = await agent.process_meta_lead(
+                {
+                    "full_name": "Rohan Meta",
+                    "mobile": "9829300099",
+                    "city": "Alwar",
+                },
+                channel="META_LEAD_ADS",
+            )
+            self.assertTrue(dup_res["is_duplicate"])
+
+        rows = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].employee_id, sales1.employee_id)
+        self.assertEqual(rows[0].category, "LEAD")
+        self.assertEqual(rows[0].event_type, "LEAD_ASSIGNED")
+        self.assertEqual(rows[0].target_screen, "LeadDetail")
+        self.assertEqual(rows[0].target_id, lead_id)
+        self.assertEqual(rows[0].payload_json["leadId"], lead_id)
 
     async def test_lead_intake_and_reassignment_notifies_assignee(self) -> None:
         admin = self.staff["admin"]
