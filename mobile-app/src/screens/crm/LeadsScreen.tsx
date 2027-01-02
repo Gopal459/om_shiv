@@ -225,16 +225,103 @@ export const LeadsScreen: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Create Lead modal state
+  // Create Lead modal state (100% parity with web CreateLeadModal)
+  const LEAD_SOURCES = useMemo(
+    () => [
+      { id: 1, name: 'Website Inbound Inquiry' },
+      { id: 2, name: 'Builder Project Landing' },
+      { id: 3, name: 'Franchisee / Agent Direct' },
+      { id: 4, name: 'Request a Callback Form' },
+      { id: 5, name: 'Report a Problem Form' },
+      { id: 6, name: 'Bulk CSV / Portal Import' },
+      { id: 7, name: 'Newspaper Advertisement' },
+      { id: 8, name: 'Facebook Ad Campaign' },
+      { id: 9, name: 'Google Search Ad' },
+      { id: 10, name: 'Poster & Hoarding' },
+      { id: 11, name: 'Direct Incoming Call' },
+      { id: 12, name: 'Office Walk-in' },
+      { id: 13, name: 'YouTube Channel' },
+      { id: 14, name: 'Instagram Reel / Post' },
+      { id: 15, name: 'WhatsApp Business' },
+      { id: 16, name: 'Referral / Channel Partner' },
+      { id: 17, name: 'MagicBricks Sync' },
+      { id: 18, name: '99acres Sync' },
+      { id: 19, name: 'Housing.com Sync' },
+      { id: 20, name: 'SMS Marketing Blast' },
+      { id: 21, name: 'Email Newsletter' },
+      { id: 22, name: 'Property Expo / Exhibition' },
+      { id: 23, name: 'Telecaller Cold Outreach' },
+      { id: 24, name: 'Other Inbound Source' },
+    ],
+    [],
+  );
+
   const [createVisible, setCreateVisible] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [newMobile, setNewMobile] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newAddress, setNewAddress] = useState('');
   const [newType, setNewType] = useState<'BUY' | 'RENT' | 'PG'>('BUY');
+  const [newCustomerType, setNewCustomerType] = useState<'USER' | 'INVESTOR' | 'BROKER'>('USER');
+  const [newAssignedTo, setNewAssignedTo] = useState('');
+  const [assignees, setAssignees] = useState<
+    Array<{ employee_id: string; name: string; role_name?: string | null }>
+  >([]);
+  const [assigneePickerOpen, setAssigneePickerOpen] = useState(false);
+  const [newSourceId, setNewSourceId] = useState<number>(1);
+  const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
+  const [newRefType, setNewRefType] = useState<'' | 'Client' | 'Relative' | 'Employee'>('');
+  const [newRefName, setNewRefName] = useState('');
+  const [newRefMobile, setNewRefMobile] = useState('');
   const [newLocality, setNewLocality] = useState('');
   const [newBudget, setNewBudget] = useState('');
+  const [newBudgetUnit, setNewBudgetUnit] = useState<'Thousand' | 'Lakh' | 'Crore' | 'Rupees'>('Lakh');
   const [newRemark, setNewRemark] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
+
+  const computedBudgetRupees = useMemo(() => {
+    const num = parseFloat(newBudget.replace(/[^0-9.]/g, ''));
+    if (!newBudget.trim() || !Number.isFinite(num) || num <= 0) return 0;
+    const mult =
+      newBudgetUnit === 'Crore'
+        ? 10_000_000
+        : newBudgetUnit === 'Lakh'
+          ? 100_000
+          : newBudgetUnit === 'Thousand'
+            ? 1_000
+            : 1;
+    return Math.round(num * mult);
+  }, [newBudget, newBudgetUnit]);
+
+  const formattedBudgetPreview = useMemo(() => {
+    if (computedBudgetRupees <= 0) return '';
+    if (computedBudgetRupees >= 10_000_000) {
+      return `₹ ${Number((computedBudgetRupees / 10_000_000).toFixed(2))} Crore`;
+    }
+    if (computedBudgetRupees >= 100_000) {
+      return `₹ ${Number((computedBudgetRupees / 100_000).toFixed(2))} Lakh`;
+    }
+    return `₹ ${computedBudgetRupees.toLocaleString('en-IN')}`;
+  }, [computedBudgetRupees]);
+
+  useEffect(() => {
+    if (!createVisible || assignees.length > 0) return;
+    let active = true;
+    apiClient
+      .get(ADMIN_ENDPOINTS.LEADS.ASSIGNEES)
+      .then((res) => {
+        if (!active) return;
+        const rows = safeList<{ employee_id: string; name: string; role_name?: string | null }>(res.data);
+        setAssignees(rows);
+      })
+      .catch(() => {
+        // Non-blocking fallback to Unassigned desk
+      });
+    return () => {
+      active = false;
+    };
+  }, [createVisible, assignees.length]);
 
   const hasLoadedRef = useRef(false);
   const isFirstFocusRef = useRef(true);
@@ -398,12 +485,24 @@ export const LeadsScreen: React.FC = () => {
   );
 
   const openCreateModal = useCallback(() => {
+    const initialType: 'BUY' | 'RENT' | 'PG' = leadType === 'ALL' ? 'BUY' : leadType;
     setCreateError(null);
     setNewName('');
     setNewMobile('');
-    setNewType(leadType === 'ALL' ? 'BUY' : leadType);
+    setNewEmail('');
+    setNewAddress('');
+    setNewType(initialType);
+    setNewCustomerType('USER');
+    setNewAssignedTo('');
+    setAssigneePickerOpen(false);
+    setNewSourceId(1);
+    setSourcePickerOpen(false);
+    setNewRefType('');
+    setNewRefName('');
+    setNewRefMobile('');
     setNewLocality('');
     setNewBudget('');
+    setNewBudgetUnit(initialType === 'BUY' ? 'Lakh' : 'Thousand');
     setNewRemark('');
     setCreateVisible(true);
   }, [leadType]);
@@ -413,7 +512,7 @@ export const LeadsScreen: React.FC = () => {
     setCreateError(null);
 
     if (!newName.trim()) {
-      setCreateError('Customer name is required.');
+      setCreateError('Client full name is required.');
       return;
     }
     const digits = sanitizePhone(newMobile);
@@ -422,21 +521,26 @@ export const LeadsScreen: React.FC = () => {
       return;
     }
 
-    const parsedBudget = Number(newBudget.replace(/[^0-9.]/g, ''));
-    const dealPrice = Number.isFinite(parsedBudget) && parsedBudget > 0 ? Math.round(parsedBudget) : 0;
+    const showRef = newSourceId === 16;
 
     setCreating(true);
     try {
       await apiClient.post(ADMIN_ENDPOINTS.LEADS.CREATE, {
         contact_name: newName.trim(),
         mobile: digits.slice(-10),
+        email: newEmail.trim() || null,
+        address: newAddress.trim() || null,
         lead_type: newType,
-        customer_type: 'USER',
-        lead_source_id: 1,
-        rating: 2,
+        customer_type: newCustomerType,
+        assigned_to: newAssignedTo || null,
+        lead_source_id: newSourceId,
+        rating: 3,
         indv_property_address: newLocality.trim() || null,
         lead_remark: newRemark.trim() || null,
-        deal_final_price: dealPrice,
+        deal_final_price: computedBudgetRupees,
+        reference_type: showRef ? newRefType || null : null,
+        refer_by_name: showRef ? newRefName.trim() || null : null,
+        refer_by_mobile: showRef ? sanitizePhone(newRefMobile).slice(-10) || null : null,
       });
       setCreateVisible(false);
       fetchLeads({ silent: true, isRefresh: true });
@@ -446,7 +550,24 @@ export const LeadsScreen: React.FC = () => {
     } finally {
       setCreating(false);
     }
-  }, [canCreate, newName, newMobile, newType, newLocality, newBudget, newRemark, fetchLeads]);
+  }, [
+    canCreate,
+    newName,
+    newMobile,
+    newEmail,
+    newAddress,
+    newType,
+    newCustomerType,
+    newAssignedTo,
+    newSourceId,
+    newRefType,
+    newRefName,
+    newRefMobile,
+    newLocality,
+    newRemark,
+    computedBudgetRupees,
+    fetchLeads,
+  ]);
 
   const renderLeadCard = useCallback(
     ({ item }: { item: KanbanLeadItem }) => {
@@ -733,12 +854,12 @@ export const LeadsScreen: React.FC = () => {
         />
       )}
 
-      {/* Create Lead Bottom Sheet */}
+      {/* Create New Inbound Lead Bottom Sheet (Web Admin Parity) */}
       <ActionSheetModal
         visible={createVisible}
         onClose={() => !creating && setCreateVisible(false)}
-        title="Create New Lead"
-        subtitle="Add a buyer, rent, or PG lead directly into the pipeline"
+        title="Create New Inbound Lead"
+        subtitle="Manual intake for walk-ins, direct phone inquiries & campaigns"
       >
         <View style={styles.formWrap}>
           {createError ? (
@@ -748,69 +869,298 @@ export const LeadsScreen: React.FC = () => {
             </View>
           ) : null}
 
-          <Text style={styles.fieldLabel}>Lead Type</Text>
+          <Text style={styles.fieldLabel}>Property Transaction Type *</Text>
           <View style={styles.inlinePills}>
-            {(['BUY', 'RENT', 'PG'] as const).map((t) => {
-              const active = newType === t;
+            {([
+              { key: 'BUY', label: 'Buyer' },
+              { key: 'RENT', label: 'Rent Property' },
+              { key: 'PG', label: 'Paying Guest (PG)' },
+            ] as const).map((t) => {
+              const active = newType === t.key;
               return (
                 <TouchableOpacity
-                  key={t}
-                  onPress={() => setNewType(t)}
+                  key={t.key}
+                  onPress={() => {
+                    setNewType(t.key);
+                    if (!newBudget.trim()) {
+                      setNewBudgetUnit(t.key === 'BUY' ? 'Lakh' : 'Thousand');
+                    }
+                  }}
                   activeOpacity={0.8}
                   style={[styles.choicePill, active && styles.choicePillActive]}
                 >
-                  <Text style={[styles.choicePillText, active && styles.choicePillTextActive]}>
-                    {t}
+                  <Text
+                    style={[styles.choicePillText, active && styles.choicePillTextActive]}
+                    numberOfLines={1}
+                  >
+                    {t.label}
                   </Text>
                 </TouchableOpacity>
               );
             })}
           </View>
 
-          <Text style={styles.fieldLabel}>Customer Name *</Text>
+          <Text style={styles.fieldLabel}>Customer Type *</Text>
+          <View style={styles.inlinePills}>
+            {([
+              { key: 'USER', label: 'User' },
+              { key: 'INVESTOR', label: 'Investor' },
+              { key: 'BROKER', label: 'Broker' },
+            ] as const).map((ct) => {
+              const active = newCustomerType === ct.key;
+              return (
+                <TouchableOpacity
+                  key={ct.key}
+                  onPress={() => setNewCustomerType(ct.key)}
+                  activeOpacity={0.8}
+                  style={[styles.choicePill, active && styles.choicePillActive]}
+                >
+                  <Text style={[styles.choicePillText, active && styles.choicePillTextActive]}>
+                    {ct.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <Text style={styles.fieldLabel}>Assign Staff (Optional)</Text>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => {
+              setAssigneePickerOpen((p) => !p);
+              setSourcePickerOpen(false);
+            }}
+            style={styles.selectorBox}
+          >
+            <Text style={styles.selectorText} numberOfLines={1}>
+              {newAssignedTo
+                ? assignees.find((a) => a.employee_id === newAssignedTo)?.name || newAssignedTo
+                : 'Om Shiv Central Desk (Unassigned)'}
+            </Text>
+            <Text style={styles.selectorChevron}>{assigneePickerOpen ? '▲' : '▼'}</Text>
+          </TouchableOpacity>
+          {assigneePickerOpen ? (
+            <View style={styles.dropdownList}>
+              <TouchableOpacity
+                onPress={() => {
+                  setNewAssignedTo('');
+                  setAssigneePickerOpen(false);
+                }}
+                style={[styles.dropdownItem, !newAssignedTo && styles.dropdownItemActive]}
+              >
+                <Text
+                  style={[
+                    styles.dropdownItemText,
+                    !newAssignedTo && styles.dropdownItemTextActive,
+                  ]}
+                >
+                  Om Shiv Central Desk (Unassigned)
+                </Text>
+              </TouchableOpacity>
+              {assignees.map((staff) => {
+                const selected = newAssignedTo === staff.employee_id;
+                return (
+                  <TouchableOpacity
+                    key={staff.employee_id}
+                    onPress={() => {
+                      setNewAssignedTo(staff.employee_id);
+                      setAssigneePickerOpen(false);
+                    }}
+                    style={[styles.dropdownItem, selected && styles.dropdownItemActive]}
+                  >
+                    <Text
+                      style={[
+                        styles.dropdownItemText,
+                        selected && styles.dropdownItemTextActive,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {staff.name}
+                      {staff.role_name ? ` (${staff.role_name})` : ''}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ) : null}
+
+          <Text style={styles.fieldLabel}>Client Full Name *</Text>
           <TextInput
             value={newName}
             onChangeText={setNewName}
-            placeholder="e.g. Rajesh Sharma"
+            placeholder="e.g. Ramesh Chandra Sharma"
             placeholderTextColor={colors.textMuted}
             style={styles.input}
           />
 
-          <Text style={styles.fieldLabel}>Mobile Number *</Text>
+          <Text style={styles.fieldLabel}>10-Digit Mobile Number *</Text>
+          <View style={styles.phoneInputRow}>
+            <View style={styles.phonePrefix}>
+              <Text style={styles.phonePrefixText}>+91</Text>
+            </View>
+            <TextInput
+              value={newMobile}
+              onChangeText={setNewMobile}
+              placeholder="9829012345"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="phone-pad"
+              maxLength={14}
+              style={[styles.input, styles.phoneInputField]}
+            />
+          </View>
+
+          <Text style={styles.fieldLabel}>Email Address (Optional)</Text>
           <TextInput
-            value={newMobile}
-            onChangeText={setNewMobile}
-            placeholder="10-digit mobile number"
+            value={newEmail}
+            onChangeText={setNewEmail}
+            placeholder="ramesh@example.com"
             placeholderTextColor={colors.textMuted}
-            keyboardType="phone-pad"
-            maxLength={14}
+            keyboardType="email-address"
+            autoCapitalize="none"
             style={styles.input}
           />
 
-          <Text style={styles.fieldLabel}>Preferred Locality</Text>
+          <Text style={styles.fieldLabel}>Client Address / City</Text>
+          <TextInput
+            value={newAddress}
+            onChangeText={setNewAddress}
+            placeholder="e.g. Alwar / Jaipur"
+            placeholderTextColor={colors.textMuted}
+            style={styles.input}
+          />
+
+          <Text style={styles.fieldLabel}>Lead Source (24 Configured Channels)</Text>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => {
+              setSourcePickerOpen((p) => !p);
+              setAssigneePickerOpen(false);
+            }}
+            style={styles.selectorBox}
+          >
+            <Text style={styles.selectorText} numberOfLines={1}>
+              {`${newSourceId}. ${LEAD_SOURCES.find((s) => s.id === newSourceId)?.name || 'Website Inbound Inquiry'}`}
+            </Text>
+            <Text style={styles.selectorChevron}>{sourcePickerOpen ? '▲' : '▼'}</Text>
+          </TouchableOpacity>
+          {sourcePickerOpen ? (
+            <View style={styles.dropdownList}>
+              {LEAD_SOURCES.map((src) => {
+                const selected = newSourceId === src.id;
+                return (
+                  <TouchableOpacity
+                    key={src.id}
+                    onPress={() => {
+                      setNewSourceId(src.id);
+                      setSourcePickerOpen(false);
+                    }}
+                    style={[styles.dropdownItem, selected && styles.dropdownItemActive]}
+                  >
+                    <Text
+                      style={[
+                        styles.dropdownItemText,
+                        selected && styles.dropdownItemTextActive,
+                      ]}
+                    >
+                      {src.id}. {src.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ) : null}
+
+          {newSourceId === 16 ? (
+            <View style={styles.refBox}>
+              <Text style={styles.fieldLabel}>Referral Details</Text>
+              <View style={styles.inlinePills}>
+                {(['Client', 'Relative', 'Employee'] as const).map((rt) => {
+                  const active = newRefType === rt;
+                  return (
+                    <TouchableOpacity
+                      key={rt}
+                      onPress={() => setNewRefType(rt)}
+                      style={[styles.choicePill, active && styles.choicePillActive]}
+                    >
+                      <Text
+                        style={[styles.choicePillText, active && styles.choicePillTextActive]}
+                      >
+                        {rt}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <TextInput
+                value={newRefName}
+                onChangeText={setNewRefName}
+                placeholder="Referred by name"
+                placeholderTextColor={colors.textMuted}
+                style={[styles.input, { marginTop: 8 }]}
+              />
+              <TextInput
+                value={newRefMobile}
+                onChangeText={setNewRefMobile}
+                placeholder="Referrer mobile (10 digits)"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="phone-pad"
+                maxLength={14}
+                style={[styles.input, { marginTop: 8 }]}
+              />
+            </View>
+          ) : null}
+
+          <Text style={styles.fieldLabel}>Interested Property / Locality Requirement</Text>
           <TextInput
             value={newLocality}
             onChangeText={setNewLocality}
-            placeholder="e.g. Vaishali Nagar, Jaipur"
+            placeholder="e.g. 2 BHK Flat in Vaishali Nagar"
             placeholderTextColor={colors.textMuted}
             style={styles.input}
           />
 
-          <Text style={styles.fieldLabel}>Budget (INR)</Text>
-          <TextInput
-            value={newBudget}
-            onChangeText={setNewBudget}
-            placeholder="e.g. 5500000"
-            placeholderTextColor={colors.textMuted}
-            keyboardType="numeric"
-            style={styles.input}
-          />
+          <Text style={styles.fieldLabel}>Target Budget</Text>
+          <View style={styles.budgetRow}>
+            <View style={styles.phonePrefix}>
+              <Text style={styles.phonePrefixText}>₹</Text>
+            </View>
+            <TextInput
+              value={newBudget}
+              onChangeText={setNewBudget}
+              placeholder="e.g. 45"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="decimal-pad"
+              style={[styles.input, styles.phoneInputField]}
+            />
+          </View>
+          <View style={[styles.inlinePills, { marginTop: 6 }]}>
+            {(['Thousand', 'Lakh', 'Crore', 'Rupees'] as const).map((unit) => {
+              const active = newBudgetUnit === unit;
+              return (
+                <TouchableOpacity
+                  key={unit}
+                  onPress={() => setNewBudgetUnit(unit)}
+                  activeOpacity={0.8}
+                  style={[styles.unitPill, active && styles.unitPillActive]}
+                >
+                  <Text style={[styles.unitPillText, active && styles.unitPillTextActive]}>
+                    {unit}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <Text style={styles.budgetHint}>
+            {formattedBudgetPreview
+              ? `Calculated Budget: ${formattedBudgetPreview}`
+              : 'e.g. 45 + Lakh = ₹ 45 Lakh, 3 + Crore = ₹ 3 Crore'}
+          </Text>
 
-          <Text style={styles.fieldLabel}>Initial Remark</Text>
+          <Text style={styles.fieldLabel}>Initial Remarks & Call Notes</Text>
           <TextInput
             value={newRemark}
             onChangeText={setNewRemark}
-            placeholder="Property preferences, timeline, etc."
+            placeholder="Client looking for immediate possession, financing needed..."
             placeholderTextColor={colors.textMuted}
             multiline
             numberOfLines={3}
@@ -826,7 +1176,7 @@ export const LeadsScreen: React.FC = () => {
             {creating ? (
               <ActivityIndicator size="small" color={colors.textWhite} />
             ) : (
-              <Text style={styles.submitBtnText}>Create Lead</Text>
+              <Text style={styles.submitBtnText}>Create & Assign Lead</Text>
             )}
           </TouchableOpacity>
         </View>
@@ -1217,6 +1567,120 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: colors.textWhite,
+  },
+  selectorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    gap: 8,
+  },
+  selectorText: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  selectorChevron: {
+    fontSize: 11,
+    color: colors.textSecondary,
+  },
+  dropdownList: {
+    marginTop: 6,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  dropdownItem: {
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  dropdownItemActive: {
+    backgroundColor: '#FEF2F2',
+  },
+  dropdownItemText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: colors.textPrimary,
+  },
+  dropdownItemTextActive: {
+    color: colors.primary,
+    fontWeight: '700',
+  },
+  phoneInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  budgetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  phonePrefix: {
+    minHeight: 46,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  phonePrefixText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  phoneInputField: {
+    flex: 1,
+  },
+  refBox: {
+    marginTop: 8,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#FFF5F5',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  unitPill: {
+    flex: 1,
+    minHeight: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  unitPillActive: {
+    backgroundColor: '#FEF2F2',
+    borderColor: colors.primary,
+  },
+  unitPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  unitPillTextActive: {
+    color: colors.primary,
+    fontWeight: '700',
+  },
+  budgetHint: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#059669',
+    marginTop: 4,
   },
 });
 
