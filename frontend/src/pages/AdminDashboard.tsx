@@ -142,7 +142,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         }
         const ps = dashRes.property_summary || {};
         setPropertyLifecycleData([
-          { stage: 'New & Assign Property', primary: ps.pending_verification || 0, verified: 0, expired: 0 },
+          { stage: 'New Seller Lead', primary: ps.pending_verification || 0, verified: 0, expired: 0 },
           { stage: 'Verified & Live Property', primary: ps.live || 0, verified: ps.live || 0, expired: 0 },
           { stage: 'Deleted Properties', primary: dashRes.recycle_count || 0, verified: 0, expired: 0 },
           { stage: 'Sold Properties', primary: ps.sold || 0, verified: ps.sold || 0, expired: 0 },

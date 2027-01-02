@@ -108,6 +108,7 @@ export const EnquiryFormModal: React.FC<EnquiryModalProps> = (props) => {
             propertyTitle={props.propertyTitle}
             initialRequest={requestKind}
             isModal
+            onClose={() => setOpen(false)}
           />
         ) : (
           <ProjectEnquiryForm
@@ -118,6 +119,7 @@ export const EnquiryFormModal: React.FC<EnquiryModalProps> = (props) => {
             builderMobile={props.builderMobile}
             initialRequest={requestKind || 'contact'}
             isModal
+            onClose={() => setOpen(false)}
           />
         )}
       </div>

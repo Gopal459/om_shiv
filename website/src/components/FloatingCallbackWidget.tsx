@@ -41,16 +41,38 @@ export const FloatingCallbackWidget: React.FC = () => {
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const mobileInputRef = useRef<HTMLInputElement | null>(null);
   const termsContainerRef = useRef<HTMLDivElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const hasAutoPrefilledRef = useRef(false);
+
+  const closePopup = () => {
+    if (closeTimerRef.current) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setOpen(false);
+    setSuccessMsg(null);
+    setErrorMsg(null);
+    setNameError(null);
+    setMobileError(null);
+    setTermsError(null);
+  };
 
   useEffect(() => {
-    if (!user) return;
-    if (!name && user.name && !user.name.startsWith('Propira User')) {
-      setName(user.name);
+    return () => {
+      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open || !user || hasAutoPrefilledRef.current) return;
+    hasAutoPrefilledRef.current = true;
+    if (user.name && !user.name.startsWith('Propira User')) {
+      setName((prev) => prev || user.name);
     }
-    if (!mobile && user.mobile) {
-      setMobile(user.mobile.replace(/\D/g, '').slice(-10));
+    if (user.mobile) {
+      setMobile((prev) => prev || user.mobile!.replace(/\D/g, '').slice(-10));
     }
-  }, [user, name, mobile]);
+  }, [open, user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,12 +130,16 @@ export const FloatingCallbackWidget: React.FC = () => {
         terms_accepted: termsAccepted,
         marketing_consent: marketingConsent,
       });
-      setSuccessMsg('Callback requested! Our Propira advisor will call you shortly.');
+      setSuccessMsg('Thank you! Your callback request has been submitted. Our Propira advisor will call you shortly.');
       setName('');
       setMobile('');
       setMessage('');
       setTermsAccepted(false);
       setMarketingConsent(false);
+      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = window.setTimeout(() => {
+        closePopup();
+      }, 2600);
     } catch (err: unknown) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Could not submit callback request. Please try again.'
@@ -150,7 +176,7 @@ export const FloatingCallbackWidget: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={closePopup}
               aria-label="Close callback form"
               className="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
             >
@@ -158,21 +184,38 @@ export const FloatingCallbackWidget: React.FC = () => {
             </button>
           </div>
 
-          {/* Form Body */}
+          {/* Form Body / Thank You State */}
           <div className="p-5 space-y-4">
-            {successMsg && (
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-                <span>{successMsg}</span>
+            {successMsg ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="py-4 px-2 text-center space-y-4 animate-fade-up"
+              >
+                <div className="w-14 h-14 mx-auto rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+                  <CheckCircle2 className="w-7 h-7 text-emerald-600" />
+                </div>
+                <div className="space-y-1.5">
+                  <h4 className="text-base font-extrabold text-slate-900">Thank You!</h4>
+                  <p className="text-xs text-slate-600 leading-relaxed">{successMsg}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={closePopup}
+                  className="w-full py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-sm font-extrabold shadow-sm transition-colors cursor-pointer"
+                >
+                  Done
+                </button>
               </div>
-            )}
-            {errorMsg && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-[#D7191F] text-xs font-semibold">
-                {errorMsg}
-              </div>
-            )}
+            ) : (
+              <>
+                {errorMsg && (
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-[#D7191F] text-xs font-semibold">
+                    {errorMsg}
+                  </div>
+                )}
 
-            <form onSubmit={handleSubmit} noValidate className="space-y-3">
+                <form onSubmit={handleSubmit} noValidate className="space-y-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-800 mb-1">Full Name *</label>
                 <input
@@ -295,6 +338,8 @@ export const FloatingCallbackWidget: React.FC = () => {
                 {submitting ? 'Submitting...' : 'Submit'}
               </button>
             </form>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -303,9 +348,14 @@ export const FloatingCallbackWidget: React.FC = () => {
       <button
         type="button"
         onClick={() => {
-          setOpen((prev) => !prev);
-          setSuccessMsg(null);
-          setErrorMsg(null);
+          if (open) {
+            closePopup();
+          } else {
+            hasAutoPrefilledRef.current = false;
+            setSuccessMsg(null);
+            setErrorMsg(null);
+            setOpen(true);
+          }
         }}
         aria-label="Request a Call Back"
         title="Request a Call Back"

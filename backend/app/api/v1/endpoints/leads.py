@@ -580,6 +580,18 @@ async def _get_actor_scope(
     return view_all, allowed_emp_ids, allowed_emp_int_ids, cp_id, restricted
 
 
+_DEAD_LEAD_STAGES = {"DEAD", "LOST", "DISQUALIFIED"}
+
+
+def _is_dead_lead(lead: Optional[Lead], tbl_lead: Optional[TblLead]) -> bool:
+    """True if a lead has been marked Dead / Lost / Disqualified."""
+    if tbl_lead is not None and int(getattr(tbl_lead, "lead_status", 0) or 0) == 2:
+        return True
+    if lead is not None and (lead.stage or "").strip().upper() in _DEAD_LEAD_STAGES:
+        return True
+    return False
+
+
 def _is_lead_visible(
     lead: Optional[Lead],
     tbl_lead: Optional[TblLead],
@@ -591,6 +603,9 @@ def _is_lead_visible(
 ) -> bool:
     if view_all:
         return True
+    # Dead / Disqualified leads are removed from salesperson views (retained for Super Admin / Managers)
+    if _is_dead_lead(lead, tbl_lead):
+        return False
     if lead:
         if lead.assigned_to and lead.assigned_to in allowed_emp_ids:
             return True
@@ -1220,7 +1235,7 @@ async def get_kanban_board(
 
     def _status_label(lead_status_val: int, stage_val: int) -> str:
         if lead_status_val == 2:
-            return "Disqualified"
+            return "Dead"
         if lead_status_val == 5:
             return "Converted"
         if lead_status_val == 4:
@@ -1291,6 +1306,7 @@ async def get_kanban_board(
             "property_address": l.indv_property_address or l.address or (ml.preferred_locality if ml else None) or "Alwar, Rajasthan",
             "deal_final_price": float(l.deal_final_price or 0.0),
             "lead_remark": l.lead_remark or "N/A",
+            "lost_reason": ml.lost_reason if ml else (l.lead_remark if l.lead_status == 2 else None),
             "created_date": _iso_utc(l.created_date),
             "requirement_title": requirement_title,
             "source_name": source_name,
@@ -1373,8 +1389,9 @@ async def get_kanban_board(
             "QUALIFIED": ("qualified", "Qualified", 4, 2),
             "CONVERTED": ("converted", "Converted", 5, 4),
             "WON": ("converted", "Converted", 5, 4),
-            "LOST": ("disqualified", "Disqualified", 2, 1),
-            "DISQUALIFIED": ("disqualified", "Disqualified", 2, 1),
+            "DEAD": ("disqualified", "Dead", 2, 1),
+            "LOST": ("disqualified", "Dead", 2, 1),
+            "DISQUALIFIED": ("disqualified", "Dead", 2, 1),
         }
 
         for ml in modern_only_leads:
@@ -1406,7 +1423,8 @@ async def get_kanban_board(
                 "stage": stage_num,
                 "property_address": ml.preferred_locality or ml.preferred_city or "Alwar, Rajasthan",
                 "deal_final_price": float(ml.budget_max or ml.budget_min or 0.0),
-                "lead_remark": ml.activities[0].note if (ml.activities and ml.activities[0].note) else "N/A",
+                "lead_remark": ml.lost_reason or (ml.activities[0].note if (ml.activities and ml.activities[0].note) else "N/A"),
+                "lost_reason": ml.lost_reason,
                 "created_date": _iso_utc(ml.created_at),
                 "requirement_title": prop_title or f"Interested For {lead_type_upper} Property",
                 "source_name": ml.source or "Website Inbound Inquiry",
@@ -1492,6 +1510,7 @@ async def update_lead_stage(
         "QUALIFIED": (4, 2),
         "CONVERTED": (5, 4),
         "WON": (5, 4),
+        "DEAD": (2, 1),
         "DISQUALIFIED": (2, 1),
         "LOST": (2, 1),
     }
@@ -1509,24 +1528,38 @@ async def update_lead_stage(
     elif isinstance(payload.stage, int):
         stage_int = payload.stage
 
+    is_dead_target = (lead_status_val == 2) or (
+        isinstance(payload.stage, str) and payload.stage.strip().upper() in _DEAD_LEAD_STAGES
+    )
+    dead_remark_clean = (payload.remark or "").strip()
+    if is_dead_target and not dead_remark_clean:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Dead remark / reason is required when marking a lead as Dead.",
+        )
+
     if tbl_lead:
-        tbl_lead.lead_status = lead_status_val
+        tbl_lead.lead_status = 2 if is_dead_target else lead_status_val
         if stage_int is not None:
             tbl_lead.stage = stage_int
-        if payload.remark:
-            tbl_lead.lead_remark = payload.remark
+        if dead_remark_clean:
+            tbl_lead.lead_remark = dead_remark_clean
         tbl_lead.last_callstatus_updatetime = now_naive
 
     if modern_lead:
-        stage_map = {0: "NEW", 1: "IN_PROGRESS", 2: "DISQUALIFIED", 3: "SOLVED", 4: "QUALIFIED", 5: "CONVERTED"}
+        stage_map = {0: "NEW", 1: "IN_PROGRESS", 2: "DEAD", 3: "SOLVED", 4: "QUALIFIED", 5: "CONVERTED"}
         if isinstance(payload.stage, str) and not payload.stage.strip().isdigit():
             modern_lead.stage = payload.stage.strip().upper()
+        elif is_dead_target:
+            modern_lead.stage = "DEAD"
         elif stage_int == 3 and lead_status_val == 1:
             modern_lead.stage = "RESITE_VISIT"
         elif stage_int == 2 and lead_status_val == 1:
             modern_lead.stage = "SITE_VISIT"
         else:
             modern_lead.stage = stage_map.get(lead_status_val, modern_lead.stage)
+        if is_dead_target and dead_remark_clean:
+            modern_lead.lost_reason = dead_remark_clean
         modern_lead.is_untouched = False
         modern_lead.updated_at = now
 
@@ -1588,6 +1621,8 @@ async def update_lead_stage(
         "lead_status": tbl_lead.lead_status if tbl_lead else lead_status_val,
         "stage": tbl_lead.stage if tbl_lead else (stage_int if stage_int is not None else 1),
         "lead_remark": tbl_lead.lead_remark if tbl_lead else payload.remark,
+        "lost_reason": modern_lead.lost_reason if modern_lead else (dead_remark_clean if is_dead_target else None),
+        "removed_from_queue": bool(is_dead_target and not view_all),
     }
 
 
@@ -1796,6 +1831,8 @@ async def get_my_work_queue(
     other: List[Lead] = []
 
     for l in leads:
+        if not can_view_all_leads(actor) and (l.stage or "").strip().upper() in _DEAD_LEAD_STAGES:
+            continue
         # Sort activities descending by created_at and id
         l.activities.sort(key=lambda a: (a.created_at, a.id or 0), reverse=True)
 
@@ -1850,6 +1887,8 @@ async def get_my_leads(
     restricted = is_restricted_lead_viewer(actor)
 
     conditions = [Lead.assigned_to == target_rep, Lead.deleted_at.is_(None)]
+    if not can_view_all_leads(actor):
+        conditions.append(or_(Lead.stage.is_(None), Lead.stage.notin_(list(_DEAD_LEAD_STAGES))))
     if stage:
         conditions.append(Lead.stage == stage.strip().upper())
     if temperature:
@@ -2005,7 +2044,7 @@ CALLBACK_STATUS_LABELS = {
 
 def _lead_status_label(lead_status: int, stage: int) -> str:
     if lead_status == 2:
-        return "Disqualified"
+        return "Dead"
     if lead_status == 5:
         return "Converted"
     if lead_status == 4:

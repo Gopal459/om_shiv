@@ -13,6 +13,7 @@ export const ProjectEnquiryForm: React.FC<{
   builderMobile?: string;
   initialRequest?: string | null;
   isModal?: boolean;
+  onClose?: () => void;
 }> = ({
   projectId,
   projectName,
@@ -20,6 +21,7 @@ export const ProjectEnquiryForm: React.FC<{
   builderMobile,
   initialRequest = null,
   isModal = false,
+  onClose,
 }) => {
   const { user } = useAuth();
   const [name, setName] = useState('');
@@ -38,19 +40,28 @@ export const ProjectEnquiryForm: React.FC<{
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const mobileInputRef = useRef<HTMLInputElement | null>(null);
   const termsContainerRef = useRef<HTMLDivElement | null>(null);
+  const hasAutoPrefilledRef = useRef(false);
+  const closeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!user) return;
-    if (!name && user.name && !user.name.startsWith('Propira User')) {
-      setName(user.name);
+    return () => {
+      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user || hasAutoPrefilledRef.current) return;
+    hasAutoPrefilledRef.current = true;
+    if (user.name && !user.name.startsWith('Propira User')) {
+      setName((prev) => prev || user.name);
     }
-    if (!mobile && user.mobile) {
-      setMobile(user.mobile.replace(/\D/g, '').slice(-10));
+    if (user.mobile) {
+      setMobile((prev) => prev || user.mobile!.replace(/\D/g, '').slice(-10));
     }
-    if (!email && user.email) {
-      setEmail(user.email);
+    if (user.email) {
+      setEmail((prev) => prev || user.email!);
     }
-  }, [user, name, mobile, email]);
+  }, [user]);
 
   useEffect(() => {
     const applyRequest = (req: string | null) => {
@@ -140,12 +151,18 @@ export const ProjectEnquiryForm: React.FC<{
         marketing_consent: marketingConsent,
         ...(refCode ? { referral_code: refCode } : {}),
       });
-      setSuccessMsg(res.message);
+      setSuccessMsg(res.message || 'Thank you! Our project advisor will call you shortly.');
       setName('');
       setMobile('');
       setEmail('');
       setTermsAccepted(false);
       setMarketingConsent(false);
+      if (isModal && onClose) {
+        if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = window.setTimeout(() => {
+          onClose();
+        }, 2500);
+      }
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to submit project enquiry.');
     } finally {
@@ -176,19 +193,46 @@ export const ProjectEnquiryForm: React.FC<{
           </div>
         </div>
 
+        {successMsg ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="py-5 px-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-center space-y-3.5 animate-fade-up"
+          >
+            <div className="w-14 h-14 mx-auto rounded-full bg-emerald-100 border border-emerald-200 flex items-center justify-center">
+              <CheckCircle2 className="w-7 h-7 text-emerald-600" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-extrabold text-slate-900">Thank You!</h3>
+              <p className="text-xs font-semibold text-emerald-900 leading-relaxed">{successMsg}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (closeTimerRef.current) {
+                  window.clearTimeout(closeTimerRef.current);
+                  closeTimerRef.current = null;
+                }
+                if (isModal && onClose) {
+                  onClose();
+                } else {
+                  setSuccessMsg(null);
+                  setErrorMsg(null);
+                }
+              }}
+              className="w-full py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs sm:text-sm font-extrabold shadow-sm transition-colors cursor-pointer"
+            >
+              {isModal && onClose ? 'Done' : 'Send Another Enquiry'}
+            </button>
+          </div>
+        ) : (
+        <>
         <p className="text-xs font-bold text-slate-700">Please share your contact</p>
 
-        {prefillTag && !successMsg && (
+        {prefillTag && (
           <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-[#D7191F] space-y-0.5">
             <div className="font-bold">Prefilled: {prefillTag}</div>
             {requestNote && <div className="text-[11px] text-slate-700">{requestNote}</div>}
-          </div>
-        )}
-
-        {successMsg && (
-          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-start gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-            <span>{successMsg}</span>
           </div>
         )}
 
@@ -287,6 +331,8 @@ export const ProjectEnquiryForm: React.FC<{
             {submitting ? 'Submitting...' : 'Request Callback / Enquiry'}
           </button>
         </form>
+        </>
+        )}
       </div>
     </div>
   );

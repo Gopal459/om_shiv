@@ -42,7 +42,7 @@ export const MODULE_PERMISSION_SCHEMA: Record<string, ModulePermissionConfig> = 
       { key: 'whatsapp', label: 'Action: Send WhatsApp Messages' },
       { key: 'follow_up', label: 'Action: Schedule Follow-ups' },
       { key: 'edit_stage', label: 'Action: Set Stage & Advance Pipeline' },
-      { key: 'reassign', label: 'Action: Reassign Leads to Other Staff' },
+      { key: 'reassign', label: 'Action: Transfer Leads to Other Staff' },
       { key: 'link_property', label: 'Action: Match & Link Properties' },
       { key: 'convert_inquiries', label: 'Action: Convert Lead to Property / Opportunity' },
       { key: 'delete', label: 'Action: Soft Delete / Mark Lost' },
@@ -64,7 +64,7 @@ export const MODULE_PERMISSION_SCHEMA: Record<string, ModulePermissionConfig> = 
       { key: 'call_user', label: 'Action: Call User' },
       { key: 'reschedule', label: 'Action: Reschedule Follow-up' },
       { key: 'edit', label: 'Action: Status / Deal, Reopen & Edit Opportunity' },
-      { key: 'transfer', label: 'Action: Transfer / Reassign Opportunity' },
+      { key: 'transfer', label: 'Action: Transfer Opportunity' },
       { key: 'export', label: 'Action: Export Opportunities Excel' },
       { key: 'delete', label: 'Action: Delete / Close Opportunity' },
     ],
@@ -72,7 +72,7 @@ export const MODULE_PERMISSION_SCHEMA: Record<string, ModulePermissionConfig> = 
   properties: {
     label: 'Propira Inventory Engine & Listings',
     perms: [
-      { key: 'menu_new_assign', label: 'Menu: New & Assign Inventory' },
+      { key: 'menu_new_assign', label: 'Menu: New Seller Lead' },
       { key: 'menu_verify_live', label: 'Menu: Verify & Live Inventory' },
       { key: 'menu_verification_done', label: 'Menu: Verification Done' },
       { key: 'menu_expired', label: 'Menu: Expired Inventory' },

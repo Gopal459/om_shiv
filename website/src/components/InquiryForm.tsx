@@ -16,6 +16,7 @@ interface InquiryFormProps {
   defaultInquiryType?: string;
   initialRequest?: string | null;
   isModal?: boolean;
+  onClose?: () => void;
 }
 
 export const InquiryForm: React.FC<InquiryFormProps> = ({
@@ -28,6 +29,7 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
   defaultInquiryType = 'CONTACT_US',
   initialRequest = null,
   isModal = false,
+  onClose,
 }) => {
   const { user } = useAuth();
   const [fullName, setFullName] = useState('');
@@ -66,6 +68,13 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
   const mobileInputRef = useRef<HTMLInputElement | null>(null);
   const termsContainerRef = useRef<HTMLDivElement | null>(null);
   const successRef = useRef<HTMLDivElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   // T-12: Auto-prefill inquiry message when triggered by Brochure / Floor Plan / Photo request links
   useEffect(() => {
@@ -237,9 +246,16 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
       setMessage('');
       setTermsAccepted(false);
       setMarketingConsent(false);
-      setTimeout(() => {
-        successRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 50);
+      if (isModal && onClose) {
+        if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = window.setTimeout(() => {
+          onClose();
+        }, 2500);
+      } else {
+        setTimeout(() => {
+          successRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 50);
+      }
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
     } finally {
@@ -252,24 +268,45 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
       <h2 className="text-lg font-extrabold text-slate-900">{title}</h2>
       {subtitle && <p className="mt-1 text-[13px] text-slate-600">{subtitle}</p>}
 
-      {successMsg && (
+      {successMsg ? (
         <div
           ref={successRef}
           role="status"
           aria-live="polite"
-          className="mt-4 p-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-sm font-semibold flex items-start gap-2.5 shadow-xs"
+          className="mt-5 py-6 px-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-center space-y-4 animate-fade-up"
         >
-          <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-600" />
-          <div>
-            <div>{successMsg}</div>
-            <p className="text-xs font-normal text-emerald-700 mt-0.5">
+          <div className="w-14 h-14 mx-auto rounded-full bg-emerald-100 border border-emerald-200 flex items-center justify-center">
+            <CheckCircle2 className="w-7 h-7 text-emerald-600" />
+          </div>
+          <div className="space-y-1.5">
+            <h3 className="text-lg font-extrabold text-slate-900">Thank You!</h3>
+            <p className="text-xs sm:text-sm font-semibold text-emerald-900">{successMsg}</p>
+            <p className="text-xs text-slate-600">
               We have recorded your request and our Alwar advisor will reach out shortly.
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (closeTimerRef.current) {
+                window.clearTimeout(closeTimerRef.current);
+                closeTimerRef.current = null;
+              }
+              if (isModal && onClose) {
+                onClose();
+              } else {
+                setSuccessMsg(null);
+                setErrorMsg(null);
+              }
+            }}
+            className="inline-flex items-center justify-center px-6 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs sm:text-sm font-extrabold shadow-sm transition-colors cursor-pointer"
+          >
+            {isModal && onClose ? 'Done' : 'Submit Another Request'}
+          </button>
         </div>
-      )}
-
-      {prefillTag && !successMsg && (
+      ) : (
+      <>
+      {prefillTag && (
         <div className="mt-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-[11px] font-bold text-[#D7191F]">
           Prefilled: {prefillTag}
         </div>
@@ -437,6 +474,8 @@ export const InquiryForm: React.FC<InquiryFormProps> = ({
           {submitting ? 'Submitting...' : 'Submit Request'}
         </button>
       </form>
+      </>
+      )}
     </div>
   );
 };

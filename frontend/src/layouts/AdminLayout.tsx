@@ -188,7 +188,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       label: 'Inventory',
       icon: Building2,
       subItems: [
-        { label: 'New & Assign Inventory', path: '/properties?tab=new_assign' },
+        { label: 'New Seller Lead', path: '/properties?tab=new_assign' },
         { label: 'Verify & Live Inventory', path: '/properties?tab=verify_live' },
         { label: 'Verification Done', path: '/properties?tab=verification_done' },
         { label: 'Expired Inventory', path: '/properties?tab=expired' },

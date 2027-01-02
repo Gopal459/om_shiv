@@ -31,9 +31,9 @@ const PRESET_CITIES: { label: string; locality_name: string }[] = [
   { label: 'Alwar Bypass', locality_name: 'Alwar Bypass' },
   { label: 'Vaishali Nagar, Alwar', locality_name: 'Vaishali Nagar, Alwar' },
   { label: 'Tijara Road, Alwar', locality_name: 'Tijara Road, Alwar' },
+  { label: 'Budh Vihar, Alwar', locality_name: 'Budh Vihar, Alwar' },
   { label: 'Bhiwadi', locality_name: 'Bhiwadi' },
   { label: 'Neemrana', locality_name: 'Neemrana' },
-  { label: 'Mansarovar, Jaipur', locality_name: 'Mansarovar, Jaipur' },
 ];
 
 // ── Default blank row ──────────────────────────────────────

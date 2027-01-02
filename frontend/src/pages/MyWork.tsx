@@ -14,6 +14,8 @@ import {
   Flame,
   CheckCircle2,
   Filter,
+  X,
+  AlertCircle,
 } from 'lucide-react';
 import { LeadKanbanBoard, KanbanLeadItem } from '../components/leads/LeadKanbanBoard';
 import { LeadTableView } from '../components/leads/LeadTableView';
@@ -47,6 +49,15 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
   const [groupedData, setGroupedData] = useState<CustomerGroup[]>([]);
   const [groupedLoading, setGroupedLoading] = useState(false);
   const [groupSearch, setGroupSearch] = useState('');
+
+  // Dead Remark Modal state (for Kanban drag/drop or quick-advance into Dead column)
+  const [deadModal, setDeadModal] = useState<{
+    leadId: string;
+    leadName?: string;
+  } | null>(null);
+  const [deadRemark, setDeadRemark] = useState('');
+  const [deadError, setDeadError] = useState('');
+  const [deadSubmitting, setDeadSubmitting] = useState(false);
 
   // Kanban Data State
   const [boardData, setBoardData] = useState<{
@@ -178,6 +189,23 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
     newStage?: number,
     toColumnKey?: string
   ) => {
+    // Moving to Dead / Disqualified requires a mandatory remark
+    if (newStatus === 2 || toColumnKey === 'disqualified') {
+      const allCards = [
+        ...boardData.new,
+        ...boardData.in_progress,
+        ...boardData.site_visit,
+        ...boardData.qualified,
+        ...boardData.converted,
+        ...boardData.disqualified,
+      ];
+      const match = allCards.find((c) => c.lead_unique_id === leadId);
+      setDeadRemark('');
+      setDeadError('');
+      setDeadModal({ leadId, leadName: match?.contact_name });
+      return;
+    }
+
     // Optimistic UI update: instantly move the lead into the target column
     const previousBoard = { ...boardData };
     if (toColumnKey) {
@@ -227,6 +255,44 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
       console.error('Failed to advance stage', err);
       setBoardData(previousBoard);
       window.alert(err?.message || 'Network error while updating stage');
+    }
+  };
+
+  const handleConfirmDeadFromBoard = async () => {
+    if (!deadModal) return;
+    if (!deadRemark.trim()) {
+      setDeadError('Dead mark karne ke liye remark / reason dalna compulsory hai.');
+      return;
+    }
+    setDeadSubmitting(true);
+    setDeadError('');
+    try {
+      const token = localStorage.getItem('access_token');
+      const res = await fetch(`/v1/leads/${deadModal.leadId}/stage`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          lead_status: 2,
+          stage: 'DEAD',
+          remark: deadRemark.trim(),
+        }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.detail || `Failed to mark lead as Dead (HTTP ${res.status})`);
+      }
+      setDeadModal(null);
+      setDeadRemark('');
+      fetchKanbanData(true);
+      fetchKanbanCounts();
+      if (viewMode === 'GROUPED') fetchGroupedData();
+    } catch (err: any) {
+      setDeadError(err?.message || 'Failed to mark lead as Dead');
+    } finally {
+      setDeadSubmitting(false);
     }
   };
 
@@ -512,6 +578,106 @@ export const MyWork: React.FC<MyWorkProps> = ({ onSelectLead }) => {
           fetchKanbanCounts();
         }}
       />
+
+      {/* Mark Lead as Dead Remark Modal (Kanban Drag / Quick Advance) */}
+      {deadModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !deadSubmitting && setDeadModal(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-md w-full p-6 space-y-4 text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-500" />
+                Mark Lead as Dead {deadModal.leadName ? `— ${deadModal.leadName}` : ''}
+              </h3>
+              <button
+                type="button"
+                disabled={deadSubmitting}
+                onClick={() => setDeadModal(null)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Dead mark karne ke baad ye lead salesperson ki active list se hat jayegi (Super Admin / Manager record dekh sakte hain).
+            </p>
+
+            {deadError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 font-semibold">
+                {deadError}
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                'Budget Mismatch',
+                'Not Interested',
+                'Bought Elsewhere',
+                'Wrong / Fake Number',
+                'Not Reachable',
+                'Duplicate Lead',
+              ].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setDeadRemark(preset);
+                    setDeadError('');
+                  }}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
+                    deadRemark.trim().toLowerCase() === preset.toLowerCase()
+                      ? 'bg-[#CE0000] text-white border-[#CE0000]'
+                      : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-rose-300'
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+
+            <div>
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Dead Remark / Reason <span className="text-rose-500">*</span>
+              </label>
+              <textarea
+                rows={3}
+                value={deadRemark}
+                onChange={(e) => {
+                  setDeadRemark(e.target.value);
+                  if (deadError) setDeadError('');
+                }}
+                placeholder="Lead dead karne ka reason likhein..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/30"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                disabled={deadSubmitting}
+                onClick={() => setDeadModal(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deadSubmitting || !deadRemark.trim()}
+                onClick={handleConfirmDeadFromBoard}
+                className="px-5 py-2 rounded-xl bg-[#CE0000] hover:bg-[#A60000] text-white font-bold disabled:opacity-50 cursor-pointer"
+              >
+                {deadSubmitting ? 'Marking Dead...' : 'Confirm Mark as Dead'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

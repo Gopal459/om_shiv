@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Building2, CheckCircle2, Loader2, Mail, MapPin, Phone, Send, User } from 'lucide-react';
 import { submitWebsiteInquiry } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -14,19 +14,21 @@ export const FranchiseeRequestForm: React.FC = () => {
   const [officeAddress, setOfficeAddress] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
+  const hasAutoPrefilledRef = useRef(false);
 
   useEffect(() => {
-    if (!user) return;
-    if (!ownerName && user.name && !user.name.startsWith('Propira User')) {
-      setOwnerName(user.name);
+    if (!user || hasAutoPrefilledRef.current) return;
+    hasAutoPrefilledRef.current = true;
+    if (user.name && !user.name.startsWith('Propira User')) {
+      setOwnerName((prev) => prev || user.name);
     }
-    if (!mobile && user.mobile) {
-      setMobile(user.mobile.replace(/\D/g, '').slice(-10));
+    if (user.mobile) {
+      setMobile((prev) => prev || user.mobile!.replace(/\D/g, '').slice(-10));
     }
-    if (!email && user.email) {
-      setEmail(user.email);
+    if (user.email) {
+      setEmail((prev) => prev || user.email!);
     }
-  }, [user, ownerName, mobile, email]);
+  }, [user]);
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -84,12 +86,34 @@ export const FranchiseeRequestForm: React.FC = () => {
         </p>
       </div>
 
-      {successMsg && (
-        <div className="mb-5 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-start gap-2.5">
-          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-          <span>{successMsg}</span>
+      {successMsg ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="py-8 px-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-center space-y-4 animate-fade-up"
+        >
+          <div className="w-16 h-16 mx-auto rounded-full bg-emerald-100 border border-emerald-200 flex items-center justify-center">
+            <CheckCircle2 className="w-8 h-8 text-emerald-600" />
+          </div>
+          <div className="space-y-1.5">
+            <h3 className="text-xl font-extrabold text-slate-900">Thank You!</h3>
+            <p className="text-xs sm:text-sm font-semibold text-emerald-900 max-w-md mx-auto">
+              {successMsg}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSuccessMsg(null);
+              setErrorMsg(null);
+            }}
+            className="inline-flex items-center justify-center px-6 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs sm:text-sm font-extrabold shadow-sm transition-colors cursor-pointer"
+          >
+            Submit Another Application
+          </button>
         </div>
-      )}
+      ) : (
+      <>
       {errorMsg && (
         <div className="mb-5 p-4 rounded-2xl bg-red-50 border border-red-200 text-[#D7191F] text-xs font-semibold">
           {errorMsg}
@@ -238,6 +262,8 @@ export const FranchiseeRequestForm: React.FC = () => {
           <span>{submitting ? 'Submitting Application...' : 'Submit Franchisee Application'}</span>
         </button>
       </form>
+      </>
+      )}
     </div>
   );
 };

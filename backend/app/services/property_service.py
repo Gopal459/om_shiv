@@ -424,15 +424,22 @@ async def get_tbl_properties_hub(
     page: int,
     limit: int,
     db: AsyncSession,
+    area: Optional[str] = None,
     can_view_owner_phone: bool = False,
     scoped_cp_id: Optional[int] = None,
     scoped_emp_int_id: Optional[int] = None,
     viewer_emp_int_id: Optional[int] = None,
     unmask_assigned_owner_phone: bool = False,
+    actor: Optional[Any] = None,
 ) -> dict:
     """Fetches paginated tbl_property listings mapped to the 7 sidebar queues."""
     from app.models.properties import TblProperty
-    from app.core.rbac import mask_phone
+    from app.core.rbac import (
+        can_assign_property,
+        can_manage_property_lifecycle,
+        can_verify_property,
+        mask_phone,
+    )
     from app.workers.property_expiry_worker import expire_overdue_tbl_properties
     from sqlalchemy import and_, or_, desc, func
 
@@ -499,6 +506,168 @@ async def get_tbl_properties_hub(
             TblProperty.recyclebin_status == 0,
         )
 
+    # Alwar Prime Localities (exclude Jaipur city/areas; keep "Jaipur Road" which is in Alwar)
+    alwar_prime_localities = [
+        "Scheme No. 1",
+        "Scheme No. 2",
+        "Scheme No. 3",
+        "Scheme No. 4",
+        "Scheme No. 5",
+        "Scheme No. 6",
+        "Scheme No. 7",
+        "Scheme No. 8",
+        "Scheme No. 9",
+        "Scheme No. 10",
+        "Shivaji Park",
+        "Vaishali Nagar",
+        "Kala Kuan",
+        "Aravali Vihar",
+        "Malviya Nagar",
+        "Shastri Nagar",
+        "Lajpat Nagar",
+        "Surya Nagar",
+        "Budh Vihar",
+        "Hasan Khan Mewati Nagar",
+        "Motidungri",
+        "Mannaka",
+        "Daudpur",
+        "Tijara Road",
+        "Alwar Bypass",
+        "Jaipur Road",
+        "Road No. 2",
+        "Station Road",
+        "Bhagat Singh Circle",
+        "Nangli Circle",
+        "RIICO Industrial Area",
+        "Matsya Industrial Area",
+        "Tapukara",
+        "Bhiwadi",
+        "Neemrana",
+        "Behror",
+        "Tijara",
+        "Ramgarh",
+        "Rajgarh",
+        "Kishangarh Bas",
+        "Shahjahanpur",
+    ]
+    jaipur_blocklist = {
+        "jaipur",
+        "mansarovar",
+        "jagatpura",
+        "tonk road",
+        "c-scheme",
+        "c scheme",
+        "ajmer road",
+        "sikar road",
+        "vidyadhar nagar",
+        "bapu nagar",
+        "jhotwara",
+        "sanganer",
+        "malviya nagar jaipur",
+        "vaishali nagar jaipur",
+        "pratap nagar jaipur",
+    }
+    generic_skip = {"alwar", "rajasthan", "india", "0", "none", "null", "shop", "plot", "flat", "house"}
+
+    def _is_jaipur_area(name: str) -> bool:
+        low = " ".join(name.strip().lower().split())
+        if low == "jaipur road":
+            return False
+        if low in jaipur_blocklist:
+            return True
+        if "jaipur" in low and "jaipur road" not in low:
+            return True
+        return False
+
+    def _is_junk_segment(name: str) -> bool:
+        import re as _re
+        low = " ".join(name.strip().lower().split())
+        if len(low) < 3 or low in generic_skip:
+            return True
+        if _re.fullmatch(r"[\d\s\-/#.,]+", low):
+            return True
+        if _re.match(r"^(plot\s*no|no[\-\s]*\d|tower\s+[a-z0-9]|block\s+[a-z0-9]|\d+\s*(st|nd|rd|th)?\s*floor|a\s*\d+|flat\s*\d+)", low):
+            return True
+        return False
+
+    # Build available_areas: always start with the 41 Alwar Prime Localities, then append any clean extra DB localities
+    seen_area_keys: set[str] = {a.lower() for a in alwar_prime_localities}
+    available_areas: list[str] = list(alwar_prime_localities)
+
+    area_rows = (
+        await db.execute(
+            select(
+                TblProperty.sublocality_address,
+                TblProperty.location,
+                TblProperty.nearby_area,
+            ).where(*stmt._where_criteria)
+        )
+    ).all()
+    extra_counts: dict[str, tuple[str, int]] = {}
+    for sub_val, loc_val, near_val in area_rows:
+        seen_in_row: set[str] = set()
+        for raw_field in (sub_val, loc_val, near_val):
+            s = str(raw_field or "").strip()
+            if not s or s == "0":
+                continue
+            for seg in s.split(","):
+                seg_clean = " ".join(seg.strip().split())
+                if not seg_clean or _is_jaipur_area(seg_clean) or _is_junk_segment(seg_clean):
+                    continue
+                key = seg_clean.lower()
+                if key in seen_area_keys or key in seen_in_row:
+                    continue
+                seen_in_row.add(key)
+                prev = extra_counts.get(key)
+                extra_counts[key] = (prev[0], prev[1] + 1) if prev else (seg_clean, 1)
+    for label, _cnt in sorted(extra_counts.values(), key=lambda kv: (-kv[1], kv[0].lower()))[:15]:
+        available_areas.append(label)
+
+    # Optional dedicated area / locality filter (e.g. "Budh Vihar", "Scheme No. 10", "Tijara Road")
+    if area and area.strip():
+        import re as _re
+        area_tokens = [
+            " ".join(tok.strip().split())
+            for tok in area.split(",")
+            if tok.strip()
+        ]
+        if area_tokens:
+            token_conds = []
+            for tok in area_tokens:
+                variants = [tok]
+                low_tok = tok.lower()
+                # Match both "Scheme No. 10" and "Scheme 10"
+                m_scheme = _re.fullmatch(r"scheme\s+no\.?\s*(\d+)", low_tok)
+                if m_scheme:
+                    variants.append(f"Scheme {m_scheme.group(1)}")
+                    variants.append(f"Scheme No {m_scheme.group(1)}")
+                elif _re.fullmatch(r"scheme\s+(\d+)", low_tok):
+                    num = _re.fullmatch(r"scheme\s+(\d+)", low_tok).group(1)
+                    variants.append(f"Scheme No. {num}")
+                    variants.append(f"Scheme No {num}")
+                elif low_tok == "matsya industrial area":
+                    variants.append("MIA")
+                elif low_tok == "riico industrial area":
+                    variants.append("RIICO")
+                elif low_tok == "motidungri":
+                    variants.append("Moti Dungri")
+                elif low_tok == "moti dungri":
+                    variants.append("Motidungri")
+
+                for v in dict.fromkeys(variants):
+                    area_term = f"%{v}%"
+                    token_conds.append(
+                        or_(
+                            TblProperty.sublocality_address.ilike(area_term),
+                            TblProperty.location.ilike(area_term),
+                            TblProperty.nearby_area.ilike(area_term),
+                            TblProperty.street_no.ilike(area_term),
+                            TblProperty.project_name.ilike(area_term),
+                            TblProperty.pincode.ilike(area_term),
+                        )
+                    )
+            stmt = stmt.where(or_(*token_conds))
+
     # Optional search
     if search and search.strip():
         term = f"%{search.strip()}%"
@@ -506,6 +675,10 @@ async def get_tbl_properties_hub(
             TblProperty.propertyid_no.ilike(term),
             TblProperty.source_owner_name.ilike(term),
             TblProperty.sublocality_address.ilike(term),
+            TblProperty.location.ilike(term),
+            TblProperty.nearby_area.ilike(term),
+            TblProperty.street_no.ilike(term),
+            TblProperty.pincode.ilike(term),
             TblProperty.project_name.ilike(term),
         ]
         if can_view_owner_phone:
@@ -536,6 +709,7 @@ async def get_tbl_properties_hub(
         show_row_phone = can_view_owner_phone or (
             unmask_assigned_owner_phone
             and viewer_emp_int_id is not None
+            and (r.assigned_user_id or 0) > 0
             and r.assigned_user_id == viewer_emp_int_id
         )
         items.append({
@@ -549,6 +723,16 @@ async def get_tbl_properties_hub(
             "city_id": r.city_id,
             "sublocality_address": r.sublocality_address,
             "location": r.location,
+            "street_no": r.street_no,
+            "nearby_area": r.nearby_area,
+            "pincode": r.pincode,
+            "location_lat": r.location_lat,
+            "location_long": r.location_long,
+            "full_address": _build_full_property_address(r),
+            "area": r.area,
+            "area_unit": r.area_unit,
+            "width_facing_road": r.width_facing_road,
+            "facing": r.facing,
             "source_owner_name": r.source_owner_name,
             "source_owner_mobile": r.source_owner_mobile if show_row_phone else mask_phone(r.source_owner_mobile),
             "owner_mobile_masked": not show_row_phone,
@@ -568,6 +752,9 @@ async def get_tbl_properties_hub(
             "plot_front": getattr(r, "plot_front", None),
             "plot_depth": getattr(r, "plot_depth", None),
             "plot_size": getattr(r, "plot_size", None),
+            "can_verify": can_verify_property(actor, r.assigned_user_id) if actor is not None else True,
+            "can_assign": can_assign_property(actor) if actor is not None else True,
+            "can_manage_lifecycle": can_manage_property_lifecycle(actor, r.assigned_user_id) if actor is not None else True,
         })
 
     return {
@@ -576,6 +763,7 @@ async def get_tbl_properties_hub(
         "page": page,
         "limit": limit,
         "items": items,
+        "available_areas": available_areas,
     }
 
 
@@ -620,6 +808,7 @@ async def get_tbl_property_by_id(
     show_phone = can_view_owner_phone or (
         unmask_assigned_owner_phone
         and viewer_emp_int_id is not None
+        and (prop.assigned_user_id or 0) > 0
         and prop.assigned_user_id == viewer_emp_int_id
     )
     if not show_phone:
@@ -958,6 +1147,53 @@ _LINKED_FACING_LABELS = {
 }
 
 
+def _build_full_property_address(prop: Any) -> str:
+    """Combine street_no, sublocality_address, location, nearby_area, and pincode without duplicates."""
+    def _clean(val: Any) -> str:
+        s = str(val or "").strip()
+        return "" if s in ("", "0", "None", "null") else s
+
+    street = _clean(getattr(prop, "street_no", None))
+    subloc = _clean(getattr(prop, "sublocality_address", None))
+    loc = _clean(getattr(prop, "location", None))
+    nearby = _clean(getattr(prop, "nearby_area", None))
+    pin = _clean(getattr(prop, "pincode", None))
+
+    parts: list[str] = []
+
+    def _add_unique(segment: str) -> None:
+        if not segment:
+            return
+        seg_low = segment.lower()
+        joined_low = ", ".join(parts).lower()
+        if seg_low in joined_low:
+            return
+        # If the new segment already contains an existing shorter segment, replace it
+        parts[:] = [p for p in parts if p.lower() not in seg_low]
+        parts.append(segment)
+
+    if street:
+        _add_unique(street)
+    # Prefer the fuller address between location and sublocality_address, or include both if distinct
+    if subloc and loc:
+        if loc.lower() in subloc.lower():
+            _add_unique(subloc)
+        elif subloc.lower() in loc.lower():
+            _add_unique(loc)
+        else:
+            _add_unique(subloc)
+            _add_unique(loc)
+    else:
+        _add_unique(loc or subloc)
+
+    if nearby:
+        _add_unique(nearby)
+    if pin and len(pin) == 6 and pin.isdigit():
+        _add_unique(pin)
+
+    return ", ".join(parts) if parts else "Alwar, Rajasthan"
+
+
 def build_linked_property_summary(
     prop: Any,
     *,
@@ -972,18 +1208,19 @@ def build_linked_property_summary(
     category_label = _LINKED_LOOKING_LABELS.get(int(getattr(prop, "looking_type", 0) or 0), "Residential")
     prop_type = int(getattr(prop, "property_type", 2) or 2)
     prop_type_label = "Rent" if prop_type == 1 else ("PG" if prop_type == 3 else "Sale")
-    loc_text = (getattr(prop, "sublocality_address", None) or getattr(prop, "location", None) or "Alwar").strip()
+    loc_text = _build_full_property_address(prop)
+    short_loc = (getattr(prop, "sublocality_address", None) or getattr(prop, "location", None) or "Alwar").strip()
     bhk = int(getattr(prop, "noof_bhk", 0) or 0)
     proj_name = (getattr(prop, "project_name", None) or "").strip()
 
     if proj_name:
         title = proj_name
     elif prop_type == 3:
-        title = f"PG Stay in {loc_text}"
+        title = f"PG Stay in {short_loc}"
     elif bhk > 0 and int(getattr(prop, "looking_subcat_type", 0) or 0) not in (3, 7, 8, 11):
-        title = f"{bhk} BHK {subcat_label} in {loc_text}"
+        title = f"{bhk} BHK {subcat_label} in {short_loc}"
     else:
-        title = f"{subcat_label} in {loc_text}"
+        title = f"{subcat_label} in {short_loc}"
 
     thumbnail: Optional[str] = None
     raw_images = getattr(prop, "images", None)
