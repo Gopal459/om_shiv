@@ -53,6 +53,7 @@ from app.api.v1.endpoints import (
     assignment_rules,
     dashboard,
     site_pages,
+    notifications,
 )
 
 logger = logging.getLogger(__name__)
@@ -187,6 +188,7 @@ app.include_router(site_visits.router)
 app.include_router(teams.router)
 app.include_router(assignment_rules.router)
 app.include_router(dashboard.router)
+app.include_router(notifications.router, prefix="/v1/notifications", tags=["Notifications"])
 
 
 @app.get("/", status_code=status.HTTP_200_OK, tags=["root"])
