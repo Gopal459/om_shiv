@@ -1,3 +1,4 @@
+import { Platform, PermissionsAndroid } from 'react-native';
 import {
   launchImageLibrary,
   launchCamera,
@@ -100,6 +101,25 @@ export const pickAndUploadPropertyPhotos = async (
     };
   }
 
+  if (source === 'camera' && Platform.OS === 'android') {
+    const granted = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.CAMERA,
+      {
+        title: 'Camera Permission',
+        message: 'Propira Admin needs camera access to capture property photos.',
+        buttonPositive: 'Allow',
+        buttonNegative: 'Cancel',
+      },
+    );
+    if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+      return {
+        uploadedUrls: [],
+        errors: ['Camera permission denied. Please allow camera access in Settings.'],
+        cancelled: false,
+      };
+    }
+  }
+
   const pickerResponse =
     source === 'camera'
       ? await launchCamera({
@@ -136,3 +156,4 @@ export const pickAndUploadPropertyPhotos = async (
 
   return uploadAssetsToEndpoint(assets.slice(0, remainingSlots), endpoint);
 };
+
