@@ -4,7 +4,7 @@ import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { HomeInteractiveFeed } from '@/components/HomeInteractiveFeed';
 import { TrustStrip } from '@/components/TrustStrip';
-import { FacilitiesSection } from '@/components/FacilitiesSection';
+// Temporarily hidden: import { FacilitiesSection } from '@/components/FacilitiesSection';
 import { CtaBanner } from '@/components/CtaBanner';
 import { HomeBlogsSection } from '@/components/HomeBlogsSection';
 import {
@@ -81,8 +81,8 @@ export default async function HomePage() {
         {/* 6. Post property banner */}
         <CtaBanner />
 
-        {/* 7. Facilities for Property */}
-        <FacilitiesSection />
+        {/* 7. Facilities for Property — temporarily hidden */}
+        {/* <FacilitiesSection /> */}
 
         {/* 8. Latest Blogs & Insights */}
         <HomeBlogsSection blogs={latestBlogs} />

@@ -39,7 +39,7 @@ const TABS = [
   { key: 'new', label: 'New Leads' },
   { key: 'today', label: 'Today Leads' },
   { key: 'in_progress', label: 'In-Progress' },
-  { key: 'disqualified', label: 'Disqualified' },
+  { key: 'disqualified', label: 'Dead' },
   { key: 'qualified', label: 'Qualified' },
   { key: 'missing', label: 'Missing' },
   { key: 'all', label: 'All Leads' },
@@ -48,7 +48,7 @@ const TABS = [
 const STATUS_LABELS: Record<number, string> = {
   0: 'New',
   1: 'In-Progress',
-  2: 'Disqualified',
+  2: 'Dead',
   4: 'Qualified',
   5: 'Opportunity Converted',
 };
@@ -340,14 +340,14 @@ export const ProjectLeadsCRM: React.FC = () => {
                     className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs bg-white dark:bg-slate-900"
                   >
                     <option value={1}>In-Progress (1)</option>
-                    <option value={2}>Disqualified (2)</option>
+                    <option value={2}>Dead (2)</option>
                     <option value={4}>Qualified (4)</option>
                     <option value={5}>Convert to Opportunity (5)</option>
                   </select>
                   {nextStatus === 2 && (
                     <input
                       type="text"
-                      placeholder="Disqualification reason *"
+                      placeholder="Dead reason *"
                       value={disqReason}
                       onChange={(e) => setDisqReason(e.target.value)}
                       className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white dark:bg-slate-900"

@@ -69,6 +69,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
   const [cbStatus, setCbStatus] = useState<string | null>(null);
   const [cbTermsAccepted, setCbTermsAccepted] = useState(false);
   const [cbMarketingConsent, setCbMarketingConsent] = useState(false);
+  const [cbError, setCbError] = useState<string | null>(null);
 
   // Share toast feedback
   const [shareToast, setShareToast] = useState<string | null>(null);
@@ -202,9 +203,13 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
 
   const handleSidebarCallback = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cbName.trim() || !cbMobile.trim()) return;
+    setCbError(null);
+    if (!cbName.trim() || !cbMobile.trim()) {
+      setCbError('Please enter your name and mobile number.');
+      return;
+    }
     if (!cbTermsAccepted) {
-      setCbStatus('Please agree to the Terms of Use and Privacy Policy.');
+      setCbError('Please agree to the Terms of Use and Privacy Policy.');
       return;
     }
     setCbSubmitting(true);
@@ -224,7 +229,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
       setCbTermsAccepted(false);
       setCbMarketingConsent(false);
     } catch (err: unknown) {
-      setCbStatus(err instanceof Error ? err.message : 'Request submitted!');
+      setCbError(err instanceof Error ? err.message : 'Unable to submit callback request. Please try again.');
     } finally {
       setCbSubmitting(false);
     }
@@ -536,6 +541,31 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
               <div className="w-16 h-0.5 bg-[#D7191F] mx-auto mt-1.5" />
             </div>
 
+            {cbStatus ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mt-4 py-5 px-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-center space-y-3 animate-fade-up"
+              >
+                <div className="w-12 h-12 mx-auto rounded-full bg-emerald-100 border border-emerald-200 flex items-center justify-center">
+                  <CheckCircle2 className="w-6 h-6 text-emerald-600" />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="text-sm font-extrabold text-slate-900">Thank You!</h4>
+                  <p className="text-xs font-semibold text-emerald-900">{cbStatus}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCbStatus(null);
+                    setCbError(null);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs font-bold cursor-pointer"
+                >
+                  Request Another Callback
+                </button>
+              </div>
+            ) : (
             <form onSubmit={handleSidebarCallback} className="mt-4 space-y-3">
               <input
                 type="text"
@@ -564,10 +594,9 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                 <span className="text-xs font-bold text-slate-400 pr-2">+91</span>
               </div>
 
-              {cbStatus && (
-                <p className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 p-2.5 rounded-lg flex items-start gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  <span>{cbStatus}</span>
+              {cbError && (
+                <p role="alert" className="text-[11px] font-semibold text-[#D7191F] bg-red-50 border border-red-200 p-2.5 rounded-lg">
+                  {cbError}
                 </p>
               )}
 
@@ -588,6 +617,7 @@ export const BlogDetailClient: React.FC<BlogDetailClientProps> = ({ blog, relate
                 Get Expert Advice Now
               </button>
             </form>
+            )}
 
             {/* 3 Trust Badges */}
             <div className="mt-5 pt-4 border-t border-slate-100 grid grid-cols-3 gap-2 text-center text-[10px] font-semibold text-slate-600">

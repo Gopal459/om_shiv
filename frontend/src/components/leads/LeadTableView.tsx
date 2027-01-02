@@ -85,7 +85,7 @@ export const LeadTableView: React.FC<LeadTableViewProps> = ({
     }
     return (
       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300">
-        Disqualified
+        Dead
       </span>
     );
   };

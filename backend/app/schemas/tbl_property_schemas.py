@@ -290,3 +290,4 @@ class TblPropertyHubListResponse(BaseModel):
     page: int
     limit: int
     items: List[Dict[str, Any]]
+    available_areas: List[str] = Field(default_factory=list)

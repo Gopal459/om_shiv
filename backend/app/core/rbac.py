@@ -149,6 +149,15 @@ SALES_ASSIGNED_PHONE_ROLES = {
     "FIELD_EXECUTIVE",
 }
 
+PROPERTY_ADMIN_OVERRIDE_ROLES = {"SUPER_ADMIN", "ADMIN", "MD"}
+PROPERTY_UNASSIGNED_VERIFIER_ROLES = {
+    "SUPER_ADMIN",
+    "ADMIN",
+    "MD",
+    "SALES_MANAGER",
+    "VERIFICATION_OFFICER",
+}
+
 
 def is_sales_assigned_phone_role(employee: Optional[Employee]) -> bool:
     """True for Sales roles that see unmasked owner phones only on properties assigned to them."""
@@ -156,6 +165,92 @@ def is_sales_assigned_phone_role(employee: Optional[Employee]) -> bool:
         return False
     role_code = (employee.role.code or "").strip().upper()
     return role_code in SALES_ASSIGNED_PHONE_ROLES
+
+
+def can_unmask_assigned_owner_phone(employee: Optional[Employee]) -> bool:
+    """
+    Any authenticated internal staff member (excluding external CP/Franchisee roles)
+    can view the unmasked seller phone on properties explicitly assigned to them
+    (`assigned_user_id == employee.id`) so they can call the seller.
+    """
+    if not employee or not employee.role:
+        return False
+    if is_super_admin(employee):
+        return True
+    role_code = (employee.role.code or "").strip().upper()
+    if role_code in ("FRANCHISEE_AGENT", "CHANNEL_PARTNER", "CP"):
+        return False
+    return True
+
+
+def can_assign_property(employee: Optional[Employee]) -> bool:
+    """
+    Only Super Admin / Admin / MD / Sales Manager / Verification Officer (or roles
+    with `leads.reassign`) who hold `properties.verify` or `properties.approve_reject`
+    can assign or reassign a property to staff. Prevents salespersons from reassigning
+    another salesperson's property to themselves.
+    """
+    if not employee:
+        return False
+    if is_super_admin(employee):
+        return True
+    if not (
+        has_permission(employee, "properties", "verify")
+        or has_permission(employee, "properties", "approve_reject")
+    ):
+        return False
+    role_code = (employee.role.code if employee.role else "").strip().upper()
+    if role_code in PROPERTY_UNASSIGNED_VERIFIER_ROLES:
+        return True
+    return has_permission(employee, "leads", "reassign")
+
+
+def can_verify_property(
+    employee: Optional[Employee],
+    assigned_user_id: Optional[int],
+) -> bool:
+    """
+    Strict property verification ownership:
+    - Super Admin / Admin / MD can verify any property.
+    - Otherwise requires `properties.verify` permission.
+    - If property is assigned (`assigned_user_id > 0`): ONLY the assigned employee
+      (`employee.id == assigned_user_id`) or Super Admin / Admin / MD can verify it.
+    - If property is unassigned (`assigned_user_id == 0` / None): ONLY Super Admin,
+      Admin, MD, Sales Manager, or Verification Officer can verify it.
+    """
+    if not employee:
+        return False
+    if is_super_admin(employee):
+        return True
+    role_code = (employee.role.code if employee.role else "").strip().upper()
+    if role_code in PROPERTY_ADMIN_OVERRIDE_ROLES:
+        return True
+    if not has_permission(employee, "properties", "verify"):
+        return False
+    assigned_id = int(assigned_user_id or 0)
+    if assigned_id > 0:
+        return employee.id == assigned_id
+    return role_code in PROPERTY_UNASSIGNED_VERIFIER_ROLES
+
+
+def can_manage_property_lifecycle(
+    employee: Optional[Employee],
+    assigned_user_id: Optional[int],
+) -> bool:
+    """
+    Controls making a property Live (`is_active=1`) or marking Sold (`sold_status=1`):
+    - Super Admin / Admin / MD / Sales Manager / Verification Officer can act on any property.
+    - Other roles (Salespersons) can act ONLY on properties assigned to them.
+    """
+    if not employee:
+        return False
+    if is_super_admin(employee):
+        return True
+    role_code = (employee.role.code if employee.role else "").strip().upper()
+    if role_code in PROPERTY_UNASSIGNED_VERIFIER_ROLES:
+        return True
+    assigned_id = int(assigned_user_id or 0)
+    return assigned_id > 0 and employee.id == assigned_id
 
 
 def can_view_unmasked_owner_phone(
@@ -178,9 +273,16 @@ def can_view_unmasked_owner_phone(
     if role_code in SALES_ASSIGNED_PHONE_ROLES:
         return bool(
             assigned_user_id is not None
-            and assigned_user_id != 0
+            and assigned_user_id > 0
             and employee.id == assigned_user_id
         )
+    if (
+        assigned_user_id is not None
+        and assigned_user_id > 0
+        and employee.id == assigned_user_id
+        and can_unmask_assigned_owner_phone(employee)
+    ):
+        return True
     return has_permission(employee, "properties", "verify") or has_permission(
         employee, "properties", "approve_reject"
     )

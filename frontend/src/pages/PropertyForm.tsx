@@ -130,8 +130,8 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
 
   // Form State
   const [propertyType, setPropertyType] = useState<number>(initialType); // 1=Rent, 2=Sale, 3=PG
-  const [lookingType, setLookingType] = useState<number>(1); // 1=Res, 2=Comm, 3=Agri, 4=Ind
-  const [subcatType, setSubcatType] = useState<number>(1); // 1=Flat, 2=House, 3=Plot, etc.
+  const [lookingType, setLookingType] = useState<number>(0); // 1=Res, 2=Comm, 3=Agri, 4=Ind (compulsory)
+  const [subcatType, setSubcatType] = useState<number>(0); // 1=Flat, 2=House, 3=Plot, etc. (compulsory)
 
   // User Info
   const [ownerName, setOwnerName] = useState('');
@@ -642,8 +642,18 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         setSourceType(data.source_type != null ? Number(data.source_type) : 2);
         if (data.created_date) setPostedDate(String(data.created_date).split('T')[0]);
         if (data.expire_date) setExpireDate(String(data.expire_date).split('T')[0]);
-        setSublocality(data.sublocality_address || '');
-        setLocationText(data.location || '');
+        const loadedLoc = String(data.location || '').trim();
+        const loadedSubloc = String(data.sublocality_address || '').trim();
+        const bestAddress =
+          loadedLoc && loadedSubloc
+            ? loadedLoc.toLowerCase().includes(loadedSubloc.toLowerCase())
+              ? loadedLoc
+              : loadedSubloc.toLowerCase().includes(loadedLoc.toLowerCase())
+                ? loadedSubloc
+                : `${loadedSubloc}, ${loadedLoc}`
+            : loadedLoc || loadedSubloc;
+        setSublocality(loadedSubloc);
+        setLocationText(bestAddress);
         setNearbyArea(data.nearby_area || '');
         const locParts = String(data.location || '')
           .split(',')
@@ -735,8 +745,14 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         );
         setBalconies(data.balcony != null ? Number(data.balcony) : 1);
         setProjectName(data.project_name || '');
-        setRoadWidth(data.width_facing_road != null && data.width_facing_road !== '' ? String(data.width_facing_road) : '40');
-        setFacing(data.facing != null && Number(data.facing) > 0 ? Number(data.facing) : 1);
+        setRoadWidth(
+          data.width_facing_road != null &&
+            String(data.width_facing_road).trim() !== '' &&
+            String(data.width_facing_road).trim() !== '0'
+            ? String(data.width_facing_road)
+            : ''
+        );
+        setFacing(data.facing != null && Number(data.facing) > 0 ? Number(data.facing) : 0);
         setIsCorner(Number(data.corner) === 1);
         setBoundary(Number(data.boundary) === 1);
         setRentalAllowFor(data.rentalallow_forid || 'Family');
@@ -1072,25 +1088,64 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
     propertyType === 3 || (lookingType === 1 && [1, 2, 4].includes(subcatType));
 
   // Form Submission
+  const failValidation = (
+    msg: string,
+    section: 'user' | 'location' | 'specs' | 'price' | 'features' | 'media'
+  ) => {
+    setError(msg);
+    setActiveSection(section);
+    const el = document.getElementById(`section-${section}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSuccess('');
 
+    // Compulsory 8 Fields Validation:
+    // 1. Name, 2. Mobile No, 3. Property Address, 4. Property Category (+ Sub-Type),
+    // 5. Total Area, 6. Property Rate, 7. Facing Road Width, 8. Facing Direction
     if (!ownerName.trim()) {
-      setError('Owner Name is required.');
-      setActiveSection('user');
+      failValidation('Name (Owner / Contact Name) is required.', 'user');
       return;
     }
-    if (!ownerMobile.trim() || ownerMobile.length < 10) {
-      setError('Valid 10-digit Owner Mobile is required.');
-      setActiveSection('user');
+    const mobileDigits = ownerMobile.replace(/\D/g, '');
+    if (!ownerMobile.trim() || mobileDigits.length < 10) {
+      failValidation('Valid 10-digit Mobile Number is required.', 'user');
+      return;
+    }
+    if (!(locationText.trim() || sublocality.trim())) {
+      failValidation('Property Address is required.', 'location');
+      return;
+    }
+    if (!lookingType || lookingType <= 0) {
+      failValidation('Property Category is required (Residential / Commercial / Agricultural / Industrial).', 'specs');
+      return;
+    }
+    if (!subcatType || subcatType <= 0) {
+      failValidation('Property Sub-Type is required.', 'specs');
+      return;
+    }
+    const totalAreaNum = parseFloat(area);
+    if (!area.trim() || isNaN(totalAreaNum) || totalAreaNum <= 0) {
+      failValidation('Total Area is required and must be greater than 0.', 'specs');
       return;
     }
     const priceNum = parseFloat(expectedPrice);
     if (isNaN(priceNum) || priceNum <= 0) {
-      setError('Expected Price must be greater than 0.');
-      setActiveSection('price');
+      failValidation('Property Rate (Expected Price) is required and must be greater than 0.', 'price');
+      return;
+    }
+    const roadWidthNum = parseFloat(roadWidth);
+    if (!roadWidth.trim() || isNaN(roadWidthNum) || roadWidthNum <= 0) {
+      failValidation('Facing Road Width (in Foot) is required.', 'features');
+      return;
+    }
+    if (!facing || facing <= 0) {
+      failValidation('Facing Direction is required.', 'features');
       return;
     }
 
@@ -1100,27 +1155,23 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         const c = parseFloat(carpetArea) || 0;
         const s = parseFloat(superArea) || 0;
         if (c > 0 && s > 0 && c >= s) {
-          setError('Carpet area must be strictly less than super area.');
-          setActiveSection('specs');
+          failValidation('Carpet area must be strictly less than super area.', 'specs');
           return;
         }
       }
       if (!transactionType) {
-        setError('Transaction Type is required for Sale property.');
-        setActiveSection('specs');
+        failValidation('Transaction Type is required for Sale property.', 'specs');
         return;
       }
     }
 
     if (propertyType === 1 && whichPartToRent === 2 && floorToRent === 0) {
-      setError('Floor to rent is mandatory when renting some part of property.');
-      setActiveSection('specs');
+      failValidation('Floor to rent is mandatory when renting some part of property.', 'specs');
       return;
     }
 
     if (propertyType === 3 && pgFoodOption === 1 && pgMeals.length === 0) {
-      setError('Please select at least one meal type (Breakfast/Lunch/Dinner) when food option is enabled.');
-      setActiveSection('specs');
+      failValidation('Please select at least one meal type (Breakfast/Lunch/Dinner) when food option is enabled.', 'specs');
       return;
     }
 
@@ -1139,7 +1190,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
       source_owner_mobile: ownerMobile.trim(),
       state_id: 1,
       city_id: 1,
-      sublocality_address: sublocality.trim() || unitStreet.trim() || '',
+      sublocality_address: locationText.trim() || sublocality.trim() || unitStreet.trim() || '',
       location: locationText.trim() || sublocality.trim() || '',
       nearby_area: nearbyArea.trim() || null,
       pincode: pincode.trim() || '0',
@@ -1331,7 +1382,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               }`}
             >
               <Home className="w-3.5 h-3.5" />
-              Sell / Buy
+              Sell Inventory
             </button>
             <button
               type="button"
@@ -1440,7 +1491,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-8">
+      <form noValidate onSubmit={handleSubmit} className="space-y-8">
         {/* ========================================================= */}
         {/* CARD 1: SELLER & CONTACT (USER INFO)                      */}
         {/* ========================================================= */}
@@ -1520,9 +1571,25 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-                Mobile Number <span className="text-rose-500">*</span>
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Mobile Number <span className="text-rose-500">*</span>
+                </label>
+                {ownerMobile && !/[xX*]/.test(ownerMobile) && ownerMobile.replace(/\D/g, '').length >= 10 && (
+                  <a
+                    href={
+                      ownerMobile.replace(/\D/g, '').length === 10
+                        ? `tel:+91${ownerMobile.replace(/\D/g, '')}`
+                        : `tel:+${ownerMobile.replace(/\D/g, '')}`
+                    }
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100"
+                    title="Call Seller"
+                  >
+                    <PhoneCall className="w-3 h-3" />
+                    Call Seller
+                  </a>
+                )}
+              </div>
               <div className="relative">
                 <span className="absolute left-3.5 top-2.5 text-xs font-bold text-slate-400">+91</span>
                 <input
@@ -1598,6 +1665,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               </div>
               <input
                 type="text"
+                required
                 value={locationText}
                 onFocus={() => setShowAddressDropdown(true)}
                 onBlur={() => setTimeout(() => setShowAddressDropdown(false), 180)}
@@ -1679,7 +1747,11 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                 <option value="Neemrana" />
                 <option value="Tapukara" />
                 <option value="Behror" />
-                <option value="Jaipur" />
+                <option value="Tijara" />
+                <option value="Ramgarh" />
+                <option value="Rajgarh" />
+                <option value="Kishangarh Bas" />
+                <option value="Shahjahanpur" />
               </datalist>
             </div>
 
@@ -1785,7 +1857,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">
-              Inventory Category
+              Property Category <span className="text-rose-500">*</span>
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
@@ -1799,7 +1871,10 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                   <button
                     key={c.id}
                     type="button"
-                    onClick={() => setLookingType(c.id)}
+                    onClick={() => {
+                      setLookingType(c.id);
+                      setSubcatType(0);
+                    }}
                     className={`p-3.5 rounded-2xl border text-left transition-all ${
                       lookingType === c.id
                         ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-950/20 shadow-xs'
@@ -1817,12 +1892,18 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 pt-2">
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">Sub-Type</label>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+                Sub-Type <span className="text-rose-500">*</span>
+              </label>
               <select
+                required
                 value={subcatType}
                 onChange={(e) => setSubcatType(Number(e.target.value))}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
               >
+                <option value={0}>
+                  {lookingType ? '-- Select Sub-Type --' : '-- Select Category First --'}
+                </option>
                 {lookingType === 1 && (
                   <>
                     <option value={1}>Flat / Apartment</option>
@@ -1908,12 +1989,18 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">Total Area</label>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+                Total Area <span className="text-rose-500">*</span>
+              </label>
               <div className="flex gap-2">
                 <input
                   type="number"
+                  min="0"
+                  step="any"
+                  required
                   value={area}
                   onChange={(e) => setArea(e.target.value)}
+                  placeholder="e.g. 1200"
                   className="w-2/3 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                 />
                 <select
@@ -2408,8 +2495,12 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
               <div className="flex">
                 <input
                   type="number"
+                  min="1"
+                  step="any"
+                  required
                   value={roadWidth}
                   onChange={(e) => setRoadWidth(e.target.value)}
+                  placeholder="e.g. 30"
                   className="w-full px-3.5 py-2.5 rounded-l-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold"
                 />
                 <span className="px-4 py-2.5 rounded-r-xl border border-l-0 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-500 flex items-center">
@@ -2423,10 +2514,12 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                 Cardinal Facing Direction <span className="text-rose-500">*</span>
               </label>
               <select
+                required
                 value={facing}
                 onChange={(e) => setFacing(Number(e.target.value))}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/50 text-xs font-semibold"
               >
+                <option value={0}>-- Select Facing Direction --</option>
                 <option value={1}>East Facing (Sunrise)</option>
                 <option value={2}>West Facing</option>
                 <option value={3}>North Facing</option>
@@ -2831,7 +2924,14 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         {/* ========================================================= */}
         {/* STICKY BOTTOM ACTION DOCK                                 */}
         {/* ========================================================= */}
-        <div className="sticky bottom-4 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="sticky bottom-4 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xl space-y-3">
+          {error && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center gap-2 text-red-600 dark:text-red-400 text-xs font-semibold">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -2867,6 +2967,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                 </>
               )}
             </button>
+          </div>
           </div>
         </div>
       </form>

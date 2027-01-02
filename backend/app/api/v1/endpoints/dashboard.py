@@ -64,6 +64,7 @@ async def _get_scoped_leads_for_actor(db: AsyncSession, actor: Employee, view_al
             await db.execute(
                 select(TblLead.lead_unique_id).where(
                     TblLead.deleted_at.is_(None),
+                    TblLead.lead_status != 2,
                     TblLead.lead_unique_id.is_not(None),
                     or_(
                         TblLead.assign_franchstaff_id == actor.id,
@@ -78,7 +79,10 @@ async def _get_scoped_leads_for_actor(db: AsyncSession, actor: Employee, view_al
         ]
         if tbl_uids:
             conds.append(Lead.lead_id.in_(list(set(tbl_uids))))
-        lead_stmt = lead_stmt.where(or_(*conds))
+        lead_stmt = lead_stmt.where(
+            or_(*conds),
+            or_(Lead.stage.is_(None), Lead.stage.notin_(["DEAD", "LOST", "DISQUALIFIED"])),
+        )
     return list((await db.execute(lead_stmt)).scalars().all())
 
 
@@ -127,7 +131,7 @@ async def get_live_dashboard_stats(
             stg = (l.stage or "NEW").upper()
             if stg in ("CONVERTED", "WON"):
                 leads_by_stage["converted"] += 1
-            elif stg in ("DISQUALIFIED", "LOST"):
+            elif stg in ("DEAD", "DISQUALIFIED", "LOST"):
                 leads_by_stage["disqualified"] += 1
             elif stg == "QUALIFIED":
                 leads_by_stage["qualified"] += 1

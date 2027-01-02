@@ -154,16 +154,18 @@ export const FacilitiesSection: React.FC = () => {
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [locality, setLocality] = useState('');
+  const hasAutoPrefilledRef = useRef(false);
 
   useEffect(() => {
-    if (!user) return;
-    if (!name && user.name && !user.name.startsWith('Propira User')) {
-      setName(user.name);
+    if (!user || hasAutoPrefilledRef.current) return;
+    hasAutoPrefilledRef.current = true;
+    if (user.name && !user.name.startsWith('Propira User')) {
+      setName((prev) => prev || user.name);
     }
-    if (!mobile && user.mobile) {
-      setMobile(user.mobile.replace(/\D/g, '').slice(-10));
+    if (user.mobile) {
+      setMobile((prev) => prev || user.mobile!.replace(/\D/g, '').slice(-10));
     }
-  }, [user, name, mobile]);
+  }, [user]);
   const [submitting, setSubmitting] = useState(false);
   const [failedImgIds, setFailedImgIds] = useState<Record<string, boolean>>({});
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -335,7 +337,7 @@ export const FacilitiesSection: React.FC = () => {
                   <CheckCircle2 className="w-7 h-7 text-emerald-600" />
                 </div>
                 <div className="space-y-1">
-                  <h4 className="text-base font-extrabold text-slate-900">Request Submitted!</h4>
+                  <h4 className="text-base font-extrabold text-slate-900">Thank You! Request Submitted</h4>
                   <p className="text-xs text-slate-600 leading-relaxed">{statusMsg}</p>
                 </div>
                 <button

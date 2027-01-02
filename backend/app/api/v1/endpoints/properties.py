@@ -9,16 +9,22 @@ from sqlalchemy import select, or_
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.rbac import (
+    PROPERTY_UNASSIGNED_VERIFIER_ROLES,
+    can_assign_property,
+    can_manage_property_lifecycle,
+    can_unmask_assigned_owner_phone,
+    can_verify_property,
     can_view_unmasked_owner_phone,
     get_current_employee,
     get_optional_employee,
     has_permission,
     is_sales_assigned_phone_role,
+    is_super_admin,
     mask_phone,
     require_permission,
 )
 from app.models.identity import Employee
-from app.models.properties import Property
+from app.models.properties import Property, TblProperty
 from app.repositories import property_repo
 from app.schemas.property_schemas import PropertyPostRequest, QuickListingRequest
 from app.schemas.tbl_property_schemas import (
@@ -287,6 +293,7 @@ async def geocode_resolve_address(
 async def get_properties_hub(
     tab: str = Query("new_assign", description="Sidebar tab filter"),
     search: Optional[str] = Query(None, description="Search term for ID, name, mobile, location"),
+    area: Optional[str] = Query(None, description="Filter by area / locality (e.g. Budh Vihar, Tijara Road)"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
@@ -309,6 +316,7 @@ async def get_properties_hub(
     return await get_tbl_properties_hub(
         tab=tab,
         search=search,
+        area=area,
         page=page,
         limit=limit,
         db=db,
@@ -316,7 +324,8 @@ async def get_properties_hub(
         scoped_cp_id=scoped_cp_id,
         scoped_emp_int_id=scoped_emp_int_id,
         viewer_emp_int_id=actor.id,
-        unmask_assigned_owner_phone=is_sales_assigned_phone_role(actor),
+        unmask_assigned_owner_phone=can_unmask_assigned_owner_phone(actor),
+        actor=actor,
     )
 
 
@@ -327,7 +336,11 @@ async def post_tbl_property(
     actor: Employee = Depends(require_permission("properties", "post_listing")),
 ) -> Dict[str, Any]:
     """Creates a validated property in tbl_property and optional tbl_payingguest."""
-    if not payload.assigned_user_id and is_sales_assigned_phone_role(actor):
+    actor_role_code = (actor.role.code if actor and actor.role else "").strip().upper()
+    is_privileged_creator = is_super_admin(actor) or actor_role_code in PROPERTY_UNASSIGNED_VERIFIER_ROLES
+    if not payload.assigned_user_id and (is_sales_assigned_phone_role(actor) or not is_privileged_creator):
+        payload = payload.model_copy(update={"assigned_user_id": actor.id})
+    elif payload.assigned_user_id and payload.assigned_user_id != actor.id and not can_assign_property(actor):
         payload = payload.model_copy(update={"assigned_user_id": actor.id})
     prop = await create_tbl_property(payload, db=db)
     show_phone = can_view_unmasked_owner_phone(actor, assigned_user_id=prop.assigned_user_id)
@@ -359,7 +372,7 @@ async def get_tbl_property(
         db=db,
         can_view_owner_phone=can_view_unmasked_owner_phone(actor),
         viewer_emp_int_id=actor.id,
-        unmask_assigned_owner_phone=is_sales_assigned_phone_role(actor),
+        unmask_assigned_owner_phone=can_unmask_assigned_owner_phone(actor),
     )
     if not prop:
         raise HTTPException(
@@ -441,6 +454,59 @@ async def patch_tbl_property_status(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Permission denied: moving a property to recycle bin requires properties.recycle_bin",
         )
+
+    existing_prop = (
+        await db.execute(select(TblProperty).where(TblProperty.property_id == id))
+    ).scalar_one_or_none()
+    if not existing_prop:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Property {id} not found.",
+        )
+
+    current_assigned_id = int(existing_prop.assigned_user_id or 0)
+    if payload.assigned_user_id is not None and int(payload.assigned_user_id) != current_assigned_id:
+        if not can_assign_property(actor):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Permission denied: only Super Admin, Manager, or Verification Officer can assign or reassign properties.",
+            )
+
+    effective_assigned_id = (
+        int(payload.assigned_user_id)
+        if payload.assigned_user_id is not None
+        else current_assigned_id
+    )
+
+    is_verification_update = (
+        payload.verified_status is not None
+        or payload.document_submit is not None
+        or payload.verification_description is not None
+    )
+    if is_verification_update:
+        if not has_permission(actor, "properties", "verify"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Permission denied: requires properties.verify",
+            )
+        if not can_verify_property(actor, effective_assigned_id):
+            if effective_assigned_id > 0:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only the assigned salesperson (or Super Admin) can verify this property.",
+                )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This property is not assigned to you. Only the assigned salesperson can verify it.",
+            )
+
+    if payload.is_active == 1 or payload.sold_status in (1, 2):
+        if not can_manage_property_lifecycle(actor, effective_assigned_id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the assigned salesperson (or Manager / Super Admin) can change live or sold status for this property.",
+            )
+
     prop = await update_tbl_property_status(id, payload, db=db)
     if not prop:
         raise HTTPException(

@@ -66,6 +66,7 @@ class AdminLoginRequest(BaseModel):
 
 
 class AdminUserDetail(BaseModel):
+    id: Optional[int] = None
     employee_id: str
     name: str
     username: Optional[str] = None
@@ -175,6 +176,7 @@ async def admin_login(
         access_token=token,
         token_type="bearer",
         user=AdminUserDetail(
+            id=employee.id,
             employee_id=employee.employee_id,
             name=employee.name,
             username=employee.username,
@@ -230,6 +232,7 @@ async def get_admin_me(
     department_name = employee.department.name if employee.department else None
 
     return AdminUserDetail(
+        id=employee.id,
         employee_id=employee.employee_id,
         name=employee.name,
         username=employee.username,

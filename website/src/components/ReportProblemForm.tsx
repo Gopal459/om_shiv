@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, Send } from 'lucide-react';
 import { submitWebsiteInquiry } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -20,19 +20,21 @@ export const ReportProblemForm: React.FC = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const hasAutoPrefilledRef = useRef(false);
 
   useEffect(() => {
-    if (!user) return;
-    if (!name && user.name && !user.name.startsWith('Propira User')) {
-      setName(user.name);
+    if (!user || hasAutoPrefilledRef.current) return;
+    hasAutoPrefilledRef.current = true;
+    if (user.name && !user.name.startsWith('Propira User')) {
+      setName((prev) => prev || user.name);
     }
-    if (!phone && user.mobile) {
-      setPhone(user.mobile.replace(/\D/g, '').slice(-10));
+    if (user.mobile) {
+      setPhone((prev) => prev || user.mobile!.replace(/\D/g, '').slice(-10));
     }
-    if (!email && user.email) {
-      setEmail(user.email);
+    if (user.email) {
+      setEmail((prev) => prev || user.email!);
     }
-  }, [user, name, phone, email]);
+  }, [user]);
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -89,12 +91,32 @@ export const ReportProblemForm: React.FC = () => {
         </div>
       </div>
 
-      {successMsg && (
-        <div className="mt-5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-start gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-          <span>{successMsg}</span>
+      {successMsg ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mt-6 py-6 px-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-center space-y-4 animate-fade-up"
+        >
+          <div className="w-14 h-14 mx-auto rounded-full bg-emerald-100 border border-emerald-200 flex items-center justify-center">
+            <CheckCircle2 className="w-7 h-7 text-emerald-600" />
+          </div>
+          <div className="space-y-1.5">
+            <h3 className="text-lg font-extrabold text-slate-900">Thank You!</h3>
+            <p className="text-xs sm:text-sm font-semibold text-emerald-900">{successMsg}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSuccessMsg(null);
+              setErrorMsg(null);
+            }}
+            className="inline-flex items-center justify-center px-6 py-2.5 rounded-xl bg-[#D7191F] hover:bg-[#B51419] text-white text-xs sm:text-sm font-extrabold shadow-sm transition-colors cursor-pointer"
+          >
+            Report Another Problem
+          </button>
         </div>
-      )}
+      ) : (
+      <>
       {errorMsg && (
         <div className="mt-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#D7191F] text-xs font-medium">
           {errorMsg}
@@ -175,6 +197,8 @@ export const ReportProblemForm: React.FC = () => {
           {submitting ? 'Submitting...' : 'Submit'}
         </button>
       </form>
+      </>
+      )}
     </div>
   );
 };

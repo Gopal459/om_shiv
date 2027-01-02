@@ -19,9 +19,12 @@ import {
   Check,
   X,
   Phone,
+  PhoneCall,
+  MessageSquare,
   RefreshCw,
   EyeOff,
   ShieldCheck,
+  MoreVertical,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import PropertyForm from './PropertyForm';
@@ -56,8 +59,22 @@ interface PropertyItem {
   city_id: number;
   sublocality_address?: string;
   location?: string;
+  street_no?: string;
+  nearby_area?: string;
+  pincode?: string;
+  location_lat?: string;
+  location_long?: string;
+  full_address?: string;
+  area?: string;
+  area_unit?: number;
+  plot_front?: string | null;
+  plot_depth?: string | null;
+  plot_size?: string | null;
+  width_facing_road?: string;
+  facing?: number;
   source_owner_name?: string;
   source_owner_mobile?: string;
+  owner_mobile_masked?: boolean;
   verified_status: number;
   is_active: number;
   sold_status: number;
@@ -71,11 +88,58 @@ interface PropertyItem {
   placement?: 'ALWAYSTOP' | 'TOP' | 'NORMAL' | string;
   images?: string;
   hide_images?: number;
+  can_verify?: boolean;
+  can_assign?: boolean;
+  can_manage_lifecycle?: boolean;
 }
+
+const ALWAR_PRIME_LOCALITIES: string[] = [
+  'Scheme No. 1',
+  'Scheme No. 2',
+  'Scheme No. 3',
+  'Scheme No. 4',
+  'Scheme No. 5',
+  'Scheme No. 6',
+  'Scheme No. 7',
+  'Scheme No. 8',
+  'Scheme No. 9',
+  'Scheme No. 10',
+  'Shivaji Park',
+  'Vaishali Nagar',
+  'Kala Kuan',
+  'Aravali Vihar',
+  'Malviya Nagar',
+  'Shastri Nagar',
+  'Lajpat Nagar',
+  'Surya Nagar',
+  'Budh Vihar',
+  'Hasan Khan Mewati Nagar',
+  'Motidungri',
+  'Mannaka',
+  'Daudpur',
+  'Tijara Road',
+  'Alwar Bypass',
+  'Jaipur Road',
+  'Road No. 2',
+  'Station Road',
+  'Bhagat Singh Circle',
+  'Nangli Circle',
+  'RIICO Industrial Area',
+  'Matsya Industrial Area',
+  'Tapukara',
+  'Bhiwadi',
+  'Neemrana',
+  'Behror',
+  'Tijara',
+  'Ramgarh',
+  'Rajgarh',
+  'Kishangarh Bas',
+  'Shahjahanpur',
+];
 
 const TAB_CONFIG: Record<string, { label: string; desc: string; badge: string; color: string }> = {
   new_assign: {
-    label: 'New & Assign Inventory',
+    label: 'New Seller Lead',
     desc: 'Fresh property submissions pending telephonic assignment and staff verification.',
     badge: 'Pending Intake',
     color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
@@ -142,6 +206,9 @@ export const PropertyHub: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [areaFilter, setAreaFilter] = useState('');
+  const [availableAreas, setAvailableAreas] = useState<string[]>(ALWAR_PRIME_LOCALITIES);
+  const [showAllAreas, setShowAllAreas] = useState(false);
   const [page, setPage] = useState(1);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -162,6 +229,32 @@ export const PropertyHub: React.FC = () => {
     ownershipDocs: false,
   });
   const [verifyNotes, setVerifyNotes] = useState('');
+  const [detailModalProp, setDetailModalProp] = useState<PropertyItem | null>(null);
+  const [openMenu, setOpenMenu] = useState<{
+    prop: PropertyItem;
+    top: number;
+    bottom: number;
+    right: number;
+    openUpward: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const handleClose = () => setOpenMenu(null);
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenu(null);
+    };
+    window.addEventListener('click', handleClose);
+    window.addEventListener('scroll', handleClose, true);
+    window.addEventListener('resize', handleClose);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('click', handleClose);
+      window.removeEventListener('scroll', handleClose, true);
+      window.removeEventListener('resize', handleClose);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [openMenu]);
 
   // Fetch active staff members from DB
   const fetchStaff = useCallback(async () => {
@@ -199,6 +292,7 @@ export const PropertyHub: React.FC = () => {
         limit: '20',
       });
       if (search.trim()) q.append('search', search.trim());
+      if (areaFilter.trim()) q.append('area', areaFilter.trim());
 
       const res = await fetch(`/v1/properties/hub?${q.toString()}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -207,12 +301,17 @@ export const PropertyHub: React.FC = () => {
       const data = await res.json();
       setItems(data.items || []);
       setTotal(data.total || 0);
+      if (Array.isArray(data.available_areas) && data.available_areas.length > 0) {
+        setAvailableAreas(data.available_areas);
+      } else {
+        setAvailableAreas(ALWAR_PRIME_LOCALITIES);
+      }
     } catch (err: any) {
       setNotification({ type: 'error', message: err.message || 'Error fetching properties' });
     } finally {
       setLoading(false);
     }
-  }, [currentTab, search, page]);
+  }, [currentTab, search, areaFilter, page]);
 
   useEffect(() => {
     fetchProperties();
@@ -237,7 +336,16 @@ export const PropertyHub: React.FC = () => {
         },
         body: JSON.stringify(statusPayload),
       });
-      if (!res.ok) throw new Error('Status update failed');
+      if (!res.ok) {
+        let errMsg = 'Status update failed';
+        try {
+          const errData = await res.json();
+          if (errData?.detail) errMsg = String(errData.detail);
+        } catch {
+          // keep default
+        }
+        throw new Error(errMsg);
+      }
       setNotification({ type: 'success', message: successMsg });
       fetchProperties();
       setAssignModalProp(null);
@@ -247,6 +355,58 @@ export const PropertyHub: React.FC = () => {
     } finally {
       setUpdatingStatus(false);
     }
+  };
+
+  const getCallableDigits = (mobile?: string, isMasked?: boolean): string | null => {
+    if (!mobile || isMasked || /[xX*]/.test(mobile)) return null;
+    const digits = mobile.replace(/\D/g, '');
+    if (digits.length < 10) return null;
+    return digits;
+  };
+
+  const buildTelHref = (digits: string) =>
+    digits.length === 10 ? `tel:+91${digits}` : `tel:+${digits}`;
+
+  const buildWhatsAppHref = (digits: string) =>
+    digits.length === 10 ? `https://wa.me/91${digits}` : `https://wa.me/${digits}`;
+
+  const getPropertyAddress = (prop: PropertyItem): string => {
+    if (prop.full_address && prop.full_address.trim()) return prop.full_address.trim();
+    const parts: string[] = [];
+    const addUnique = (val?: string | null) => {
+      const s = (val || '').trim();
+      if (!s || s === '0') return;
+      if (parts.some((p) => p.toLowerCase().includes(s.toLowerCase()))) return;
+      const filtered = parts.filter((p) => !s.toLowerCase().includes(p.toLowerCase()));
+      parts.length = 0;
+      parts.push(...filtered, s);
+    };
+    addUnique(prop.street_no);
+    addUnique(prop.sublocality_address);
+    addUnique(prop.location);
+    addUnique(prop.nearby_area);
+    if (prop.pincode && /^\d{6}$/.test(prop.pincode.trim())) addUnique(prop.pincode);
+    return parts.length > 0 ? parts.join(', ') : 'Alwar, Rajasthan';
+  };
+
+  const FACING_LABELS: Record<number, string> = {
+    1: 'East',
+    2: 'West',
+    3: 'North',
+    4: 'South',
+    5: 'North-East',
+    6: 'North-West',
+    7: 'South-East',
+    8: 'South-West',
+  };
+
+  const AREA_UNIT_LABELS: Record<number, string> = {
+    1: 'Sq.Ft',
+    2: 'Gaj (Sq.Yd)',
+    3: 'Gaj (Sq.Yd)',
+    4: 'Sq.Meter',
+    5: 'Acre',
+    6: 'Bigha',
   };
 
   const formatPrice = (price: number) => {
@@ -397,25 +557,137 @@ export const PropertyHub: React.FC = () => {
         })}
       </div>
 
-      {/* Search and Filters Bar */}
-      <div className="flex items-center gap-4 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by Property ID (e.g. OP-2026-00001), Owner Name, Mobile, or Location..."
-            className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
-          />
+      {/* Search and Area-Wise Filter Bar */}
+      <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          {/* General Search */}
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search by Property ID (e.g. OP-2026-00001), Owner Name, Mobile, or Project..."
+              className="w-full pl-10 pr-8 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setPage(1);
+                }}
+                className="absolute right-2.5 top-2.5 text-slate-400 hover:text-rose-500"
+                title="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Dedicated Area / Locality Filter */}
+          <div className="relative sm:w-80">
+            <MapPin className="w-4 h-4 absolute left-3.5 top-3 text-rose-500" />
+            <input
+              type="text"
+              list="inventory-area-suggestions"
+              value={areaFilter}
+              onChange={(e) => {
+                setAreaFilter(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Filter by Area (e.g. Budh Vihar, Tijara Road)..."
+              className="w-full pl-10 pr-8 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-rose-500"
+            />
+            <datalist id="inventory-area-suggestions">
+              {availableAreas.map((areaName) => (
+                <option key={areaName} value={areaName} />
+              ))}
+            </datalist>
+            {areaFilter && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAreaFilter('');
+                  setPage(1);
+                }}
+                className="absolute right-2.5 top-2.5 text-slate-400 hover:text-rose-500"
+                title="Clear area filter"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {(search || areaFilter) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setAreaFilter('');
+                setPage(1);
+              }}
+              className="px-3 py-2 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-xs text-rose-600 dark:text-rose-400 font-bold hover:bg-rose-100 whitespace-nowrap cursor-pointer"
+            >
+              Clear All
+            </button>
+          )}
         </div>
-        {search && (
-          <button
-            onClick={() => setSearch('')}
-            className="text-xs text-rose-500 font-bold hover:underline"
-          >
-            Clear Search
-          </button>
+
+        {/* Quick Alwar Prime Locality Filter Chips */}
+        {availableAreas.length > 0 && (
+          <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-100 dark:border-slate-800/80">
+            <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1 mr-1">
+              <Filter className="w-3 h-3" />
+              Alwar Areas:
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setAreaFilter('');
+                setPage(1);
+              }}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                !areaFilter.trim()
+                  ? 'bg-[#CE0000] text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              }`}
+            >
+              All Areas
+            </button>
+            {(showAllAreas ? availableAreas : availableAreas.slice(0, 14)).map((areaName) => {
+              const active = areaFilter.trim().toLowerCase() === areaName.toLowerCase();
+              return (
+                <button
+                  key={areaName}
+                  type="button"
+                  onClick={() => {
+                    setAreaFilter(active ? '' : areaName);
+                    setPage(1);
+                  }}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#CE0000] text-white shadow-xs'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400'
+                  }`}
+                >
+                  {areaName}
+                </button>
+              );
+            })}
+            {availableAreas.length > 14 && (
+              <button
+                type="button"
+                onClick={() => setShowAllAreas((prev) => !prev)}
+                className="px-2.5 py-1 rounded-full text-[11px] font-bold border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+              >
+                {showAllAreas ? 'Show Less' : `+${availableAreas.length - 14} More Areas`}
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -453,7 +725,7 @@ export const PropertyHub: React.FC = () => {
                   <th className="px-5 py-3.5">Property ID & Title</th>
                   <th className="px-4 py-3.5">Type & Price</th>
                   <th className="px-4 py-3.5">Owner & Contact</th>
-                  <th className="px-4 py-3.5">Location</th>
+                  <th className="px-4 py-3.5">Property Address</th>
                   <th className="px-4 py-3.5">Status & Assignment</th>
                   <th className="px-5 py-3.5 text-right">Actions</th>
                 </tr>
@@ -462,6 +734,10 @@ export const PropertyHub: React.FC = () => {
                 {items.map((prop) => {
                   const typeLabel =
                     prop.property_type === 1 ? 'Rent' : prop.property_type === 2 ? 'Sale' : 'PG';
+                  const callableDigits = getCallableDigits(
+                    prop.source_owner_mobile,
+                    prop.owner_mobile_masked
+                  );
                   return (
                     <tr
                       key={prop.property_id}
@@ -470,9 +746,14 @@ export const PropertyHub: React.FC = () => {
                       {/* ID & Title */}
                       <td className="px-5 py-4">
                         <div className="space-y-1">
-                          <span className="font-mono font-extrabold text-slate-900 dark:text-white block">
+                          <button
+                            type="button"
+                            onClick={() => setDetailModalProp(prop)}
+                            className="font-mono font-extrabold text-slate-900 dark:text-white hover:text-[#CE0000] dark:hover:text-rose-400 block text-left cursor-pointer"
+                            title="View Full Inventory Details & Address"
+                          >
                             {prop.propertyid_no}
-                          </span>
+                          </button>
                           <span className="text-slate-600 dark:text-slate-300 font-semibold block line-clamp-1">
                             {prop.title}
                           </span>
@@ -497,18 +778,51 @@ export const PropertyHub: React.FC = () => {
                           <span className="text-slate-900 dark:text-white font-semibold block">
                             {prop.source_owner_name || 'N/A'}
                           </span>
-                          <span className="text-slate-400 text-[11px] flex items-center gap-1 font-mono">
-                            <Phone className="w-3 h-3 text-slate-400" />
-                            {prop.source_owner_mobile || 'N/A'}
-                          </span>
+                          {callableDigits ? (
+                            <a
+                              href={buildTelHref(callableDigits)}
+                              className="text-emerald-600 dark:text-emerald-400 hover:underline text-[11px] inline-flex items-center gap-1 font-mono font-bold"
+                              title={`Call ${prop.source_owner_name || 'Seller'}`}
+                            >
+                              <Phone className="w-3 h-3" />
+                              {prop.source_owner_mobile}
+                            </a>
+                          ) : (
+                            <span
+                              className="text-slate-400 text-[11px] flex items-center gap-1 font-mono"
+                              title={
+                                prop.owner_mobile_masked
+                                  ? 'Phone number is visible only to the assigned salesperson / manager'
+                                  : undefined
+                              }
+                            >
+                              <Phone className="w-3 h-3 text-slate-400" />
+                              {prop.source_owner_mobile || 'N/A'}
+                            </span>
+                          )}
                         </div>
                       </td>
 
-                      {/* Location */}
+                      {/* Property Address */}
                       <td className="px-4 py-4">
-                        <div className="text-slate-600 dark:text-slate-400 text-[11px] line-clamp-2 max-w-xs flex items-start gap-1">
-                          <MapPin className="w-3 h-3 flex-shrink-0 text-slate-400 mt-0.5" />
-                          <span>{prop.sublocality_address || prop.location || 'Alwar, Rajasthan'}</span>
+                        <div className="text-slate-700 dark:text-slate-300 text-[11px] max-w-xs space-y-1">
+                          <div className="flex items-start gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 flex-shrink-0 text-rose-500 mt-0.5" />
+                            <span className="whitespace-normal break-words leading-snug font-medium">
+                              {getPropertyAddress(prop)}
+                            </span>
+                          </div>
+                          {prop.location_lat && prop.location_long && (
+                            <a
+                              href={`https://www.google.com/maps?q=${encodeURIComponent(prop.location_lat)},${encodeURIComponent(prop.location_long)}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline pl-5"
+                            >
+                              <ExternalLink className="w-2.5 h-2.5" />
+                              Open on Google Maps
+                            </a>
+                          )}
                         </div>
                       </td>
 
@@ -588,200 +902,38 @@ export const PropertyHub: React.FC = () => {
                         </div>
                       </td>
 
-                      {/* Actions */}
+                      {/* Actions (Three-Dots Dropdown Menu) */}
                       <td className="px-5 py-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {/* 7-Step Verification Action */}
-                          {canVerifyProperty && prop.verified_status !== 1 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setVerifyChecks({
-                                  ownerContact: false,
-                                  locationVerified: false,
-                                  areaConfirmed: false,
-                                  priceRealistic: false,
-                                  photosGenuine: false,
-                                  ownershipDocs: false,
-                                });
-                                setVerifyNotes('');
-                                setVerifyModalProp(prop);
-                              }}
-                              className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100"
-                              title="7-Step Property Verification Checklist"
-                            >
-                              <ShieldCheck className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          {/* Assign Staff Button */}
-                          {(canVerifyProperty || canApproveProperty) && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedStaffId(
-                                  prop.assigned_user_id > 0
-                                    ? prop.assigned_user_id
-                                    : staffList[0]?.id || 0
-                                );
-                                setAssignModalProp(prop);
-                              }}
-                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-                              title="Assign Telecaller / Field Staff"
-                            >
-                              <UserCheck className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          {/* Quick Live / Offline toggle (only after verification and not in recycle bin) */}
-                          {canApproveProperty && prop.recyclebin_status !== 1 && (prop.is_active === 0 ? (
-                            prop.verified_status === 1 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setConfirmAction({
-                                  property: prop,
-                                  actionType: 'LIVE',
-                                  title: 'Make Property Live on Portal?',
-                                  description: `Are you sure you want to publish ${prop.propertyid_no} (${prop.title}) live on the Propira portal?`,
-                                  confirmLabel: 'Yes, Make Live',
-                                  payload: { is_active: 1 },
-                                  successMsg: `Property ${prop.propertyid_no} is now LIVE on portal!`,
-                                })
-                              }
-                              className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100"
-                              title="Make Live on Portal"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                            )
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setConfirmAction({
-                                  property: prop,
-                                  actionType: 'OFFLINE',
-                                  title: 'Set Property Offline?',
-                                  description: `Are you sure you want to take ${prop.propertyid_no} (${prop.title}) offline from the portal?`,
-                                  confirmLabel: 'Yes, Set Offline',
-                                  payload: { is_active: 0 },
-                                  successMsg: `Property ${prop.propertyid_no} set to Offline.`,
-                                })
-                              }
-                              className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 hover:bg-amber-100"
-                              title="Deactivate / Offline"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          ))}
-
-                          {/* Mark as Sold */}
-                          {(canApproveProperty || canVerifyProperty) && prop.sold_status !== 1 && prop.recyclebin_status !== 1 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setConfirmAction({
-                                  property: prop,
-                                  actionType: 'SOLD',
-                                  title: 'Mark Property as Sold?',
-                                  description: `Mark ${prop.propertyid_no} (${prop.title}) as Sold? It will immediately go offline from the portal and move to Sold Properties.`,
-                                  confirmLabel: 'Yes, Mark as Sold',
-                                  payload: { sold_status: 1, is_active: 0 },
-                                  successMsg: `Property ${prop.propertyid_no} marked as Sold and taken offline.`,
-                                })
-                              }
-                              className="p-1.5 rounded-lg bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-600 dark:text-purple-400 hover:bg-purple-100"
-                              title="Mark as Sold"
-                            >
-                              <Tag className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          {/* Toggle Hide Images on Website */}
-                          {canApproveProperty && (
+                        <div className="flex items-center justify-end">
                           <button
                             type="button"
-                            onClick={() =>
-                              handleQuickStatusChange(
-                                prop.property_id,
-                                { hide_images: prop.hide_images ? 0 : 1 },
-                                prop.hide_images
-                                  ? `Images are now visible on website for ${prop.propertyid_no}.`
-                                  : `Images hidden on website for ${prop.propertyid_no} (shows Request Photos).`
-                              )
-                            }
-                            className={`p-1.5 rounded-lg border transition-colors ${
-                              prop.hide_images
-                                ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800 text-purple-600 dark:text-purple-400 hover:bg-purple-100'
-                                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400'
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (openMenu?.prop.property_id === prop.property_id) {
+                                setOpenMenu(null);
+                                return;
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const openUpward = window.innerHeight - rect.bottom < 320;
+                              setOpenMenu({
+                                prop,
+                                top: rect.bottom + 6,
+                                bottom: window.innerHeight - rect.top + 6,
+                                right: Math.max(12, window.innerWidth - rect.right),
+                                openUpward,
+                              });
+                            }}
+                            className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                              openMenu?.prop.property_id === prop.property_id
+                                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white'
+                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                             }`}
-                            title={
-                              prop.hide_images
-                                ? 'Images Hidden on Website (Click to Show)'
-                                : 'Hide Images on Website (Show Request Photos)'
-                            }
+                            title="Actions"
+                            aria-label="Property actions"
+                            aria-expanded={openMenu?.prop.property_id === prop.property_id}
                           >
-                            <EyeOff className="w-3.5 h-3.5" />
+                            <MoreVertical className="w-4 h-4" />
                           </button>
-                          )}
-
-                          {/* Edit Details */}
-                          {(canPostProperty || canVerifyProperty) && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigate(`/properties/${prop.property_id}/edit`, {
-                                  state: { from: `/properties?tab=${currentTab}` },
-                                });
-                              }}
-                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-blue-600 dark:text-blue-400"
-                              title="Edit Property Listing"
-                            >
-                              <Edit className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          {/* Soft Delete or Restore */}
-                          {canRecycleProperty && (prop.recyclebin_status === 1 ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setConfirmAction({
-                                  property: prop,
-                                  actionType: 'RESTORE',
-                                  title: 'Restore Property?',
-                                  description: `Are you sure you want to restore ${prop.propertyid_no} (${prop.title}) from the Recycle Bin?`,
-                                  confirmLabel: 'Yes, Restore',
-                                  payload: { recyclebin_status: 0, delete_request_sent: 0 },
-                                  successMsg: `Property ${prop.propertyid_no} restored from Recycle Bin!`,
-                                })
-                              }
-                              className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
-                              title="Restore Property"
-                            >
-                              <RotateCcw className="w-3.5 h-3.5" />
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setConfirmAction({
-                                  property: prop,
-                                  actionType: 'DELETE',
-                                  title: 'Move Property to Recycle Bin?',
-                                  description: `Are you sure you want to delete ${prop.propertyid_no} (${prop.title})? It will be moved to the Recycle Bin.`,
-                                  confirmLabel: 'Yes, Delete Property',
-                                  payload: { recyclebin_status: 1, delete_request_sent: 1, is_active: 0 },
-                                  successMsg: `Property ${prop.propertyid_no} moved to Recycle Bin.`,
-                                })
-                              }
-                              className="p-1.5 rounded-lg hover:bg-red-50 text-red-500 hover:text-red-700"
-                              title="Move to Recycle Bin"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          ))}
                         </div>
                       </td>
                     </tr>
@@ -822,6 +974,473 @@ export const PropertyHub: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Floating Three-Dots Row Action Dropdown */}
+      {openMenu && (() => {
+        const prop = openMenu.prop;
+        const menuCallableDigits = getCallableDigits(
+          prop.source_owner_mobile,
+          prop.owner_mobile_masked
+        );
+        const assignedStaff = prop.assigned_user_id > 0
+          ? staffList.find((s) => s.id === prop.assigned_user_id)
+          : null;
+
+        return (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={
+              openMenu.openUpward
+                ? { bottom: openMenu.bottom, right: openMenu.right }
+                : { top: openMenu.top, right: openMenu.right }
+            }
+            className="fixed z-50 w-60 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl py-1.5 text-xs overflow-hidden animate-scale-up"
+          >
+            <div className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+              <div className="font-mono font-extrabold text-[11px] text-slate-900 dark:text-white truncate">
+                {prop.propertyid_no}
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                {prop.source_owner_name || prop.title}
+              </div>
+            </div>
+
+            <div className="py-1">
+              {/* View Full Details & Address */}
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenMenu(null);
+                  setDetailModalProp(prop);
+                }}
+                className="w-full px-3.5 py-2 flex items-center gap-2.5 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold text-left transition-colors cursor-pointer"
+              >
+                <Eye className="w-4 h-4 shrink-0 text-[#CE0000]" />
+                <span>View Full Details & Address</span>
+              </button>
+
+              {/* Call & WhatsApp Seller */}
+              {menuCallableDigits ? (
+                <>
+                  <a
+                    href={buildTelHref(menuCallableDigits)}
+                    onClick={() => setOpenMenu(null)}
+                    className="w-full px-3.5 py-2 flex items-center gap-2.5 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold transition-colors"
+                  >
+                    <PhoneCall className="w-4 h-4 shrink-0" />
+                    <span className="truncate">Call Seller</span>
+                  </a>
+                  <a
+                    href={buildWhatsAppHref(menuCallableDigits)}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => setOpenMenu(null)}
+                    className="w-full px-3.5 py-2 flex items-center gap-2.5 text-green-700 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-950/40 font-semibold transition-colors"
+                  >
+                    <MessageSquare className="w-4 h-4 shrink-0" />
+                    <span className="truncate">WhatsApp Seller</span>
+                  </a>
+                </>
+              ) : prop.source_owner_mobile ? (
+                <div
+                  className="w-full px-3.5 py-2 flex items-center gap-2.5 text-slate-400 dark:text-slate-500 cursor-not-allowed"
+                  title="Only the assigned salesperson / manager can view & call this seller"
+                >
+                  <PhoneCall className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Call Seller (Assigned Only)</span>
+                </div>
+              ) : null}
+
+              {/* 7-Step Verification */}
+              {canVerifyProperty && prop.verified_status !== 1 && (
+                (prop.can_verify ?? true) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      setVerifyChecks({
+                        ownerContact: false,
+                        locationVerified: false,
+                        areaConfirmed: false,
+                        priceRealistic: false,
+                        photosGenuine: false,
+                        ownershipDocs: false,
+                      });
+                      setVerifyNotes('');
+                      setVerifyModalProp(prop);
+                    }}
+                    className="w-full px-3.5 py-2 flex items-center gap-2.5 text-indigo-700 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 font-semibold text-left transition-colors cursor-pointer"
+                  >
+                    <ShieldCheck className="w-4 h-4 shrink-0" />
+                    <span>7-Step Verification</span>
+                  </button>
+                ) : (
+                  <div
+                    className="w-full px-3.5 py-2 flex items-center gap-2.5 text-slate-400 dark:text-slate-500 cursor-not-allowed"
+                    title={
+                      prop.assigned_user_id > 0
+                        ? `Assigned to ${assignedStaff ? assignedStaff.name : `User #${prop.assigned_user_id}`} — only the assigned salesperson can verify`
+                        : 'Unassigned property — must be assigned to you before verification'
+                    }
+                  >
+                    <ShieldCheck className="w-4 h-4 shrink-0" />
+                    <span className="truncate">
+                      {prop.assigned_user_id > 0
+                        ? `Verify (${assignedStaff ? assignedStaff.name : 'Assigned Only'})`
+                        : 'Verify (Assign First)'}
+                    </span>
+                  </div>
+                )
+              )}
+
+              {/* Assign Staff */}
+              {(canVerifyProperty || canApproveProperty) && (prop.can_assign ?? true) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setSelectedStaffId(
+                      prop.assigned_user_id > 0
+                        ? prop.assigned_user_id
+                        : staffList[0]?.id || 0
+                    );
+                    setAssignModalProp(prop);
+                  }}
+                  className="w-full px-3.5 py-2 flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold text-left transition-colors cursor-pointer"
+                >
+                  <UserCheck className="w-4 h-4 shrink-0 text-slate-500" />
+                  <span>Assign Staff / Telecaller</span>
+                </button>
+              )}
+
+              {/* Quick Live / Offline */}
+              {canApproveProperty && prop.recyclebin_status !== 1 && (prop.is_active === 0 ? (
+                prop.verified_status === 1 && (prop.can_manage_lifecycle ?? true) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      setConfirmAction({
+                        property: prop,
+                        actionType: 'LIVE',
+                        title: 'Make Property Live on Portal?',
+                        description: `Are you sure you want to publish ${prop.propertyid_no} (${prop.title}) live on the Propira portal?`,
+                        confirmLabel: 'Yes, Make Live',
+                        payload: { is_active: 1 },
+                        successMsg: `Property ${prop.propertyid_no} is now LIVE on portal!`,
+                      });
+                    }}
+                    className="w-full px-3.5 py-2 flex items-center gap-2.5 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold text-left transition-colors cursor-pointer"
+                  >
+                    <Check className="w-4 h-4 shrink-0" />
+                    <span>Make Live on Portal</span>
+                  </button>
+                )
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setConfirmAction({
+                      property: prop,
+                      actionType: 'OFFLINE',
+                      title: 'Set Property Offline?',
+                      description: `Are you sure you want to take ${prop.propertyid_no} (${prop.title}) offline from the portal?`,
+                      confirmLabel: 'Yes, Set Offline',
+                      payload: { is_active: 0 },
+                      successMsg: `Property ${prop.propertyid_no} set to Offline.`,
+                    });
+                  }}
+                  className="w-full px-3.5 py-2 flex items-center gap-2.5 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 font-semibold text-left transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4 shrink-0" />
+                  <span>Set Offline</span>
+                </button>
+              ))}
+
+              {/* Mark as Sold */}
+              {(canApproveProperty || canVerifyProperty) && (prop.can_manage_lifecycle ?? true) && prop.sold_status !== 1 && prop.recyclebin_status !== 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setConfirmAction({
+                      property: prop,
+                      actionType: 'SOLD',
+                      title: 'Mark Property as Sold?',
+                      description: `Mark ${prop.propertyid_no} (${prop.title}) as Sold? It will immediately go offline from the portal and move to Sold Properties.`,
+                      confirmLabel: 'Yes, Mark as Sold',
+                      payload: { sold_status: 1, is_active: 0 },
+                      successMsg: `Property ${prop.propertyid_no} marked as Sold and taken offline.`,
+                    });
+                  }}
+                  className="w-full px-3.5 py-2 flex items-center gap-2.5 text-purple-700 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40 font-semibold text-left transition-colors cursor-pointer"
+                >
+                  <Tag className="w-4 h-4 shrink-0" />
+                  <span>Mark as Sold</span>
+                </button>
+              )}
+
+              {/* Toggle Hide / Show Images */}
+              {canApproveProperty && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    handleQuickStatusChange(
+                      prop.property_id,
+                      { hide_images: prop.hide_images ? 0 : 1 },
+                      prop.hide_images
+                        ? `Images are now visible on website for ${prop.propertyid_no}.`
+                        : `Images hidden on website for ${prop.propertyid_no} (shows Request Photos).`
+                    );
+                  }}
+                  className="w-full px-3.5 py-2 flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold text-left transition-colors cursor-pointer"
+                >
+                  {prop.hide_images ? (
+                    <Eye className="w-4 h-4 shrink-0 text-purple-500" />
+                  ) : (
+                    <EyeOff className="w-4 h-4 shrink-0 text-slate-500" />
+                  )}
+                  <span>{prop.hide_images ? 'Show Images on Website' : 'Hide Images on Website'}</span>
+                </button>
+              )}
+
+              {/* Edit Details */}
+              {(canPostProperty || canVerifyProperty) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    navigate(`/properties/${prop.property_id}/edit`, {
+                      state: { from: `/properties?tab=${currentTab}` },
+                    });
+                  }}
+                  className="w-full px-3.5 py-2 flex items-center gap-2.5 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 font-semibold text-left transition-colors cursor-pointer"
+                >
+                  <Edit className="w-4 h-4 shrink-0" />
+                  <span>Edit Inventory</span>
+                </button>
+              )}
+            </div>
+
+            {/* Delete / Restore */}
+            {canRecycleProperty && (
+              <div className="border-t border-slate-100 dark:border-slate-800 pt-1">
+                {prop.recyclebin_status === 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      setConfirmAction({
+                        property: prop,
+                        actionType: 'RESTORE',
+                        title: 'Restore Property?',
+                        description: `Are you sure you want to restore ${prop.propertyid_no} (${prop.title}) from the Recycle Bin?`,
+                        confirmLabel: 'Yes, Restore',
+                        payload: { recyclebin_status: 0, delete_request_sent: 0 },
+                        successMsg: `Property ${prop.propertyid_no} restored from Recycle Bin!`,
+                      });
+                    }}
+                    className="w-full px-3.5 py-2 flex items-center gap-2.5 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold text-left transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4 shrink-0" />
+                    <span>Restore Property</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      setConfirmAction({
+                        property: prop,
+                        actionType: 'DELETE',
+                        title: 'Move Property to Recycle Bin?',
+                        description: `Are you sure you want to delete ${prop.propertyid_no} (${prop.title})? It will be moved to the Recycle Bin.`,
+                        confirmLabel: 'Yes, Delete Property',
+                        payload: { recyclebin_status: 1, delete_request_sent: 1, is_active: 0 },
+                        successMsg: `Property ${prop.propertyid_no} moved to Recycle Bin.`,
+                      });
+                    }}
+                    className="w-full px-3.5 py-2 flex items-center gap-2.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-semibold text-left transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4 shrink-0" />
+                    <span>Move to Recycle Bin</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Inventory Full Details & Address Modal (accessible to all staff including salespersons) */}
+      {detailModalProp && (() => {
+        const dp = detailModalProp;
+        const dpDigits = getCallableDigits(dp.source_owner_mobile, dp.owner_mobile_masked);
+        const dpAssigned = dp.assigned_user_id > 0
+          ? staffList.find((s) => s.id === dp.assigned_user_id)
+          : null;
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setDetailModalProp(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-lg w-full p-6 space-y-4 animate-scale-up max-h-[90vh] overflow-y-auto"
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div>
+                  <span className="font-mono text-xs font-extrabold text-[#CE0000]">
+                    {dp.propertyid_no}
+                  </span>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
+                    {dp.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailModalProp(null)}
+                  className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Property Address Highlight Box */}
+              <div className="p-3.5 rounded-xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/50 space-y-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5" />
+                  Property Address
+                </div>
+                <p className="text-xs font-bold text-slate-900 dark:text-white whitespace-normal break-words leading-relaxed">
+                  {getPropertyAddress(dp)}
+                </p>
+                {dp.street_no && dp.street_no !== '0' && (
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                    <span className="font-semibold">Unit / Plot No.:</span> {dp.street_no}
+                  </p>
+                )}
+                {dp.nearby_area && dp.nearby_area !== '0' && (
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                    <span className="font-semibold">Nearby Landmark:</span> {dp.nearby_area}
+                  </p>
+                )}
+                {dp.location_lat && dp.location_long && (
+                  <a
+                    href={`https://www.google.com/maps?q=${encodeURIComponent(dp.location_lat)},${encodeURIComponent(dp.location_long)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline pt-1"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    Open Location on Google Maps
+                  </a>
+                )}
+              </div>
+
+              {/* Key Property Details Grid */}
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Property Rate</span>
+                  <span className="font-extrabold text-rose-600 dark:text-rose-400 text-sm">
+                    {formatPrice(dp.expected_price)}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Total Area</span>
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {dp.area && dp.area !== '0'
+                      ? `${dp.area} ${AREA_UNIT_LABELS[dp.area_unit || 1] || 'Sq.Ft'}`
+                      : 'N/A'}
+                  </span>
+                </div>
+                {(dp.plot_size || (dp.plot_front && dp.plot_depth)) && (
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
+                    <span className="text-[10px] font-bold uppercase text-slate-400 block">Plot Dimensions</span>
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      {dp.plot_size || `${dp.plot_front} × ${dp.plot_depth}`} ft
+                    </span>
+                  </div>
+                )}
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Facing & Road</span>
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {dp.facing && FACING_LABELS[dp.facing] ? FACING_LABELS[dp.facing] : 'N/A'}
+                    {dp.width_facing_road && dp.width_facing_road !== '0'
+                      ? ` • ${dp.width_facing_road} ft Road`
+                      : ''}
+                  </span>
+                </div>
+              </div>
+
+              {/* Seller Contact & Assignment */}
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Seller & Assignment</span>
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    {dp.source_owner_name || 'N/A'}
+                    {dp.source_owner_mobile ? (
+                      <span className="ml-2 font-mono text-slate-500 dark:text-slate-400">
+                        {dp.source_owner_mobile}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    {dpAssigned ? `Assigned: ${dpAssigned.name}` : dp.assigned_user_id > 0 ? `Assigned (User #${dp.assigned_user_id})` : 'Unassigned'}
+                  </div>
+                </div>
+                {dpDigits && (
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={buildTelHref(dpDigits)}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1.5"
+                    >
+                      <PhoneCall className="w-3.5 h-3.5" />
+                      Call
+                    </a>
+                    <a
+                      href={buildWhatsAppHref(dpDigits)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 text-white font-bold text-xs inline-flex items-center gap-1.5"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      WhatsApp
+                    </a>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                {(canPostProperty || canVerifyProperty) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailModalProp(null);
+                      navigate(`/properties/${dp.property_id}/edit`, {
+                        state: { from: `/properties?tab=${currentTab}` },
+                      });
+                    }}
+                    className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Edit className="w-3.5 h-3.5" />
+                    Edit Inventory
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDetailModalProp(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Quick Staff Assignment Modal */}
       {assignModalProp && (
