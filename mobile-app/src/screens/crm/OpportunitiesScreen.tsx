@@ -78,6 +78,38 @@ interface OpportunityLocation {
   radius_km?: number;
 }
 
+interface OpportunityLocationInput {
+  locality_name: string;
+  latitude: number | null;
+  longitude: number | null;
+  radius_km: number;
+}
+
+interface OpportunityLocationRow {
+  id: string;
+  locality_name: string;
+  latText: string;
+  lngText: string;
+  radiusText: string;
+}
+
+interface GeocodeSuggestion {
+  description: string;
+  main_text?: string;
+  secondary_text?: string;
+  place_id?: string;
+  lat?: string | number;
+  lng?: string | number;
+}
+
+interface FranchiseOutletOption {
+  id: number;
+  outlet_code?: string | null;
+  name: string;
+  city?: string | null;
+  is_active?: boolean;
+}
+
 interface OpportunityItem {
   opportunity_id: number;
   opportunity_code?: string | null;
@@ -97,6 +129,9 @@ interface OpportunityItem {
   area_to?: number | null;
   area_unit?: string | null;
   bhk?: number | null;
+  furnishing?: string | null;
+  property_age?: string | null;
+  loanable?: 'YES' | 'NO' | 'MAYBE' | string | null;
   lead_status?: number | null;
   status_label?: string | null;
   lead_open?: number | null;
@@ -104,6 +139,7 @@ interface OpportunityItem {
   assigned_to?: string | null;
   assigned_to_name?: string | null;
   assign_franch_id?: number | null;
+  franchise_name?: string | null;
   followup_datetime?: string | null;
   deal_date?: string | null;
   registry_date?: string | null;
@@ -117,6 +153,33 @@ interface OpportunityItem {
   locations?: OpportunityLocation[] | null;
   matching_properties_count?: number | null;
   created_at?: string | null;
+}
+
+interface OpportunityFormState {
+  contact_name: string;
+  mobile: string;
+  alternate_mobile: string;
+  email: string;
+  address: string;
+  customer_type: 'END_USER' | 'INVESTOR';
+  property_type: number;
+  looking_type: number;
+  looking_subcat_type: number;
+  budget_from: string;
+  budget_to: string;
+  area_from: string;
+  area_to: string;
+  area_unit: string;
+  bhk: string;
+  furnishing: string;
+  property_age: string;
+  loanable: 'YES' | 'NO' | 'MAYBE';
+  remark: string;
+  assign_franch_id: number;
+  assigned_to: string;
+  followup_date: string;
+  followup_time: string;
+  locations: OpportunityLocationRow[];
 }
 
 interface DashboardCounts {
@@ -216,39 +279,133 @@ const DISQUALIFIED_REASONS: Array<{ id: number; label: string }> = [
 ];
 
 const PROPERTY_TYPES: Array<{ id: number; label: string }> = [
-  { id: 2, label: 'Buy / Sell' },
   { id: 1, label: 'Rent' },
+  { id: 2, label: 'Buy / Sell' },
   { id: 3, label: 'PG' },
 ];
 
-const LOOKING_CATEGORIES: Array<{ id: number; label: string }> = [
+const PROPERTY_CATEGORIES: Array<{ id: number; label: string }> = [
   { id: 1, label: 'Residential' },
   { id: 2, label: 'Commercial' },
   { id: 3, label: 'Agricultural' },
   { id: 4, label: 'Industrial' },
 ];
 
-const SUBCATEGORIES_BY_CATEGORY: Record<number, Array<{ id: number; label: string }>> = {
+const PROPERTY_SUBCATEGORIES_BY_CATEGORY: Record<number, Array<{ id: number; label: string }>> = {
   1: [
     { id: 1, label: 'Flat / Apartment' },
-    { id: 2, label: 'Villa / House' },
-    { id: 3, label: 'Residential Plot' },
+    { id: 2, label: 'Independent House / Villa' },
+    { id: 3, label: 'Residential Plot / Land' },
     { id: 4, label: 'Builder Floor' },
   ],
   2: [
-    { id: 5, label: 'Office' },
-    { id: 6, label: 'Retail Shop' },
+    { id: 5, label: 'Commercial Office' },
+    { id: 6, label: 'Commercial Retail Shop' },
     { id: 7, label: 'Commercial Plot' },
   ],
   3: [
-    { id: 8, label: 'Farmland' },
-    { id: 9, label: 'Farmhouse' },
+    { id: 8, label: 'Agricultural Farmland' },
+    { id: 9, label: 'Farmhouse Land' },
   ],
   4: [
-    { id: 10, label: 'Factory / Shed' },
+    { id: 10, label: 'Industrial Factory / Shed' },
     { id: 11, label: 'Industrial Plot' },
   ],
 };
+
+const AREA_UNITS: string[] = ['Sq.Ft', 'Sq.Yd', 'Gaj', 'Sq.Meter', 'Acre', 'Bigha'];
+
+const FURNISHING_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: '', label: 'Any' },
+  { value: 'Unfurnished', label: 'Unfurnished' },
+  { value: 'Semi-Furnished', label: 'Semi-Furnished' },
+  { value: 'Fully Furnished', label: 'Fully Furnished' },
+];
+
+const PROPERTY_AGE_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: '', label: 'Any' },
+  { value: 'New / Under Construction', label: 'New / Under Construction' },
+  { value: '0-1 Year', label: '0-1 Year' },
+  { value: '1-3 Years', label: '1-3 Years' },
+  { value: '3-5 Years', label: '3-5 Years' },
+  { value: '5-10 Years', label: '5-10 Years' },
+  { value: '10+ Years', label: '10+ Years' },
+];
+
+const LOANABLE_OPTIONS: Array<{ value: 'YES' | 'NO' | 'MAYBE'; label: string }> = [
+  { value: 'YES', label: 'Yes' },
+  { value: 'NO', label: 'No' },
+  { value: 'MAYBE', label: 'Maybe' },
+];
+
+const PRESET_CITIES: Array<{ label: string; locality_name: string }> = [
+  { label: 'Alwar Bypass', locality_name: 'Alwar Bypass' },
+  { label: 'Vaishali Nagar, Alwar', locality_name: 'Vaishali Nagar, Alwar' },
+  { label: 'Tijara Road, Alwar', locality_name: 'Tijara Road, Alwar' },
+  { label: 'Bhiwadi', locality_name: 'Bhiwadi' },
+  { label: 'Neemrana', locality_name: 'Neemrana' },
+  { label: 'Mansarovar, Jaipur', locality_name: 'Mansarovar, Jaipur' },
+];
+
+let locRowCounter = 0;
+function createLocationRow(loc?: Partial<OpportunityLocation>): OpportunityLocationRow {
+  locRowCounter += 1;
+  const hasLat =
+    loc?.latitude !== null &&
+    loc?.latitude !== undefined &&
+    Number.isFinite(Number(loc.latitude));
+  const hasLng =
+    loc?.longitude !== null &&
+    loc?.longitude !== undefined &&
+    Number.isFinite(Number(loc.longitude));
+  const hasRadius =
+    loc?.radius_km !== null &&
+    loc?.radius_km !== undefined &&
+    Number(loc.radius_km) > 0;
+  return {
+    id: `opp-loc-${locRowCounter}`,
+    locality_name: loc?.locality_name ?? '',
+    latText: hasLat ? String(loc!.latitude) : '',
+    lngText: hasLng ? String(loc!.longitude) : '',
+    radiusText: hasRadius ? String(loc!.radius_km) : '10',
+  };
+}
+
+function createDefaultForm(): OpportunityFormState {
+  return {
+    contact_name: '',
+    mobile: '',
+    alternate_mobile: '',
+    email: '',
+    address: '',
+    customer_type: 'END_USER',
+    property_type: 2,
+    looking_type: 1,
+    looking_subcat_type: 1,
+    budget_from: '',
+    budget_to: '',
+    area_from: '',
+    area_to: '',
+    area_unit: 'Sq.Ft',
+    bhk: '',
+    furnishing: '',
+    property_age: '',
+    loanable: 'MAYBE',
+    remark: '',
+    assign_franch_id: 0,
+    assigned_to: '',
+    followup_date: '',
+    followup_time: '',
+    locations: [],
+  };
+}
+
+const FormSectionHeader: React.FC<{ label: string }> = ({ label }) => (
+  <View style={styles.sectionHeaderRow}>
+    <Text style={styles.sectionHeaderText}>{label}</Text>
+    <View style={styles.sectionHeaderLine} />
+  </View>
+);
 
 const RESCHEDULE_UPDATES = [
   'Interested',
@@ -347,6 +504,7 @@ export const OpportunitiesScreen: React.FC = () => {
   const [items, setItems] = useState<OpportunityItem[]>([]);
   const [total, setTotal] = useState(0);
   const [assignees, setAssignees] = useState<AssigneeOption[]>([]);
+  const [outlets, setOutlets] = useState<FranchiseOutletOption[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -386,20 +544,16 @@ export const OpportunitiesScreen: React.FC = () => {
   // Create / Edit modal state
   const [formOpen, setFormOpen] = useState(false);
   const [editingOpp, setEditingOpp] = useState<OpportunityItem | null>(null);
-  const [formName, setFormName] = useState('');
-  const [formMobile, setFormMobile] = useState('');
-  const [formEmail, setFormEmail] = useState('');
-  const [formCustomerType, setFormCustomerType] = useState<'END_USER' | 'INVESTOR'>('END_USER');
-  const [formPropertyType, setFormPropertyType] = useState<number>(2);
-  const [formLookingType, setFormLookingType] = useState<number>(1);
-  const [formSubcatType, setFormSubcatType] = useState<number>(1);
-  const [formBudgetFrom, setFormBudgetFrom] = useState('');
-  const [formBudgetTo, setFormBudgetTo] = useState('');
-  const [formBhk, setFormBhk] = useState('');
-  const [formLocality, setFormLocality] = useState('');
-  const [formAssignedTo, setFormAssignedTo] = useState('');
-  const [formRemark, setFormRemark] = useState('');
+  const [form, setForm] = useState<OpportunityFormState>(() => createDefaultForm());
   const [formError, setFormError] = useState<string | null>(null);
+  const [hydratingDetail, setHydratingDetail] = useState(false);
+  const [loadingDropdowns, setLoadingDropdowns] = useState(false);
+
+  // Locality autocomplete state inside Create / Edit modal
+  const [activeLocRowId, setActiveLocRowId] = useState<string | null>(null);
+  const [locSearchQuery, setLocSearchQuery] = useState('');
+  const [locSuggestions, setLocSuggestions] = useState<GeocodeSuggestion[]>([]);
+  const [resolvingLocRowId, setResolvingLocRowId] = useState<string | null>(null);
 
   // Related properties modal state
   const [relatedOpen, setRelatedOpen] = useState(false);
@@ -411,8 +565,11 @@ export const OpportunitiesScreen: React.FC = () => {
   const hasLoadedListRef = useRef(false);
   const dashboardLoadedRef = useRef(false);
   const assigneesLoadedRef = useRef(false);
+  const outletsLoadedRef = useRef(false);
   const isFirstFocusRef = useRef(true);
   const listRequestIdRef = useRef(0);
+  const detailHydrateSeqRef = useRef(0);
+  const locAutocompleteSeqRef = useRef(0);
   const sheetTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -474,7 +631,7 @@ export const OpportunitiesScreen: React.FC = () => {
   }, [canAccess]);
 
   const fetchAssignees = useCallback(async () => {
-    if (!canAccess || (!canTransfer && !canCreate)) return;
+    if (!canAccess || (!canTransfer && !canCreate && !canEdit)) return;
     try {
       const res = await apiClient.get(ADMIN_ENDPOINTS.LEADS.ASSIGNEES);
       const list = safeList<AssigneeOption>(res.data);
@@ -483,7 +640,19 @@ export const OpportunitiesScreen: React.FC = () => {
     } catch {
       // Non-fatal
     }
-  }, [canAccess, canTransfer, canCreate]);
+  }, [canAccess, canTransfer, canCreate, canEdit]);
+
+  const fetchOutlets = useCallback(async () => {
+    if (!canAccess || (!canCreate && !canEdit)) return;
+    try {
+      const res = await apiClient.get(ADMIN_ENDPOINTS.FRANCHISE.OUTLETS);
+      const list = safeList<FranchiseOutletOption>(res.data, ['outlets', 'items', 'data']);
+      setOutlets(list.filter((o) => o && typeof o.id === 'number'));
+      outletsLoadedRef.current = true;
+    } catch {
+      // Non-fatal
+    }
+  }, [canAccess, canCreate, canEdit]);
 
   const fetchList = useCallback(
     async (opts?: { silent?: boolean; isRefresh?: boolean }) => {
@@ -542,7 +711,10 @@ export const OpportunitiesScreen: React.FC = () => {
     if (!assigneesLoadedRef.current) {
       fetchAssignees();
     }
-  }, [canAccess, fetchDashboard, fetchAssignees]);
+    if (!outletsLoadedRef.current) {
+      fetchOutlets();
+    }
+  }, [canAccess, fetchDashboard, fetchAssignees, fetchOutlets]);
 
   // Fetch opportunities when tab or search changes
   useEffect(() => {
@@ -890,55 +1062,405 @@ export const OpportunitiesScreen: React.FC = () => {
     [canEdit, refreshPipeline]
   );
 
+  const setFormField = useCallback(
+    <K extends keyof OpportunityFormState>(key: K, val: OpportunityFormState[K]) => {
+      setForm((prev) => ({ ...prev, [key]: val }));
+    },
+    []
+  );
+
+  const handleFormLookingTypeChange = useCallback((lt: number) => {
+    const firstSubcat = PROPERTY_SUBCATEGORIES_BY_CATEGORY[lt]?.[0]?.id ?? 0;
+    setForm((prev) => ({
+      ...prev,
+      looking_type: lt,
+      looking_subcat_type: firstSubcat,
+    }));
+  }, []);
+
+  const hydrateFormFromOpportunity = useCallback((data: OpportunityItem) => {
+    const fdt = data.followup_datetime ? new Date(data.followup_datetime) : null;
+    const validFdt = fdt && !Number.isNaN(fdt.getTime()) ? fdt : null;
+    const lt = data.looking_type ?? 1;
+    const subcat =
+      typeof data.looking_subcat_type === 'number'
+        ? data.looking_subcat_type
+        : PROPERTY_SUBCATEGORIES_BY_CATEGORY[lt]?.[0]?.id ?? 1;
+    const rawLoanable = String(data.loanable || '').toUpperCase();
+    const normLoanable: 'YES' | 'NO' | 'MAYBE' =
+      rawLoanable === 'YES' || rawLoanable === 'NO' || rawLoanable === 'MAYBE'
+        ? rawLoanable
+        : 'MAYBE';
+
+    setForm({
+      contact_name: data.contact_name ?? '',
+      mobile: data.mobile ?? '',
+      alternate_mobile: data.alternate_mobile ?? '',
+      email: data.email ?? '',
+      address: data.address ?? '',
+      customer_type:
+        String(data.customer_type || '').toUpperCase() === 'INVESTOR' ? 'INVESTOR' : 'END_USER',
+      property_type: data.property_type ?? 2,
+      looking_type: lt,
+      looking_subcat_type: subcat,
+      budget_from: data.budget_from ? String(data.budget_from) : '',
+      budget_to: data.budget_to ? String(data.budget_to) : '',
+      area_from: data.area_from ? String(data.area_from) : '',
+      area_to: data.area_to ? String(data.area_to) : '',
+      area_unit: data.area_unit || 'Sq.Ft',
+      bhk: data.bhk ? String(data.bhk) : '',
+      furnishing: data.furnishing ?? '',
+      property_age: data.property_age ?? '',
+      loanable: normLoanable,
+      remark: data.remark ?? '',
+      assign_franch_id: data.assign_franch_id ?? 0,
+      assigned_to: data.assigned_to ?? '',
+      followup_date: validFdt ? toDateStr(validFdt) : '',
+      followup_time: validFdt ? toTimeStr(validFdt) : '',
+      locations: Array.isArray(data.locations)
+        ? data.locations.map((loc) => createLocationRow(loc))
+        : [],
+    });
+  }, []);
+
+  const closeFormSheet = useCallback(() => {
+    if (submitting) return;
+    detailHydrateSeqRef.current += 1;
+    locAutocompleteSeqRef.current += 1;
+    setHydratingDetail(false);
+    setActiveLocRowId(null);
+    setLocSearchQuery('');
+    setLocSuggestions([]);
+    setResolvingLocRowId(null);
+    setFormError(null);
+    setFormOpen(false);
+  }, [submitting]);
+
   const openFormSheet = useCallback(
     (opp?: OpportunityItem | null) => {
-      if (!assigneesLoadedRef.current) {
-        fetchAssignees();
-      }
+      detailHydrateSeqRef.current += 1;
+      const hydrateSeq = detailHydrateSeqRef.current;
+      locAutocompleteSeqRef.current += 1;
+
       setFormError(null);
+      setActiveLocRowId(null);
+      setLocSearchQuery('');
+      setLocSuggestions([]);
+      setResolvingLocRowId(null);
+
+      // Refresh dropdowns when opening modal
+      const dropdownPromises: Promise<unknown>[] = [];
+      if (!assigneesLoadedRef.current) {
+        dropdownPromises.push(fetchAssignees());
+      }
+      if (!outletsLoadedRef.current) {
+        dropdownPromises.push(fetchOutlets());
+      }
+      if (dropdownPromises.length > 0) {
+        setLoadingDropdowns(true);
+        Promise.allSettled(dropdownPromises).finally(() => {
+          setLoadingDropdowns(false);
+        });
+      }
+
       if (opp) {
         setEditingOpp(opp);
-        setFormName(opp.contact_name || '');
-        setFormMobile(opp.mobile || '');
-        setFormEmail(opp.email || '');
-        setFormCustomerType(
-          String(opp.customer_type || '').toUpperCase() === 'INVESTOR' ? 'INVESTOR' : 'END_USER'
+        hydrateFormFromOpportunity(opp);
+        setFormOpen(true);
+
+        // Hydrate full detail-only fields (alternate_mobile, address, furnishing, property_age, loanable, remark, assign_franch_id, locations)
+        setHydratingDetail(true);
+        const detailEndpoint = ADMIN_ENDPOINTS.OPPORTUNITIES.DETAIL.replace(
+          ':id',
+          String(opp.opportunity_id)
         );
-        setFormPropertyType(opp.property_type || 2);
-        const lt = opp.looking_type || 1;
-        setFormLookingType(lt);
-        setFormSubcatType(
-          opp.looking_subcat_type || SUBCATEGORIES_BY_CATEGORY[lt]?.[0]?.id || 1
-        );
-        setFormBudgetFrom(opp.budget_from ? String(opp.budget_from) : '');
-        setFormBudgetTo(opp.budget_to ? String(opp.budget_to) : '');
-        setFormBhk(opp.bhk ? String(opp.bhk) : '');
-        setFormLocality(
-          Array.isArray(opp.locations)
-            ? opp.locations.map((l) => l.locality_name).filter(Boolean).join(', ')
-            : ''
-        );
-        setFormAssignedTo(opp.assigned_to || '');
-        setFormRemark(opp.remark || '');
+        apiClient
+          .get(detailEndpoint)
+          .then((res) => {
+            if (hydrateSeq !== detailHydrateSeqRef.current) return;
+            const detail = (res.data?.opportunity ?? res.data) as OpportunityItem | undefined;
+            if (detail && typeof detail === 'object') {
+              const merged: OpportunityItem = { ...opp, ...detail };
+              setEditingOpp(merged);
+              hydrateFormFromOpportunity(merged);
+            }
+          })
+          .catch(() => {
+            // Non-fatal: summary prefill remains active
+          })
+          .finally(() => {
+            if (hydrateSeq === detailHydrateSeqRef.current) {
+              setHydratingDetail(false);
+            }
+          });
       } else {
+        setHydratingDetail(false);
         setEditingOpp(null);
-        setFormName('');
-        setFormMobile('');
-        setFormEmail('');
-        setFormCustomerType('END_USER');
-        setFormPropertyType(2);
-        setFormLookingType(1);
-        setFormSubcatType(1);
-        setFormBudgetFrom('');
-        setFormBudgetTo('');
-        setFormBhk('');
-        setFormLocality('');
-        setFormAssignedTo('');
-        setFormRemark('');
+        setForm(createDefaultForm());
+        setFormOpen(true);
       }
-      setFormOpen(true);
     },
-    [fetchAssignees]
+    [fetchAssignees, fetchOutlets, hydrateFormFromOpportunity]
+  );
+
+  // Debounced Google Maps Places Autocomplete for active locality row
+  useEffect(() => {
+    const q = locSearchQuery.trim();
+    if (!formOpen || !activeLocRowId || q.length < 2) {
+      setLocSuggestions([]);
+      return;
+    }
+    const seq = ++locAutocompleteSeqRef.current;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiClient.get(ADMIN_ENDPOINTS.PROPERTIES.GEOCODE_AUTOCOMPLETE, {
+          params: { q },
+        });
+        if (seq !== locAutocompleteSeqRef.current) return;
+        const list = Array.isArray(res.data?.suggestions)
+          ? (res.data.suggestions as GeocodeSuggestion[])
+          : [];
+        setLocSuggestions(list);
+      } catch {
+        if (seq === locAutocompleteSeqRef.current) {
+          setLocSuggestions([]);
+        }
+      }
+    }, 320);
+    return () => clearTimeout(timer);
+  }, [formOpen, activeLocRowId, locSearchQuery]);
+
+  const handleAddLocationRow = useCallback(() => {
+    if (submitting) return;
+    setForm((prev) => ({
+      ...prev,
+      locations: [...prev.locations, createLocationRow()],
+    }));
+  }, [submitting]);
+
+  const handleRemoveLocationRow = useCallback(
+    (rowId: string) => {
+      if (submitting) return;
+      if (activeLocRowId === rowId) {
+        locAutocompleteSeqRef.current += 1;
+        setActiveLocRowId(null);
+        setLocSearchQuery('');
+        setLocSuggestions([]);
+      }
+      setForm((prev) => ({
+        ...prev,
+        locations: prev.locations.filter((r) => r.id !== rowId),
+      }));
+    },
+    [submitting, activeLocRowId]
+  );
+
+  const handleUpdateLocationRow = useCallback(
+    (
+      rowId: string,
+      field: 'locality_name' | 'latText' | 'lngText' | 'radiusText',
+      rawValue: string
+    ) => {
+      if (submitting) return;
+      setForm((prev) => ({
+        ...prev,
+        locations: prev.locations.map((r) =>
+          r.id === rowId ? { ...r, [field]: rawValue } : r
+        ),
+      }));
+      if (field === 'locality_name') {
+        setActiveLocRowId(rowId);
+        setLocSearchQuery(rawValue);
+      }
+    },
+    [submitting]
+  );
+
+  const handleAddPresetLocality = useCallback(
+    (preset: { locality_name: string }) => {
+      if (submitting) return;
+      setForm((prev) => {
+        if (prev.locations.some((v) => v.locality_name.trim() === preset.locality_name)) {
+          return prev;
+        }
+        return {
+          ...prev,
+          locations: [
+            ...prev.locations,
+            createLocationRow({
+              locality_name: preset.locality_name,
+              latitude: null,
+              longitude: null,
+              radius_km: 10,
+            }),
+          ],
+        };
+      });
+    },
+    [submitting]
+  );
+
+  const handleSelectLocalitySuggestion = useCallback(
+    async (rowId: string, sugg: GeocodeSuggestion) => {
+      locAutocompleteSeqRef.current += 1;
+      setActiveLocRowId(null);
+      setLocSearchQuery('');
+      setLocSuggestions([]);
+
+      const cleanDesc = (sugg.description || sugg.main_text || '').trim().slice(0, 255);
+      const directLat =
+        sugg.lat !== undefined && sugg.lat !== null && String(sugg.lat).trim() !== ''
+          ? Number(sugg.lat)
+          : NaN;
+      const directLng =
+        sugg.lng !== undefined && sugg.lng !== null && String(sugg.lng).trim() !== ''
+          ? Number(sugg.lng)
+          : NaN;
+
+      setForm((prev) => ({
+        ...prev,
+        locations: prev.locations.map((r) =>
+          r.id === rowId
+            ? {
+                ...r,
+                locality_name: cleanDesc || r.locality_name,
+                latText: Number.isFinite(directLat) ? directLat.toFixed(6) : r.latText,
+                lngText: Number.isFinite(directLng) ? directLng.toFixed(6) : r.lngText,
+              }
+            : r
+        ),
+      }));
+
+      if (sugg.place_id || (!Number.isFinite(directLat) && cleanDesc)) {
+        setResolvingLocRowId(rowId);
+        try {
+          const res = await apiClient.get(ADMIN_ENDPOINTS.PROPERTIES.GEOCODE_RESOLVE, {
+            params: sugg.place_id
+              ? { place_id: sugg.place_id, address: cleanDesc }
+              : { address: cleanDesc },
+          });
+          const data = res.data || {};
+          const resolvedLat =
+            data.lat !== undefined && data.lat !== null && String(data.lat).trim() !== ''
+              ? Number(data.lat)
+              : NaN;
+          const resolvedLng =
+            data.lng !== undefined && data.lng !== null && String(data.lng).trim() !== ''
+              ? Number(data.lng)
+              : NaN;
+          const resolvedName = (
+            cleanDesc ||
+            (typeof data.formatted_address === 'string' ? data.formatted_address.trim() : '')
+          ).slice(0, 255);
+
+          setForm((prev) => ({
+            ...prev,
+            locations: prev.locations.map((r) =>
+              r.id === rowId
+                ? {
+                    ...r,
+                    locality_name: resolvedName || r.locality_name,
+                    latText: Number.isFinite(resolvedLat)
+                      ? resolvedLat.toFixed(6)
+                      : r.latText,
+                    lngText: Number.isFinite(resolvedLng)
+                      ? resolvedLng.toFixed(6)
+                      : r.lngText,
+                  }
+                : r
+            ),
+          }));
+        } catch {
+          // Non-fatal: locality name from suggestion is already populated
+        } finally {
+          setResolvingLocRowId((curr) => (curr === rowId ? null : curr));
+        }
+      }
+    },
+    []
+  );
+
+  const applyFormFollowupPreset = useCallback((preset: '2h' | 'tom_10' | '3d') => {
+    const d = new Date();
+    if (preset === '2h') {
+      d.setTime(d.getTime() + 2 * 60 * 60 * 1000);
+    } else if (preset === 'tom_10') {
+      d.setDate(d.getDate() + 1);
+      d.setHours(10, 0, 0, 0);
+    } else {
+      d.setDate(d.getDate() + 3);
+      d.setHours(10, 0, 0, 0);
+    }
+    setForm((prev) => ({
+      ...prev,
+      followup_date: toDateStr(d),
+      followup_time: toTimeStr(d),
+    }));
+  }, []);
+
+  const buildPayload = useCallback(
+    (isEdit: boolean): Record<string, unknown> => {
+      const followup_datetime =
+        form.followup_date.trim() && form.followup_time.trim()
+          ? new Date(`${form.followup_date.trim()}T${form.followup_time.trim()}:00`).toISOString()
+          : null;
+
+      const locations: OpportunityLocationInput[] = form.locations
+        .filter((l) => l.locality_name.trim() !== '')
+        .map((l) => {
+          const parsedLat = l.latText.trim() === '' ? NaN : parseFloat(l.latText.trim());
+          const parsedLng = l.lngText.trim() === '' ? NaN : parseFloat(l.lngText.trim());
+          const parsedRadius = parseInt(l.radiusText.trim(), 10);
+          return {
+            locality_name: l.locality_name.trim().slice(0, 255),
+            latitude: Number.isFinite(parsedLat) ? parsedLat : null,
+            longitude: Number.isFinite(parsedLng) ? parsedLng : null,
+            radius_km:
+              Number.isFinite(parsedRadius) && parsedRadius >= 1
+                ? Math.min(parsedRadius, 200)
+                : 10,
+          };
+        });
+
+      const base: Record<string, unknown> = {
+        contact_name: form.contact_name.trim(),
+        mobile: form.mobile.trim(),
+        alternate_mobile: form.alternate_mobile.trim() || null,
+        email: form.email.trim() || null,
+        address: form.address.trim() || null,
+        customer_type: form.customer_type,
+        property_type: form.property_type,
+        looking_type: form.looking_type,
+        looking_subcat_type: form.looking_subcat_type,
+        budget_from: parseFloat(form.budget_from) || 0,
+        budget_to: parseFloat(form.budget_to) || 0,
+        area_from: parseFloat(form.area_from) || 0,
+        area_to: parseFloat(form.area_to) || 0,
+        area_unit: form.area_unit,
+        bhk: parseInt(form.bhk, 10) || 0,
+        furnishing: form.furnishing || null,
+        property_age: form.property_age || null,
+        loanable: form.loanable,
+        remark: form.remark.trim() || null,
+        assign_franch_id: form.assign_franch_id,
+        locations,
+      };
+
+      if (!isEdit) {
+        return {
+          ...base,
+          assigned_to: form.assigned_to || null,
+          followup_datetime,
+          source_lead_id: null,
+        };
+      }
+
+      return {
+        ...base,
+        locations,
+      };
+    },
+    [form]
   );
 
   const handleSubmitForm = useCallback(async () => {
@@ -947,55 +1469,64 @@ export const OpportunitiesScreen: React.FC = () => {
     if (!isEdit && !canCreate) return;
 
     setFormError(null);
-    if (!formName.trim()) {
+    if (!form.contact_name.trim()) {
       setFormError('Contact name is required.');
       return;
     }
-    const mobileDigits = sanitizePhone(formMobile);
-    if (mobileDigits.length < 10) {
-      setFormError('Enter a valid 10-digit mobile number.');
+    if (!form.mobile.trim() || sanitizePhone(form.mobile).length < 10) {
+      setFormError('Mobile number is required (10-digit mobile).');
       return;
     }
 
-    const budgetFromNum = parseFloat(formBudgetFrom.replace(/[^0-9.]/g, '')) || 0;
-    const budgetToNum = parseFloat(formBudgetTo.replace(/[^0-9.]/g, '')) || 0;
+    const budgetFromNum = parseFloat(form.budget_from) || 0;
+    const budgetToNum = parseFloat(form.budget_to) || 0;
     if (budgetFromNum > 0 && budgetToNum > 0 && budgetToNum < budgetFromNum) {
       setFormError('Max budget must be greater than or equal to min budget.');
       return;
     }
 
-    const locations = formLocality
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((locality_name) => ({
-        locality_name,
-        latitude: null,
-        longitude: null,
-        radius_km: 10,
-      }));
-
-    const payload: Record<string, unknown> = {
-      contact_name: formName.trim(),
-      mobile: mobileDigits.slice(-10),
-      email: formEmail.trim() || null,
-      customer_type: formCustomerType,
-      property_type: formPropertyType,
-      looking_type: formLookingType,
-      looking_subcat_type: formSubcatType,
-      budget_from: budgetFromNum,
-      budget_to: budgetToNum,
-      bhk: parseInt(formBhk.replace(/\D/g, ''), 10) || 0,
-      remark: formRemark.trim() || null,
-      locations,
-    };
+    const areaFromNum = parseFloat(form.area_from) || 0;
+    const areaToNum = parseFloat(form.area_to) || 0;
+    if (areaFromNum > 0 && areaToNum > 0 && areaToNum < areaFromNum) {
+      setFormError('Max area must be greater than or equal to min area.');
+      return;
+    }
 
     if (!isEdit) {
-      payload.assigned_to = formAssignedTo || null;
-      payload.assign_franch_id = 0;
-      payload.loanable = 'MAYBE';
-      payload.area_unit = 'Sq.Ft';
+      const hasDate = Boolean(form.followup_date.trim());
+      const hasTime = Boolean(form.followup_time.trim());
+      if (hasDate !== hasTime) {
+        setFormError('Enter both Follow-up Date (YYYY-MM-DD) and Time (HH:MM), or leave both blank.');
+        return;
+      }
+      if (hasDate && hasTime) {
+        const parsedFdt = new Date(`${form.followup_date.trim()}T${form.followup_time.trim()}:00`);
+        if (Number.isNaN(parsedFdt.getTime())) {
+          setFormError('Enter valid Follow-up Date (YYYY-MM-DD) and Time (HH:MM).');
+          return;
+        }
+      }
     }
+
+    for (const row of form.locations) {
+      if (!row.locality_name.trim()) continue;
+      if (row.latText.trim() !== '') {
+        const latVal = parseFloat(row.latText.trim());
+        if (!Number.isFinite(latVal) || latVal < -90 || latVal > 90) {
+          setFormError(`Invalid latitude for "${row.locality_name.trim()}" (must be -90 to 90).`);
+          return;
+        }
+      }
+      if (row.lngText.trim() !== '') {
+        const lngVal = parseFloat(row.lngText.trim());
+        if (!Number.isFinite(lngVal) || lngVal < -180 || lngVal > 180) {
+          setFormError(`Invalid longitude for "${row.locality_name.trim()}" (must be -180 to 180).`);
+          return;
+        }
+      }
+    }
+
+    const payload = buildPayload(isEdit);
 
     setSubmitting(true);
     try {
@@ -1010,6 +1541,7 @@ export const OpportunitiesScreen: React.FC = () => {
       }
       setFormOpen(false);
       setEditingOpp(null);
+      setForm(createDefaultForm());
       await refreshPipeline();
     } catch (err) {
       setFormError(
@@ -1022,19 +1554,8 @@ export const OpportunitiesScreen: React.FC = () => {
     editingOpp,
     canEdit,
     canCreate,
-    formName,
-    formMobile,
-    formEmail,
-    formCustomerType,
-    formPropertyType,
-    formLookingType,
-    formSubcatType,
-    formBudgetFrom,
-    formBudgetTo,
-    formBhk,
-    formLocality,
-    formAssignedTo,
-    formRemark,
+    form,
+    buildPayload,
     refreshPipeline,
   ]);
 
@@ -1507,7 +2028,12 @@ export const OpportunitiesScreen: React.FC = () => {
     );
   }
 
-  const activeSubcats = SUBCATEGORIES_BY_CATEGORY[formLookingType] || [];
+  const activeSubcats = PROPERTY_SUBCATEGORIES_BY_CATEGORY[form.looking_type] || [];
+  const budgetFromNumHint = parseFloat(form.budget_from);
+  const budgetToNumHint = parseFloat(form.budget_to);
+  const selectableOutlets = outlets.filter(
+    (o) => o.is_active !== false || o.id === form.assign_franch_id
+  );
 
   return (
     <View style={styles.screen}>
@@ -1960,66 +2486,110 @@ export const OpportunitiesScreen: React.FC = () => {
       {/* 5. Create / Edit Opportunity Modal */}
       <ActionSheetModal
         visible={formOpen}
-        onClose={() => !submitting && setFormOpen(false)}
+        onClose={closeFormSheet}
         title={editingOpp ? 'Edit Opportunity' : 'New Opportunity'}
         subtitle={
           editingOpp
             ? editingOpp.opportunity_code || undefined
             : 'Capture buyer or investor requirement'
         }
+        contentStyle={styles.formModalSheet}
       >
         <View style={styles.formWrap}>
+          {hydratingDetail ? (
+            <View style={styles.hydratingBanner}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text style={styles.hydratingBannerText}>
+                Loading full requirement details…
+              </Text>
+            </View>
+          ) : null}
+
           {formError ? (
             <View style={styles.modalErrorBox}>
               <Text style={styles.modalErrorText}>{formError}</Text>
             </View>
           ) : null}
 
-          <Text style={styles.fieldLabel}>Contact Name *</Text>
-          <TextInput
-            value={formName}
-            onChangeText={setFormName}
-            placeholder="Full name"
-            placeholderTextColor={colors.textMuted}
-            style={styles.input}
-          />
+          {/* 1. CLIENT DETAILS */}
+          <FormSectionHeader label="CLIENT DETAILS" />
 
           <View style={styles.twoColRow}>
             <View style={styles.halfCol}>
-              <Text style={styles.fieldLabel}>Mobile Number *</Text>
+              <Text style={styles.fieldLabel}>Contact Name *</Text>
               <TextInput
-                value={formMobile}
-                onChangeText={setFormMobile}
+                value={form.contact_name}
+                onChangeText={(v) => setFormField('contact_name', v)}
+                placeholder="Full name"
+                placeholderTextColor={colors.textMuted}
+                editable={!submitting}
+                style={styles.input}
+              />
+            </View>
+            <View style={styles.halfCol}>
+              <Text style={styles.fieldLabel}>Mobile *</Text>
+              <TextInput
+                value={form.mobile}
+                onChangeText={(v) => setFormField('mobile', v)}
                 placeholder="10-digit mobile"
                 placeholderTextColor={colors.textMuted}
                 keyboardType="phone-pad"
-                maxLength={14}
+                maxLength={15}
+                editable={!submitting}
+                style={styles.input}
+              />
+            </View>
+          </View>
+
+          <View style={styles.twoColRow}>
+            <View style={styles.halfCol}>
+              <Text style={styles.fieldLabel}>Alternate Mobile</Text>
+              <TextInput
+                value={form.alternate_mobile}
+                onChangeText={(v) => setFormField('alternate_mobile', v)}
+                placeholder="Alternate number"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="phone-pad"
+                maxLength={15}
+                editable={!submitting}
                 style={styles.input}
               />
             </View>
             <View style={styles.halfCol}>
               <Text style={styles.fieldLabel}>Email</Text>
               <TextInput
-                value={formEmail}
-                onChangeText={setFormEmail}
-                placeholder="Optional"
+                value={form.email}
+                onChangeText={(v) => setFormField('email', v)}
+                placeholder="email@example.com"
                 placeholderTextColor={colors.textMuted}
                 keyboardType="email-address"
                 autoCapitalize="none"
+                editable={!submitting}
                 style={styles.input}
               />
             </View>
           </View>
 
-          <Text style={styles.fieldLabel}>Client Type</Text>
+          <Text style={styles.fieldLabel}>Address</Text>
+          <TextInput
+            value={form.address}
+            onChangeText={(v) => setFormField('address', v)}
+            placeholder="Current address"
+            placeholderTextColor={colors.textMuted}
+            editable={!submitting}
+            style={styles.input}
+          />
+
+          <Text style={styles.fieldLabel}>Customer Type</Text>
           <View style={styles.inlinePills}>
             {(['END_USER', 'INVESTOR'] as const).map((ct) => {
-              const active = formCustomerType === ct;
+              const active = form.customer_type === ct;
               return (
                 <TouchableOpacity
                   key={ct}
                   activeOpacity={0.8}
-                  onPress={() => setFormCustomerType(ct)}
+                  disabled={submitting}
+                  onPress={() => setFormField('customer_type', ct)}
                   style={[styles.choicePill, active && styles.choicePillActive]}
                 >
                   <Text style={[styles.choicePillText, active && styles.choicePillTextActive]}>
@@ -2030,15 +2600,19 @@ export const OpportunitiesScreen: React.FC = () => {
             })}
           </View>
 
-          <Text style={styles.fieldLabel}>Transaction Type</Text>
+          {/* 2. PROPERTY PREFERENCE */}
+          <FormSectionHeader label="PROPERTY PREFERENCE" />
+
+          <Text style={styles.fieldLabel}>Requirement Type *</Text>
           <View style={styles.inlinePills}>
             {PROPERTY_TYPES.map((pt) => {
-              const active = formPropertyType === pt.id;
+              const active = form.property_type === pt.id;
               return (
                 <TouchableOpacity
                   key={pt.id}
                   activeOpacity={0.8}
-                  onPress={() => setFormPropertyType(pt.id)}
+                  disabled={submitting}
+                  onPress={() => setFormField('property_type', pt.id)}
                   style={[styles.choicePill, active && styles.choicePillActive]}
                 >
                   <Text style={[styles.choicePillText, active && styles.choicePillTextActive]}>
@@ -2049,19 +2623,16 @@ export const OpportunitiesScreen: React.FC = () => {
             })}
           </View>
 
-          <Text style={styles.fieldLabel}>Property Category</Text>
+          <Text style={styles.fieldLabel}>Category *</Text>
           <View style={styles.chipWrap}>
-            {LOOKING_CATEGORIES.map((cat) => {
-              const active = formLookingType === cat.id;
+            {PROPERTY_CATEGORIES.map((cat) => {
+              const active = form.looking_type === cat.id;
               return (
                 <TouchableOpacity
                   key={cat.id}
                   activeOpacity={0.8}
-                  onPress={() => {
-                    setFormLookingType(cat.id);
-                    const firstSub = SUBCATEGORIES_BY_CATEGORY[cat.id]?.[0]?.id || 0;
-                    setFormSubcatType(firstSub);
-                  }}
+                  disabled={submitting}
+                  onPress={() => handleFormLookingTypeChange(cat.id)}
                   style={[styles.smallChip, active && styles.smallChipActive]}
                 >
                   <Text style={[styles.smallChipText, active && styles.smallChipTextActive]}>
@@ -2072,21 +2643,437 @@ export const OpportunitiesScreen: React.FC = () => {
             })}
           </View>
 
-          {activeSubcats.length > 0 ? (
+          <Text style={styles.fieldLabel}>Sub-category</Text>
+          <View style={styles.chipWrap}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              disabled={submitting}
+              onPress={() => setFormField('looking_subcat_type', 0)}
+              style={[
+                styles.smallChip,
+                form.looking_subcat_type === 0 && styles.smallChipActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.smallChipText,
+                  form.looking_subcat_type === 0 && styles.smallChipTextActive,
+                ]}
+              >
+                Any
+              </Text>
+            </TouchableOpacity>
+            {activeSubcats.map((sc) => {
+              const active = form.looking_subcat_type === sc.id;
+              return (
+                <TouchableOpacity
+                  key={sc.id}
+                  activeOpacity={0.8}
+                  disabled={submitting}
+                  onPress={() => setFormField('looking_subcat_type', sc.id)}
+                  style={[styles.smallChip, active && styles.smallChipActive]}
+                >
+                  <Text style={[styles.smallChipText, active && styles.smallChipTextActive]}>
+                    {sc.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {/* 3. BUDGET RANGE (₹) */}
+          <FormSectionHeader label="BUDGET RANGE (₹)" />
+
+          <View style={styles.twoColRow}>
+            <View style={styles.halfCol}>
+              <Text style={styles.fieldLabel}>Budget From</Text>
+              <TextInput
+                value={form.budget_from}
+                onChangeText={(v) => setFormField('budget_from', v)}
+                placeholder="Min budget"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="numeric"
+                editable={!submitting}
+                style={styles.input}
+              />
+              {Number.isFinite(budgetFromNumHint) && budgetFromNumHint > 0 ? (
+                <Text style={styles.inrHintText}>{formatInrPrice(budgetFromNumHint)}</Text>
+              ) : null}
+            </View>
+            <View style={styles.halfCol}>
+              <Text style={styles.fieldLabel}>Budget To</Text>
+              <TextInput
+                value={form.budget_to}
+                onChangeText={(v) => setFormField('budget_to', v)}
+                placeholder="Max budget"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="numeric"
+                editable={!submitting}
+                style={styles.input}
+              />
+              {Number.isFinite(budgetToNumHint) && budgetToNumHint > 0 ? (
+                <Text style={styles.inrHintText}>{formatInrPrice(budgetToNumHint)}</Text>
+              ) : null}
+            </View>
+          </View>
+
+          {/* 4. AREA RANGE */}
+          <FormSectionHeader label="AREA RANGE" />
+
+          <View style={styles.twoColRow}>
+            <View style={styles.halfCol}>
+              <Text style={styles.fieldLabel}>Area From</Text>
+              <TextInput
+                value={form.area_from}
+                onChangeText={(v) => setFormField('area_from', v)}
+                placeholder="Min area"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="numeric"
+                editable={!submitting}
+                style={styles.input}
+              />
+            </View>
+            <View style={styles.halfCol}>
+              <Text style={styles.fieldLabel}>Area To</Text>
+              <TextInput
+                value={form.area_to}
+                onChangeText={(v) => setFormField('area_to', v)}
+                placeholder="Max area"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="numeric"
+                editable={!submitting}
+                style={styles.input}
+              />
+            </View>
+          </View>
+
+          <Text style={styles.fieldLabel}>Unit</Text>
+          <View style={styles.chipWrap}>
+            {AREA_UNITS.map((unit) => {
+              const active = form.area_unit === unit;
+              return (
+                <TouchableOpacity
+                  key={unit}
+                  activeOpacity={0.8}
+                  disabled={submitting}
+                  onPress={() => setFormField('area_unit', unit)}
+                  style={[styles.smallChip, active && styles.smallChipActive]}
+                >
+                  <Text style={[styles.smallChipText, active && styles.smallChipTextActive]}>
+                    {unit}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {/* 5. SPECIFICATIONS */}
+          <FormSectionHeader label="SPECIFICATIONS" />
+
+          <Text style={styles.fieldLabel}>BHK</Text>
+          <TextInput
+            value={form.bhk}
+            onChangeText={(v) => setFormField('bhk', v)}
+            placeholder="0 = any"
+            placeholderTextColor={colors.textMuted}
+            keyboardType="number-pad"
+            editable={!submitting}
+            style={styles.input}
+          />
+
+          <Text style={styles.fieldLabel}>Furnishing</Text>
+          <View style={styles.chipWrap}>
+            {FURNISHING_OPTIONS.map((opt) => {
+              const active = form.furnishing === opt.value;
+              return (
+                <TouchableOpacity
+                  key={opt.label}
+                  activeOpacity={0.8}
+                  disabled={submitting}
+                  onPress={() => setFormField('furnishing', opt.value)}
+                  style={[styles.smallChip, active && styles.smallChipActive]}
+                >
+                  <Text style={[styles.smallChipText, active && styles.smallChipTextActive]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <Text style={styles.fieldLabel}>Property Age</Text>
+          <View style={styles.chipWrap}>
+            {PROPERTY_AGE_OPTIONS.map((opt) => {
+              const active = form.property_age === opt.value;
+              return (
+                <TouchableOpacity
+                  key={opt.label}
+                  activeOpacity={0.8}
+                  disabled={submitting}
+                  onPress={() => setFormField('property_age', opt.value)}
+                  style={[styles.smallChip, active && styles.smallChipActive]}
+                >
+                  <Text style={[styles.smallChipText, active && styles.smallChipTextActive]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <Text style={styles.fieldLabel}>Loanable</Text>
+          <View style={styles.inlinePills}>
+            {LOANABLE_OPTIONS.map((opt) => {
+              const active = form.loanable === opt.value;
+              return (
+                <TouchableOpacity
+                  key={opt.value}
+                  activeOpacity={0.8}
+                  disabled={submitting}
+                  onPress={() => setFormField('loanable', opt.value)}
+                  style={[styles.choicePill, active && styles.choicePillActive]}
+                >
+                  <Text style={[styles.choicePillText, active && styles.choicePillTextActive]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {/* 6. PREFERRED LOCALITIES */}
+          <FormSectionHeader label="PREFERRED LOCALITIES" />
+
+          <View style={styles.chipWrap}>
+            {PRESET_CITIES.map((city) => {
+              const isAdded = form.locations.some(
+                (v) => v.locality_name.trim() === city.locality_name
+              );
+              return (
+                <TouchableOpacity
+                  key={city.label}
+                  activeOpacity={0.8}
+                  disabled={submitting || isAdded}
+                  onPress={() => handleAddPresetLocality(city)}
+                  style={[styles.presetCityChip, isAdded && styles.presetCityChipAdded]}
+                >
+                  <Text
+                    style={[
+                      styles.presetCityChipText,
+                      isAdded && styles.presetCityChipTextAdded,
+                    ]}
+                  >
+                    {isAdded ? '✓ ' : '+ '}
+                    {city.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {form.locations.length > 0 ? (
+            <View style={styles.localityListWrap}>
+              {form.locations.map((locRow) => {
+                const showRowSuggestions =
+                  activeLocRowId === locRow.id && locSuggestions.length > 0;
+                const isResolvingRow = resolvingLocRowId === locRow.id;
+                return (
+                  <View key={locRow.id} style={styles.localityCard}>
+                    <View style={styles.localityTopRow}>
+                      <MapPinIcon size={15} color={colors.primary} />
+                      <TextInput
+                        value={locRow.locality_name}
+                        onChangeText={(v) =>
+                          handleUpdateLocationRow(locRow.id, 'locality_name', v)
+                        }
+                        onFocus={() => {
+                          setActiveLocRowId(locRow.id);
+                          setLocSearchQuery(locRow.locality_name);
+                        }}
+                        placeholder="Locality / Area name"
+                        placeholderTextColor={colors.textMuted}
+                        editable={!submitting}
+                        style={styles.localityNameInput}
+                      />
+                      {isResolvingRow ? (
+                        <ActivityIndicator size="small" color={colors.primary} />
+                      ) : null}
+                      {!submitting ? (
+                        <TouchableOpacity
+                          activeOpacity={0.75}
+                          onPress={() => handleRemoveLocationRow(locRow.id)}
+                          style={styles.localityRemoveBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel="Remove locality"
+                        >
+                          <Text style={styles.localityRemoveText}>✕</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+
+                    {showRowSuggestions ? (
+                      <View style={styles.suggestionsBox}>
+                        {locSuggestions.slice(0, 6).map((sugg, idx) => (
+                          <TouchableOpacity
+                            key={sugg.place_id || `${sugg.description}-${idx}`}
+                            activeOpacity={0.75}
+                            onPress={() => handleSelectLocalitySuggestion(locRow.id, sugg)}
+                            style={[
+                              styles.suggestionItem,
+                              idx < Math.min(locSuggestions.length, 6) - 1 &&
+                                styles.suggestionItemBorder,
+                            ]}
+                          >
+                            <MapPinIcon size={13} color={colors.primary} />
+                            <Text style={styles.suggestionText} numberOfLines={2}>
+                              {sugg.description}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    ) : null}
+
+                    <View style={styles.threeColRow}>
+                      <View style={styles.thirdCol}>
+                        <Text style={styles.miniFieldLabel}>Latitude (opt.)</Text>
+                        <TextInput
+                          value={locRow.latText}
+                          onChangeText={(v) =>
+                            handleUpdateLocationRow(locRow.id, 'latText', v)
+                          }
+                          placeholder="e.g. 27.56"
+                          placeholderTextColor={colors.textMuted}
+                          keyboardType="decimal-pad"
+                          editable={!submitting}
+                          style={styles.miniInput}
+                        />
+                      </View>
+                      <View style={styles.thirdCol}>
+                        <Text style={styles.miniFieldLabel}>Longitude (opt.)</Text>
+                        <TextInput
+                          value={locRow.lngText}
+                          onChangeText={(v) =>
+                            handleUpdateLocationRow(locRow.id, 'lngText', v)
+                          }
+                          placeholder="e.g. 76.60"
+                          placeholderTextColor={colors.textMuted}
+                          keyboardType="decimal-pad"
+                          editable={!submitting}
+                          style={styles.miniInput}
+                        />
+                      </View>
+                      <View style={styles.thirdCol}>
+                        <Text style={styles.miniFieldLabel}>Radius (km)</Text>
+                        <TextInput
+                          value={locRow.radiusText}
+                          onChangeText={(v) =>
+                            handleUpdateLocationRow(locRow.id, 'radiusText', v)
+                          }
+                          placeholder="10"
+                          placeholderTextColor={colors.textMuted}
+                          keyboardType="number-pad"
+                          editable={!submitting}
+                          style={styles.miniInput}
+                        />
+                      </View>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
+
+          {!submitting ? (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={handleAddLocationRow}
+              style={styles.addLocalityBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Add locality"
+            >
+              <Text style={styles.addLocalityBtnText}>+ Add Locality</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {/* 7. FRANCHISE & STAFF ASSIGNMENT */}
+          <FormSectionHeader label="FRANCHISE & STAFF ASSIGNMENT" />
+
+          <Text style={styles.fieldLabel}>Franchise Outlet</Text>
+          <View style={styles.chipWrap}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              disabled={submitting || loadingDropdowns}
+              onPress={() => setFormField('assign_franch_id', 0)}
+              style={[
+                styles.smallChip,
+                form.assign_franch_id === 0 && styles.smallChipActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.smallChipText,
+                  form.assign_franch_id === 0 && styles.smallChipTextActive,
+                ]}
+              >
+                None / Central Desk
+              </Text>
+            </TouchableOpacity>
+            {selectableOutlets.map((o) => {
+              const active = form.assign_franch_id === o.id;
+              const outletLabel = o.city ? `${o.name} (${o.city})` : o.name;
+              return (
+                <TouchableOpacity
+                  key={o.id}
+                  activeOpacity={0.8}
+                  disabled={submitting || loadingDropdowns}
+                  onPress={() => setFormField('assign_franch_id', o.id)}
+                  style={[styles.smallChip, active && styles.smallChipActive]}
+                >
+                  <Text style={[styles.smallChipText, active && styles.smallChipTextActive]}>
+                    {outletLabel}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {!editingOpp ? (
             <>
-              <Text style={styles.fieldLabel}>Subcategory</Text>
+              <Text style={styles.fieldLabel}>Assign To</Text>
               <View style={styles.chipWrap}>
-                {activeSubcats.map((sc) => {
-                  const active = formSubcatType === sc.id;
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  disabled={submitting || loadingDropdowns}
+                  onPress={() => setFormField('assigned_to', '')}
+                  style={[
+                    styles.smallChip,
+                    form.assigned_to === '' && styles.smallChipActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.smallChipText,
+                      form.assigned_to === '' && styles.smallChipTextActive,
+                    ]}
+                  >
+                    Self (auto-assign)
+                  </Text>
+                </TouchableOpacity>
+                {assignees.map((a) => {
+                  const active = form.assigned_to === a.employee_id;
+                  const staffLabel = a.role_name ? `${a.name} (${a.role_name})` : a.name;
                   return (
                     <TouchableOpacity
-                      key={sc.id}
+                      key={a.employee_id}
                       activeOpacity={0.8}
-                      onPress={() => setFormSubcatType(sc.id)}
+                      disabled={submitting || loadingDropdowns}
+                      onPress={() => setFormField('assigned_to', a.employee_id)}
                       style={[styles.smallChip, active && styles.smallChipActive]}
                     >
-                      <Text style={[styles.smallChipText, active && styles.smallChipTextActive]}>
-                        {sc.label}
+                      <Text
+                        style={[styles.smallChipText, active && styles.smallChipTextActive]}
+                      >
+                        {staffLabel}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -2095,123 +3082,111 @@ export const OpportunitiesScreen: React.FC = () => {
             </>
           ) : null}
 
-          <View style={styles.twoColRow}>
-            <View style={styles.halfCol}>
-              <Text style={styles.fieldLabel}>Min Budget (INR)</Text>
-              <TextInput
-                value={formBudgetFrom}
-                onChangeText={setFormBudgetFrom}
-                placeholder="e.g. 4000000"
-                placeholderTextColor={colors.textMuted}
-                keyboardType="numeric"
-                style={styles.input}
-              />
-            </View>
-            <View style={styles.halfCol}>
-              <Text style={styles.fieldLabel}>Max Budget (INR)</Text>
-              <TextInput
-                value={formBudgetTo}
-                onChangeText={setFormBudgetTo}
-                placeholder="e.g. 6500000"
-                placeholderTextColor={colors.textMuted}
-                keyboardType="numeric"
-                style={styles.input}
-              />
-            </View>
-          </View>
-
-          <View style={styles.twoColRow}>
-            <View style={styles.halfCol}>
-              <Text style={styles.fieldLabel}>BHK</Text>
-              <TextInput
-                value={formBhk}
-                onChangeText={setFormBhk}
-                placeholder="e.g. 3"
-                placeholderTextColor={colors.textMuted}
-                keyboardType="number-pad"
-                style={styles.input}
-              />
-            </View>
-            <View style={styles.halfCol}>
-              <Text style={styles.fieldLabel}>Preferred Localities</Text>
-              <TextInput
-                value={formLocality}
-                onChangeText={setFormLocality}
-                placeholder="e.g. Vaishali Nagar, Mansarovar"
-                placeholderTextColor={colors.textMuted}
-                style={styles.input}
-              />
-            </View>
-          </View>
-
-          {!editingOpp && assignees.length > 0 ? (
+          {/* 8. FOLLOW-UP SCHEDULE */}
+          {!editingOpp ? (
             <>
-              <Text style={styles.fieldLabel}>Assign Staff (Optional)</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.assigneeChipRow}
-              >
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={() => setFormAssignedTo('')}
-                  style={[styles.smallChip, formAssignedTo === '' && styles.smallChipActive]}
-                >
-                  <Text
-                    style={[
-                      styles.smallChipText,
-                      formAssignedTo === '' && styles.smallChipTextActive,
-                    ]}
+              <FormSectionHeader label="FOLLOW-UP SCHEDULE" />
+
+              <View style={styles.chipWrap}>
+                {(
+                  [
+                    { key: '2h', label: '+2 Hours' },
+                    { key: 'tom_10', label: 'Tomorrow 10 AM' },
+                    { key: '3d', label: '+3 Days' },
+                  ] as const
+                ).map((preset) => (
+                  <TouchableOpacity
+                    key={preset.key}
+                    activeOpacity={0.8}
+                    disabled={submitting}
+                    onPress={() => applyFormFollowupPreset(preset.key)}
+                    style={styles.smallChip}
                   >
-                    Auto / Unassigned
-                  </Text>
-                </TouchableOpacity>
-                {assignees.map((a) => {
-                  const active = formAssignedTo === a.employee_id;
-                  return (
-                    <TouchableOpacity
-                      key={a.employee_id}
-                      activeOpacity={0.8}
-                      onPress={() => setFormAssignedTo(a.employee_id)}
-                      style={[styles.smallChip, active && styles.smallChipActive]}
-                    >
-                      <Text
-                        style={[styles.smallChipText, active && styles.smallChipTextActive]}
-                      >
-                        {a.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+                    <Text style={styles.smallChipText}>{preset.label}</Text>
+                  </TouchableOpacity>
+                ))}
+                {form.followup_date || form.followup_time ? (
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    disabled={submitting}
+                    onPress={() =>
+                      setForm((prev) => ({ ...prev, followup_date: '', followup_time: '' }))
+                    }
+                    style={styles.clearPresetChip}
+                  >
+                    <Text style={styles.clearPresetChipText}>Clear</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+
+              <View style={styles.twoColRow}>
+                <View style={styles.halfCol}>
+                  <Text style={styles.fieldLabel}>Follow-up Date</Text>
+                  <TextInput
+                    value={form.followup_date}
+                    onChangeText={(v) => setFormField('followup_date', v)}
+                    placeholder="YYYY-MM-DD"
+                    placeholderTextColor={colors.textMuted}
+                    editable={!submitting}
+                    style={styles.input}
+                  />
+                </View>
+                <View style={styles.halfCol}>
+                  <Text style={styles.fieldLabel}>Follow-up Time</Text>
+                  <TextInput
+                    value={form.followup_time}
+                    onChangeText={(v) => setFormField('followup_time', v)}
+                    placeholder="HH:MM"
+                    placeholderTextColor={colors.textMuted}
+                    editable={!submitting}
+                    style={styles.input}
+                  />
+                </View>
+              </View>
             </>
           ) : null}
 
-          <Text style={styles.fieldLabel}>Requirement Remark</Text>
+          {/* 9. REMARKS */}
+          <FormSectionHeader label="REMARKS" />
+
+          <Text style={styles.fieldLabel}>Remark</Text>
           <TextInput
-            value={formRemark}
-            onChangeText={setFormRemark}
-            placeholder="Specific requirements, timeline, notes..."
+            value={form.remark}
+            onChangeText={(v) => setFormField('remark', v)}
+            placeholder="Additional notes or requirement details…"
             placeholderTextColor={colors.textMuted}
             multiline
             numberOfLines={3}
+            editable={!submitting}
             style={[styles.input, styles.textArea]}
           />
 
-          <TouchableOpacity
-            onPress={handleSubmitForm}
-            disabled={submitting}
-            activeOpacity={0.85}
-            style={[styles.submitBtn, submitting && styles.disabledBtn]}
-          >
-            {submitting ? (
-              <ActivityIndicator size="small" color={colors.textWhite} />
-            ) : (
-              <Text style={styles.submitBtnText}>
-                {editingOpp ? 'Save Changes' : 'Create Opportunity'}
-              </Text>
-            )}
-          </TouchableOpacity>
+          {/* Footer: Cancel + Create Opportunity / Save Changes */}
+          <View style={styles.formFooterRow}>
+            <TouchableOpacity
+              onPress={closeFormSheet}
+              disabled={submitting}
+              activeOpacity={0.8}
+              style={[styles.cancelFooterBtn, submitting && styles.disabledBtn]}
+            >
+              <Text style={styles.cancelFooterBtnText}>Cancel</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={handleSubmitForm}
+              disabled={submitting}
+              activeOpacity={0.85}
+              style={[styles.submitFooterBtn, submitting && styles.disabledBtn]}
+            >
+              {submitting ? (
+                <ActivityIndicator size="small" color={colors.textWhite} />
+              ) : (
+                <Text style={styles.submitBtnText}>
+                  {editingOpp ? 'Save Changes' : 'Create Opportunity'}
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
       </ActionSheetModal>
 
@@ -2903,6 +3878,218 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: colors.textWhite,
+  },
+  formModalSheet: {
+    maxHeight: '92%',
+  },
+  hydratingBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#FFF5F5',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  hydratingBannerText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+    marginBottom: 2,
+  },
+  sectionHeaderText: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+    color: colors.primary,
+    textTransform: 'uppercase',
+  },
+  sectionHeaderLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: 'rgba(206, 0, 0, 0.16)',
+  },
+  inrHintText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.primary,
+    marginTop: 2,
+  },
+  presetCityChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  presetCityChipAdded: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
+  presetCityChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  presetCityChipTextAdded: {
+    color: colors.primary,
+  },
+  localityListWrap: {
+    gap: 10,
+  },
+  localityCard: {
+    padding: 11,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+    gap: 8,
+  },
+  localityTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  localityNameInput: {
+    flex: 1,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13,
+    color: colors.textPrimary,
+  },
+  localityRemoveBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  localityRemoveText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  suggestionsBox: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  suggestionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  suggestionItemBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  suggestionText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textPrimary,
+  },
+  threeColRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  thirdCol: {
+    flex: 1,
+    gap: 4,
+  },
+  miniFieldLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  miniInput: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    fontSize: 12,
+    color: colors.textPrimary,
+  },
+  addLocalityBtn: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    backgroundColor: '#FEF2F2',
+  },
+  addLocalityBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  clearPresetChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  clearPresetChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+  formFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 8,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
+  },
+  cancelFooterBtn: {
+    paddingHorizontal: 18,
+    minHeight: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelFooterBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  submitFooterBtn: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
 
