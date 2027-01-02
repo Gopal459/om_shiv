@@ -1,4 +1,4 @@
-import { Platform, PermissionsAndroid } from 'react-native';
+import { Platform, PermissionsAndroid, NativeModules } from 'react-native';
 import {
   launchImageLibrary,
   launchCamera,
@@ -99,6 +99,28 @@ export const pickAndUploadPropertyPhotos = async (
       errors: ['Maximum 10 photos reached. Remove a photo to upload more.'],
       cancelled: false,
     };
+  }
+
+  if (source === 'library' && Platform.OS === 'android' && NativeModules.PropiraMediaPicker?.pickImages) {
+    try {
+      const nativeRes = await NativeModules.PropiraMediaPicker.pickImages(
+        Math.min(remainingSlots, 10),
+      );
+      if (nativeRes?.didCancel) {
+        return { uploadedUrls: [], errors: [], cancelled: true };
+      }
+      const nativeAssets: Asset[] = Array.isArray(nativeRes?.assets) ? nativeRes.assets : [];
+      if (nativeAssets.length === 0) {
+        return { uploadedUrls: [], errors: [], cancelled: true };
+      }
+      return uploadAssetsToEndpoint(nativeAssets.slice(0, remainingSlots), endpoint);
+    } catch (err: any) {
+      return {
+        uploadedUrls: [],
+        errors: [err?.message || 'Could not open gallery.'],
+        cancelled: false,
+      };
+    }
   }
 
   if (source === 'camera' && Platform.OS === 'android') {

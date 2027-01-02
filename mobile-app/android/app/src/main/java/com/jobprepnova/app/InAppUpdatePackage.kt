@@ -10,6 +10,7 @@ class InAppUpdatePackage : ReactPackage {
         listOf(
             InAppUpdateModule(reactContext),
             NotificationHelperModule(reactContext),
+            MediaPickerModule(reactContext),
         )
 
     override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
