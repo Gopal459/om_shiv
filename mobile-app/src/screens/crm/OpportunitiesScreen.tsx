@@ -41,6 +41,7 @@ import {
 import { MainTabParamList, RootStackParamList } from '../../navigation/types';
 import {
   ScreenHeader,
+  DARK_BRAND_BG,
   StatCard,
   FilterChipBar,
   FilterChipItem,
@@ -2504,8 +2505,13 @@ export const OpportunitiesScreen: React.FC = () => {
   if (!canAccess) {
     return (
       <View style={styles.screen}>
-        <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
-        <ScreenHeader title="Opportunities" subtitle="Sales Pipeline" />
+        <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
+        <ScreenHeader
+          variant="darkBrand"
+          overlapBottomPad={14}
+          title="Opportunities"
+          subtitle="Sales Pipeline"
+        />
         <EmptyState
           title="Access Restricted"
           description="Your role does not have permission to view Opportunities. Contact your administrator."
@@ -2525,16 +2531,18 @@ export const OpportunitiesScreen: React.FC = () => {
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
+      <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
 
       <ScreenHeader
+        variant="darkBrand"
+        overlapBottomPad={24}
         title="Opportunities"
         subtitle={`${total} in view • ${counts.open} open`}
         rightAction={
           canCreate ? (
             <TouchableOpacity
               onPress={() => openFormSheet(null)}
-              activeOpacity={0.82}
+              activeOpacity={0.84}
               style={styles.addBtn}
               accessibilityRole="button"
               accessibilityLabel="Create opportunity"
@@ -3788,8 +3796,10 @@ export const OpportunitiesScreen: React.FC = () => {
         onRequestClose={closeDetailModal}
       >
         <View style={styles.detailModalScreen}>
-          <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
+          <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
           <ScreenHeader
+            variant="darkBrand"
+            overlapBottomPad={22}
             title="Opportunity Details"
             subtitle={
               detailOpp
@@ -3812,6 +3822,7 @@ export const OpportunitiesScreen: React.FC = () => {
             }
           />
 
+          <View style={styles.detailBodySheet}>
           {detailOpp ? (
             <ScrollView
               ref={detailScrollRef}
@@ -4517,6 +4528,7 @@ export const OpportunitiesScreen: React.FC = () => {
               })()}
             </ScrollView>
           ) : null}
+          </View>
         </View>
       </Modal>
     </View>
@@ -4532,25 +4544,33 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   addBtn: {
-    backgroundColor: colors.primary,
+    backgroundColor: '#D7191F',
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 10,
+    borderRadius: 11,
     minHeight: 36,
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 6,
+    elevation: 4,
   },
   addBtnText: {
     color: colors.textWhite,
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   controlsWrap: {
     backgroundColor: colors.card,
-    paddingTop: 10,
+    marginTop: -16,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingTop: 12,
     paddingBottom: 4,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: '#EAEEF3',
   },
   searchPad: {
     paddingHorizontal: 16,
@@ -5359,16 +5379,27 @@ const styles = StyleSheet.create({
   },
   detailHeaderCloseBtn: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 9,
-    backgroundColor: colors.background,
+    paddingVertical: 7,
+    minHeight: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   detailHeaderCloseText: {
     fontSize: 12,
     fontWeight: '700',
-    color: colors.textSecondary,
+    color: '#FFFFFF',
+  },
+  detailBodySheet: {
+    flex: 1,
+    marginTop: -16,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    backgroundColor: colors.background,
+    overflow: 'hidden',
   },
   detailScrollContent: {
     padding: 16,

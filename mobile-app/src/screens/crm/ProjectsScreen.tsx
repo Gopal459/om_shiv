@@ -44,6 +44,7 @@ import {
   FilterChipItem,
   SearchBar,
   ScreenHeader,
+  DARK_BRAND_BG,
   StatCard,
   StatusBadge,
 } from '../../components/ui';
@@ -1355,13 +1356,14 @@ export const ProjectsScreen: React.FC<Props> = ({ navigation, route }) => {
   if (!canAccessModule || allowedTabs.length === 0) {
     return (
       <View style={styles.screen}>
-        <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
+        <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
         <ScreenHeader
-          title="Builder Projects"
+          variant="darkBrand"
+          overlapBottomPad={14}
+          title="Projects"
           subtitle="Launches, towers & enquiries"
           showBack
           onBack={() => navigation.goBack()}
-          variant="brand"
         />
         <EmptyState
           title="Access Restricted"
@@ -1375,13 +1377,14 @@ export const ProjectsScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
+      <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
       <ScreenHeader
-        title="Builder Projects"
+        variant="darkBrand"
+        overlapBottomPad={24}
+        title="Projects"
         subtitle={`${stats.totalProjects} projects • ${stats.totalEnquiries} enquiries`}
         showBack
         onBack={() => navigation.goBack()}
-        variant="brand"
         rightAction={
           <View style={styles.headerActions}>
             {canViewLeads ? (
@@ -1395,17 +1398,18 @@ export const ProjectsScreen: React.FC<Props> = ({ navigation, route }) => {
             ) : null}
             {canCreate ? (
               <TouchableOpacity
-                activeOpacity={0.82}
+                activeOpacity={0.84}
                 onPress={openCreateModal}
                 style={styles.headerAddBtn}
               >
-                <Text style={styles.headerAddText}>+ Add</Text>
+                <Text style={styles.headerAddText}>+ New</Text>
               </TouchableOpacity>
             ) : null}
           </View>
         }
       />
 
+      <View style={styles.bodySheet}>
       {banner ? (
         <TouchableOpacity
           activeOpacity={0.9}
@@ -1597,6 +1601,7 @@ export const ProjectsScreen: React.FC<Props> = ({ navigation, route }) => {
           }
         />
       )}
+      </View>
 
       {/* Project Action Sheet */}
       <ActionSheetModal
@@ -2456,8 +2461,13 @@ const styles = StyleSheet.create({
   headerLeadsBtn: {
     paddingHorizontal: 10,
     paddingVertical: 7,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    minHeight: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   headerLeadsText: {
     color: colors.textWhite,
@@ -2465,15 +2475,31 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   headerAddBtn: {
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 10,
-    backgroundColor: colors.textWhite,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 36,
+    borderRadius: 11,
+    backgroundColor: '#D7191F',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 6,
+    elevation: 4,
   },
   headerAddText: {
-    color: colors.primary,
-    fontSize: 12,
+    color: colors.textWhite,
+    fontSize: 12.5,
     fontWeight: '800',
+  },
+  bodySheet: {
+    flex: 1,
+    marginTop: -16,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    backgroundColor: colors.background,
+    overflow: 'hidden',
   },
   banner: {
     flexDirection: 'row',

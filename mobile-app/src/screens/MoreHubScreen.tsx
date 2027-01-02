@@ -6,13 +6,14 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
+  StatusBar,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAuthStore } from '../store/useAuthStore';
 import { isSuperAdmin } from '../utils/permissions';
 import { RootStackParamList } from '../navigation/types';
-import { ScreenHeader, StatusBadge } from '../components/ui';
+import { ScreenHeader, StatusBadge, DARK_BRAND_BG } from '../components/ui';
 import { AdminMenuList } from '../components/AdminMenuList';
 import { LogOutIcon } from '../components/CrmIcons';
 import { colors } from '../theme/colors';
@@ -54,16 +55,20 @@ export const MoreHubScreen: React.FC = () => {
 
   return (
     <View style={styles.root}>
+      <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
       <ScreenHeader
+        variant="darkBrand"
+        overlapBottomPad={24}
         title="Menu"
         subtitle="Propira Admin Modules"
       />
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
+      <View style={styles.bodySheet}>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
         {/* Compact User Header */}
         <View style={styles.profileCard}>
           <View style={styles.avatar}>
@@ -102,7 +107,8 @@ export const MoreHubScreen: React.FC = () => {
           <LogOutIcon size={18} color={colors.primary} />
           <Text style={styles.signOutText}>Sign Out</Text>
         </TouchableOpacity>
-      </ScrollView>
+        </ScrollView>
+      </View>
     </View>
   );
 };
@@ -111,6 +117,14 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  bodySheet: {
+    flex: 1,
+    marginTop: -16,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    backgroundColor: colors.background,
+    overflow: 'hidden',
   },
   scroll: {
     flex: 1,

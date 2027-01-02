@@ -1,5 +1,14 @@
-import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ViewStyle } from 'react-native';
+import React, { useCallback, useEffect } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  ViewStyle,
+  StatusBar,
+  Platform,
+} from 'react-native';
+import * as ReactNavigation from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Polygon, Text as SvgText } from 'react-native-svg';
 import { colors } from '../../theme/colors';
@@ -25,7 +34,7 @@ export interface ScreenHeaderProps {
 }
 
 const PropiraCompactDarkLogo: React.FC = () => (
-  <Svg width={94} height={34} viewBox="0 0 230 78" fill="none">
+  <Svg width={88} height={32} viewBox="0 0 230 78" fill="none">
     <Path
       d="M36 16V5H194V16"
       stroke="#CBD5E1"
@@ -81,6 +90,22 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
   const isDarkTextBg = isBrand || isDarkBrand;
   const iconColor = isDarkTextBg ? colors.textWhite : colors.textPrimary;
   const handleMenuTap = onMenuPress ?? openDrawer;
+
+  const useFocusOrMountEffect = ReactNavigation.useFocusEffect ?? useEffect;
+
+  useFocusOrMountEffect(
+    useCallback(() => {
+      StatusBar.setBarStyle(isDarkTextBg ? 'light-content' : 'dark-content', true);
+      if (Platform.OS === 'android') {
+        const bg = isDarkBrand
+          ? DARK_BRAND_BG
+          : isBrand
+            ? colors.primary
+            : colors.card;
+        StatusBar.setBackgroundColor(bg, true);
+      }
+    }, [isDarkBrand, isBrand, isDarkTextBg]),
+  );
 
   if (isDarkBrand) {
     return (
@@ -296,13 +321,13 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.18)',
   },
   darkLogoWrap: {
-    marginLeft: 8,
+    marginLeft: 7,
   },
   darkDivider: {
     width: 1,
     height: 28,
     backgroundColor: 'rgba(255, 255, 255, 0.22)',
-    marginHorizontal: 9,
+    marginHorizontal: 8,
   },
   darkTitleCol: {
     flex: 1,

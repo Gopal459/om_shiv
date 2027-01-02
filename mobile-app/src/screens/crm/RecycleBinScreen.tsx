@@ -20,6 +20,7 @@ import { hasPermission, hasSubmenuAccess } from '../../utils/permissions';
 import { formatRelativeDate, safeList } from '../../utils/formatters';
 import {
   ScreenHeader,
+  DARK_BRAND_BG,
   SearchBar,
   StatusBadge,
   EmptyState,
@@ -213,8 +214,10 @@ export const RecycleBinScreen: React.FC<any> = ({ navigation }) => {
   if (!canViewRecycleBin) {
     return (
       <View style={styles.screen}>
-        <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
+        <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
         <ScreenHeader
+          variant="darkBrand"
+          overlapBottomPad={14}
           title="Recycle Bin"
           subtitle="Deleted Inventory"
           showBack
@@ -232,14 +235,17 @@ export const RecycleBinScreen: React.FC<any> = ({ navigation }) => {
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
+      <StatusBar barStyle="light-content" backgroundColor={DARK_BRAND_BG} />
       <ScreenHeader
+        variant="darkBrand"
+        overlapBottomPad={24}
         title="Recycle Bin"
         subtitle={`${items.length} soft-deleted ${items.length === 1 ? 'listing' : 'listings'}`}
         showBack
         onBack={() => navigation.goBack()}
       />
 
+      <View style={styles.bodySheet}>
       {/* Retention Safeguard Notice */}
       <View style={styles.noticeBanner}>
         <AlertCircleIcon size={16} color="#B45309" />
@@ -302,6 +308,7 @@ export const RecycleBinScreen: React.FC<any> = ({ navigation }) => {
           }
         />
       )}
+      </View>
     </View>
   );
 };
@@ -310,6 +317,14 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  bodySheet: {
+    flex: 1,
+    marginTop: -16,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    backgroundColor: colors.background,
+    overflow: 'hidden',
   },
   noticeBanner: {
     marginHorizontal: 16,
