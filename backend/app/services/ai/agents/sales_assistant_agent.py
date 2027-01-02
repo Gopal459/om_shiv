@@ -12,6 +12,7 @@ from app.services.ai.llm_client import AIClientService
 from app.services.ai.safety_guardrails import SafetyGuardrailsService
 from app.services.ai.tools import AIToolRegistry
 from app.services.ai.prompts import SALES_ASSISTANT_SYSTEM_PROMPT
+from app.services.notifications.staff_notification_service import notify_staff
 
 logger = logging.getLogger(__name__)
 
@@ -395,5 +396,29 @@ class SalesAssistantAgent:
                 "approval_id": approval_id,
             }],
         )
+
+        try:
+            await notify_staff(
+                self.db,
+                category="AI_AGENT",
+                event_type="AI_APPROVAL_REQUIRED",
+                title=f"AI Approval Required ({action_type})",
+                body=f"Sales Assistant staged {action_type} for lead {lead_id}.",
+                target_screen="AIAgents",
+                target_id=approval_id,
+                payload={
+                    "initialTab": "approvals",
+                    "approvalId": approval_id,
+                    "leadId": lead_id,
+                },
+                channel_id="propira_messages",
+                role_codes=["SUPER_ADMIN", "ADMIN", "MD"],
+                allow_self=True,
+                dedup_key=f"ai_approval:{approval_id}",
+            )
+            if self.db.in_transaction():
+                await self.db.commit()
+        except Exception as exc:
+            logger.warning("SalesAssistantAgent HITL notification failed (%s): %s", approval_id, exc)
 
         return approval_id

@@ -49,6 +49,7 @@ from app.core.passwords import hash_password
 from app.core.rbac import get_current_employee, is_super_admin
 from app.models.identity import Employee
 from app.repositories import department_repo, role_repo, staff_repo
+from app.services.notifications.staff_notification_service import notify_staff
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,27 @@ def get_actor_from_token(
         except Exception:
             pass
     return "ADMIN_MANAGER"
+
+
+def _get_optional_actor_emp_id(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+) -> Optional[str]:
+    if credentials and credentials.credentials:
+        try:
+            payload = decode_access_token(credentials.credentials)
+            if payload.get("sub"):
+                return str(payload["sub"])
+        except Exception:
+            pass
+    return None
+
+
+def _clean_actor_emp_id(actor_or_id: Any) -> Optional[str]:
+    if isinstance(actor_or_id, Employee):
+        return actor_or_id.employee_id
+    if isinstance(actor_or_id, str) and actor_or_id.strip():
+        return actor_or_id.strip()
+    return None
 
 
 def _partner_source_filter():
@@ -590,7 +612,11 @@ async def list_partners(
 
 
 @router.post("/partners", status_code=status.HTTP_201_CREATED, summary="Register 4-tier channel partner")
-async def create_partner(payload: PartnerCreateRequest, db: AsyncSession = Depends(get_db)) -> Dict[str, Any]:
+async def create_partner(
+    payload: PartnerCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    actor_emp_id: Optional[str] = Depends(_get_optional_actor_emp_id),
+) -> Dict[str, Any]:
     norm_type = payload.cp_type.strip().upper()
     if norm_type not in CP_TYPES:
         raise HTTPException(
@@ -728,6 +754,28 @@ async def create_partner(payload: PartnerCreateRequest, db: AsyncSession = Depen
     db.add(partner)
     await db.commit()
     await db.refresh(partner)
+
+    resolved_actor_id = _clean_actor_emp_id(actor_emp_id)
+    try:
+        await notify_staff(
+            db,
+            category="FRANCHISE",
+            event_type="FRANCHISE_APPLICATION_RECEIVED",
+            title=f"New Channel Partner ({partner.partner_code})",
+            body=f"{partner.full_name} ({partner.cp_type}) registered in {partner.city}.",
+            target_screen="Franchise",
+            target_id=partner.partner_code,
+            payload={"partnerId": partner.id, "partnerCode": partner.partner_code},
+            channel_id="propira_assignments",
+            role_codes=["SUPER_ADMIN", "ADMIN", "MD"],
+            exclude_employee_id=resolved_actor_id,
+            allow_self=resolved_actor_id is None,
+        )
+        if db.in_transaction():
+            await db.commit()
+    except Exception as exc:
+        logger.warning("Channel partner registration notification failed (%s): %s", partner.partner_code, exc)
+
     return _serialize_partner(partner)
 
 

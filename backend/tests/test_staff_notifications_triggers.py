@@ -1,14 +1,17 @@
-"""Integration tests for CRM Push Notification Triggers #1–#6 (Properties, Verifications, Leads & SLA)."""
+"""Integration tests for CRM Push Notification Triggers #1–#11."""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import json
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from sqlalchemy import select
 
 import app.db.base  # noqa: F401
+from app.api.v1.endpoints.ai_webhooks import post_whatsapp_message
+from app.api.v1.endpoints.franchise import PartnerCreateRequest, create_partner
 from app.api.v1.endpoints.leads import (
     LeadAssignPatch,
     LeadBulkReassign,
@@ -16,6 +19,14 @@ from app.api.v1.endpoints.leads import (
     bulk_reassign_leads,
     create_manual_lead,
     reassign_lead,
+)
+from app.api.v1.endpoints.projects import (
+    ProjectLeadCreateRequest,
+    ProjectLeadSubmitRequest,
+    ProjectLeadTransferRequest,
+    create_project_lead_manual,
+    save_project_lead,
+    transfer_project_lead,
 )
 from app.api.v1.endpoints.properties import (
     patch_tbl_property_status,
@@ -26,10 +37,18 @@ from app.api.v1.endpoints.public_website import (
     PublicPropertySubmitRequest,
     submit_public_property,
 )
+from app.api.v1.endpoints.site_visits import (
+    SiteVisitCreate,
+    SiteVisitOutcomeUpdate,
+    schedule_site_visit,
+    update_site_visit_outcome,
+)
 from app.models.identity import Department, Employee, Role
 from app.models.leads import AssignmentRule, Lead
 from app.models.messenger_session import TblMessengerSession
-from app.models.notifications import StaffNotification
+from app.models.notifications import StaffDeviceToken, StaffNotification
+from app.models.opportunities import TblOpportunity
+from app.models.projects import TblProject
 from app.models.properties import Property, TblProperty
 from app.models.property_master import PincodeMaster
 from app.schemas.property_schemas import PropertyPostRequest, QuickListingRequest
@@ -39,9 +58,14 @@ from app.schemas.tbl_property_schemas import (
     TblPropertyUpdateRequest,
 )
 from app.services.ai.agents.meta_lead_agent import MetaLeadAgent
+from app.services.ai.agents.sales_assistant_agent import SalesAssistantAgent
 from app.services.ai.orchestrator import AIOrchestrator
 from app.services.ai.seller_draft_collector import SellerDraftCollector
+from app.services.ai.tools import AIToolRegistry
+from app.services.callback_service import callback_service
 from app.services.intake_service import IntakeService
+from app.services.opportunity_service import opportunity_service
+from app.services.problem_service import problem_service
 from app.services.property_service import (
     create_property,
     create_quick_listing,
@@ -879,6 +903,551 @@ class TestStaffNotificationTriggers(unittest.IsolatedAsyncioTestCase):
         await process_sla_escalations(db=self.db, bypass_quiet_hours=True)
         rows_second = await self._fetch_committed_notifications()
         self.assertEqual(len(rows_second), 4)
+
+    async def test_opportunity_create_and_transfer_notifies_assignee(self) -> None:
+        admin = self.staff["admin"]
+        sales1 = self.staff["sales1"]
+        sales2 = self.staff["sales2"]
+
+        # 1. Self-created opportunity assigned to actor itself suppresses self-notification
+        await opportunity_service.create_opportunity(
+            self.db,
+            sales1,
+            contact_name="Self Opportunity Client",
+            mobile="9829610001",
+            assigned_to=sales1.employee_id,
+        )
+        self.assertEqual(await self._fetch_committed_notifications(), [])
+
+        # 2. Admin creating opportunity assigned to sales1 notifies sales1 with integer opportunityId
+        opp = await opportunity_service.create_opportunity(
+            self.db,
+            admin,
+            contact_name="Rajesh Agarwal",
+            mobile="9829610002",
+            property_type=2,
+            looking_type=1,
+            budget_from=4000000,
+            budget_to=6000000,
+            assigned_to=sales1.employee_id,
+        )
+        opp_id = int(opp["opportunity_id"])
+
+        rows = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].employee_id, sales1.employee_id)
+        self.assertEqual(rows[0].category, "OPPORTUNITY")
+        self.assertEqual(rows[0].event_type, "OPPORTUNITY_ASSIGNED")
+        self.assertEqual(rows[0].target_screen, "OpportunitiesTab")
+        self.assertEqual(rows[0].target_id, str(opp_id))
+        self.assertIsInstance(rows[0].payload_json["opportunityId"], int)
+        self.assertEqual(rows[0].payload_json["opportunityId"], opp_id)
+        self.assertEqual(rows[0].payload_json["channelId"], "propira_assignments")
+
+        # 3. Transferring opportunity to sales2 notifies sales2 with OPPORTUNITY_TRANSFERRED
+        await opportunity_service.transfer_opportunity(
+            self.db,
+            admin,
+            opp_id,
+            assigned_to=sales2.employee_id,
+            remark="Handover to closing specialist",
+        )
+        # Re-submitting transfer to same assignee without change must NOT double-notify
+        await opportunity_service.transfer_opportunity(
+            self.db,
+            admin,
+            opp_id,
+            assigned_to=sales2.employee_id,
+            remark="No assignee change",
+        )
+
+        rows_after_transfer = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows_after_transfer), 2)
+        self.assertEqual(rows_after_transfer[1].employee_id, sales2.employee_id)
+        self.assertEqual(rows_after_transfer[1].category, "OPPORTUNITY")
+        self.assertEqual(rows_after_transfer[1].event_type, "OPPORTUNITY_TRANSFERRED")
+        self.assertEqual(rows_after_transfer[1].target_screen, "OpportunitiesTab")
+        self.assertEqual(rows_after_transfer[1].payload_json["opportunityId"], opp_id)
+
+    async def test_site_visit_schedule_notifies_agent(self) -> None:
+        admin = self.staff["admin"]
+        sales1 = self.staff["sales1"]
+        sales2 = self.staff["sales2"]
+
+        lead = Lead(
+            lead_id="OB-2027-000901",
+            full_name="Meera Joshi",
+            mobile="919829900101",
+            stage="CONTACTED",
+            assigned_to=sales1.employee_id,
+        )
+        self.db.add(lead)
+        await self.db.commit()
+
+        # 1. Sales1 scheduling visit for themselves on their own lead suppresses self-notification
+        await schedule_site_visit(
+            payload=SiteVisitCreate(
+                lead_id=lead.lead_id,
+                property_id="OP-2027-00101",
+                property_title="3 BHK Vaishali",
+                agent_id=sales1.employee_id,
+                scheduled_date="2027-01-10",
+                scheduled_time="11:00",
+            ),
+            db=self.db,
+            actor=sales1,
+        )
+        self.assertEqual(await self._fetch_committed_notifications(), [])
+
+        # 2. Admin scheduling visit with field agent sales2 on sales1's lead notifies BOTH sales2 and sales1
+        visit_res = await schedule_site_visit(
+            payload=SiteVisitCreate(
+                lead_id=lead.lead_id,
+                property_id="OP-2027-00102",
+                property_title="Villa in Scheme 2",
+                agent_id=sales2.employee_id,
+                scheduled_date="2027-01-12",
+                scheduled_time="15:30",
+            ),
+            db=self.db,
+            actor=admin,
+        )
+        visit_id = int(visit_res["id"])
+
+        rows = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual({r.employee_id for r in rows}, {sales1.employee_id, sales2.employee_id})
+        for r in rows:
+            self.assertEqual(r.category, "SITE_VISIT")
+            self.assertEqual(r.event_type, "SITE_VISIT_SCHEDULED")
+            self.assertEqual(r.target_screen, "SiteVisits")
+            self.assertEqual(r.payload_json["channelId"], "propira_assignments")
+
+        # 3. Field agent sales2 updating visit outcome notifies lead owner sales1 (suppressing self-alert for sales2)
+        await update_site_visit_outcome(
+            visit_id=visit_id,
+            payload=SiteVisitOutcomeUpdate(
+                status="COMPLETED",
+                outcome="Client liked property",
+                notes="Ready for price discussion",
+            ),
+            db=self.db,
+            actor=sales2,
+        )
+
+        rows_after_outcome = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows_after_outcome), 3)
+        self.assertEqual(rows_after_outcome[2].employee_id, sales1.employee_id)
+        self.assertEqual(rows_after_outcome[2].category, "SITE_VISIT")
+        self.assertEqual(rows_after_outcome[2].event_type, "SITE_VISIT_UPDATED")
+        self.assertEqual(rows_after_outcome[2].target_screen, "SiteVisits")
+
+    async def test_website_inquiry_coalescing_skips_duplicate_when_auto_converted_to_lead_and_routes_problem_franchise(
+        self,
+    ) -> None:
+        admin = self.staff["admin"]
+        sales1 = self.staff["sales1"]
+        sales2 = self.staff["sales2"]
+        verifier = self.staff["verifier"]
+
+        # Seed default lead assignment rule targeting sales1
+        self.db.add(
+            AssignmentRule(
+                name="Website Lead Rule",
+                priority=1,
+                is_active=True,
+                target_type="EMPLOYEE",
+                target_employee_id=sales1.employee_id,
+            )
+        )
+        tbl_prop = TblProperty(
+            propertyid_no="OP-2027-00777",
+            property_type=2,
+            looking_type=1,
+            sublocality_address="Lajpat Nagar",
+            source_owner_name="Prop Owner",
+            source_owner_mobile="9829100777",
+            expected_price=5000000,
+        )
+        self.db.add(tbl_prop)
+        await self.db.commit()
+        await self.db.refresh(tbl_prop)
+
+        intake = IntakeService()
+
+        # 1. General inquiry (CONTACT_US) auto-converts to Lead -> fires LEAD_ASSIGNED only (NO duplicate WEBSITE_INQUIRY_RECEIVED)
+        inq_contact = await intake.create_website_inquiry(
+            db=self.db,
+            inquiry_type="CONTACT_US",
+            full_name="Gaurav Verma",
+            mobile="9829620001",
+            email="gaurav@example.com",
+            details={"message": "Looking for 3 BHK"},
+        )
+        self.assertTrue(inq_contact.is_converted)
+
+        rows_step1 = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows_step1), 1)
+        self.assertEqual(rows_step1[0].employee_id, sales1.employee_id)
+        self.assertEqual(rows_step1[0].event_type, "LEAD_ASSIGNED")
+
+        # 2. Unconverted general inquiry (e.g. NEWSLETTER with suppressed/placeholder mobile) -> fires WEBSITE_INQUIRY_RECEIVED
+        inq_unconv = await intake.create_website_inquiry(
+            db=self.db,
+            inquiry_type="NEWSLETTER",
+            full_name="Newsletter Subscriber",
+            mobile="",
+            email="reader@example.com",
+        )
+        self.assertFalse(inq_unconv.is_converted)
+
+        rows_step2 = await self._fetch_committed_notifications()
+        unconv_notifs = [r for r in rows_step2 if r.event_type == "WEBSITE_INQUIRY_RECEIVED"]
+        self.assertGreaterEqual(len(unconv_notifs), 1)
+        self.assertIn(admin.employee_id, {r.employee_id for r in unconv_notifs})
+        self.assertEqual(unconv_notifs[0].category, "WEBSITE_FORM")
+        self.assertEqual(unconv_notifs[0].target_screen, "WebsiteForms")
+        self.assertEqual(unconv_notifs[0].payload_json["initialTab"], "inquiries")
+
+        # 3. PROBLEM_REPORT routes to PROBLEM_REPORTED (WebsiteForms, initialTab="problems") to verifier
+        count_before_prob = len(rows_step2)
+        inq_prob = await intake.create_website_inquiry(
+            db=self.db,
+            inquiry_type="PROBLEM_REPORT",
+            full_name="Tarun Bansal",
+            mobile="9829620003",
+            details={"property_code": "OP-2027-00777", "description": "Wrong map pin"},
+        )
+        rows_step3 = await self._fetch_committed_notifications()
+        new_prob_notifs = rows_step3[count_before_prob:]
+        self.assertEqual(len(new_prob_notifs), 1)
+        self.assertEqual(new_prob_notifs[0].employee_id, verifier.employee_id)
+        self.assertEqual(new_prob_notifs[0].category, "WEBSITE_FORM")
+        self.assertEqual(new_prob_notifs[0].event_type, "PROBLEM_REPORTED")
+        self.assertEqual(new_prob_notifs[0].target_screen, "WebsiteForms")
+        self.assertEqual(new_prob_notifs[0].payload_json["initialTab"], "problems")
+
+        # Triage reassignment of problem report by admin to sales2 notifies sales2
+        await problem_service.update_problem_triage(
+            self.db,
+            admin,
+            inq_prob.id,
+            assigned_to=sales2.employee_id,
+        )
+        rows_after_triage = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows_after_triage), len(rows_step3) + 1)
+        self.assertEqual(rows_after_triage[-1].employee_id, sales2.employee_id)
+        self.assertEqual(rows_after_triage[-1].event_type, "PROBLEM_REPORTED")
+        self.assertEqual(rows_after_triage[-1].payload_json["initialTab"], "problems")
+
+        # 4. FRANCHISEE_REQUEST routes to FRANCHISE_APPLICATION_RECEIVED (Franchise)
+        count_before_franch = len(rows_after_triage)
+        await intake.create_website_inquiry(
+            db=self.db,
+            inquiry_type="FRANCHISEE_REQUEST",
+            full_name="Manoj Shekhawat",
+            mobile="9829620004",
+            details={"city": "Jaipur"},
+        )
+        rows_step4 = await self._fetch_committed_notifications()
+        new_franch_notifs = rows_step4[count_before_franch:]
+        self.assertEqual(len(new_franch_notifs), 1)
+        self.assertEqual(new_franch_notifs[0].employee_id, admin.employee_id)
+        self.assertEqual(new_franch_notifs[0].category, "FRANCHISE")
+        self.assertEqual(new_franch_notifs[0].event_type, "FRANCHISE_APPLICATION_RECEIVED")
+        self.assertEqual(new_franch_notifs[0].target_screen, "Franchise")
+
+        # 5. Callback coalescing: property-linked callback auto-creates Lead for sales1 -> fires LEAD_ASSIGNED only!
+        count_before_prop_cb = len(rows_step4)
+        prop_cb = await callback_service.create_callback(
+            self.db,
+            name="Kavita Nair",
+            mobile_number="9829620005",
+            property_id=tbl_prop.property_id,
+            property_code=tbl_prop.propertyid_no,
+            message="Interested in site visit",
+        )
+        self.assertIsNotNone(prop_cb.converted_lead_id)
+        rows_step5 = await self._fetch_committed_notifications()
+        prop_cb_notifs = rows_step5[count_before_prop_cb:]
+        self.assertEqual(len(prop_cb_notifs), 1)
+        self.assertEqual(prop_cb_notifs[0].employee_id, sales1.employee_id)
+        self.assertEqual(prop_cb_notifs[0].event_type, "LEAD_ASSIGNED")
+
+        # 6. Plain callback (no property) -> fires CALLBACK_RECEIVED, and transfer_callback fires CALLBACK_TRANSFERRED
+        count_before_plain_cb = len(rows_step5)
+        plain_cb = await callback_service.create_callback(
+            self.db,
+            name="Suresh Yadav",
+            mobile_number="9829620006",
+            assigned_user_id=sales1.employee_id,
+            message="Please call back after 5 PM",
+        )
+        rows_step6 = await self._fetch_committed_notifications()
+        plain_cb_notifs = rows_step6[count_before_plain_cb:]
+        self.assertEqual(len(plain_cb_notifs), 1)
+        self.assertEqual(plain_cb_notifs[0].employee_id, sales1.employee_id)
+        self.assertEqual(plain_cb_notifs[0].event_type, "CALLBACK_RECEIVED")
+        self.assertEqual(plain_cb_notifs[0].target_screen, "WebsiteForms")
+        self.assertEqual(plain_cb_notifs[0].payload_json["initialTab"], "callbacks")
+
+        await callback_service.transfer_callback(
+            self.db,
+            admin,
+            plain_cb.callback_id,
+            assigned_user_id=sales2.employee_id,
+            remark="Shift handover",
+        )
+        rows_step7 = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows_step7), len(rows_step6) + 1)
+        self.assertEqual(rows_step7[-1].employee_id, sales2.employee_id)
+        self.assertEqual(rows_step7[-1].event_type, "CALLBACK_TRANSFERRED")
+        self.assertEqual(rows_step7[-1].target_screen, "WebsiteForms")
+        self.assertEqual(rows_step7[-1].payload_json["initialTab"], "callbacks")
+
+    async def test_whatsapp_inbound_notifies_assigned_rep_and_coalesces_5m_burst_while_ignoring_untracked_mobile(
+        self,
+    ) -> None:
+        sales1 = self.staff["sales1"]
+        sales2 = self.staff["sales2"]
+
+        tracked_lead = Lead(
+            lead_id="OB-2027-000950",
+            full_name="Priya Khandelwal",
+            mobile="919829700001",
+            stage="CONTACTED",
+            assigned_to=sales1.employee_id,
+        )
+        tracked_opp = TblOpportunity(
+            opportunity_code="OPP-2027-000950",
+            contact_name="Nikhil Mathur",
+            mobile="919829700002",
+            assigned_to=sales2.employee_id,
+            created_by=sales2.employee_id,
+        )
+        device_tok = StaffDeviceToken(
+            employee_id=sales1.employee_id,
+            fcm_token="tok-sales1-whatsapp-test",
+            platform="android",
+            is_active=True,
+        )
+        self.db.add_all([tracked_lead, tracked_opp, device_tok])
+        await self.db.commit()
+
+        def _make_wa_request(body_dict: dict) -> MagicMock:
+            req = MagicMock()
+            req.headers = {}
+            req.body = AsyncMock(return_value=json.dumps(body_dict).encode("utf-8"))
+            return req
+
+        mock_send = AsyncMock(
+            return_value={"sent": 1, "failed": 0, "skipped": False, "unregistered_tokens": []}
+        )
+        with (
+            patch(
+                "app.api.v1.endpoints.ai_webhooks.WhatsAppAgent.handle_incoming_message",
+                new=AsyncMock(return_value={"status": "SUCCESS", "reply_text": None}),
+            ),
+            patch(
+                "app.api.v1.endpoints.ai_webhooks.whatsapp_gateway.mark_as_read",
+                new=AsyncMock(),
+            ),
+            patch(
+                "app.services.notifications.staff_notification_service.fcm_gateway.send_to_tokens",
+                mock_send,
+            ),
+        ):
+            # 1. Untracked mobile -> completely ignored (no SUPER_ADMIN spam!)
+            await post_whatsapp_message(
+                request=_make_wa_request(
+                    {"mobile": "919829999888", "text": "Hello bot, show properties", "wamid": "wamid.untracked.1"}
+                ),
+                db=self.db,
+            )
+            self.assertEqual(await self._fetch_committed_notifications(), [])
+            self.assertEqual(mock_send.await_count, 0)
+
+            # 2. Tracked Lead mobile -> notifies sales1 on propira_messages channel
+            await post_whatsapp_message(
+                request=_make_wa_request(
+                    {"mobile": "+91 98297 00001", "text": "Hi, can we visit today?", "wamid": "wamid.tracked.1"}
+                ),
+                db=self.db,
+            )
+            rows_first = await self._fetch_committed_notifications()
+            self.assertEqual(len(rows_first), 1)
+            self.assertEqual(rows_first[0].employee_id, sales1.employee_id)
+            self.assertEqual(rows_first[0].category, "WHATSAPP")
+            self.assertEqual(rows_first[0].event_type, "WHATSAPP_INBOUND_MESSAGE")
+            self.assertEqual(rows_first[0].target_screen, "WhatsAppInbox")
+            self.assertEqual(rows_first[0].payload_json["mobile"], "9829700001")
+            self.assertEqual(rows_first[0].payload_json["channelId"], "propira_messages")
+            self.assertEqual(rows_first[0].dedup_key, "wa_in:9829700001")
+            self.assertEqual(mock_send.await_count, 1)
+
+            # 3. Second burst message within 300s -> coalesces existing unread row without re-pushing FCM!
+            await post_whatsapp_message(
+                request=_make_wa_request(
+                    {"mobile": "919829700001", "text": "5 PM works best for me", "wamid": "wamid.tracked.2"}
+                ),
+                db=self.db,
+            )
+            rows_burst = await self._fetch_committed_notifications()
+            self.assertEqual(len(rows_burst), 1)
+            self.assertIn("5 PM works best for me", rows_burst[0].body)
+            self.assertEqual(mock_send.await_count, 1)
+
+            # 4. Tracked Opportunity mobile -> notifies sales2
+            await post_whatsapp_message(
+                request=_make_wa_request(
+                    {"mobile": "9829700002", "text": "Please send brochure PDF", "wamid": "wamid.opp.1"}
+                ),
+                db=self.db,
+            )
+            rows_opp = await self._fetch_committed_notifications()
+            self.assertEqual(len(rows_opp), 2)
+            self.assertEqual(rows_opp[1].employee_id, sales2.employee_id)
+            self.assertEqual(rows_opp[1].payload_json["mobile"], "9829700002")
+
+    async def test_ai_hitl_approval_staging_notifies_admins(self) -> None:
+        admin = self.staff["admin"]
+        sales1 = self.staff["sales1"]
+
+        lead = Lead(
+            lead_id="OB-2027-000960",
+            full_name="Arjun Kapoor",
+            mobile="919829760001",
+            stage="NEGOTIATION",
+            assigned_to=sales1.employee_id,
+        )
+        self.db.add(lead)
+        await self.db.commit()
+
+        # 1. Direct AIToolRegistry.stage_sensitive_action notifies SUPER_ADMIN
+        tools = AIToolRegistry(self.db)
+        approval_id_1 = await tools.stage_sensitive_action(
+            agent_name="lead_qualification",
+            lead_id=lead.lead_id,
+            action_type="STAGE_CHANGE_LOST",
+            payload={"reason": "Budget mismatch"},
+            db=self.db,
+        )
+        rows_1 = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows_1), 1)
+        self.assertEqual(rows_1[0].employee_id, admin.employee_id)
+        self.assertEqual(rows_1[0].category, "AI_AGENT")
+        self.assertEqual(rows_1[0].event_type, "AI_APPROVAL_REQUIRED")
+        self.assertEqual(rows_1[0].target_screen, "AIAgents")
+        self.assertEqual(rows_1[0].target_id, approval_id_1)
+        self.assertEqual(rows_1[0].payload_json["initialTab"], "approvals")
+        self.assertEqual(rows_1[0].payload_json["channelId"], "propira_messages")
+
+        # 2. SalesAssistantAgent.request_stage_update notifies SUPER_ADMIN once (no double alert!)
+        assistant = SalesAssistantAgent(self.db)
+        approval_id_2 = await assistant.request_stage_update(
+            lead_id=lead.lead_id,
+            new_stage="WON",
+            reason="Token received",
+        )
+        rows_2 = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows_2), 2)
+        self.assertEqual(rows_2[1].employee_id, admin.employee_id)
+        self.assertEqual(rows_2[1].event_type, "AI_APPROVAL_REQUIRED")
+        self.assertEqual(rows_2[1].target_screen, "AIAgents")
+        self.assertEqual(rows_2[1].target_id, approval_id_2)
+        self.assertEqual(rows_2[1].payload_json["initialTab"], "approvals")
+        self.assertEqual(rows_2[1].payload_json["channelId"], "propira_messages")
+
+    async def test_project_lead_and_franchise_enquiry_notify_staff(self) -> None:
+        admin = self.staff["admin"]
+        sales1 = self.staff["sales1"]
+        sales2 = self.staff["sales2"]
+
+        proj = TblProject(
+            segment=1,
+            project_name="Om Shiv Heights",
+            project_slug="om-shiv-heights",
+            builder_id=sales1.id,
+            builder_name=sales1.name,
+            builder_mobile="9829001003",
+            city="Alwar",
+            location="Alwar Bypass",
+            reference_images=["/img1.webp", "/img2.webp", "/img3.webp"],
+            is_active=1,
+        )
+        self.db.add(proj)
+        await self.db.commit()
+        await self.db.refresh(proj)
+
+        # 1. Public project enquiry notifies assigned builder/rep (sales1)
+        pub_res = await save_project_lead(
+            payload=ProjectLeadSubmitRequest(
+                project_id=proj.project_id,
+                contact_name="Vivek Oberoi",
+                contact_mobile="9829650001",
+                contact_email="vivek@example.com",
+            ),
+            db=self.db,
+        )
+        rows_1 = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows_1), 1)
+        self.assertEqual(rows_1[0].employee_id, sales1.employee_id)
+        self.assertEqual(rows_1[0].category, "PROJECT")
+        self.assertEqual(rows_1[0].event_type, "PROJECT_ENQUIRY_RECEIVED")
+        self.assertEqual(rows_1[0].target_screen, "ProjectLeads")
+        self.assertEqual(rows_1[0].target_id, pub_res["lead_code"])
+
+        # 2. Manual project lead creation by admin for sales2 notifies sales2
+        manual_proj_lead = await create_project_lead_manual(
+            payload=ProjectLeadCreateRequest(
+                project_id=proj.project_id,
+                contact_name="Sneha Agarwal",
+                contact_mobile="9829650002",
+                assigned_user_id=sales2.id,
+            ),
+            db=self.db,
+            actor_emp_id=admin.employee_id,
+        )
+        rows_2 = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows_2), 2)
+        self.assertEqual(rows_2[1].employee_id, sales2.employee_id)
+        self.assertEqual(rows_2[1].event_type, "PROJECT_ENQUIRY_RECEIVED")
+        self.assertEqual(rows_2[1].target_screen, "ProjectLeads")
+
+        # 3. Transferring project lead to sales1 notifies sales1
+        await transfer_project_lead(
+            lead_id=manual_proj_lead["id"],
+            payload=ProjectLeadTransferRequest(
+                assigned_user_id=sales1.id,
+                note="Builder desk transfer",
+            ),
+            db=self.db,
+            actor_emp_id=admin.employee_id,
+        )
+        rows_3 = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows_3), 3)
+        self.assertEqual(rows_3[2].employee_id, sales1.employee_id)
+        self.assertEqual(rows_3[2].event_type, "PROJECT_ENQUIRY_RECEIVED")
+        self.assertEqual(rows_3[2].target_screen, "ProjectLeads")
+
+        # 4. Franchise channel partner registration notifies SUPER_ADMIN with FRANCHISE_APPLICATION_RECEIVED
+        partner_res = await create_partner(
+            payload=PartnerCreateRequest(
+                cp_type="BROKER_CP",
+                full_name="Ashok Associates",
+                company_name="Ashok Realty",
+                mobile="9829650099",
+                city="Alwar",
+            ),
+            db=self.db,
+        )
+        rows_4 = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows_4), 4)
+        self.assertEqual(rows_4[3].employee_id, admin.employee_id)
+        self.assertEqual(rows_4[3].category, "FRANCHISE")
+        self.assertEqual(rows_4[3].event_type, "FRANCHISE_APPLICATION_RECEIVED")
+        self.assertEqual(rows_4[3].target_screen, "Franchise")
+        self.assertEqual(rows_4[3].target_id, partner_res["partner_code"])
 
 
 if __name__ == "__main__":

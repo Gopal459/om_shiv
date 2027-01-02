@@ -3,21 +3,25 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import logging
 from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 
 from fastapi import APIRouter, Depends, Query, Response, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.models.callbacks import TblCallback
 from app.models.leads import Lead, LeadActivity
+from app.models.opportunities import TblOpportunity
 from app.services.ai.agents.meta_lead_agent import MetaLeadAgent
 from app.services.ai.agents.facebook_dm_agent import FacebookDMAgent
 from app.services.ai.agents.whatsapp_agent import WhatsAppAgent
 from app.services.ai.agents.voice_calling_agent import VoiceCallingAgent
+from app.services.notifications.staff_notification_service import notify_staff
 from app.services.notifications.whatsapp_gateway import whatsapp_gateway
 from app.services.notifications.whatsapp_message_store import (
     has_processed_wamid,
@@ -314,6 +318,84 @@ def _extract_meta_message_text(msg: Dict[str, Any]) -> tuple[str, str]:
     return "", msg_type
 
 
+async def _resolve_tracked_whatsapp_assignee(
+    db: AsyncSession, raw_mobile: str
+) -> tuple[str, Optional[str], Optional[str]]:
+    """Resolve 10-digit normalized mobile to active tracked CRM assignee (Opportunity -> Lead -> Callback)."""
+    digits = re.sub(r"\D", "", str(raw_mobile or ""))
+    normalized_mobile = digits[-10:] if len(digits) >= 10 else digits
+    if not normalized_mobile:
+        return "", None, None
+
+    mobile_variants = list(
+        {
+            v
+            for v in (
+                normalized_mobile,
+                f"91{normalized_mobile}",
+                f"+91{normalized_mobile}",
+                f"0{normalized_mobile}",
+                digits,
+                str(raw_mobile).strip(),
+            )
+            if v
+        }
+    )
+
+    opp_row = (
+        await db.execute(
+            select(TblOpportunity.assigned_to, TblOpportunity.contact_name)
+            .where(
+                TblOpportunity.deleted_at.is_(None),
+                TblOpportunity.lead_open == 1,
+                TblOpportunity.assigned_to.is_not(None),
+                TblOpportunity.assigned_to != "",
+                TblOpportunity.mobile.in_(mobile_variants),
+            )
+            .order_by(TblOpportunity.updated_at.desc(), TblOpportunity.opportunity_id.desc())
+            .limit(1)
+        )
+    ).first()
+    if opp_row and opp_row[0]:
+        return normalized_mobile, str(opp_row[0]).strip(), opp_row[1]
+
+    lead_row = (
+        await db.execute(
+            select(Lead.assigned_to, Lead.full_name)
+            .where(
+                Lead.deleted_at.is_(None),
+                func.upper(func.coalesce(Lead.stage, "NEW")).notin_(["LOST", "DISQUALIFIED"]),
+                Lead.assigned_to.is_not(None),
+                Lead.assigned_to != "",
+                Lead.mobile.in_(mobile_variants),
+            )
+            .order_by(Lead.updated_at.desc(), Lead.id.desc())
+            .limit(1)
+        )
+    ).first()
+    if lead_row and lead_row[0]:
+        return normalized_mobile, str(lead_row[0]).strip(), lead_row[1]
+
+    cb_row = (
+        await db.execute(
+            select(TblCallback.assigned_user_id, TblCallback.name)
+            .where(
+                TblCallback.deleted_at.is_(None),
+                TblCallback.lead_open == 1,
+                TblCallback.assigned_user_id.is_not(None),
+                TblCallback.assigned_user_id != "",
+                TblCallback.mobile_number.in_(mobile_variants),
+            )
+            .order_by(TblCallback.modified_date.desc(), TblCallback.callback_id.desc())
+            .limit(1)
+        )
+    ).first()
+    if cb_row and cb_row[0]:
+        return normalized_mobile, str(cb_row[0]).strip(), cb_row[1]
+
+    return normalized_mobile, None, None
+
+
 @router.post("/whatsapp", summary="WhatsApp Inbound Message & Status Webhook")
 async def post_whatsapp_message(
     request: Request,
@@ -447,6 +529,10 @@ async def post_whatsapp_message(
         except Exception:
             pass
 
+    tracked_mobile, tracked_assignee, tracked_name = await _resolve_tracked_whatsapp_assignee(
+        db, str(mobile)
+    )
+
     agent = WhatsAppAgent(db)
     result = await agent.handle_incoming_message(
         mobile=str(mobile),
@@ -474,6 +560,30 @@ async def post_whatsapp_message(
             status=out_status,
             lead_id=str(result.get("lead_id") or lead_id) if (result.get("lead_id") or lead_id) else None,
         )
+
+    # 6. Notify assigned CRM representative for tracked contacts (5-minute burst coalescing)
+    if tracked_mobile and tracked_assignee:
+        try:
+            preview_text = (str(text or "").strip() or f"[{message_type} message]")[:180]
+            await notify_staff(
+                db,
+                category="WHATSAPP",
+                event_type="WHATSAPP_INBOUND_MESSAGE",
+                title=f"WhatsApp from {tracked_name or tracked_mobile}",
+                body=preview_text,
+                target_screen="WhatsAppInbox",
+                target_id=tracked_mobile,
+                payload={"mobile": tracked_mobile},
+                channel_id="propira_messages",
+                employee_ids=[tracked_assignee],
+                allow_self=True,
+                dedup_key=f"wa_in:{tracked_mobile}",
+                dedup_window_seconds=300,
+            )
+            if db.in_transaction():
+                await db.commit()
+        except Exception as exc:
+            logger.warning("Inbound WhatsApp notification failed for %s: %s", tracked_mobile, exc)
 
     return result
 

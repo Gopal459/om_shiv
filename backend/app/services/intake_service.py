@@ -598,10 +598,41 @@ class IntakeService:
                 inquiry.is_converted = False
                 await db.commit()
                 await db.refresh(inquiry)
+
+            from app.services.problem_service import problem_service
+
+            await problem_service.notify_problem_reported(
+                db,
+                inquiry,
+                allow_self=True,
+                dedup_key=f"problem_reported:{inquiry.id}",
+            )
+            return inquiry
+
+        if it_upper in ("FRANCHISEE_REQUEST", "FRANCHISE_REQUEST"):
+            try:
+                await notify_staff(
+                    db,
+                    category="FRANCHISE",
+                    event_type="FRANCHISE_APPLICATION_RECEIVED",
+                    title="New Franchise Enquiry",
+                    body=f"{inquiry.full_name} ({inquiry.mobile}) submitted a franchise application.",
+                    target_screen="Franchise",
+                    target_id=str(inquiry.id),
+                    payload={"inquiryId": inquiry.id},
+                    channel_id="propira_assignments",
+                    employee_ids=[inquiry.assigned_to] if inquiry.assigned_to else None,
+                    role_codes=None if inquiry.assigned_to else ["SUPER_ADMIN", "ADMIN", "MD"],
+                    allow_self=True,
+                )
+                if db.in_transaction():
+                    await db.commit()
+            except Exception as exc:
+                logger.warning("Franchise inquiry notification failed (%s): %s", inquiry.id, exc)
             return inquiry
 
         # Auto-create CRM Lead for Contact, Services, Facilities, Newsletter, Owner Listing, etc.
-        if it_upper not in ("FRANCHISEE_REQUEST", "PROBLEM_REPORT"):
+        if it_upper not in ("FRANCHISEE_REQUEST", "FRANCHISE_REQUEST", "PROBLEM_REPORT"):
             lead_type_map = {
                 "OWNER_LISTING": "SELLER",
                 "NEWSLETTER": "BUYER",
@@ -644,6 +675,34 @@ class IntakeService:
                     await db.refresh(inquiry)
             except Exception as exc:
                 logger.warning("Auto-lead creation failed for inquiry %s: %s", inquiry.id, exc)
+
+            if not inquiry.is_converted:
+                try:
+                    await notify_staff(
+                        db,
+                        category="WEBSITE_FORM",
+                        event_type="WEBSITE_INQUIRY_RECEIVED",
+                        title=f"New Website Inquiry ({it_upper or 'GENERAL'})",
+                        body=(
+                            f"{inquiry.full_name} submitted a "
+                            f"{(inquiry.inquiry_type or 'website').lower().replace('_', ' ')} inquiry."
+                        ),
+                        target_screen="WebsiteForms",
+                        target_id=str(inquiry.id),
+                        payload={"initialTab": "inquiries", "inquiryId": inquiry.id},
+                        channel_id="propira_assignments",
+                        employee_ids=[inquiry.assigned_to] if inquiry.assigned_to else None,
+                        role_codes=(
+                            None
+                            if inquiry.assigned_to
+                            else ["SUPER_ADMIN", "ADMIN", "TELECALLER", "SALES_MANAGER"]
+                        ),
+                        allow_self=True,
+                    )
+                    if db.in_transaction():
+                        await db.commit()
+                except Exception as exc:
+                    logger.warning("Website inquiry notification failed (%s): %s", inquiry.id, exc)
 
         return inquiry
 
