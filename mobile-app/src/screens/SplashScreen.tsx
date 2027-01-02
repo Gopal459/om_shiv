@@ -16,9 +16,11 @@ import { ADMIN_ENDPOINTS } from '../api/endpoints';
 import { AdminUser } from '../types/auth';
 import { getHomeRouteForRole } from '../utils/permissions';
 
-const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
+const { width: SCREEN_W } = Dimensions.get('window');
 const LOGO_WIDTH = Math.min(SCREEN_W * 0.78, 305);
 const LOGO_HEIGHT = Math.round(LOGO_WIDTH * (714 / 1255));
+// Exact aspect ratio of the Alwar heritage panorama asset (1188 x 852) so full width displays without side cropping
+const ALWAR_PANORAMA_ASPECT = 852 / 1188;
 
 interface SplashScreenProps {
   navigation: any;
@@ -37,8 +39,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ navigation }) => {
   const shimmerX = useRef(new Animated.Value(-1)).current;
 
   const fortOpacity = useRef(new Animated.Value(0)).current;
-  const fortScale = useRef(new Animated.Value(1.09)).current;
-  const fortTranslateY = useRef(new Animated.Value(28)).current;
+  const fortScale = useRef(new Animated.Value(1.035)).current;
+  const fortTranslateY = useRef(new Animated.Value(18)).current;
 
   const orangeWaveTranslateY = useRef(new Animated.Value(55)).current;
   const orangeWaveTranslateX = useRef(new Animated.Value(20)).current;
@@ -320,8 +322,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ navigation }) => {
     outputRange: [-LOGO_WIDTH * 1.1, LOGO_WIDTH * 1.1],
   });
 
-  const scenicHeight = Math.round(SCREEN_H * 0.49);
-  const waveHeight = 195;
+  const fortHeight = Math.round(SCREEN_W * ALWAR_PANORAMA_ASPECT);
+  const waveHeight = 168;
+  const fortBottomOffset = 98;
+  const scenicHeight = fortHeight + fortBottomOffset;
 
   return (
     <Animated.View style={[styles.container, { opacity: screenOpacity }]}>
@@ -362,14 +366,17 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ navigation }) => {
         </Animated.View>
       </View>
 
-      {/* Bottom Half: Rajasthan Palace Panorama + Seamless White Fade + Dual Sweeping Waves */}
+      {/* Bottom Half: Alwar Chhatri, City Palace & Sagar Lake Panorama + Seamless White Fade + Dual Sweeping Waves */}
       <View style={[styles.bottomScenicWrap, { height: scenicHeight }]}>
-        {/* Animated Rajasthan Fort / Palace Image */}
+        {/* Animated Alwar Heritage Panorama (Full Width, Zero Horizontal Crop) */}
         <Animated.Image
           source={require('../assets/rajasthan_palace.jpg')}
           style={[
             styles.fortImage,
             {
+              width: SCREEN_W,
+              height: fortHeight,
+              bottom: fortBottomOffset,
               opacity: fortOpacity,
               transform: [
                 { translateY: fortTranslateY },
@@ -380,18 +387,17 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ navigation }) => {
           resizeMode="cover"
         />
 
-        {/* Seamless White Top Fade so Domes Emerge Naturally from White Background */}
+        {/* Seamless White Top Fade so Sky & Hills Emerge Naturally from White Background */}
         <View style={styles.topWhiteFade} pointerEvents="none">
-          <Svg width={SCREEN_W} height={95} viewBox="0 0 390 95" preserveAspectRatio="none">
+          <Svg width={SCREEN_W} height={48} viewBox="0 0 390 48" preserveAspectRatio="none">
             <Defs>
               <LinearGradient id="skyFade" x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor="#FFFFFF" stopOpacity="1" />
-                <Stop offset="0.38" stopColor="#FFFFFF" stopOpacity="0.88" />
-                <Stop offset="0.72" stopColor="#FFFFFF" stopOpacity="0.35" />
+                <Stop offset="0.42" stopColor="#FFFFFF" stopOpacity="0.65" />
                 <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
               </LinearGradient>
             </Defs>
-            <Rect x="0" y="0" width="390" height="95" fill="url(#skyFade)" />
+            <Rect x="0" y="0" width="390" height="48" fill="url(#skyFade)" />
           </Svg>
         </View>
 
@@ -410,7 +416,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ navigation }) => {
             },
           ]}
         >
-          <Svg width={SCREEN_W + 24} height={waveHeight} viewBox="0 0 414 195" preserveAspectRatio="none">
+          <Svg width={SCREEN_W + 24} height={waveHeight} viewBox="0 0 414 168" preserveAspectRatio="none">
             <Defs>
               <LinearGradient id="orangeRibbon" x1="0" y1="0.5" x2="1" y2="0.1">
                 <Stop offset="0" stopColor="#1E1E1E" />
@@ -419,7 +425,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ navigation }) => {
               </LinearGradient>
             </Defs>
             <Path
-              d="M110 112 Q255 62 414 16 L414 195 L90 195 Z"
+              d="M105 98 Q255 54 414 18 L414 168 L90 168 Z"
               fill="url(#orangeRibbon)"
             />
           </Svg>
@@ -440,7 +446,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ navigation }) => {
             },
           ]}
         >
-          <Svg width={SCREEN_W + 24} height={waveHeight} viewBox="0 0 414 195" preserveAspectRatio="none">
+          <Svg width={SCREEN_W + 24} height={waveHeight} viewBox="0 0 414 168" preserveAspectRatio="none">
             <Defs>
               <LinearGradient id="skyBlueRibbon" x1="0" y1="0" x2="0.9" y2="0.8">
                 <Stop offset="0" stopColor="#EF4444" />
@@ -455,12 +461,12 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ navigation }) => {
             </Defs>
             {/* Left-to-right bright crimson ribbon sweep */}
             <Path
-              d="M0 16 Q135 58 265 92 T414 108 L414 195 L0 195 Z"
+              d="M0 28 Q140 54 270 76 T414 88 L414 168 L0 168 Z"
               fill="url(#skyBlueRibbon)"
             />
             {/* Glossy foreground deep Propira red wave */}
             <Path
-              d="M0 64 Q125 46 250 74 T414 82 L414 195 L0 195 Z"
+              d="M0 54 Q130 42 260 60 T414 66 L414 168 L0 168 Z"
               fill="url(#deepRoyalWave)"
             />
           </Svg>
@@ -524,16 +530,16 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   fortImage: {
-    width: '100%',
-    height: '82%',
-    marginTop: 8,
+    position: 'absolute',
+    left: 0,
+    right: 0,
   },
   topWhiteFade: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: 95,
+    height: 48,
     zIndex: 2,
   },
   waveLayer: {
