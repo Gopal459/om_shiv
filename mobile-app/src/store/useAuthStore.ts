@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AdminUser } from '../types/auth';
-import { setAuthToken, clearAuthToken } from '../api/client';
+import { apiClient, setAuthToken, clearAuthToken } from '../api/client';
+import { useNotificationStore } from './useNotificationStore';
 
 const TOKEN_KEY = 'access_token';
 const USER_KEY = 'admin_user';
@@ -65,6 +66,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: () => {
+    const prevToken = get().token;
+    const hadActiveAuthHeader = Boolean(
+      apiClient.defaults.headers.common?.['Authorization']
+    );
+
     clearAuthToken();
     set({
       token: null,
@@ -73,8 +79,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isGuest: false,
       isLoading: false,
     });
+    useNotificationStore.getState().reset();
     AsyncStorage.removeItem(TOKEN_KEY).catch(() => {});
     AsyncStorage.removeItem(USER_KEY).catch(() => {});
+
+    if (prevToken && hadActiveAuthHeader) {
+      try {
+        const { NotificationService } = require('../services/NotificationService');
+        NotificationService.unregisterTokenFromBackend(prevToken).catch(() => {});
+      } catch {
+        // Safe fallback in isolated test environments
+      }
+    }
   },
 
   setLoading: (isLoading: boolean) => set({ isLoading }),

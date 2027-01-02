@@ -1,27 +1,21 @@
 import React, { useEffect, useRef } from 'react';
-import { StatusBar } from 'react-native';
+import { AppState, StatusBar } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { RootNavigator } from './src/navigation/RootNavigator';
-import { NotificationService, navigationRef } from './src/services/NotificationService';
+import {
+  APP_LINKING_CONFIG,
+  NotificationService,
+  navigationRef,
+} from './src/services/NotificationService';
 import { AppUpdatePrompt } from './src/components/AppUpdatePrompt';
 import { InAppNotificationBanner } from './src/components/InAppNotificationBanner';
 import { AdminSideDrawer } from './src/components/AdminSideDrawer';
 import { useAuthStore } from './src/store/useAuthStore';
+import { useNotificationStore } from './src/store/useNotificationStore';
 import { theme } from './src/theme';
 
-const linking = {
-  prefixes: ['propira://'],
-  config: {
-    screens: {
-      Login: 'login',
-      MainTabs: 'app',
-      LeadDetail: 'leads/:leadId',
-      PropertyVerification: 'verifications',
-      WhatsAppInbox: 'whatsapp',
-    },
-  },
-};
+export const linking = APP_LINKING_CONFIG;
 
 export const App: React.FC = () => {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -30,6 +24,27 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     NotificationService.init();
+  }, []);
+
+  // Sync FCM token, fetch unread badge count, and flush queued deep-link on staff login
+  useEffect(() => {
+    if (isAuthenticated) {
+      NotificationService.syncTokenWithBackend();
+      useNotificationStore.getState().fetchUnreadCount();
+      NotificationService.flushPendingNavigation();
+    }
+  }, [isAuthenticated]);
+
+  // Refresh unread badge count whenever app returns to active foreground while authenticated
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && useAuthStore.getState().isAuthenticated) {
+        useNotificationStore.getState().fetchUnreadCount();
+      }
+    });
+    return () => {
+      sub.remove();
+    };
   }, []);
 
   // Reactive logout: when a mid-session 401 clears auth state, reset navigation to Login
@@ -53,8 +68,9 @@ export const App: React.FC = () => {
       <StatusBar barStyle="dark-content" backgroundColor={theme.colors.card} />
       <NavigationContainer
         ref={navigationRef}
-        linking={linking}
+        linking={{ ...linking, enabled: isAuthenticated }}
         onReady={() => NotificationService.flushPendingNavigation()}
+        onStateChange={() => NotificationService.flushPendingNavigation()}
       >
         <RootNavigator />
       </NavigationContainer>

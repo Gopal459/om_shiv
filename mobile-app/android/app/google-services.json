@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "407005316666",
-    "project_id": "propira-aba52",
-    "storage_bucket": "propira-aba52.firebasestorage.app"
+    "project_number": "17863225399",
+    "project_id": "propira-c11ef",
+    "storage_bucket": "propira-c11ef.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:407005316666:android:9f7a6e826e33b8894a9703",
+        "mobilesdk_app_id": "1:17863225399:android:87d20b703780933f194fb2",
         "android_client_info": {
           "package_name": "com.propira.app"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAXnI5Y7Ql9zi17oB5Qerc2ddWiyqEj88o"
+          "current_key": "AIzaSyDo4XL_jY7gFEBEPBdhReMACcj99FjB2PI"
         }
       ],
       "services": {

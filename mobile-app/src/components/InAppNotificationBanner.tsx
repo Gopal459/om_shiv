@@ -84,9 +84,9 @@ export const InAppNotificationBanner: React.FC = () => {
         activeOpacity={0.92}
         style={styles.card}
         onPress={() => {
-          const target = banner.route;
+          const target = banner.target ?? ({ name: 'Notifications' } as const);
           dismissBanner();
-          NotificationService.navigateToRoute(target);
+          NotificationService.navigateToTarget(target);
         }}
       >
         <View style={styles.iconBox}>
@@ -129,8 +129,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#0F172A',
     borderRadius: 18,
     padding: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(59, 130, 246, 0.35)',
+    borderWidth: 1.5,
+    borderColor: theme.colors.primary,
     shadowColor: '#020617',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.28,

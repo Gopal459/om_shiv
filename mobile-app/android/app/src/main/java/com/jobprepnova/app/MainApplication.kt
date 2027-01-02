@@ -60,24 +60,19 @@ class MainApplication : Application(), ReactApplication {
 
       val channels = listOf(
         Triple(
-          "propira_exams_v2",
-          "Exam Alerts & Test Reminders",
-          "Notifications regarding mock tests, test series, results, and admit cards"
+          "propira_assignments",
+          "Assignments & Leads",
+          "New properties, leads, opportunities, site visits, and website forms"
         ),
         Triple(
-          "propira_daily_v2",
-          "Daily Quiz & Current Affairs",
-          "Daily morning quiz updates, previous papers, and current affairs"
+          "propira_alerts",
+          "SLA & Status Alerts",
+          "SLA reminders, escalations, and property verification approvals"
         ),
         Triple(
-          "propira_exams",
-          "Exam Alerts (Legacy)",
-          "Notifications regarding upcoming mock tests, results, and admit cards"
-        ),
-        Triple(
-          "propira_daily",
-          "Daily Quiz & Current Affairs (Legacy)",
-          "Daily morning quiz updates, previous papers, and current affairs"
+          "propira_messages",
+          "WhatsApp & AI Alerts",
+          "Customer WhatsApp replies and AI HITL approval requests"
         )
       )
 
@@ -87,7 +82,7 @@ class MainApplication : Application(), ReactApplication {
           enableVibration(true)
           vibrationPattern = longArrayOf(0L, 250L, 150L, 250L)
           enableLights(true)
-          lightColor = 0xFF1865F2.toInt()
+          lightColor = 0xFFD7191F.toInt()
           setShowBadge(true)
           setSound(soundUri, audioAttrs)
         }

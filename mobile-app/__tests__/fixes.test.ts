@@ -42,15 +42,26 @@ describe('Fixes Verification Test Suite', () => {
   });
 
   it('verifies parseNotificationPayload targets existing navigation routes', () => {
-    const quizRoute = parseNotificationPayload({ type: 'daily_quiz' });
-    expect(quizRoute.screen).toBe('QuizTab');
+    const leadTarget = parseNotificationPayload({
+      target_screen: 'LeadDetail',
+      lead_id: 'OB-2027-000012',
+    });
+    expect(leadTarget).toEqual({
+      name: 'LeadDetail',
+      params: { leadId: 'OB-2027-000012' },
+    });
 
-    const caRoute = parseNotificationPayload({ type: 'current_affairs', id: 'ca-1' });
-    expect(caRoute.screen).toBe('CurrentAffairsDetail');
+    const propTarget = parseNotificationPayload({
+      target_screen: 'PropertyForm',
+      property_id: '123',
+    });
+    expect(propTarget).toEqual({
+      name: 'PropertyForm',
+      params: { propertyId: 123, mode: 'edit' },
+    });
 
-    const tsRoute = parseNotificationPayload({ type: 'test_series', id: '123', title: 'RPSC 2025' });
-    expect(tsRoute.screen).toBe('ExamDetail');
-    expect(tsRoute.params?.examId).toBe('123');
+    const fallbackTarget = parseNotificationPayload({ type: 'system_notice' });
+    expect(fallbackTarget).toEqual({ name: 'Notifications' });
   });
 
   it('verifies parseMathSegments supports \\[ ... \\] display math delimiters', () => {

@@ -284,6 +284,15 @@ export const ADMIN_ENDPOINTS = {
     UPDATE: '/settings/:key',
     AUDIT_LOGS: '/audit-logs',
   },
+  NOTIFICATIONS: {
+    LIST: '/notifications',
+    UNREAD_COUNT: '/notifications/unread-count',
+    REGISTER_TOKEN: '/notifications/register-token',
+    UNREGISTER_TOKEN: '/notifications/unregister-token',
+    MARK_READ: '/notifications/:id/read',
+    MARK_ALL_READ: '/notifications/read-all',
+    TEST: '/notifications/test',
+  },
 } as const;
 
 // Backward-compatible legacy ENDPOINTS export preserved until Task 4 cleans up legacy screens

@@ -22,6 +22,18 @@ export const PermissionsAndroid = {
   check: async () => true,
   request: async () => 'granted',
 };
+export const AppState = {
+  currentState: 'active',
+  addEventListener: (_type: string, _listener: (state: string) => void) => ({
+    remove: () => {},
+  }),
+};
+export const NativeModules: Record<string, any> = {
+  NotificationHelperModule: {
+    showLocalNotification: () => {},
+    showLocalNotificationWithLink: () => {},
+  },
+};
 export const Platform = { OS: 'ios', Version: 36, select: (obj: any) => obj.ios ?? obj.default };
 export const Dimensions = { get: () => ({ width: 390, height: 844 }) };
 export const InteractionManager = {

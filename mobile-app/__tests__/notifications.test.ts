@@ -1,53 +1,48 @@
 import { describe, it, expect } from 'bun:test';
-import { parseNotificationPayload, NOTIFICATION_CHANNELS } from '../src/services/NotificationService';
-import { ENDPOINTS } from '../src/api/endpoints';
+import {
+  parseNotificationPayload,
+  buildDeepLinkUri,
+  NOTIFICATION_CHANNELS,
+} from '../src/services/NotificationService';
+import { ADMIN_ENDPOINTS } from '../src/api/endpoints';
 
 describe('Firebase Notification Service', () => {
-  it('maps notification types to target navigation screens and params', () => {
-    expect(parseNotificationPayload({ type: 'daily_quiz' })).toEqual({
-      screen: 'QuizTab',
+  it('maps CRM notification payloads to target navigation screens and params', () => {
+    expect(
+      parseNotificationPayload({ target_screen: 'LeadDetail', lead_id: 'OB-2027-000012' })
+    ).toEqual({
+      name: 'LeadDetail',
+      params: { leadId: 'OB-2027-000012' },
     });
 
-    expect(parseNotificationPayload({ type: 'test_series', id: '123' })).toEqual({
-      screen: 'ExamDetail',
-      params: { examId: '123', title: 'Test Series' },
+    expect(
+      parseNotificationPayload({ target_screen: 'PropertyForm', property_id: '42' })
+    ).toEqual({
+      name: 'PropertyForm',
+      params: { propertyId: 42, mode: 'edit' },
     });
 
-    expect(parseNotificationPayload({ type: 'current_affairs', id: '456' })).toEqual({
-      screen: 'CurrentAffairsDetail',
-      params: { id: '456' },
+    expect(
+      parseNotificationPayload({ target_screen: 'OpportunitiesTab', opportunity_id: '7' })
+    ).toEqual({
+      name: 'MainTabs',
+      params: { screen: 'OpportunitiesTab', params: { opportunityId: 7 } },
     });
 
-    expect(parseNotificationPayload({ type: 'current_affairs', id: '456', slug: 'raj-budget' })).toEqual({
-      screen: 'CurrentAffairsDetail',
-      params: { id: '456', slug: 'raj-budget' },
-    });
+    expect(
+      buildDeepLinkUri({
+        name: 'LeadDetail',
+        params: { leadId: 'OB-2027-000012' },
+      })
+    ).toBe('propira://leads/OB-2027-000012');
 
-    expect(parseNotificationPayload({ type: 'exam', id: '77', title: 'RPSC RAS Mock' })).toEqual({
-      screen: 'WaitingRoom',
-      params: { examId: '77', title: 'RPSC RAS Mock' },
-    });
-
-    expect(parseNotificationPayload({ type: 'result', id: '77' })).toEqual({
-      screen: 'TestResult',
-      params: { examId: '77' },
-    });
-
-    expect(parseNotificationPayload({ type: 'admit_card' })).toEqual({
-      screen: 'AdmitCard',
-    });
-
-    expect(parseNotificationPayload({ type: 'previous_paper' })).toEqual({
-      screen: 'PreviousPapers',
-    });
-
-    expect(ENDPOINTS.NOTIFICATIONS.REGISTER_TOKEN).toBe('/notifications/register-token');
-    expect(ENDPOINTS.NOTIFICATIONS.FEED).toBe('/notifications/feed');
+    expect(ADMIN_ENDPOINTS.NOTIFICATIONS.REGISTER_TOKEN).toBe('/notifications/register-token');
+    expect(ADMIN_ENDPOINTS.NOTIFICATIONS.LIST).toBe('/notifications');
   });
 
-  it('defines required Android notification channels matching spec', () => {
-    expect(NOTIFICATION_CHANNELS.EXAMS.id).toBe('propira_exams');
-    expect(NOTIFICATION_CHANNELS.DAILY.id).toBe('propira_daily');
+  it('defines required Android CRM notification channels matching spec', () => {
+    expect(NOTIFICATION_CHANNELS.ASSIGNMENTS.id).toBe('propira_assignments');
+    expect(NOTIFICATION_CHANNELS.ALERTS.id).toBe('propira_alerts');
+    expect(NOTIFICATION_CHANNELS.MESSAGES.id).toBe('propira_messages');
   });
 });
-
