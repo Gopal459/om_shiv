@@ -11,6 +11,7 @@ from app.models.leads import AttributionEvent, Lead, LeadSequence, LeadActivity,
 from app.models.inquiries import WebsiteInquiry
 from app.models.settings import AuditLog, SystemSetting
 from app.models.franchise import ChannelPartner
+from app.services.notifications.staff_notification_service import notify_staff
 
 logger = logging.getLogger(__name__)
 
@@ -462,6 +463,29 @@ class IntakeService:
         await db.commit()
         await db.refresh(new_lead)
 
+        if new_lead.assigned_to:
+            try:
+                await notify_staff(
+                    db,
+                    category="LEAD",
+                    event_type="LEAD_ASSIGNED",
+                    title=f"New Lead Assigned ({new_lead.lead_id})",
+                    body=(
+                        f"{new_lead.full_name or 'New client'} ({new_lead.lead_type or 'BUYER'}) "
+                        f"via {clean_source} has been assigned to you."
+                    ),
+                    target_screen="LeadDetail",
+                    target_id=new_lead.lead_id,
+                    payload={"leadId": new_lead.lead_id},
+                    channel_id="propira_assignments",
+                    employee_ids=[new_lead.assigned_to],
+                    allow_self=True,
+                )
+                if db.in_transaction():
+                    await db.commit()
+            except Exception as exc:
+                logger.warning("Lead assignment notification failed in create_or_dedup_lead (%s): %s", new_lead.lead_id, exc)
+
         return {
             "lead_id": new_lead.lead_id,
             "is_duplicate": False,
@@ -884,6 +908,30 @@ class IntakeService:
 
         await db.commit()
         await db.refresh(new_lead)
+
+        if new_lead.assigned_to:
+            try:
+                await notify_staff(
+                    db,
+                    category="LEAD",
+                    event_type="LEAD_ASSIGNED",
+                    title=f"New Lead Assigned ({new_lead.lead_id})",
+                    body=(
+                        f"Converted inquiry from {new_lead.full_name or 'Client'} "
+                        f"({new_lead.lead_id}) has been assigned to you."
+                    ),
+                    target_screen="LeadDetail",
+                    target_id=new_lead.lead_id,
+                    payload={"leadId": new_lead.lead_id},
+                    channel_id="propira_assignments",
+                    employee_ids=[new_lead.assigned_to],
+                    exclude_employee_id=converted_by_emp_id,
+                )
+                if db.in_transaction():
+                    await db.commit()
+            except Exception as exc:
+                logger.warning("Lead conversion notification failed for %s: %s", new_lead.lead_id, exc)
+
         return new_lead
 
 

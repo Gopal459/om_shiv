@@ -566,12 +566,32 @@ class AIOrchestrator:
         )
         self.db.add(draft)
         await self.db.flush()
+        assigned_emp = None
         try:
             from app.services.assignment_service import auto_assign_property_to_sales
 
-            await auto_assign_property_to_sales(draft, self.db)
+            assigned_emp = await auto_assign_property_to_sales(draft, self.db)
         except Exception:
             pass
+        if assigned_emp is not None and int(draft.assigned_user_id or 0) > 0:
+            try:
+                from app.services.notifications.staff_notification_service import notify_staff
+
+                await notify_staff(
+                    self.db,
+                    category="PROPERTY",
+                    event_type="PROPERTY_ASSIGNED",
+                    title=f"New Seller Draft Assigned ({code})",
+                    body=f"AI seller draft in {loc} ({code}) has been assigned to you.",
+                    target_screen="PropertyForm",
+                    target_id=str(draft.property_id),
+                    payload={"propertyId": int(draft.property_id), "mode": "edit"},
+                    channel_id="propira_assignments",
+                    employee_pks=[int(draft.assigned_user_id)],
+                    allow_self=True,
+                )
+            except Exception as exc:
+                logger.warning("Notification dispatch failed in AIOrchestrator._create_seller_draft: %s", exc)
         session_obj.draft_property_id = draft.property_id
         return {
             "created": True,

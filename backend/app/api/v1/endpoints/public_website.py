@@ -2094,11 +2094,12 @@ async def submit_public_property(
     await db.flush()
 
     # Auto-assign newly submitted property to an available Sales employee (round-robin)
+    assigned_emp = None
     if not getattr(prop, "assigned_user_id", 0):
         try:
             from app.services.assignment_service import auto_assign_property_to_sales
 
-            await auto_assign_property_to_sales(prop, db)
+            assigned_emp = await auto_assign_property_to_sales(prop, db)
         except Exception as exc:
             logger.warning("Auto-assignment skipped for %s: %s", prop.propertyid_no, exc)
 
@@ -2114,6 +2115,50 @@ async def submit_public_property(
 
     await db.commit()
     await db.refresh(prop)
+
+    try:
+        from app.services.notifications.staff_notification_service import notify_staff
+
+        prop_label = prop.project_name or prop.sublocality_address or prop.propertyid_no
+        if assigned_emp is not None and int(prop.assigned_user_id or 0) > 0:
+            await notify_staff(
+                db,
+                category="PROPERTY",
+                event_type="PROPERTY_ASSIGNED",
+                title=f"New Property Assigned ({prop.propertyid_no})",
+                body=(
+                    f"Public property {prop_label} in "
+                    f"{prop.sublocality_address or prop.location or 'Alwar'} has been assigned to you."
+                ),
+                target_screen="PropertyForm",
+                target_id=str(prop.property_id),
+                payload={"propertyId": int(prop.property_id), "mode": "edit"},
+                channel_id="propira_assignments",
+                employee_pks=[int(prop.assigned_user_id)],
+                allow_self=True,
+            )
+
+        await notify_staff(
+            db,
+            category="PROPERTY",
+            event_type="WEBSITE_PROPERTY_SUBMITTED",
+            title=f"Website Property Submitted ({prop.propertyid_no})",
+            body=(
+                f"{prop.source_owner_name or 'Owner'} submitted {prop_label} "
+                f"in {prop.sublocality_address or 'Alwar'} for verification."
+            ),
+            target_screen="PropertyVerification",
+            target_id=str(prop.property_id),
+            payload={"propertyId": int(prop.property_id)},
+            channel_id="propira_assignments",
+            role_codes=["SUPER_ADMIN", "ADMIN", "MD"],
+            exclude_employee_id=assigned_emp.employee_id if assigned_emp else None,
+        )
+        if db.in_transaction():
+            await db.commit()
+    except Exception as exc:
+        logger.warning("Push notification dispatch failed in submit_public_property (%s): %s", prop.propertyid_no, exc)
+
     await cache_delete_prefix("pub:props:")
     await cache_delete_prefix("pub:prop:")
 

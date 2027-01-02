@@ -179,6 +179,7 @@ class TblPropertyCreateRequest(BaseModel):
 
 
 class TblPropertyUpdateRequest(BaseModel):
+    assigned_user_id: Optional[int] = None
     property_type: Optional[int] = None
     looking_type: Optional[int] = None
     looking_subcat_type: Optional[int] = None
