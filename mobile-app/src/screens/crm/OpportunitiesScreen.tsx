@@ -18,6 +18,8 @@ import {
 import {
   useFocusEffect,
   useNavigation,
+  useRoute,
+  RouteProp,
   CompositeNavigationProp,
 } from '@react-navigation/native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -583,6 +585,12 @@ function extractApiError(err: unknown, fallback: string): string {
 export const OpportunitiesScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<OpportunitiesNavigationProp>();
+  const route =
+    typeof useRoute === 'function'
+      ? useRoute<RouteProp<MainTabParamList, 'OpportunitiesTab'>>()
+      : undefined;
+  const deepLinkOpportunityId = route?.params?.opportunityId;
+  const lastHandledDeepLinkIdRef = useRef<string | null>(null);
   const user = useAuthStore((s) => s.user);
 
   // Module & action permissions
@@ -939,6 +947,78 @@ export const OpportunitiesScreen: React.FC = () => {
     },
     [fetchOpportunityDetail]
   );
+
+  // Auto-open 360° Opportunity Detail Dossier when deep-linked with route.params?.opportunityId
+  useEffect(() => {
+    if (
+      deepLinkOpportunityId === undefined ||
+      deepLinkOpportunityId === null ||
+      String(deepLinkOpportunityId).trim() === ''
+    ) {
+      lastHandledDeepLinkIdRef.current = null;
+      return;
+    }
+    if (!canAccess) return;
+
+    const rawKey = String(deepLinkOpportunityId).trim();
+    if (lastHandledDeepLinkIdRef.current === rawKey) {
+      return;
+    }
+
+    const clearRouteOpportunityParam = () => {
+      if (typeof navigation?.setParams === 'function') {
+        navigation.setParams({ opportunityId: undefined } as any);
+      }
+    };
+
+    const parsedNumericId = /^\d+$/.test(rawKey) ? Number(rawKey) : NaN;
+    if (Number.isSafeInteger(parsedNumericId) && parsedNumericId > 0) {
+      lastHandledDeepLinkIdRef.current = rawKey;
+      const existing =
+        items.find((it) => it.opportunity_id === parsedNumericId) ||
+        ({ opportunity_id: parsedNumericId } as OpportunityItem);
+      openDetailModal(existing);
+      clearRouteOpportunityParam();
+      return;
+    }
+
+    const matchedByCode = items.find(
+      (it) =>
+        it.opportunity_code &&
+        it.opportunity_code.toUpperCase() === rawKey.toUpperCase()
+    );
+    if (matchedByCode) {
+      lastHandledDeepLinkIdRef.current = rawKey;
+      openDetailModal(matchedByCode);
+      clearRouteOpportunityParam();
+    } else if (hasLoadedListRef.current) {
+      lastHandledDeepLinkIdRef.current = rawKey;
+      clearRouteOpportunityParam();
+      apiClient
+        .get(ADMIN_ENDPOINTS.OPPORTUNITIES.LIST, {
+          params: { tab: 'all', search: rawKey, limit: 10, offset: 0 },
+        })
+        .then((res) => {
+          const foundList = safeList<OpportunityItem>(res.data, [
+            'items',
+            'opportunities',
+            'data',
+          ]);
+          const exact =
+            foundList.find(
+              (it) =>
+                String(it.opportunity_code || '').toUpperCase() ===
+                rawKey.toUpperCase()
+            ) || foundList[0];
+          if (exact && exact.opportunity_id) {
+            openDetailModal(exact);
+          }
+        })
+        .catch(() => {
+          // Non-fatal fallback
+        });
+    }
+  }, [deepLinkOpportunityId, canAccess, items, navigation, openDetailModal]);
 
   const closeDetailModal = useCallback(() => {
     detailModalReqIdRef.current += 1;
@@ -3718,6 +3798,7 @@ export const OpportunitiesScreen: React.FC = () => {
             }
             showBack
             onBack={closeDetailModal}
+            hideBell
             rightAction={
               <TouchableOpacity
                 onPress={closeDetailModal}

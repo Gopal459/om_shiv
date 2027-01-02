@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../theme/colors';
 import { BackIcon, MenuIcon } from '../Icons';
 import { useDrawerStore } from '../../store/useDrawerStore';
+import { NotificationBellButton } from './NotificationBellButton';
 
 export interface ScreenHeaderProps {
   title: string;
@@ -13,6 +14,7 @@ export interface ScreenHeaderProps {
   onMenuPress?: () => void;
   leftAction?: React.ReactNode;
   rightAction?: React.ReactNode;
+  hideBell?: boolean;
   variant?: 'light' | 'brand';
   style?: ViewStyle;
 }
@@ -25,6 +27,7 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
   onMenuPress,
   leftAction,
   rightAction,
+  hideBell = false,
   variant = 'light',
   style,
 }) => {
@@ -91,7 +94,17 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
           ) : null}
         </View>
 
-        <View style={[styles.sideSlot, styles.rightSlot]}>{rightAction}</View>
+        <View style={[styles.sideSlot, styles.rightSlot]}>
+          <View style={styles.rightActionsRow}>
+            {!hideBell ? (
+              <NotificationBellButton
+                tintColor={iconColor}
+                badgeBorderColor={isBrand ? colors.primary : colors.card}
+              />
+            ) : null}
+            {rightAction}
+          </View>
+        </View>
       </View>
     </View>
   );
@@ -125,6 +138,13 @@ const styles = StyleSheet.create({
   },
   rightSlot: {
     alignItems: 'flex-end',
+    flexShrink: 0,
+  },
+  rightActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 6,
   },
   iconButton: {
     width: 44,
@@ -135,6 +155,7 @@ const styles = StyleSheet.create({
   },
   titleBlock: {
     flex: 1,
+    minWidth: 0,
     paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',

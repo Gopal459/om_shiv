@@ -4,6 +4,7 @@ import { RootStackParamList } from './types';
 import { SplashScreen } from '../screens/SplashScreen';
 import { AdminLoginScreen } from '../screens/auth/AdminLoginScreen';
 import { BottomTabNavigator } from './BottomTabNavigator';
+import { NotificationsScreen } from '../screens/crm/NotificationsScreen';
 import { LeadDetailScreen } from '../screens/crm/LeadDetailScreen';
 import { PropertyFormScreen } from '../screens/crm/PropertyFormScreen';
 import { PropertyVerificationScreen } from '../screens/crm/PropertyVerificationScreen';
@@ -36,6 +37,7 @@ export const RootNavigator: React.FC = () => {
       <Stack.Screen name="Splash" component={SplashScreen} />
       <Stack.Screen name="Login" component={AdminLoginScreen} />
       <Stack.Screen name="MainTabs" component={BottomTabNavigator} />
+      <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="LeadDetail" component={LeadDetailScreen} />
       <Stack.Screen name="PropertyForm" component={PropertyFormScreen} />
       <Stack.Screen

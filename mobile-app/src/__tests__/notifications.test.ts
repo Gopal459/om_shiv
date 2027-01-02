@@ -11,6 +11,11 @@ import {
   parseNotificationPayload,
   buildDeepLinkUri,
 } from '../services/NotificationService';
+import { formatUnreadBadge } from '../components/ui/NotificationBellButton';
+import {
+  filterNotificationsByChip,
+  NotificationFilterChipKey,
+} from '../screens/crm/NotificationsScreen';
 
 describe('Propira CRM Mobile Notifications (Task 6)', () => {
   const origGet = apiClient.get.bind(apiClient);
@@ -537,5 +542,65 @@ describe('Propira CRM Mobile Notifications (Task 6)', () => {
       (c) => c.url === '/notifications/unregister-token'
     ).length;
     expect(countAfter401).toBe(countBefore401);
+  });
+});
+
+describe('Propira CRM Mobile Notification Bell & Inbox Filtering (Task 7)', () => {
+  it('formats unread badge counts with 99+ cap and null when zero or negative', () => {
+    expect(formatUnreadBadge(0)).toBeNull();
+    expect(formatUnreadBadge(-5)).toBeNull();
+    expect(formatUnreadBadge(Number.NaN)).toBeNull();
+    expect(formatUnreadBadge(1)).toBe('1');
+    expect(formatUnreadBadge(9)).toBe('9');
+    expect(formatUnreadBadge(42)).toBe('42');
+    expect(formatUnreadBadge(99)).toBe('99');
+    expect(formatUnreadBadge(100)).toBe('99+');
+    expect(formatUnreadBadge(120)).toBe('99+');
+  });
+
+  it('filters notification inbox items accurately across all 7 CRM filter chips', () => {
+    const makeItem = (
+      id: number,
+      category: string,
+      is_read: boolean
+    ): StaffNotificationItem => ({
+      id,
+      employee_id: 'EMP-0001',
+      category,
+      event_type: `${category}_EVENT`,
+      title: `Title ${id}`,
+      body: `Body ${id}`,
+      target_screen: 'Notifications',
+      target_id: String(id),
+      payload: {},
+      is_read,
+      read_at: is_read ? '2027-01-02T11:00:00Z' : null,
+      push_sent: true,
+      created_at: '2027-01-02T10:00:00Z',
+    });
+
+    const items: StaffNotificationItem[] = [
+      makeItem(1, 'PROPERTY', false),
+      makeItem(2, 'LEAD', true),
+      makeItem(3, 'OPPORTUNITY', false),
+      makeItem(4, 'PROJECT', true),
+      makeItem(5, 'FRANCHISE', false),
+      makeItem(6, 'SITE_VISIT', true),
+      makeItem(7, 'WEBSITE_FORM', false),
+      makeItem(8, 'WHATSAPP', false),
+      makeItem(9, 'AI_AGENT', true),
+      makeItem(10, 'SYSTEM', false),
+    ];
+
+    const idsFor = (chip: NotificationFilterChipKey) =>
+      filterNotificationsByChip(items, chip).map((i) => i.id);
+
+    expect(idsFor('all')).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(idsFor('unread')).toEqual([1, 3, 5, 7, 8, 10]);
+    expect(idsFor('properties')).toEqual([1]);
+    expect(idsFor('leads')).toEqual([2]);
+    expect(idsFor('pipeline')).toEqual([3, 4, 5]);
+    expect(idsFor('visits_forms')).toEqual([6, 7]);
+    expect(idsFor('whatsapp_ai')).toEqual([8, 9]);
   });
 });

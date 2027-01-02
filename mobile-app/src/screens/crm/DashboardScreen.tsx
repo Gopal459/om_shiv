@@ -25,6 +25,7 @@ import {
 } from '../../utils/permissions';
 import { MainTabParamList, RootStackParamList } from '../../navigation/types';
 import { StatCard, StatusBadge, EmptyState } from '../../components/ui';
+import { NotificationBellButton } from '../../components/ui/NotificationBellButton';
 import { LogoBrand } from '../../components/LogoBrand';
 import {
   LeadsTabIcon,
@@ -606,6 +607,10 @@ export const DashboardScreen: React.FC = () => {
               tone={superAdmin ? 'primary' : 'info'}
               size="sm"
             />
+            <NotificationBellButton
+              style={styles.bellBtn}
+              badgeBorderColor={colors.card}
+            />
             <TouchableOpacity
               activeOpacity={0.75}
               onPress={() => fetchDashboard(true)}
@@ -1155,6 +1160,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flexShrink: 1,
   },
   menuBtn: {
     width: 38,
@@ -1169,7 +1175,15 @@ const styles = StyleSheet.create({
   topRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+  },
+  bellBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#F7F7F8',
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   refreshBtn: {
     width: 38,
