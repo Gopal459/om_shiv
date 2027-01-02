@@ -1265,37 +1265,6 @@ class OpportunityService:
             )
         )
         await db.commit()
-
-        if opp.assigned_to:
-            try:
-                await notify_staff(
-                    db,
-                    category="OPPORTUNITY",
-                    event_type="OPPORTUNITY_ASSIGNED",
-                    title=f"Opportunity Assigned ({opp.opportunity_code})",
-                    body=(
-                        f"{opp.contact_name} ({PROPERTY_TYPE_LABELS.get(opp.property_type, 'Property')}) "
-                        f"has been assigned to you."
-                    ),
-                    target_screen="OpportunitiesTab",
-                    target_id=str(opp.opportunity_id),
-                    payload={
-                        "opportunityId": opp.opportunity_id,
-                        "opportunityCode": opp.opportunity_code,
-                    },
-                    channel_id="propira_assignments",
-                    employee_ids=[opp.assigned_to],
-                    exclude_employee_id=actor.employee_id,
-                )
-                if db.in_transaction():
-                    await db.commit()
-            except Exception as exc:
-                logger.warning(
-                    "Opportunity assignment notification failed (%s): %s",
-                    opp.opportunity_code,
-                    exc,
-                )
-
         return await self.get_opportunity_detail(db, actor, opp.opportunity_id)
 
     async def _revert_propira_property_sold(

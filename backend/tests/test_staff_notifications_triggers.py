@@ -944,6 +944,16 @@ class TestStaffNotificationTriggers(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows[0].payload_json["opportunityId"], opp_id)
         self.assertEqual(rows[0].payload_json["channelId"], "propira_assignments")
 
+        # 2b. Routine admin edit via update_opportunity must NOT emit an extra OPPORTUNITY_ASSIGNED
+        await opportunity_service.update_opportunity(
+            self.db,
+            admin,
+            opp_id,
+            fields={"budget_to": 6500000, "remark": "Updated max budget"},
+        )
+        rows_after_update = await self._fetch_committed_notifications()
+        self.assertEqual(len(rows_after_update), 1)
+
         # 3. Transferring opportunity to sales2 notifies sales2 with OPPORTUNITY_TRANSFERRED
         await opportunity_service.transfer_opportunity(
             self.db,
