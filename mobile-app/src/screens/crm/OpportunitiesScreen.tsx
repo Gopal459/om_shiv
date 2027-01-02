@@ -13,8 +13,15 @@ import {
   TextInput,
   Switch,
   StatusBar,
+  Modal,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import {
+  useFocusEffect,
+  useNavigation,
+  CompositeNavigationProp,
+} from '@react-navigation/native';
+import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { apiClient } from '../../api/client';
@@ -29,6 +36,7 @@ import {
   safeList,
   sanitizePhone,
 } from '../../utils/formatters';
+import { MainTabParamList, RootStackParamList } from '../../navigation/types';
 import {
   ScreenHeader,
   StatCard,
@@ -48,8 +56,10 @@ import {
   UserOutlineIcon,
   AlertCircleIcon,
   PipelineTabIcon,
+  PropertiesTabIcon,
   LayersIcon,
   TrashIcon,
+  EyeIcon,
 } from '../../components/CrmIcons';
 import {
   ClockIcon,
@@ -57,10 +67,18 @@ import {
   CheckCircleIcon,
   LockIcon,
   RotateCcwIcon,
+  MailIcon,
+  ChevronDownIcon,
+  ShieldCheckIcon,
 } from '../../components/Icons';
 import { theme } from '../../theme';
 
 const { colors, shadows } = theme;
+
+type OpportunitiesNavigationProp = CompositeNavigationProp<
+  BottomTabNavigationProp<MainTabParamList, 'OpportunitiesTab'>,
+  NativeStackNavigationProp<RootStackParamList>
+>;
 
 export type OpportunityTab =
   | 'new'
@@ -110,6 +128,40 @@ interface FranchiseOutletOption {
   is_active?: boolean;
 }
 
+interface OpportunityActivity {
+  id: number;
+  opportunity_id?: number;
+  action_type: string;
+  note?: string | null;
+  status_before?: number | null;
+  status_after?: number | null;
+  performed_by?: string | null;
+  performed_by_name?: string | null;
+  created_at?: string | null;
+}
+
+interface OpportunityRescheduleLog {
+  id: number;
+  opportunity_id?: number;
+  old_followup_datetime?: string | null;
+  new_followup_datetime?: string | null;
+  current_update?: string | null;
+  remark?: string | null;
+  rescheduled_by?: string | null;
+  rescheduled_by_name?: string | null;
+  created_at?: string | null;
+}
+
+interface OpportunityTimelineEntry {
+  id: string;
+  kind: 'activity' | 'reschedule';
+  title: string;
+  note: string | null;
+  actor: string | null;
+  created_at: string | null;
+  extra?: string;
+}
+
 interface OpportunityItem {
   opportunity_id: number;
   opportunity_code?: string | null;
@@ -139,6 +191,7 @@ interface OpportunityItem {
   assigned_to?: string | null;
   assigned_to_name?: string | null;
   assign_franch_id?: number | null;
+  assign_franchstaff_id?: number | null;
   franchise_name?: string | null;
   followup_datetime?: string | null;
   deal_date?: string | null;
@@ -146,13 +199,24 @@ interface OpportunityItem {
   is_propira_property?: boolean | null;
   matched_property_id?: number | null;
   matched_property_code?: string | null;
+  deal_property_category?: number | null;
+  deal_property_subcategory?: number | null;
   deal_property_address?: string | null;
+  deal_location_lat?: string | null;
+  deal_location_long?: string | null;
   disqualified_reason?: number | null;
+  disqualified_reason_label?: string | null;
   current_update?: string | null;
+  last_remark?: string | null;
   remark?: string | null;
   locations?: OpportunityLocation[] | null;
   matching_properties_count?: number | null;
+  closed_at?: string | null;
+  created_by?: string | null;
   created_at?: string | null;
+  updated_at?: string | null;
+  activities?: OpportunityActivity[] | null;
+  reschedules?: OpportunityRescheduleLog[] | null;
 }
 
 interface OpportunityFormState {
@@ -427,10 +491,61 @@ function toTimeStr(d: Date): string {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
+const MONTH_SHORT_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+function formatDateTime(value?: string | null): string {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  const day = pad2(d.getDate());
+  const month = MONTH_SHORT_NAMES[d.getMonth()];
+  const year = d.getFullYear();
+  const hours24 = d.getHours();
+  const period = hours24 >= 12 ? 'PM' : 'AM';
+  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+  const mins = pad2(d.getMinutes());
+  return `${day} ${month} ${year}, ${pad2(hours12)}:${mins} ${period}`;
+}
+
 function getPropertyTypeLabel(pt?: number | null): string {
   if (pt === 1) return 'Rent';
   if (pt === 3) return 'PG';
   return 'Buy / Sell';
+}
+
+function getCategoryLabel(catId?: number | null): string {
+  if (!catId) return '—';
+  return PROPERTY_CATEGORIES.find((c) => c.id === catId)?.label || `Category #${catId}`;
+}
+
+function getSubcategoryLabel(catId?: number | null, subId?: number | null): string {
+  if (!subId) return 'Any';
+  const list = catId ? PROPERTY_SUBCATEGORIES_BY_CATEGORY[catId] || [] : [];
+  return list.find((s) => s.id === subId)?.label || `Subcategory #${subId}`;
+}
+
+function getDisqualifiedReasonLabel(item?: OpportunityItem | null): string | null {
+  if (!item) return null;
+  if (item.disqualified_reason_label && item.disqualified_reason_label.trim()) {
+    return item.disqualified_reason_label.trim();
+  }
+  if (item.disqualified_reason) {
+    return DISQUALIFIED_REASONS.find((r) => r.id === item.disqualified_reason)?.label || null;
+  }
+  return null;
 }
 
 function getStatusMeta(code?: number | null, fallback?: string | null): { label: string; tone: StatusTone } {
@@ -467,6 +582,7 @@ function extractApiError(err: unknown, fallback: string): string {
 
 export const OpportunitiesScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation<OpportunitiesNavigationProp>();
   const user = useAuthStore((s) => s.user);
 
   // Module & action permissions
@@ -477,6 +593,7 @@ export const OpportunitiesScreen: React.FC = () => {
   const canEdit = hasPermission(user, 'opportunities', 'edit');
   const canTransfer = hasPermission(user, 'opportunities', 'transfer');
   const canDelete = hasPermission(user, 'opportunities', 'delete');
+  const canViewLeads = hasPermission(user, 'leads');
 
   const visibleTabs = useMemo(() => {
     const filtered = OPPORTUNITY_TABS.filter((t) =>
@@ -561,6 +678,14 @@ export const OpportunitiesScreen: React.FC = () => {
   const [relatedItems, setRelatedItems] = useState<RelatedPropertyItem[]>([]);
   const [relatedError, setRelatedError] = useState<string | null>(null);
 
+  // 360° Opportunity Detail modal state
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailOpp, setDetailOpp] = useState<OpportunityItem | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailRefreshing, setDetailRefreshing] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailHistoryOpen, setDetailHistoryOpen] = useState(true);
+
   // Refs to prevent duplicate mount fetches, stale responses, and iOS modal races
   const hasLoadedListRef = useRef(false);
   const dashboardLoadedRef = useRef(false);
@@ -568,6 +693,11 @@ export const OpportunitiesScreen: React.FC = () => {
   const outletsLoadedRef = useRef(false);
   const isFirstFocusRef = useRef(true);
   const listRequestIdRef = useRef(0);
+  const detailModalReqIdRef = useRef(0);
+  const detailOppIdRef = useRef<number | null>(null);
+  const returnToDetailRef = useRef(false);
+  const detailScrollRef = useRef<ScrollView | null>(null);
+  const detailHistoryYRef = useRef<number>(0);
   const detailHydrateSeqRef = useRef(0);
   const locAutocompleteSeqRef = useRef(0);
   const sheetTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -743,9 +873,171 @@ export const OpportunitiesScreen: React.FC = () => {
     fetchList({ isRefresh: true });
   }, [fetchDashboard, fetchList]);
 
-  const refreshPipeline = useCallback(async () => {
-    await Promise.all([fetchDashboard(), fetchList({ silent: true })]);
-  }, [fetchDashboard, fetchList]);
+  const fetchOpportunityDetail = useCallback(
+    async (
+      oppId: number,
+      baseItem?: OpportunityItem | null,
+      opts?: { silent?: boolean; isRefresh?: boolean }
+    ) => {
+      if (!canAccess || !oppId) return;
+      const reqId = ++detailModalReqIdRef.current;
+
+      if (opts?.isRefresh) {
+        setDetailRefreshing(true);
+      } else if (!opts?.silent) {
+        setDetailLoading(true);
+      }
+      setDetailError(null);
+
+      try {
+        const detailEndpoint = ADMIN_ENDPOINTS.OPPORTUNITIES.DETAIL.replace(
+          ':id',
+          String(oppId)
+        );
+        const res = await apiClient.get(detailEndpoint);
+        if (reqId !== detailModalReqIdRef.current) return;
+        if (detailOppIdRef.current !== oppId) return;
+
+        const detail = (res.data?.opportunity ?? res.data) as OpportunityItem | undefined;
+        if (detail && typeof detail === 'object') {
+          setDetailOpp((prev) => {
+            const base =
+              (prev && prev.opportunity_id === oppId ? prev : baseItem) ||
+              ({ opportunity_id: oppId } as OpportunityItem);
+            return { ...base, ...detail };
+          });
+          setSelectedOpp((prev) =>
+            prev && prev.opportunity_id === oppId ? { ...prev, ...detail } : prev
+          );
+        }
+      } catch (err) {
+        if (reqId !== detailModalReqIdRef.current) return;
+        if (!opts?.silent) {
+          setDetailError(
+            extractApiError(err, 'Could not load complete 360° dossier details.')
+          );
+        }
+      } finally {
+        if (reqId === detailModalReqIdRef.current) {
+          setDetailLoading(false);
+          setDetailRefreshing(false);
+        }
+      }
+    },
+    [canAccess]
+  );
+
+  const openDetailModal = useCallback(
+    (item: OpportunityItem) => {
+      returnToDetailRef.current = false;
+      detailOppIdRef.current = item.opportunity_id;
+      setDetailOpp(item);
+      setDetailError(null);
+      setDetailHistoryOpen(true);
+      setDetailOpen(true);
+      fetchOpportunityDetail(item.opportunity_id, item);
+    },
+    [fetchOpportunityDetail]
+  );
+
+  const closeDetailModal = useCallback(() => {
+    detailModalReqIdRef.current += 1;
+    returnToDetailRef.current = false;
+    detailOppIdRef.current = null;
+    setDetailLoading(false);
+    setDetailRefreshing(false);
+    setDetailError(null);
+    setDetailOpen(false);
+    setDetailOpp(null);
+  }, []);
+
+  const maybeReopenDetailModal = useCallback(() => {
+    if (returnToDetailRef.current && detailOppIdRef.current) {
+      returnToDetailRef.current = false;
+      scheduleAfterSheetClose(() => {
+        if (detailOppIdRef.current) {
+          setDetailOpen(true);
+        }
+      });
+    }
+  }, [scheduleAfterSheetClose]);
+
+  const launchSubSheetFromDetail = useCallback(
+    (launcher: (opp: OpportunityItem) => void) => {
+      if (!detailOpp) return;
+      const target = detailOpp;
+      returnToDetailRef.current = true;
+      setDetailOpen(false);
+      scheduleAfterSheetClose(() => {
+        launcher(target);
+      });
+    },
+    [detailOpp, scheduleAfterSheetClose]
+  );
+
+  const refreshPipeline = useCallback(
+    async (mutatedOppId?: number) => {
+      const activeDetailId = detailOppIdRef.current;
+      const tasks: Promise<unknown>[] = [
+        fetchDashboard(),
+        fetchList({ silent: true }),
+      ];
+      if (
+        activeDetailId &&
+        (mutatedOppId === undefined || mutatedOppId === activeDetailId)
+      ) {
+        tasks.push(fetchOpportunityDetail(activeDetailId, null, { silent: true }));
+      }
+      await Promise.all(tasks);
+    },
+    [fetchDashboard, fetchList, fetchOpportunityDetail]
+  );
+
+  const timelineEntries = useMemo<OpportunityTimelineEntry[]>(() => {
+    if (!detailOpp) return [];
+    const list: OpportunityTimelineEntry[] = [];
+
+    const activities = Array.isArray(detailOpp.activities) ? detailOpp.activities : [];
+    for (const a of activities) {
+      if (!a) continue;
+      list.push({
+        id: `act-${a.id}`,
+        kind: 'activity',
+        title: (a.action_type || 'ACTIVITY').replace(/_/g, ' '),
+        note: a.note ?? null,
+        actor: a.performed_by_name || a.performed_by || null,
+        created_at: a.created_at ?? null,
+      });
+    }
+
+    const reschedules = Array.isArray(detailOpp.reschedules) ? detailOpp.reschedules : [];
+    for (const r of reschedules) {
+      if (!r) continue;
+      let extra: string | undefined;
+      if (r.new_followup_datetime) {
+        extra = r.old_followup_datetime
+          ? `Follow-up: ${formatDateTime(r.old_followup_datetime)} → ${formatDateTime(r.new_followup_datetime)}`
+          : `Next: ${formatDateTime(r.new_followup_datetime)}`;
+      }
+      list.push({
+        id: `rs-${r.id}`,
+        kind: 'reschedule',
+        title: `Rescheduled${r.current_update ? ` • ${r.current_update}` : ''}`,
+        note: r.remark ?? null,
+        actor: r.rescheduled_by_name || r.rescheduled_by || null,
+        created_at: r.created_at ?? null,
+        extra,
+      });
+    }
+
+    return list.sort((a, b) => {
+      const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+      const safeA = Number.isNaN(ta) ? 0 : ta;
+      const safeB = Number.isNaN(tb) ? 0 : tb;
+      return safeB - safeA;
+    });
+  }, [detailOpp]);
 
   const tabChips = useMemo<FilterChipItem<OpportunityTab>[]>(() => {
     return visibleTabs.map((t) => ({
@@ -788,12 +1080,78 @@ export const OpportunitiesScreen: React.FC = () => {
         await apiClient.post(endpoint, {
           remark: 'Outbound call initiated from Mobile CRM',
         });
-        refreshPipeline();
+        refreshPipeline(item.opportunity_id);
       } catch {
         // Non-blocking if dialer succeeded
       }
     },
     [canCallUser, refreshPipeline]
+  );
+
+  const handleDialNumber = useCallback(
+    async (rawPhone?: string | null, oppForLog?: OpportunityItem | null) => {
+      const telUrl = buildTelUrl(rawPhone);
+      if (!telUrl) return;
+
+      if (oppForLog && canCallUser && rawPhone === oppForLog.mobile) {
+        await handleCallPress(oppForLog);
+        return;
+      }
+
+      try {
+        await Linking.openURL(telUrl);
+      } catch {
+        Alert.alert('Cannot Open Dialer', `Please dial ${rawPhone || ''} manually.`);
+      }
+
+      if (oppForLog && canCallUser) {
+        try {
+          const endpoint = ADMIN_ENDPOINTS.OPPORTUNITIES.CALL_LOG.replace(
+            ':id',
+            String(oppForLog.opportunity_id)
+          );
+          await apiClient.post(endpoint, {
+            remark: `Outbound call initiated to ${rawPhone} from Mobile CRM`,
+          });
+          refreshPipeline(oppForLog.opportunity_id);
+        } catch {
+          // Non-blocking
+        }
+      }
+    },
+    [canCallUser, handleCallPress, refreshPipeline]
+  );
+
+  const handleOpenLocalityMap = useCallback(async (loc: OpportunityLocation) => {
+    if (
+      loc.latitude === null ||
+      loc.latitude === undefined ||
+      loc.longitude === null ||
+      loc.longitude === undefined
+    ) {
+      return;
+    }
+    const lat = Number(loc.latitude);
+    const lng = Number(loc.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+    const url = `https://www.google.com/maps?q=${lat},${lng}`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert('Cannot Open Maps', 'Google Maps could not be opened on this device.');
+    }
+  }, []);
+
+  const handleNavigateSourceLead = useCallback(
+    (leadId: string) => {
+      if (!canViewLeads || !leadId) return;
+      closeDetailModal();
+      scheduleAfterSheetClose(() => {
+        navigation.navigate('LeadDetail', { leadId });
+      });
+    },
+    [canViewLeads, closeDetailModal, scheduleAfterSheetClose, navigation]
   );
 
   const handleWhatsAppPress = useCallback(async (item: OpportunityItem) => {
@@ -862,9 +1220,10 @@ export const OpportunitiesScreen: React.FC = () => {
 
     setSubmitting(true);
     try {
+      const mutatedId = selectedOpp.opportunity_id;
       const endpoint = ADMIN_ENDPOINTS.OPPORTUNITIES.RESCHEDULE.replace(
         ':id',
-        String(selectedOpp.opportunity_id)
+        String(mutatedId)
       );
       await apiClient.post(endpoint, {
         followup_datetime: parsed.toISOString(),
@@ -872,13 +1231,23 @@ export const OpportunitiesScreen: React.FC = () => {
         remark: rsRemark.trim(),
       });
       setRescheduleOpen(false);
-      await refreshPipeline();
+      await refreshPipeline(mutatedId);
+      maybeReopenDetailModal();
     } catch (err) {
       setRsError(extractApiError(err, 'Failed to reschedule follow-up.'));
     } finally {
       setSubmitting(false);
     }
-  }, [selectedOpp, canReschedule, rsDate, rsTime, rsCurrentUpdate, rsRemark, refreshPipeline]);
+  }, [
+    selectedOpp,
+    canReschedule,
+    rsDate,
+    rsTime,
+    rsCurrentUpdate,
+    rsRemark,
+    refreshPipeline,
+    maybeReopenDetailModal,
+  ]);
 
   const openStatusSheet = useCallback(
     (item: OpportunityItem, opts?: { initialStatus?: number; prefillProp?: RelatedPropertyItem }) => {
@@ -961,13 +1330,15 @@ export const OpportunitiesScreen: React.FC = () => {
 
     setSubmitting(true);
     try {
+      const mutatedId = selectedOpp.opportunity_id;
       const endpoint = ADMIN_ENDPOINTS.OPPORTUNITIES.STATUS.replace(
         ':id',
-        String(selectedOpp.opportunity_id)
+        String(mutatedId)
       );
       await apiClient.post(endpoint, payload);
       setStatusOpen(false);
-      await refreshPipeline();
+      await refreshPipeline(mutatedId);
+      maybeReopenDetailModal();
     } catch (err) {
       setStError(extractApiError(err, 'Failed to update opportunity status.'));
     } finally {
@@ -986,6 +1357,7 @@ export const OpportunitiesScreen: React.FC = () => {
     stMatchedPropId,
     stDealAddress,
     refreshPipeline,
+    maybeReopenDetailModal,
   ]);
 
   const openTransferSheet = useCallback(
@@ -1013,9 +1385,10 @@ export const OpportunitiesScreen: React.FC = () => {
 
     setSubmitting(true);
     try {
+      const mutatedId = selectedOpp.opportunity_id;
       const endpoint = ADMIN_ENDPOINTS.OPPORTUNITIES.TRANSFER.replace(
         ':id',
-        String(selectedOpp.opportunity_id)
+        String(mutatedId)
       );
       await apiClient.post(endpoint, {
         assigned_to: trEmployeeId,
@@ -1023,13 +1396,21 @@ export const OpportunitiesScreen: React.FC = () => {
         remark: trRemark.trim() || null,
       });
       setTransferOpen(false);
-      await refreshPipeline();
+      await refreshPipeline(mutatedId);
+      maybeReopenDetailModal();
     } catch (err) {
       setTrError(extractApiError(err, 'Failed to transfer opportunity.'));
     } finally {
       setSubmitting(false);
     }
-  }, [selectedOpp, canTransfer, trEmployeeId, trRemark, refreshPipeline]);
+  }, [
+    selectedOpp,
+    canTransfer,
+    trEmployeeId,
+    trRemark,
+    refreshPipeline,
+    maybeReopenDetailModal,
+  ]);
 
   const handleReopen = useCallback(
     (item: OpportunityItem) => {
@@ -1050,7 +1431,7 @@ export const OpportunitiesScreen: React.FC = () => {
                 await apiClient.post(endpoint, {
                   remark: 'Reopened from Mobile CRM',
                 });
-                await refreshPipeline();
+                await refreshPipeline(item.opportunity_id);
               } catch (err) {
                 Alert.alert('Reopen Failed', extractApiError(err, 'Unable to reopen opportunity.'));
               }
@@ -1134,7 +1515,8 @@ export const OpportunitiesScreen: React.FC = () => {
     setResolvingLocRowId(null);
     setFormError(null);
     setFormOpen(false);
-  }, [submitting]);
+    maybeReopenDetailModal();
+  }, [submitting, maybeReopenDetailModal]);
 
   const openFormSheet = useCallback(
     (opp?: OpportunityItem | null) => {
@@ -1530,6 +1912,7 @@ export const OpportunitiesScreen: React.FC = () => {
 
     setSubmitting(true);
     try {
+      const mutatedId = isEdit && editingOpp ? editingOpp.opportunity_id : undefined;
       if (isEdit && editingOpp) {
         const endpoint = ADMIN_ENDPOINTS.OPPORTUNITIES.UPDATE.replace(
           ':id',
@@ -1542,7 +1925,8 @@ export const OpportunitiesScreen: React.FC = () => {
       setFormOpen(false);
       setEditingOpp(null);
       setForm(createDefaultForm());
-      await refreshPipeline();
+      await refreshPipeline(mutatedId);
+      maybeReopenDetailModal();
     } catch (err) {
       setFormError(
         extractApiError(err, isEdit ? 'Failed to update opportunity.' : 'Failed to create opportunity.')
@@ -1557,6 +1941,7 @@ export const OpportunitiesScreen: React.FC = () => {
     form,
     buildPayload,
     refreshPipeline,
+    maybeReopenDetailModal,
   ]);
 
   const openRelatedProperties = useCallback(async (item: OpportunityItem) => {
@@ -1591,7 +1976,19 @@ export const OpportunitiesScreen: React.FC = () => {
     const isLocked = selectedOpp.lead_open === 0;
     const isDisqualified = selectedOpp.lead_status === 2;
     const hasPhone = Boolean(sanitizePhone(selectedOpp.mobile));
-    const opts: ActionSheetOption[] = [];
+    const opts: ActionSheetOption[] = [
+      {
+        key: 'view_details',
+        label: 'View Full Details',
+        subtitle: 'Open 360° dossier, localities, deal schedule & timeline',
+        icon: <EyeIcon size={17} color={colors.primary} />,
+        onPress: () => {
+          const target = selectedOpp;
+          setActionsMenuOpen(false);
+          scheduleAfterSheetClose(() => openDetailModal(target));
+        },
+      },
+    ];
 
     if (canCallUser && hasPhone) {
       opts.push({
@@ -1715,6 +2112,7 @@ export const OpportunitiesScreen: React.FC = () => {
     openStatusSheet,
     openTransferSheet,
     openFormSheet,
+    openDetailModal,
     handleReopen,
   ]);
 
@@ -1811,18 +2209,17 @@ export const OpportunitiesScreen: React.FC = () => {
       const hasArea = Boolean(
         (item.area_from && item.area_from > 0) || (item.area_to && item.area_to > 0)
       );
-      const hasSheetActions =
-        hasPhone ||
-        (!isLocked && (canReschedule || canEdit || canTransfer || canDelete)) ||
-        (canEdit && item.lead_status === 2);
-      const hasAnyAction =
-        canCallUser ||
-        (canReschedule && !isLocked) ||
-        (canEdit && item.lead_status === 2) ||
-        hasSheetActions;
+      const hasSheetActions = true;
+      const hasAnyAction = true;
 
       return (
-        <View style={styles.card}>
+        <TouchableOpacity
+          activeOpacity={0.9}
+          onPress={() => openDetailModal(item)}
+          style={styles.card}
+          accessibilityRole="button"
+          accessibilityLabel={`Open details for ${item.contact_name || item.opportunity_code || 'opportunity'}`}
+        >
           {/* Top Row: Code + Type + Status */}
           <View style={styles.cardTopRow}>
             <View style={styles.codeRow}>
@@ -1847,14 +2244,26 @@ export const OpportunitiesScreen: React.FC = () => {
             </View>
           </View>
 
-          {/* Contact Name & Phone */}
-          <View style={styles.identityBlock}>
-            <Text style={styles.contactName} numberOfLines={1}>
-              {item.contact_name || 'Unnamed Opportunity'}
-            </Text>
-            <Text style={styles.mobileText} numberOfLines={1}>
-              {hasPhone ? item.mobile : 'No phone provided'}
-            </Text>
+          {/* Contact Name, Phone & View Details Link */}
+          <View style={styles.identityRow}>
+            <View style={styles.identityBlock}>
+              <Text style={styles.contactName} numberOfLines={1}>
+                {item.contact_name || 'Unnamed Opportunity'}
+              </Text>
+              <Text style={styles.mobileText} numberOfLines={1}>
+                {hasPhone ? item.mobile : 'No phone provided'}
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => openDetailModal(item)}
+              style={styles.viewDetailsPill}
+              accessibilityRole="button"
+              accessibilityLabel="View Details"
+            >
+              <Text style={styles.viewDetailsPillText}>View Details →</Text>
+            </TouchableOpacity>
           </View>
 
           {/* Requirement Summary Box */}
@@ -1994,20 +2403,19 @@ export const OpportunitiesScreen: React.FC = () => {
               ) : null}
             </View>
           ) : null}
-        </View>
+        </TouchableOpacity>
       );
     },
     [
       canCallUser,
       canReschedule,
       canEdit,
-      canTransfer,
-      canDelete,
       handleCallPress,
       openRescheduleSheet,
       handleReopen,
       openActionsSheet,
       openRelatedProperties,
+      openDetailModal,
     ]
   );
 
@@ -2158,7 +2566,11 @@ export const OpportunitiesScreen: React.FC = () => {
       {/* 2. Reschedule Follow-up Sheet */}
       <ActionSheetModal
         visible={rescheduleOpen}
-        onClose={() => !submitting && setRescheduleOpen(false)}
+        onClose={() => {
+          if (submitting) return;
+          setRescheduleOpen(false);
+          maybeReopenDetailModal();
+        }}
         title="Reschedule Follow-up"
         subtitle={
           selectedOpp
@@ -2265,7 +2677,11 @@ export const OpportunitiesScreen: React.FC = () => {
       {/* 3. Status / Deal Update Sheet */}
       <ActionSheetModal
         visible={statusOpen}
-        onClose={() => !submitting && setStatusOpen(false)}
+        onClose={() => {
+          if (submitting) return;
+          setStatusOpen(false);
+          maybeReopenDetailModal();
+        }}
         title="Update Status / Deal"
         subtitle={
           selectedOpp
@@ -2417,7 +2833,11 @@ export const OpportunitiesScreen: React.FC = () => {
       {/* 4. Transfer / Reassign Sheet */}
       <ActionSheetModal
         visible={transferOpen}
-        onClose={() => !submitting && setTransferOpen(false)}
+        onClose={() => {
+          if (submitting) return;
+          setTransferOpen(false);
+          maybeReopenDetailModal();
+        }}
         title="Transfer Opportunity"
         subtitle={
           selectedOpp
@@ -3193,7 +3613,10 @@ export const OpportunitiesScreen: React.FC = () => {
       {/* 6. Related Matched Properties Sheet */}
       <ActionSheetModal
         visible={relatedOpen}
-        onClose={() => setRelatedOpen(false)}
+        onClose={() => {
+          setRelatedOpen(false);
+          maybeReopenDetailModal();
+        }}
         title="Matched Properties"
         subtitle={
           selectedOpp
@@ -3277,6 +3700,744 @@ export const OpportunitiesScreen: React.FC = () => {
           </View>
         )}
       </ActionSheetModal>
+
+      {/* 7. Full 360° Opportunity Detail Dossier Modal */}
+      <Modal
+        visible={detailOpen}
+        animationType="slide"
+        onRequestClose={closeDetailModal}
+      >
+        <View style={styles.detailModalScreen}>
+          <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
+          <ScreenHeader
+            title="Opportunity Details"
+            subtitle={
+              detailOpp
+                ? detailOpp.opportunity_code || `OPP-${detailOpp.opportunity_id}`
+                : '360° Requirement Dossier'
+            }
+            showBack
+            onBack={closeDetailModal}
+            rightAction={
+              <TouchableOpacity
+                onPress={closeDetailModal}
+                activeOpacity={0.78}
+                style={styles.detailHeaderCloseBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Close opportunity details"
+              >
+                <Text style={styles.detailHeaderCloseText}>Close</Text>
+              </TouchableOpacity>
+            }
+          />
+
+          {detailOpp ? (
+            <ScrollView
+              ref={detailScrollRef}
+              contentContainerStyle={[
+                styles.detailScrollContent,
+                { paddingBottom: Math.max(insets.bottom + 36, 48) },
+              ]}
+              showsVerticalScrollIndicator={false}
+              refreshControl={
+                <RefreshControl
+                  refreshing={detailRefreshing}
+                  onRefresh={() =>
+                    fetchOpportunityDetail(detailOpp.opportunity_id, detailOpp, {
+                      isRefresh: true,
+                    })
+                  }
+                  colors={[colors.primary]}
+                  tintColor={colors.primary}
+                />
+              }
+            >
+              {(() => {
+                const detailStatus = getStatusMeta(
+                  detailOpp.lead_status,
+                  detailOpp.status_label
+                );
+                const isDetailLocked = detailOpp.lead_open === 0;
+                const canReopenDetail = detailOpp.lead_status === 2 && canEdit;
+                const disqReasonLabel = getDisqualifiedReasonLabel(detailOpp);
+                const hasPrimaryPhone = Boolean(sanitizePhone(detailOpp.mobile));
+                const hasAltPhone = Boolean(sanitizePhone(detailOpp.alternate_mobile));
+                const isInvestor =
+                  String(detailOpp.customer_type || '').toUpperCase() === 'INVESTOR';
+                const detailLocations = Array.isArray(detailOpp.locations)
+                  ? detailOpp.locations
+                  : [];
+                const detailMatchCount =
+                  typeof detailOpp.matching_properties_count === 'number'
+                    ? detailOpp.matching_properties_count
+                    : 0;
+                const showDealScheduleCard = Boolean(
+                  detailOpp.lead_status === 4 ||
+                    detailOpp.lead_status === 5 ||
+                    detailOpp.deal_date
+                );
+
+                return (
+                  <>
+                    {detailLoading ? (
+                      <View style={styles.hydratingBanner}>
+                        <ActivityIndicator size="small" color={colors.primary} />
+                        <Text style={styles.hydratingBannerText}>
+                          Syncing full 360° opportunity profile…
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    {detailError ? (
+                      <View style={styles.detailErrorBanner}>
+                        <AlertCircleIcon size={15} color={colors.primary} />
+                        <Text style={styles.detailErrorText} numberOfLines={2}>
+                          {detailError}
+                        </Text>
+                        <TouchableOpacity
+                          activeOpacity={0.8}
+                          onPress={() =>
+                            fetchOpportunityDetail(detailOpp.opportunity_id, detailOpp)
+                          }
+                          style={styles.retryLink}
+                        >
+                          <Text style={styles.retryText}>Retry</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : null}
+
+                    {/* Header Card */}
+                    <View style={styles.dossierHeaderCard}>
+                      <View style={styles.dossierBadgesRow}>
+                        <View style={styles.dossierCodePill}>
+                          <Text style={styles.dossierCodePillText}>
+                            {detailOpp.opportunity_code ||
+                              `OPP-${detailOpp.opportunity_id}`}
+                          </Text>
+                        </View>
+
+                        <StatusBadge
+                          label={detailStatus.label}
+                          tone={detailStatus.tone}
+                          size="sm"
+                        />
+
+                        {detailOpp.source_lead_id ? (
+                          <TouchableOpacity
+                            activeOpacity={canViewLeads ? 0.78 : 1}
+                            disabled={!canViewLeads}
+                            onPress={() =>
+                              detailOpp.source_lead_id &&
+                              handleNavigateSourceLead(detailOpp.source_lead_id)
+                            }
+                            style={[
+                              styles.dossierLeadChip,
+                              !canViewLeads && styles.dossierLeadChipDisabled,
+                            ]}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Lead ${detailOpp.source_lead_id}`}
+                          >
+                            <Text style={styles.dossierLeadChipText}>
+                              {canViewLeads ? '↗ ' : ''}Lead: {detailOpp.source_lead_id}
+                            </Text>
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+
+                      <View style={styles.dossierTitleRow}>
+                        <View style={styles.dossierTitleCol}>
+                          <Text style={styles.dossierContactName}>
+                            {detailOpp.contact_name || 'Unnamed Opportunity'}
+                          </Text>
+                          <Text style={styles.dossierSubtitleText}>
+                            {isInvestor ? 'Investor' : 'End User'} •{' '}
+                            {getPropertyTypeLabel(detailOpp.property_type)} • Created{' '}
+                            {formatDateTime(detailOpp.created_at)}
+                          </Text>
+                        </View>
+
+                        <TouchableOpacity
+                          activeOpacity={0.82}
+                          onPress={() =>
+                            launchSubSheetFromDetail((opp) => openRelatedProperties(opp))
+                          }
+                          style={styles.propertiesFoundBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${detailMatchCount} Properties Found`}
+                        >
+                          <PropertiesTabIcon size={14} color={colors.textWhite} />
+                          <Text style={styles.propertiesFoundBtnText}>
+                            {detailMatchCount} Properties Found
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {/* Lock / Disqualified / Closed Warning Banner */}
+                      {isDetailLocked ? (
+                        <View style={styles.lockWarningBanner}>
+                          <View style={styles.lockWarningLeft}>
+                            <LockIcon size={15} color="#B45309" />
+                            <Text style={styles.lockWarningText}>
+                              {detailOpp.lead_status === 5
+                                ? 'This opportunity is permanently Closed / Won.'
+                                : `Disqualified${disqReasonLabel ? ` (${disqReasonLabel})` : ''}. Reopen to resume follow-ups or edits.`}
+                            </Text>
+                          </View>
+
+                          {canReopenDetail ? (
+                            <TouchableOpacity
+                              activeOpacity={0.82}
+                              onPress={() => handleReopen(detailOpp)}
+                              style={styles.reopenNowBtn}
+                              accessibilityRole="button"
+                              accessibilityLabel="Reopen Now"
+                            >
+                              <Text style={styles.reopenNowBtnText}>Reopen Now</Text>
+                            </TouchableOpacity>
+                          ) : null}
+                        </View>
+                      ) : null}
+                    </View>
+
+                    {/* Quick Action Bar */}
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.quickActionBar}
+                    >
+                      {canCallUser ? (
+                        <TouchableOpacity
+                          activeOpacity={0.82}
+                          disabled={!hasPrimaryPhone}
+                          onPress={() => handleCallPress(detailOpp)}
+                          style={[
+                            styles.quickPillPrimary,
+                            !hasPrimaryPhone && styles.quickPillDisabled,
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel="Call User"
+                        >
+                          <PhoneIcon size={14} color={colors.textWhite} />
+                          <Text style={styles.quickPillPrimaryText}>Call User</Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      {canReschedule ? (
+                        <TouchableOpacity
+                          activeOpacity={0.82}
+                          disabled={isDetailLocked}
+                          onPress={() =>
+                            launchSubSheetFromDetail((opp) => openRescheduleSheet(opp))
+                          }
+                          style={[
+                            styles.quickPillOutline,
+                            isDetailLocked && styles.quickPillDisabled,
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel="Reschedule"
+                        >
+                          <ClockIcon size={14} color="#D97706" />
+                          <Text style={styles.quickPillOutlineText}>Reschedule</Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      {canEdit ? (
+                        <TouchableOpacity
+                          activeOpacity={0.82}
+                          disabled={isDetailLocked}
+                          onPress={() =>
+                            launchSubSheetFromDetail((opp) => openStatusSheet(opp))
+                          }
+                          style={[
+                            styles.quickPillOutline,
+                            isDetailLocked && styles.quickPillDisabled,
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel="Status or Deal"
+                        >
+                          <CheckCircleIcon size={14} color={colors.primary} />
+                          <Text style={styles.quickPillOutlineText}>Status / Deal</Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      {canTransfer ? (
+                        <TouchableOpacity
+                          activeOpacity={0.82}
+                          disabled={isDetailLocked}
+                          onPress={() =>
+                            launchSubSheetFromDetail((opp) => openTransferSheet(opp))
+                          }
+                          style={[
+                            styles.quickPillOutline,
+                            isDetailLocked && styles.quickPillDisabled,
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel="Transfer"
+                        >
+                          <UserOutlineIcon size={14} color="#0284C7" />
+                          <Text style={styles.quickPillOutlineText}>Transfer</Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      {canReopenDetail ? (
+                        <TouchableOpacity
+                          activeOpacity={0.82}
+                          onPress={() => handleReopen(detailOpp)}
+                          style={styles.quickPillAmber}
+                          accessibilityRole="button"
+                          accessibilityLabel="Reopen Opportunity"
+                        >
+                          <RotateCcwIcon size={14} color={colors.textWhite} />
+                          <Text style={styles.quickPillAmberText}>Reopen</Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      {canEdit ? (
+                        <TouchableOpacity
+                          activeOpacity={0.82}
+                          disabled={isDetailLocked}
+                          onPress={() =>
+                            launchSubSheetFromDetail((opp) => openFormSheet(opp))
+                          }
+                          style={[
+                            styles.quickPillOutline,
+                            isDetailLocked && styles.quickPillDisabled,
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel="Edit Opportunity"
+                        >
+                          <LayersIcon size={14} color={colors.textSecondary} />
+                          <Text style={styles.quickPillOutlineText}>Edit</Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      <TouchableOpacity
+                        activeOpacity={0.82}
+                        onPress={() => {
+                          setDetailHistoryOpen(true);
+                          setTimeout(() => {
+                            detailScrollRef.current?.scrollTo({
+                              y: Math.max(detailHistoryYRef.current - 16, 0),
+                              animated: true,
+                            });
+                          }, 80);
+                        }}
+                        style={styles.quickPillOutline}
+                        accessibilityRole="button"
+                        accessibilityLabel={`History ${timelineEntries.length}`}
+                      >
+                        <ClockIcon size={14} color={colors.textSecondary} />
+                        <Text style={styles.quickPillOutlineText}>
+                          History ({timelineEntries.length})
+                        </Text>
+                      </TouchableOpacity>
+                    </ScrollView>
+
+                    {/* 1. CLIENT & CONTACT */}
+                    <View style={styles.dossierSectionCard}>
+                      <View style={styles.dossierCardHeader}>
+                        <UserOutlineIcon size={14} color={colors.primary} />
+                        <Text style={styles.dossierCardTitle}>CLIENT & CONTACT</Text>
+                      </View>
+
+                      <View style={styles.dossierContactRows}>
+                        <View style={styles.dossierIconRow}>
+                          <PhoneIcon size={14} color={colors.textMuted} />
+                          <View style={styles.dossierPhoneWrap}>
+                            {hasPrimaryPhone ? (
+                              <TouchableOpacity
+                                activeOpacity={0.75}
+                                onPress={() =>
+                                  handleDialNumber(detailOpp.mobile, detailOpp)
+                                }
+                              >
+                                <Text style={styles.dossierPhonePrimary}>
+                                  {detailOpp.mobile}
+                                </Text>
+                              </TouchableOpacity>
+                            ) : (
+                              <Text style={styles.dossierMutedValue}>
+                                {detailOpp.mobile || 'No phone provided'}
+                              </Text>
+                            )}
+
+                            {detailOpp.alternate_mobile ? (
+                              hasAltPhone ? (
+                                <TouchableOpacity
+                                  activeOpacity={0.75}
+                                  onPress={() =>
+                                    handleDialNumber(
+                                      detailOpp.alternate_mobile,
+                                      detailOpp
+                                    )
+                                  }
+                                >
+                                  <Text style={styles.dossierPhoneAlt}>
+                                    / {detailOpp.alternate_mobile}
+                                  </Text>
+                                </TouchableOpacity>
+                              ) : (
+                                <Text style={styles.dossierPhoneAltMuted}>
+                                  / {detailOpp.alternate_mobile}
+                                </Text>
+                              )
+                            ) : null}
+                          </View>
+                        </View>
+
+                        {detailOpp.email ? (
+                          <View style={styles.dossierIconRow}>
+                            <MailIcon size={14} color={colors.textMuted} />
+                            <Text style={styles.dossierBodyValue}>
+                              {detailOpp.email}
+                            </Text>
+                          </View>
+                        ) : null}
+
+                        {detailOpp.address ? (
+                          <View style={styles.dossierIconRowTop}>
+                            <MapPinIcon size={14} color={colors.textMuted} />
+                            <Text style={styles.dossierBodyValue}>
+                              {detailOpp.address}
+                            </Text>
+                          </View>
+                        ) : null}
+
+                        <View style={styles.dossierContactPillsRow}>
+                          <View style={styles.customerTypeTag}>
+                            <Text style={styles.customerTypeTagText}>
+                              {isInvestor ? 'Investor' : 'End User'}
+                            </Text>
+                          </View>
+                          <View style={styles.callsLoggedTag}>
+                            <Text style={styles.callsLoggedTagText}>
+                              Calls Logged: {detailOpp.calls_status ?? 0}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* 2. PROPERTY & BUDGET (2-column grid) */}
+                    <View style={styles.dossierSectionCard}>
+                      <View style={styles.dossierCardHeader}>
+                        <Text style={styles.rupeeHeaderGlyph}>₹</Text>
+                        <Text style={styles.dossierCardTitle}>PROPERTY & BUDGET</Text>
+                      </View>
+
+                      <View style={styles.dossierGridRow}>
+                        <View style={styles.dossierGridCell}>
+                          <Text style={styles.dossierFieldLabel}>CATEGORY</Text>
+                          <Text style={styles.dossierFieldValueStrong}>
+                            {getCategoryLabel(detailOpp.looking_type)} •{' '}
+                            {getSubcategoryLabel(
+                              detailOpp.looking_type,
+                              detailOpp.looking_subcat_type
+                            )}
+                          </Text>
+                        </View>
+                        <View style={styles.dossierGridCell}>
+                          <Text style={styles.dossierFieldLabel}>BUDGET</Text>
+                          <Text style={styles.dossierBudgetHighlight}>
+                            {formatBudgetRange(
+                              detailOpp.budget_from,
+                              detailOpp.budget_to
+                            )}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.dossierGridRow}>
+                        <View style={styles.dossierGridCell}>
+                          <Text style={styles.dossierFieldLabel}>AREA</Text>
+                          <Text style={styles.dossierFieldValue}>
+                            {detailOpp.area_from || detailOpp.area_to
+                              ? `${detailOpp.area_from || 0} – ${detailOpp.area_to || 0} ${detailOpp.area_unit || 'Sq.Ft'}`
+                              : 'Any'}
+                          </Text>
+                        </View>
+                        <View style={styles.dossierGridCell}>
+                          <Text style={styles.dossierFieldLabel}>SPECS</Text>
+                          <Text style={styles.dossierFieldValue}>
+                            {detailOpp.bhk && detailOpp.bhk > 0
+                              ? `${detailOpp.bhk} BHK`
+                              : 'Any BHK'}
+                            {detailOpp.furnishing ? ` • ${detailOpp.furnishing}` : ''}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.dossierGridRow}>
+                        <View style={styles.dossierGridCell}>
+                          <Text style={styles.dossierFieldLabel}>AGE / LOAN</Text>
+                          <Text style={styles.dossierFieldValue}>
+                            {detailOpp.property_age || 'Any'} • Loan:{' '}
+                            {detailOpp.loanable || 'MAYBE'}
+                          </Text>
+                        </View>
+                        <View style={styles.dossierGridCell}>
+                          <Text style={styles.dossierFieldLabel}>NEXT FOLLOW-UP</Text>
+                          <Text style={styles.dossierFieldValue}>
+                            {formatDateTime(detailOpp.followup_datetime)}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* 3. PREFERRED LOCALITIES */}
+                    <View style={styles.dossierSectionCard}>
+                      <View style={styles.dossierCardHeader}>
+                        <MapPinIcon size={14} color={colors.primary} />
+                        <Text style={styles.dossierCardTitle}>
+                          PREFERRED LOCALITIES ({detailLocations.length})
+                        </Text>
+                      </View>
+
+                      {detailLocations.length > 0 ? (
+                        <View style={styles.dossierLocalitiesWrap}>
+                          {detailLocations.map((loc, idx) => {
+                            const hasCoords =
+                              loc.latitude !== null &&
+                              loc.latitude !== undefined &&
+                              loc.longitude !== null &&
+                              loc.longitude !== undefined &&
+                              Number.isFinite(Number(loc.latitude)) &&
+                              Number.isFinite(Number(loc.longitude));
+
+                            return (
+                              <TouchableOpacity
+                                key={`${loc.locality_name}-${idx}`}
+                                activeOpacity={hasCoords ? 0.75 : 1}
+                                disabled={!hasCoords}
+                                onPress={() => handleOpenLocalityMap(loc)}
+                                style={[
+                                  styles.dossierLocalityChip,
+                                  hasCoords && styles.dossierLocalityChipInteractive,
+                                ]}
+                                accessibilityRole={hasCoords ? 'button' : 'text'}
+                                accessibilityLabel={`${loc.locality_name} (${loc.radius_km ?? 10} km)`}
+                              >
+                                <Text style={styles.dossierLocalityName}>
+                                  {loc.locality_name}
+                                </Text>
+                                <Text style={styles.dossierLocalityRadius}>
+                                  ({loc.radius_km ?? 10} km)
+                                </Text>
+                                {hasCoords ? (
+                                  <Text style={styles.dossierLocalityMapLink}>↗</Text>
+                                ) : null}
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      ) : (
+                        <Text style={styles.dossierEmptyItalic}>
+                          No preferred localities specified.
+                        </Text>
+                      )}
+                    </View>
+
+                    {/* 4. ASSIGNMENT & REMARKS */}
+                    <View style={styles.dossierSectionCard}>
+                      <View style={styles.dossierCardHeader}>
+                        <ShieldCheckIcon size={14} color={colors.primary} />
+                        <Text style={styles.dossierCardTitle}>
+                          ASSIGNMENT & REMARKS
+                        </Text>
+                      </View>
+
+                      <View style={styles.dossierKvRows}>
+                        <View style={styles.dossierKvRow}>
+                          <Text style={styles.dossierKvLabel}>Assigned Staff:</Text>
+                          <Text style={styles.dossierKvValue}>
+                            {detailOpp.assigned_to_name ||
+                              detailOpp.assigned_to ||
+                              'Unassigned'}
+                          </Text>
+                        </View>
+
+                        <View style={styles.dossierKvRow}>
+                          <Text style={styles.dossierKvLabel}>Franchise Outlet:</Text>
+                          <Text style={styles.dossierKvValue}>
+                            {detailOpp.franchise_name ||
+                              (detailOpp.assign_franch_id &&
+                              detailOpp.assign_franch_id > 0
+                                ? `#${detailOpp.assign_franch_id}`
+                                : 'Central Desk')}
+                          </Text>
+                        </View>
+
+                        {detailOpp.current_update ||
+                        detailOpp.last_remark ||
+                        detailOpp.remark ? (
+                          <View style={styles.dossierRemarksBox}>
+                            {detailOpp.current_update ? (
+                              <Text style={styles.dossierRemarkLine}>
+                                <Text style={styles.dossierRemarkBold}>Update: </Text>
+                                {detailOpp.current_update}
+                              </Text>
+                            ) : null}
+                            {detailOpp.last_remark || detailOpp.remark ? (
+                              <Text style={styles.dossierRemarkLine}>
+                                <Text style={styles.dossierRemarkBold}>Remark: </Text>
+                                {detailOpp.last_remark || detailOpp.remark}
+                              </Text>
+                            ) : null}
+                          </View>
+                        ) : null}
+                      </View>
+                    </View>
+
+                    {/* Conditional DEAL & REGISTRY SCHEDULE Card */}
+                    {showDealScheduleCard ? (
+                      <View style={styles.dealScheduleCard}>
+                        <View style={styles.dealScheduleHeader}>
+                          <View style={styles.dealScheduleTitleRow}>
+                            <CalendarIcon size={14} color="#047857" />
+                            <Text style={styles.dealScheduleTitle}>
+                              DEAL & REGISTRY SCHEDULE
+                            </Text>
+                          </View>
+
+                          <View style={styles.dealInventoryBadge}>
+                            <Text style={styles.dealInventoryBadgeText}>
+                              {detailOpp.is_propira_property
+                                ? 'Propira Inventory'
+                                : 'External Property'}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.dossierGridRow}>
+                          <View style={styles.dossierGridCell}>
+                            <Text style={styles.dossierFieldLabel}>DEAL DATE</Text>
+                            <Text style={styles.dossierFieldValueStrong}>
+                              {formatDateTime(detailOpp.deal_date)}
+                            </Text>
+                          </View>
+                          <View style={styles.dossierGridCell}>
+                            <Text style={styles.dossierFieldLabel}>REGISTRY DATE</Text>
+                            <Text style={styles.dossierFieldValueStrong}>
+                              {formatDateTime(detailOpp.registry_date)}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.dealPropertyMeta}>
+                          <Text style={styles.dossierFieldLabel}>PROPERTY</Text>
+                          <Text style={styles.dossierFieldValueStrong}>
+                            {detailOpp.matched_property_code ||
+                              (detailOpp.matched_property_id
+                                ? `#${detailOpp.matched_property_id}`
+                                : 'External')}
+                          </Text>
+                        </View>
+
+                        {detailOpp.deal_property_address ? (
+                          <Text style={styles.dealAddressLine}>
+                            <Text style={styles.dossierRemarkBold}>Address: </Text>
+                            {detailOpp.deal_property_address}
+                          </Text>
+                        ) : null}
+                      </View>
+                    ) : null}
+
+                    {/* Collapsible Activity & Reschedule Timeline Card */}
+                    <View
+                      onLayout={(e) => {
+                        detailHistoryYRef.current = e.nativeEvent.layout.y;
+                      }}
+                      style={styles.timelineCard}
+                    >
+                      <TouchableOpacity
+                        activeOpacity={0.8}
+                        onPress={() => setDetailHistoryOpen((prev) => !prev)}
+                        style={styles.timelineHeaderBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Activity and Reschedule Timeline ${timelineEntries.length}`}
+                      >
+                        <View style={styles.timelineHeaderLeft}>
+                          <ClockIcon size={15} color={colors.primary} />
+                          <Text style={styles.timelineHeaderTitle}>
+                            Activity & Reschedule Timeline ({timelineEntries.length})
+                          </Text>
+                        </View>
+                        <View
+                          style={
+                            detailHistoryOpen ? styles.chevronRotated : undefined
+                          }
+                        >
+                          <ChevronDownIcon size={16} color={colors.textSecondary} />
+                        </View>
+                      </TouchableOpacity>
+
+                      {detailHistoryOpen ? (
+                        <View style={styles.timelineBody}>
+                          {timelineEntries.length === 0 ? (
+                            <Text style={styles.dossierEmptyItalic}>
+                              No activity logged yet.
+                            </Text>
+                          ) : (
+                            timelineEntries.map((entry, idx) => {
+                              const isLast = idx === timelineEntries.length - 1;
+                              return (
+                                <View
+                                  key={entry.id}
+                                  style={[
+                                    styles.timelineEntryRow,
+                                    !isLast && styles.timelineEntryBorder,
+                                  ]}
+                                >
+                                  <View
+                                    style={[
+                                      styles.timelineDot,
+                                      entry.kind === 'reschedule'
+                                        ? styles.timelineDotReschedule
+                                        : styles.timelineDotActivity,
+                                    ]}
+                                  />
+                                  <View style={styles.timelineEntryContent}>
+                                    <View style={styles.timelineEntryTopRow}>
+                                      <Text style={styles.timelineEntryTitle}>
+                                        {entry.title}
+                                      </Text>
+                                      <Text style={styles.timelineEntryTime}>
+                                        {formatDateTime(entry.created_at)}
+                                      </Text>
+                                    </View>
+
+                                    {entry.extra ? (
+                                      <Text style={styles.timelineEntryExtra}>
+                                        {entry.extra}
+                                      </Text>
+                                    ) : null}
+
+                                    {entry.note ? (
+                                      <Text style={styles.timelineEntryNote}>
+                                        {entry.note}
+                                      </Text>
+                                    ) : null}
+
+                                    {entry.actor ? (
+                                      <Text style={styles.timelineEntryActor}>
+                                        By: {entry.actor}
+                                      </Text>
+                                    ) : null}
+                                  </View>
+                                </View>
+                              );
+                            })
+                          )}
+                        </View>
+                      ) : null}
+                    </View>
+                  </>
+                );
+              })()}
+            </ScrollView>
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -3437,8 +4598,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
   },
+  identityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
   identityBlock: {
+    flex: 1,
     gap: 2,
+  },
+  viewDetailsPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: '#FFF5F5',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  viewDetailsPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
   },
   contactName: {
     fontSize: 16,
@@ -4090,6 +5271,568 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  detailModalScreen: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  detailHeaderCloseBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 9,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  detailHeaderCloseText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  detailScrollContent: {
+    padding: 16,
+    gap: 14,
+  },
+  detailErrorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  detailErrorText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#B91C1C',
+  },
+  dossierHeaderCard: {
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 12,
+    ...shadows.card,
+  },
+  dossierBadgesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dossierCodePill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 7,
+    backgroundColor: 'rgba(206, 0, 0, 0.1)',
+  },
+  dossierCodePillText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.primary,
+    letterSpacing: 0.3,
+  },
+  dossierLeadChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  dossierLeadChipDisabled: {
+    opacity: 0.75,
+  },
+  dossierLeadChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  dossierTitleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  dossierTitleCol: {
+    flex: 1,
+    minWidth: 190,
+    gap: 3,
+  },
+  dossierContactName: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    letterSpacing: -0.2,
+  },
+  dossierSubtitleText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textSecondary,
+    lineHeight: 17,
+  },
+  propertiesFoundBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 11,
+    backgroundColor: '#059669',
+    alignSelf: 'flex-start',
+  },
+  propertiesFoundBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.textWhite,
+  },
+  lockWarningBanner: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    padding: 11,
+    borderRadius: 12,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  lockWarningLeft: {
+    flex: 1,
+    minWidth: 180,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  lockWarningText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#92400E',
+    lineHeight: 17,
+  },
+  reopenNowBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 9,
+    backgroundColor: '#D97706',
+  },
+  reopenNowBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textWhite,
+  },
+  quickActionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  quickPillPrimary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+  },
+  quickPillPrimaryText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textWhite,
+  },
+  quickPillAmber: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: '#F59E0B',
+  },
+  quickPillAmberText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textWhite,
+  },
+  quickPillOutline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  quickPillOutlineText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  quickPillDisabled: {
+    opacity: 0.45,
+  },
+  dossierSectionCard: {
+    backgroundColor: colors.card,
+    borderRadius: 15,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 11,
+  },
+  dossierCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  rupeeHeaderGlyph: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  dossierCardTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    color: colors.primary,
+    textTransform: 'uppercase',
+  },
+  dossierContactRows: {
+    gap: 8,
+  },
+  dossierIconRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dossierIconRowTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  dossierPhoneWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  dossierPhonePrimary: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  dossierPhoneAlt: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  dossierPhoneAltMuted: {
+    fontSize: 13,
+    color: colors.textMuted,
+  },
+  dossierBodyValue: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '500',
+    color: colors.textPrimary,
+    lineHeight: 18,
+  },
+  dossierMutedValue: {
+    fontSize: 13,
+    color: colors.textMuted,
+  },
+  dossierContactPillsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    paddingTop: 2,
+  },
+  customerTypeTag: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 7,
+    backgroundColor: colors.borderLight,
+  },
+  customerTypeTagText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  callsLoggedTag: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 7,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  callsLoggedTagText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  dossierGridRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  dossierGridCell: {
+    flex: 1,
+    gap: 2,
+  },
+  dossierFieldLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+  },
+  dossierFieldValue: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    lineHeight: 18,
+  },
+  dossierFieldValueStrong: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    lineHeight: 18,
+  },
+  dossierBudgetHighlight: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.primary,
+    lineHeight: 18,
+  },
+  dossierLocalitiesWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  dossierLocalityChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  dossierLocalityChipInteractive: {
+    borderColor: '#FECACA',
+    backgroundColor: '#FFFBFB',
+  },
+  dossierLocalityName: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  dossierLocalityRadius: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: colors.textMuted,
+  },
+  dossierLocalityMapLink: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.primary,
+    marginLeft: 1,
+  },
+  dossierEmptyItalic: {
+    fontSize: 12,
+    fontStyle: 'italic',
+    color: colors.textMuted,
+  },
+  dossierKvRows: {
+    gap: 7,
+  },
+  dossierKvRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  dossierKvLabel: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textMuted,
+  },
+  dossierKvValue: {
+    flex: 1,
+    textAlign: 'right',
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  dossierRemarksBox: {
+    marginTop: 4,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
+    gap: 4,
+  },
+  dossierRemarkLine: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textSecondary,
+    lineHeight: 18,
+  },
+  dossierRemarkBold: {
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  dealScheduleCard: {
+    backgroundColor: '#ECFDF5',
+    borderRadius: 15,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    gap: 10,
+  },
+  dealScheduleHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  dealScheduleTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  dealScheduleTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    color: '#047857',
+    textTransform: 'uppercase',
+  },
+  dealInventoryBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: '#059669',
+  },
+  dealInventoryBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.textWhite,
+  },
+  dealPropertyMeta: {
+    gap: 2,
+  },
+  dealAddressLine: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textSecondary,
+    lineHeight: 18,
+  },
+  timelineCard: {
+    backgroundColor: colors.card,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  timelineHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    backgroundColor: colors.background,
+  },
+  timelineHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  timelineHeaderTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  chevronRotated: {
+    transform: [{ rotate: '180deg' }],
+  },
+  timelineBody: {
+    padding: 14,
+    gap: 12,
+  },
+  timelineEntryRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  timelineEntryBorder: {
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  timelineDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginTop: 5,
+  },
+  timelineDotActivity: {
+    backgroundColor: colors.primary,
+  },
+  timelineDotReschedule: {
+    backgroundColor: '#F59E0B',
+  },
+  timelineEntryContent: {
+    flex: 1,
+    gap: 3,
+  },
+  timelineEntryTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  timelineEntryTitle: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  timelineEntryTime: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: colors.textMuted,
+  },
+  timelineEntryExtra: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#D97706',
+  },
+  timelineEntryNote: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.textSecondary,
+    lineHeight: 17,
+  },
+  timelineEntryActor: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: colors.textMuted,
   },
 });
 
