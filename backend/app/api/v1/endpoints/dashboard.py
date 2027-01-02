@@ -122,6 +122,7 @@ async def get_live_dashboard_stats(
     untouched_count = 0
     leads_by_stage = {"new": 0, "in_progress": 0, "site_visit": 0, "qualified": 0, "converted": 0, "disqualified": 0}
     total_leads = 0
+    leads_rows: List[Lead] = []
     if can_leads:
         leads_rows = await _get_scoped_leads_for_actor(db, actor, view_all_leads)
         total_leads = len(leads_rows)
@@ -244,10 +245,100 @@ async def get_live_dashboard_stats(
         act_stmt = act_stmt.where(LeadActivity.performed_by == actor.employee_id)
     recent_acts = (await db.execute(act_stmt)).scalars().all()
 
+    def _as_utc(dt: datetime | None) -> datetime | None:
+        if dt is None:
+            return None
+        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+
+    def _to_inr(val: Any) -> float:
+        try:
+            num = float(val or 0)
+        except Exception:
+            return 0.0
+        if num <= 0:
+            return 0.0
+        # Values <= 1000 represent Crore shorthand in legacy rules; values > 1000 are raw INR
+        return num * 10_000_000.0 if num <= 1000 else num
+
+    def _growth_pct(curr: float, prev: float) -> int:
+        if prev <= 0:
+            return 100 if curr > 0 else 0
+        return int(round(((curr - prev) / prev) * 100.0))
+
+    d7_start = now - timedelta(days=7)
+    d14_start = now - timedelta(days=14)
+    d30_start = now - timedelta(days=30)
+    d60_start = now - timedelta(days=60)
+
+    opp_lead_ids = {str(o.source_lead_id).strip() for o in opps if getattr(o, "source_lead_id", None)}
+
+    def _compute_period_metrics(start_dt: datetime | None, prev_start_dt: datetime | None) -> Dict[str, Any]:
+        curr_conv = 0
+        prev_conv = 0
+        curr_pipe = 0.0
+        prev_pipe = 0.0
+
+        for l in leads_rows:
+            stg = (l.stage or "NEW").upper()
+            ts = _as_utc(getattr(l, "updated_at", None) or l.created_at)
+            in_curr = start_dt is None or (ts is not None and ts >= start_dt)
+            in_prev = (
+                start_dt is not None
+                and prev_start_dt is not None
+                and ts is not None
+                and prev_start_dt <= ts < start_dt
+            )
+            if stg in ("CONVERTED", "WON"):
+                if in_curr:
+                    curr_conv += 1
+                elif in_prev:
+                    prev_conv += 1
+            if stg not in ("DEAD", "DISQUALIFIED", "LOST") and l.lead_id not in opp_lead_ids:
+                val_inr = _to_inr(l.budget_max or l.budget_min)
+                if in_curr:
+                    curr_pipe += val_inr
+                elif in_prev:
+                    prev_pipe += val_inr
+
+        for o in opps:
+            ts = _as_utc(getattr(o, "updated_at", None) or o.created_at)
+            in_curr = start_dt is None or (ts is not None and ts >= start_dt)
+            in_prev = (
+                start_dt is not None
+                and prev_start_dt is not None
+                and ts is not None
+                and prev_start_dt <= ts < start_dt
+            )
+            if o.lead_status in (4, 5):
+                if in_curr:
+                    curr_conv += 1
+                elif in_prev:
+                    prev_conv += 1
+            if o.lead_status != 2:
+                val_inr = _to_inr(o.budget_to or o.budget_from)
+                if in_curr:
+                    curr_pipe += val_inr
+                elif in_prev:
+                    prev_pipe += val_inr
+
+        return {
+            "total_conversions": curr_conv,
+            "conversions_growth_pct": _growth_pct(curr_conv, prev_conv) if start_dt is not None else 0,
+            "pipeline_value_inr": round(curr_pipe, 2),
+            "pipeline_growth_pct": _growth_pct(curr_pipe, prev_pipe) if start_dt is not None else 0,
+        }
+
+    conversion_summary = {
+        "this_month": _compute_period_metrics(d30_start, d60_start),
+        "last_7_days": _compute_period_metrics(d7_start, d14_start),
+        "all_time": _compute_period_metrics(None, None),
+    }
+
     return {
         "staff_count": staff_count,
         "teams_count": teams_count,
         "untouched_count": untouched_count,
+        "conversion_summary": conversion_summary,
         "verification_pending_count": verification_pending,
         "recycle_count": recycle_count,
         "total_leads": total_leads,

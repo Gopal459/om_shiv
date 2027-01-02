@@ -23,23 +23,30 @@ interface TabIconRendererProps {
 }
 
 const renderTabIcon = ({ routeName, focused }: TabIconRendererProps) => {
-  const size = focused ? 19 : 20;
-  const color = focused ? '#FFFFFF' : '#64748B';
+  const size = 20;
+  const color = focused ? '#FFFFFF' : '#1E293B';
   const innerColor = '#B51419';
 
   switch (routeName) {
     case 'DashboardTab':
-      return <DashboardTabIcon size={size} color={color} filled={focused} />;
+      return (
+        <DashboardTabIcon
+          size={size}
+          color={color}
+          filled={focused}
+          innerColor={innerColor}
+        />
+      );
     case 'LeadsTab':
-      return <LeadsTabIcon size={size} color={color} filled={focused} />;
+      return <LeadsTabIcon size={size} color={color} filled={false} />;
     case 'OpportunitiesTab':
-      return <PipelineTabIcon size={size} color={color} filled={focused} />;
+      return <PipelineTabIcon size={size} color={color} filled={false} />;
     case 'PropertiesTab':
       return (
         <PropertiesTabIcon
           size={size}
           color={color}
-          filled={focused}
+          filled={false}
           innerColor={innerColor}
         />
       );
@@ -53,7 +60,6 @@ interface TabItemProps {
   routeName: string;
   label: string;
   gradientColors: [string, string];
-  activeTint: string;
   isFocused: boolean;
   accessibilityLabel?: string;
   testID?: string;
@@ -65,7 +71,6 @@ const TabItem: React.FC<TabItemProps> = ({
   routeName,
   label,
   gradientColors,
-  activeTint,
   isFocused,
   accessibilityLabel,
   testID,
@@ -77,23 +82,18 @@ const TabItem: React.FC<TabItemProps> = ({
   useEffect(() => {
     Animated.spring(focusAnim, {
       toValue: isFocused ? 1 : 0,
-      friction: 7,
-      tension: 130,
+      friction: 8,
+      tension: 140,
       useNativeDriver: true,
     }).start();
   }, [isFocused, focusAnim]);
 
-  const pillScale = focusAnim.interpolate({
+  const capsuleScale = focusAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.82, 1],
+    outputRange: [0.92, 1],
   });
 
-  const labelScale = focusAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.97, 1.02],
-  });
-
-  const gradId = `tabPill-${routeName}`;
+  const gradId = `tabCapsule-${routeName}`;
 
   return (
     <TouchableOpacity
@@ -103,65 +103,43 @@ const TabItem: React.FC<TabItemProps> = ({
       testID={testID}
       onPress={onPress}
       onLongPress={onLongPress}
-      activeOpacity={0.8}
-      style={styles.tabButton}
+      activeOpacity={0.82}
+      style={[styles.tabButton, isFocused && styles.tabButtonActiveFlex]}
     >
-      <View style={styles.pillSlot}>
-        {isFocused && (
-          <Animated.View
-            style={[
-              styles.activePillShadow,
-              {
-                opacity: focusAnim,
-                transform: [{ scale: pillScale }],
-              },
-            ]}
-          >
-            <View style={styles.activePillClip}>
-              <Svg width={48} height={30} style={StyleSheet.absoluteFillObject}>
-                <Defs>
-                  <LinearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
-                    <Stop offset="0" stopColor={gradientColors[0]} />
-                    <Stop offset="1" stopColor={gradientColors[1]} />
-                  </LinearGradient>
-                </Defs>
-                <Rect x="0" y="0" width="48" height="30" rx="15" fill={`url(#${gradId})`} />
-                <Rect
-                  x="10"
-                  y="2.2"
-                  width="28"
-                  height="1.6"
-                  rx="0.8"
-                  fill="rgba(255, 255, 255, 0.28)"
-                />
-              </Svg>
-            </View>
-          </Animated.View>
-        )}
-
-        <Animated.View style={{ transform: [{ scale: isFocused ? pillScale : 1 }] }}>
-          {renderTabIcon({ routeName, focused: isFocused })}
-        </Animated.View>
-      </View>
-
-      <Animated.Text
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.75}
+      <Animated.View
         style={[
-          styles.label,
-          isFocused
-            ? [styles.labelActive, { color: activeTint }]
-            : styles.labelInactive,
-          { transform: [{ scale: labelScale }] },
+          styles.capsuleContainer,
+          isFocused && styles.capsuleContainerActive,
+          isFocused && { transform: [{ scale: capsuleScale }] },
         ]}
       >
-        {label}
-      </Animated.Text>
+        {isFocused ? (
+          <View style={styles.activeCapsuleClip}>
+            <Svg width="100%" height="100%" style={StyleSheet.absoluteFillObject}>
+              <Defs>
+                <LinearGradient id={gradId} x1="0" y1="0" x2="0.2" y2="1">
+                  <Stop offset="0" stopColor={gradientColors[0]} />
+                  <Stop offset="1" stopColor={gradientColors[1]} />
+                </LinearGradient>
+              </Defs>
+              <Rect x="0" y="0" width="100%" height="100%" rx="16" fill={`url(#${gradId})`} />
+            </Svg>
+          </View>
+        ) : null}
 
-      <View style={styles.indicatorRow}>
-        {isFocused ? <View style={styles.activeDotBar} /> : null}
-      </View>
+        <View style={styles.iconWrap}>
+          {renderTabIcon({ routeName, focused: isFocused })}
+        </View>
+
+        <Animated.Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          style={[styles.label, isFocused ? styles.labelActive : styles.labelInactive]}
+        >
+          {label}
+        </Animated.Text>
+      </Animated.View>
     </TouchableOpacity>
   );
 };
@@ -207,7 +185,6 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
               routeName={route.name}
               label={meta.label}
               gradientColors={meta.gradientColors}
-              activeTint={meta.activeTint}
               isFocused={isFocused}
               accessibilityLabel={options.tabBarAccessibilityLabel}
               testID={options.tabBarButtonTestID}
@@ -223,11 +200,9 @@ export const CustomTabBar: React.FC<BottomTabBarProps> = ({
 
 const styles = StyleSheet.create({
   outerWrapper: {
-    backgroundColor: '#F7F7F8',
-    paddingHorizontal: 12,
+    backgroundColor: '#F5F6F8',
+    paddingHorizontal: 14,
     paddingTop: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#E2E8F0',
   },
   floatingDock: {
     flexDirection: 'row',
@@ -235,70 +210,63 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
     paddingVertical: 6,
-    paddingHorizontal: 4,
+    paddingHorizontal: 6,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#1E1E1E',
-    shadowOffset: { width: 0, height: 6 },
+    borderColor: '#EAEEF3',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.08,
-    shadowRadius: 16,
+    shadowRadius: 18,
     elevation: 10,
   },
   tabButton: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 2,
-    paddingHorizontal: 2,
   },
-  pillSlot: {
-    width: 48,
-    height: 30,
+  tabButtonActiveFlex: {
+    flex: 1.18,
+  },
+  capsuleContainer: {
+    width: '100%',
+    minHeight: 54,
+    borderRadius: 16,
+    paddingVertical: 7,
+    paddingHorizontal: 6,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
   },
-  activePillShadow: {
-    position: 'absolute',
-    width: 48,
-    height: 30,
-    borderRadius: 15,
-    shadowColor: '#D7191F',
+  capsuleContainerActive: {
+    shadowColor: '#B51419',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.28,
     shadowRadius: 8,
     elevation: 5,
   },
-  activePillClip: {
-    width: 48,
-    height: 30,
-    borderRadius: 15,
+  activeCapsuleClip: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 16,
     overflow: 'hidden',
   },
-  label: {
-    fontSize: 9.5,
-    marginTop: 4,
-    letterSpacing: -0.2,
-    textAlign: 'center',
-  },
-  labelActive: {
-    fontWeight: '800',
-  },
-  labelInactive: {
-    fontWeight: '600',
-    color: '#64748B',
-  },
-  indicatorRow: {
-    height: 3,
-    marginTop: 2,
+  iconWrap: {
+    height: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  activeDotBar: {
-    width: 14,
-    height: 2.5,
-    borderRadius: 2,
-    backgroundColor: '#D7191F',
+  label: {
+    fontSize: 10.5,
+    marginTop: 3,
+    letterSpacing: -0.15,
+    textAlign: 'center',
+  },
+  labelActive: {
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  labelInactive: {
+    fontWeight: '500',
+    color: '#334155',
   },
 });
 
